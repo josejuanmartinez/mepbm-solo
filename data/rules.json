@@ -1,0 +1,79 @@
+{
+  "version": "0.1.0",
+  "movement": {
+    "characterPoints": 12,
+    "armyPoints": 12,
+    "cavalryArmyPoints": 18,
+    "characterCost": { "sea": null, "coast": 2, "plains": 2, "forest": 3, "hills": 3, "mountains": 5, "swamp": 4, "desert": 3, "wasteland": 3 },
+    "armyCost": { "sea": null, "coast": 3, "plains": 3, "forest": 5, "hills": 5, "mountains": 10, "swamp": 6, "desert": 5, "wasteland": 4 },
+    "roadMultiplier": 0.5,
+    "riverCrossingCost": 2,
+    "navalPoints": 3
+  },
+  "production": {
+    "goldBySize": { "camp": 100, "village": 250, "town": 500, "major_town": 900, "city": 1500 },
+    "resourcesBySize": {
+      "camp": { "food": 50 },
+      "village": { "food": 150, "timber": 20, "leather": 20 },
+      "town": { "food": 250, "timber": 50, "ore": 30, "mounts": 20, "leather": 40 },
+      "major_town": { "food": 400, "timber": 80, "ore": 60, "mounts": 40, "leather": 60, "rare": 2 },
+      "city": { "food": 600, "timber": 120, "ore": 100, "mounts": 60, "leather": 80, "rare": 5 }
+    },
+    "terrainModifiers": {
+      "plains": { "food": 1.5, "mounts": 1.5 },
+      "forest": { "timber": 2, "leather": 1.2, "food": 0.8 },
+      "hills": { "ore": 1.5, "food": 0.8 },
+      "mountains": { "ore": 2, "rare": 2, "food": 0.4 },
+      "swamp": { "food": 0.5 },
+      "desert": { "food": 0.3, "mounts": 1.2 },
+      "wasteland": { "food": 0.3, "ore": 1.2 }
+    },
+    "defaultTaxRate": 40,
+    "loyaltyPerTaxStep": 2
+  },
+  "troops": {
+    "cost": {
+      "heavyCav": { "gold": 30, "mounts": 1, "ore": 1, "leather": 1 },
+      "lightCav": { "gold": 18, "mounts": 1, "leather": 1 },
+      "heavyInf": { "gold": 15, "ore": 1 },
+      "lightInf": { "gold": 8, "leather": 1 },
+      "archers": { "gold": 12, "timber": 1 },
+      "levies": { "gold": 3 }
+    },
+    "upkeep": {
+      "heavyCav": { "gold": 3, "food": 2 },
+      "lightCav": { "gold": 2, "food": 2 },
+      "heavyInf": { "gold": 2, "food": 1 },
+      "lightInf": { "gold": 1, "food": 1 },
+      "archers": { "gold": 1, "food": 1 },
+      "levies": { "gold": 0, "food": 1 }
+    },
+    "maxRecruitBySize": { "camp": 0, "village": 100, "town": 300, "major_town": 600, "city": 1000 }
+  },
+  "combat": {
+    "attack": { "heavyCav": 12, "lightCav": 7, "heavyInf": 8, "lightInf": 4, "archers": 5, "levies": 2 },
+    "defense": { "heavyCav": 10, "lightCav": 5, "heavyInf": 10, "lightInf": 4, "archers": 3, "levies": 2 },
+    "terrainDefense": { "forest": 20, "hills": 25, "mountains": 50, "swamp": 15 },
+    "fortification": { "none": 0, "tower": 200, "fort": 500, "castle": 1000, "keep": 1600, "citadel": 2500 },
+    "loserCasualties": 40,
+    "winnerCasualties": 15,
+    "commanderRisk": 20,
+    "moraleFactor": 0.5
+  },
+  "limits": {
+    "maxCharactersPerNation": 21,
+    "ordersPerCharacter": 2,
+    "maxNewCharactersPerTurn": 1
+  },
+  "characters": {
+    "xpPerSuccess": { "command": 2, "agent": 3, "emissary": 3, "mage": 3 },
+    "maxRank": 100,
+    "healPerTurn": 10,
+    "nameCost": 5000
+  },
+  "visibility": {
+    "characterSight": 1,
+    "armySight": 1,
+    "pcSight": { "camp": 1, "village": 1, "town": 2, "major_town": 2, "city": 3 }
+  }
+}

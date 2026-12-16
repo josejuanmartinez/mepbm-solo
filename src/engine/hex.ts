@@ -1,0 +1,391 @@
+/**
+ * Hex grid math. Flat-top hexes, "odd-q" vertical layout: odd columns are
+ * shoved down by half a hex. Storage/ids use offset coords (col,row); math is
+ * done in axial (q,r) / cube (q,r,s with q+r+s=0).
+ *
+ * Edge / direction indices (clockwise from top), shared with types.ts HexEdge:
+ *   0 = N, 1 = NE, 2 = SE, 3 = S, 4 = SW, 5 = NW
+ * Opposite edge: (e + 3) % 6.
+ *
+ * Pixel layout: `size` is the outer radius (centre to corner). A hex is
+ * 2*size wide and sqrt(3)*size tall; columns are 1.5*size apart.
+ * Hex (0,0) is centred at pixel (0,0).
+ */
+import type { HexEdge, HexId } from './types';
+
+export interface Offset {
+  col: number;
+  row: number;
+}
+export interface Axial {
+  q: number;
+  r: number;
+}
+export interface Cube {
+  q: number;
+  r: number;
+  s: number;
+}
+export interface Point {
+  x: number;
+  y: number;
+}
+
+const SQRT3 = Math.sqrt(3);
+
+// ---------------------------------------------------------------------------
+// Ids
+// ---------------------------------------------------------------------------
+
+export function hexId(col: number, row: number): HexId {
+  return `${col},${row}`;
+}
+
+export function parseHexId(id: HexId): Offset {
+  const comma = id.indexOf(',');
+  if (comma < 0) throw new Error(`Invalid hex id: ${id}`);
+  const col = Number(id.slice(0, comma));
+  const row = Number(id.slice(comma + 1));
+  if (!Number.isInteger(col) || !Number.isInteger(row)) throw new Error(`Invalid hex id: ${id}`);
+  return { col, row };
+}
+
+export function inBounds(o: Offset, width: number, height: number): boolean {
+  return o.col >= 0 && o.row >= 0 && o.col < width && o.row < height;
+}
+
+// ---------------------------------------------------------------------------
+// Conversions
+// ---------------------------------------------------------------------------
+
+export function offsetToAxial({ col, row }: Offset): Axial {
+  return { q: col, r: row - (col - (col & 1)) / 2 };
+}
+
+export function axialToOffset({ q, r }: Axial): Offset {
+  return { col: q, row: r + (q - (q & 1)) / 2 };
+}
+
+export function axialToCube({ q, r }: Axial): Cube {
+  return { q, r, s: -q - r };
+}
+
+export function cubeToAxial({ q, r }: Cube): Axial {
+  return { q, r };
+}
+
+export function offsetToCube(o: Offset): Cube {
+  return axialToCube(offsetToAxial(o));
+}
+
+export function cubeToOffset(c: Cube): Offset {
+  return axialToOffset(cubeToAxial(c));
+}
+
+/** Round fractional cube coords to the nearest hex. */
+export function cubeRound(c: Cube): Cube {
+  let q = Math.round(c.q);
+  let r = Math.round(c.r);
+  let s = Math.round(c.s);
+  const dq = Math.abs(q - c.q);
+  const dr = Math.abs(r - c.r);
+  const ds = Math.abs(s - c.s);
+  if (dq > dr && dq > ds) q = -r - s;
+  else if (dr > ds) r = -q - s;
+  else s = -q - r;
+  // normalise -0
+  return { q: q + 0, r: r + 0, s: s + 0 };
+}
+
+// ---------------------------------------------------------------------------
+// Neighbours & directions
+// ---------------------------------------------------------------------------
+
+/** Axial direction vectors indexed by HexEdge (0=N .. 5=NW). */
+export const DIRECTIONS: readonly Axial[] = [
+  { q: 0, r: -1 }, // 0 N
+  { q: 1, r: -1 }, // 1 NE
+  { q: 1, r: 0 }, // 2 SE
+  { q: 0, r: 1 }, // 3 S
+  { q: -1, r: 1 }, // 4 SW
+  { q: -1, r: 0 }, // 5 NW
+];
+
+export const EDGE_NAMES = ['N', 'NE', 'SE', 'S', 'SW', 'NW'] as const;
+
+export function oppositeEdge(e: HexEdge): HexEdge {
+  return ((e + 3) % 6) as HexEdge;
+}
+
+export function neighborOffset(o: Offset, edge: HexEdge): Offset {
+  const a = offsetToAxial(o);
+  const d = DIRECTIONS[edge] as Axial;
+  return axialToOffset({ q: a.q + d.q, r: a.r + d.r });
+}
+
+/** All 6 neighbours in edge order (may be out of map bounds). */
+export function neighbors(o: Offset): Offset[] {
+  return ([0, 1, 2, 3, 4, 5] as HexEdge[]).map((e) => neighborOffset(o, e));
+}
+
+export function neighborIds(id: HexId): HexId[] {
+  return neighbors(parseHexId(id)).map((n) => hexId(n.col, n.row));
+}
+
+/** Edge of `a` that touches `b`, or null if not adjacent. */
+export function edgeBetween(a: Offset, b: Offset): HexEdge | null {
+  for (let e = 0; e < 6; e++) {
+    const n = neighborOffset(a, e as HexEdge);
+    if (n.col === b.col && n.row === b.row) return e as HexEdge;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Distance, range, line, ring
+// ---------------------------------------------------------------------------
+
+export function cubeDistance(a: Cube, b: Cube): number {
+  return Math.max(Math.abs(a.q - b.q), Math.abs(a.r - b.r), Math.abs(a.s - b.s));
+}
+
+export function distance(a: Offset, b: Offset): number {
+  return cubeDistance(offsetToCube(a), offsetToCube(b));
+}
+
+export function distanceIds(a: HexId, b: HexId): number {
+  return distance(parseHexId(a), parseHexId(b));
+}
+
+/** All hexes within `radius` of centre (inclusive, includes centre). Unbounded. */
+export function hexesInRange(center: Offset, radius: number): Offset[] {
+  const c = offsetToCube(center);
+  const out: Offset[] = [];
+  for (let dq = -radius; dq <= radius; dq++) {
+    const rMin = Math.max(-radius, -dq - radius);
+    const rMax = Math.min(radius, -dq + radius);
+    for (let dr = rMin; dr <= rMax; dr++) {
+      out.push(cubeToOffset({ q: c.q + dq, r: c.r + dr, s: c.s - dq - dr }));
+    }
+  }
+  return out;
+}
+
+/** Hexes exactly `radius` away (ring). radius 0 => [center]. */
+export function ring(center: Offset, radius: number): Offset[] {
+  if (radius <= 0) return [center];
+  const out: Offset[] = [];
+  const c = offsetToAxial(center);
+  const start = DIRECTIONS[4] as Axial; // SW
+  let cur: Axial = { q: c.q + start.q * radius, r: c.r + start.r * radius };
+  for (let side = 0; side < 6; side++) {
+    const d = DIRECTIONS[side] as Axial;
+    for (let i = 0; i < radius; i++) {
+      out.push(axialToOffset(cur));
+      cur = { q: cur.q + d.q, r: cur.r + d.r };
+    }
+  }
+  return out;
+}
+
+/** Straight line of hexes from a to b inclusive. */
+export function line(a: Offset, b: Offset): Offset[] {
+  const ca = offsetToCube(a);
+  const cb = offsetToCube(b);
+  const n = cubeDistance(ca, cb);
+  if (n === 0) return [a];
+  const eps = 1e-6;
+  const out: Offset[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    out.push(
+      cubeToOffset(
+        cubeRound({
+          q: ca.q + (cb.q - ca.q) * t + eps,
+          r: ca.r + (cb.r - ca.r) * t + eps,
+          s: ca.s + (cb.s - ca.s) * t - 2 * eps,
+        }),
+      ),
+    );
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Pixel conversion (rendering)
+// ---------------------------------------------------------------------------
+
+export function hexToPixel(o: Offset, size: number): Point {
+  return {
+    x: size * 1.5 * o.col,
+    y: size * SQRT3 * (o.row + 0.5 * (o.col & 1)),
+  };
+}
+
+export function pixelToHex(p: Point, size: number): Offset {
+  const q = ((2 / 3) * p.x) / size;
+  const r = ((-1 / 3) * p.x + (SQRT3 / 3) * p.y) / size;
+  return cubeToOffset(cubeRound({ q, r, s: -q - r }));
+}
+
+/** The 6 corner points of a hex (flat-top), starting at the east corner, clockwise (y down). */
+export function hexCorners(o: Offset, size: number): Point[] {
+  const c = hexToPixel(o, size);
+  const pts: Point[] = [];
+  for (let i = 0; i < 6; i++) {
+    const ang = (Math.PI / 180) * (60 * i);
+    pts.push({ x: c.x + size * Math.cos(ang), y: c.y + size * Math.sin(ang) });
+  }
+  return pts;
+}
+
+/**
+ * Endpoints of a given edge (for drawing rivers/roads on edges).
+ * With corners from hexCorners (0=E,1=SE-ish lower right,2=lower left,3=W,4=upper left,5=upper right):
+ * N=4-5, NE=5-0, SE=0-1, S=1-2, SW=2-3, NW=3-4.
+ */
+export function edgeEndpoints(o: Offset, edge: HexEdge, size: number): [Point, Point] {
+  const corners = hexCorners(o, size);
+  const pairs: [number, number][] = [
+    [4, 5],
+    [5, 0],
+    [0, 1],
+    [1, 2],
+    [2, 3],
+    [3, 4],
+  ];
+  const [i, j] = pairs[edge] as [number, number];
+  return [corners[i] as Point, corners[j] as Point];
+}
+
+// ---------------------------------------------------------------------------
+// Pathfinding (A*)
+// ---------------------------------------------------------------------------
+
+/**
+ * Cost to step from `from` into neighbour `to` across edge `edge` of `from`.
+ * Return null (or a non-finite number) for impassable.
+ */
+export type StepCostFn = (from: Offset, to: Offset, edge: HexEdge) => number | null;
+
+export interface PathOptions {
+  cost: StepCostFn;
+  /** If given, hexes outside [0,width)x[0,height) are never entered. */
+  bounds?: { width: number; height: number };
+  /** Abort paths whose total cost would exceed this. */
+  maxCost?: number;
+  /** Safety cap on expanded nodes (default 200000). */
+  maxNodes?: number;
+}
+
+export interface PathResult {
+  /** Hexes from start to goal inclusive. */
+  path: Offset[];
+  /** Total cost (sum of step costs, start excluded). */
+  cost: number;
+}
+
+class MinHeap<T> {
+  private items: { k: number; v: T }[] = [];
+  get size(): number {
+    return this.items.length;
+  }
+  push(k: number, v: T): void {
+    const a = this.items;
+    a.push({ k, v });
+    let i = a.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if ((a[p] as { k: number }).k <= (a[i] as { k: number }).k) break;
+      [a[p], a[i]] = [a[i] as { k: number; v: T }, a[p] as { k: number; v: T }];
+      i = p;
+    }
+  }
+  pop(): T | undefined {
+    const a = this.items;
+    if (a.length === 0) return undefined;
+    const top = a[0] as { k: number; v: T };
+    const last = a.pop() as { k: number; v: T };
+    if (a.length > 0) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < a.length && (a[l] as { k: number }).k < (a[m] as { k: number }).k) m = l;
+        if (r < a.length && (a[r] as { k: number }).k < (a[m] as { k: number }).k) m = r;
+        if (m === i) break;
+        [a[m], a[i]] = [a[i] as { k: number; v: T }, a[m] as { k: number; v: T }];
+        i = m;
+      }
+    }
+    return top.v;
+  }
+}
+
+/**
+ * A* from start to goal. Heuristic = hex distance * `minStepCost`.
+ * `minStepCost` must be <= the cheapest possible step (e.g. road cost) to keep
+ * the result optimal; it defaults to 0, which degrades to Dijkstra (always
+ * correct, just slower). Returns null if unreachable / over maxCost.
+ */
+export function findPath(
+  start: Offset,
+  goal: Offset,
+  opts: PathOptions & { minStepCost?: number },
+): PathResult | null {
+  const startId = hexId(start.col, start.row);
+  const goalId = hexId(goal.col, goal.row);
+  if (opts.bounds && (!inBounds(start, opts.bounds.width, opts.bounds.height) || !inBounds(goal, opts.bounds.width, opts.bounds.height))) {
+    return null;
+  }
+  if (startId === goalId) return { path: [start], cost: 0 };
+
+  const h = (o: Offset): number => distance(o, goal) * (opts.minStepCost ?? 0);
+  const maxNodes = opts.maxNodes ?? 200000;
+  const gScore: Record<HexId, number> = { [startId]: 0 };
+  const cameFrom: Record<HexId, HexId> = {};
+  const closed: Record<HexId, true> = {};
+  const open = new MinHeap<Offset>();
+  open.push(h(start), start);
+  let expanded = 0;
+
+  while (open.size > 0) {
+    const cur = open.pop() as Offset;
+    const curId = hexId(cur.col, cur.row);
+    if (closed[curId]) continue;
+    if (curId === goalId) {
+      const path: Offset[] = [];
+      let id: HexId | undefined = goalId;
+      while (id !== undefined) {
+        path.push(parseHexId(id));
+        id = cameFrom[id];
+      }
+      path.reverse();
+      return { path, cost: gScore[goalId] as number };
+    }
+    closed[curId] = true;
+    if (++expanded > maxNodes) return null;
+    const g = gScore[curId] as number;
+
+    for (let e = 0; e < 6; e++) {
+      const edge = e as HexEdge;
+      const nb = neighborOffset(cur, edge);
+      if (opts.bounds && !inBounds(nb, opts.bounds.width, opts.bounds.height)) continue;
+      const nbId = hexId(nb.col, nb.row);
+      if (closed[nbId]) continue;
+      const step = opts.cost(cur, nb, edge);
+      if (step === null || !Number.isFinite(step) || step < 0) continue;
+      const ng = g + step;
+      if (opts.maxCost !== undefined && ng > opts.maxCost) continue;
+      const old = gScore[nbId];
+      if (old === undefined || ng < old) {
+        gScore[nbId] = ng;
+        cameFrom[nbId] = curId;
+        open.push(ng + h(nb), nb);
+      }
+    }
+  }
+  return null;
+}

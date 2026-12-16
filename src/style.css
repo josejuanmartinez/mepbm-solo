@@ -1,0 +1,6 @@
+:root { color-scheme: dark; font-family: Georgia, 'Times New Roman', serif; }
+html, body { margin: 0; height: 100%; background: #1b1712; color: #e8dcc0; }
+#app { height: 100%; }
+.title-page { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; }
+.title-page h1 { font-size: 3rem; letter-spacing: 0.08em; margin: 0; }
+.title-page p { opacity: 0.75; margin: 0; }
