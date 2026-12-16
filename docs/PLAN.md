@@ -98,3 +98,11 @@ Keep handoff notes ≤ 15 lines.
 
 ## Progress log
 <!-- Each feature agent appends a handoff note here. -->
+
+### F1 — Scaffold & core types (done)
+- Vite 8 + TypeScript 7 (strict, `noUncheckedIndexedAccess`) + Vitest 5. `build` = `tsc --noEmit && vite build`. `vite.config.ts` holds vitest config (`tests/**/*.test.ts`, node env). `base: './'`.
+- `src/engine/types.ts`: all core types + const arrays (`TERRAINS`, `PC_SIZES`, `FORTIFICATIONS`, `RESOURCE_KINDS` [`rare` = precious metal], `RANK_KINDS`, `TROOP_TYPES`, `PHASES`). `Hex.edges: Partial<Record<HexEdge, EdgeFeature[]>>` + `flags`. `GameState` has `rngState`, `nextId`, `intel` (per-nation `IntelMap`), `history`, `pendingOrders`. `RulesConfig` types rules.json.
+- `src/engine/rng.ts` (mulberry32): pure `nextFloat(s)->[v,s']`, `nextInt`; wrapper `createRng(s)` with `.next/.int/.chance(pct)/.d100/.pick/.shuffle` and `.state`; `withRng(gameState, rng => ...)` writes state back. `seedFromString`.
+- `src/engine/hex.ts`: odd-q flat-top. `hexId/parseHexId`, offset<->axial<->cube, `DIRECTIONS` (edge 0=N,1=NE,2=SE,3=S,4=SW,5=NW), `neighbors`, `neighborIds`, `edgeBetween`, `oppositeEdge`, `distance(Ids)`, `hexesInRange`, `ring`, `line`, `hexToPixel/pixelToHex(p,size)` (size=outer radius, hex(0,0) at origin), `hexCorners`, `edgeEndpoints`, `findPath(start, goal, {cost(from,to,edge)->number|null, bounds?, maxCost?, minStepCost?})` -> `{path, cost}|null`.
+- `data/rules.json` + `src/engine/rules.ts`: `RULES` (validated default), `validateRules(raw)` throws listing bad keys. Extend `RulesConfig` + validator when adding rule sections.
+- Gotchas: `findPath` with no `minStepCost` = Dijkstra (safe); pass the cheapest step cost (e.g. road-reduced) for A* speed. Always pass `bounds`, otherwise an unreachable goal searches until `maxNodes`. The first-ever `vitest run` once failed with a transient "reading 'config'" error that didn't come back. Empty dirs hold `.gitkeep`.
