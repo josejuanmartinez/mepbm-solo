@@ -25,10 +25,16 @@ import type {
   OrderParamSpec,
   OrdersFile,
   Phase,
+  RankKind,
   RankRequirement,
   ReportEntry,
   RulesConfig,
 } from '../types';
+
+/** Scratch key: characterId -> number of accepted orders this turn (written by turn.ts). */
+export const SCRATCH_ACTORS = 'turn.actors';
+/** Scratch key: characterId -> rank kind -> successful orders this turn (written by turn.ts, read in phase "ranks"). */
+export const SCRATCH_XP = 'ranks.xp';
 
 /** Report entry as handed to ctx.report (phase defaults to the current phase). */
 export type ReportInput = Omit<ReportEntry, 'phase'> & { phase?: Phase };
@@ -80,6 +86,8 @@ export interface OrderResult {
   data?: ReportEntry['data'];
   /** Set false to skip charging the order's gold cost even on success. */
   charge?: boolean;
+  /** Rank that gains experience from this success (overrides the definition's; null = none). */
+  experience?: RankKind | null;
 }
 
 export interface OrderDefinition {
@@ -94,6 +102,11 @@ export interface OrderDefinition {
   requiredRank?: RankRequirement;
   /** Only champions may issue it. */
   championOnly?: boolean;
+  /**
+   * Rank that gains rules.characters.xpPerSuccess on success (applied in phase
+   * "ranks"). Default: the requiredRank kind; null = no experience.
+   */
+  experience?: RankKind | null;
   /** Allow the same character to issue this code more than once per turn. Default false. */
   allowDuplicate?: boolean;
   params: OrderParamSpec[];

@@ -13,7 +13,7 @@
  * "combat.resolve" (combat, after) fights all battles, then all PC assaults.
  * Phase 8: "combat.pcFalls" (before) applies captures/razing and capital loss,
  * "combat.artifacts" (after) drops the artifacts of dead characters in their hex.
- * Phase "ranks": "combat.heal" (before) heals free characters by characters.healPerTurn.
+ * Phase "ranks": "combat.heal" (before) heals free characters (resting/acting/at own PC, see healCharacters).
  *
  * Hex presence (enemy armies, the PC, the duel opponent) is checked only while the turn
  * resolves, since armies and characters usually move into position in phase 6.
@@ -37,7 +37,7 @@ import { hexLabel } from '../hex';
 import { areHostile, relationToward } from '../movement';
 import { armyTroopCount, isCharacterFree, nationName, pcAt } from '../state';
 import { TACTICS, type Army, type Order, type OrderParamSpec, type Tactic } from '../types';
-import type { EngineModule, OrderDefinition, OrderExecContext, OrderValidationContext, TurnContext } from './registry';
+import { SCRATCH_ACTORS, type EngineModule, type OrderDefinition, type OrderExecContext, type OrderValidationContext, type TurnContext } from './registry';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const tacticParam = (optional: boolean): OrderParamSpec => ({ name: 'tactic', type: 'enum', values: TACTICS, label: 'Tactic', ...(optional ? { optional: true } : {}) });
@@ -115,6 +115,7 @@ function attackArmyTargets(ctx: OrderExecContext | OrderValidationContext, army:
 const attackArmy: OrderDefinition = {
   code: 'attack_army',
   phase: 'combat',
+  experience: 'command',
   name: 'Attack Army',
   description: "The commanded army attacks the armies of a nation in its hex, or every hostile army there if no nation is given. Allies in the hex join the battle.",
   params: [{ name: 'nationId', type: 'nationId', owner: 'other', optional: true, label: 'Nation' }, tacticParam(true)],
@@ -151,6 +152,7 @@ const attackArmy: OrderDefinition = {
 const attackPc: OrderDefinition = {
   code: 'attack_pc',
   phase: 'combat',
+  experience: 'command',
   name: 'Attack Population Center',
   description:
     "The commanded army assaults the population center in its hex (fighting the owner's armies there first). A strong enough assault with no garrison left takes the PC (mode capture) or sacks it (mode raze: size -1, a camp is destroyed).",
@@ -234,10 +236,20 @@ export function resolveCombat(ctx: TurnContext): void {
   }
 }
 
-/** Ranks phase: free characters regain characters.healPerTurn health (max 100). */
+/**
+ * Ranks phase: free characters heal (max 100). Resting (no orders this turn,
+ * per scratch SCRATCH_ACTORS from turn.ts) gives characters.healPerTurn, acting
+ * healPerTurnActive; at a PC of their own nation they get healAtOwnPcBonus more.
+ * Captives and the dead do not heal.
+ */
 export function healCharacters(ctx: TurnContext): void {
+  const ch = ctx.rules.characters;
+  const actors = (ctx.scratch?.[SCRATCH_ACTORS] as Record<string, number> | undefined) ?? {};
   for (const c of Object.values(ctx.state.characters)) {
-    if (isCharacterFree(c) && c.health < 100) c.health = Math.min(100, c.health + ctx.rules.characters.healPerTurn);
+    if (!isCharacterFree(c) || c.health >= 100) continue;
+    const pc = pcAt(ctx.state, c.hex);
+    const amount = ((actors[c.id] ?? 0) > 0 ? ch.healPerTurnActive : ch.healPerTurn) + (pc && pc.nationId === c.nationId ? ch.healAtOwnPcBonus : 0);
+    c.health = Math.min(100, c.health + amount);
   }
 }
 

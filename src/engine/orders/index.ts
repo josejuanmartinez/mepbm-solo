@@ -9,20 +9,38 @@ import ordersJson from '../../../data/orders.json';
 import { economyModule } from '../economy';
 import type { OrdersFile } from '../types';
 import { adminModule } from './admin';
+import { agentModule } from './agent';
 import { combatModule } from './combat';
 import { commandModule } from './command';
+import { emissaryModule } from './emissary';
+import { magicModule } from './magic';
 import { movementModule } from './movement';
+import { ranksModule } from './ranks';
 import { OrderRegistry, type EngineModule } from './registry';
 
 export * from './registry';
 export * from './validate';
-export { adminModule, countedCharacters, nextCharacterIdentity, relationLabel } from './admin';
+export { adminModule, countedCharacters, nextCharacterIdentity, relationLabel, reserveCharacterIdentity } from './admin';
+export { agentChance, agentModule, attempt, SCRATCH_GUARDS } from './agent';
 export { combatModule, healCharacters, resolveCombat } from './combat';
 export { commandModule, dissolveEmptyArmies, recruitCost, runArmySupply, supplyArmy } from './command';
+export { emissaryModule } from './emissary';
+export { castChance, magicModule } from './magic';
 export { movementModule, resolveArmyMovement, type MoveIntent } from './movement';
+export { applyExperience, cleanupCharacters, commitNation, ranksModule, resolveCommitments } from './ranks';
 
 /** Modules registered by default, in registration order. */
-export const BUILTIN_MODULES: readonly EngineModule[] = [adminModule, commandModule, movementModule, combatModule, economyModule];
+export const BUILTIN_MODULES: readonly EngineModule[] = [
+  adminModule,
+  emissaryModule,
+  agentModule,
+  magicModule,
+  commandModule,
+  movementModule,
+  combatModule,
+  economyModule,
+  ranksModule,
+];
 
 export const ORDER_OVERRIDES: OrdersFile = ordersJson as unknown as OrdersFile;
 

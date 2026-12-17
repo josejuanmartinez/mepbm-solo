@@ -73,7 +73,7 @@ export function knownPcAt(scene: Pick<Scene, 'state' | 'viewer' | 'visible'>, he
   }
   const snap = scene.state.intel[scene.viewer]?.[hex.id]?.pc;
   if (snap) {
-    return { name: snap.name, nationId: snap.nationId, size: snap.size, fortification: snap.fortification, capital: false, hidden: false, live: false };
+    return { name: snap.name, nationId: snap.nationId, size: snap.size, fortification: snap.fortification, capital: snap.capital ?? false, hidden: snap.hidden ?? false, live: false };
   }
   return null;
 }

@@ -22,11 +22,11 @@
  * EngineModules (see orders/registry.ts, orders/index.ts).
  */
 import { getDefaultRegistry } from './orders';
-import { type OrderRegistry, type ReportInput, type TurnContext } from './orders/registry';
+import { SCRATCH_ACTORS, SCRATCH_XP, type OrderRegistry, type ReportInput, type TurnContext } from './orders/registry';
 import { checkOrderSet, validateOrder } from './orders/validate';
 import { createRng } from './rng';
 import { RULES } from './rules';
-import { PHASES, type GameState, type NationId, type Order, type OrdersByNation, type RulesConfig, type TurnReport } from './types';
+import { PHASES, type GameState, type NationId, type Order, type OrdersByNation, type RankKind, type RulesConfig, type TurnReport } from './types';
 
 export interface ResolveOptions {
   rules?: RulesConfig;
@@ -99,6 +99,11 @@ export function resolveTurn(input: GameState, ordersByNation: OrdersByNation, op
     }
   }
 
+  const actors: Record<string, number> = {};
+  for (const q of accepted) actors[q.order.characterId] = (actors[q.order.characterId] ?? 0) + 1;
+  ctx.scratch[SCRATCH_ACTORS] = actors;
+  ctx.scratch[SCRATCH_XP] = {};
+
   // 1. phases
   for (const phase of PHASES) {
     ctx.phase = phase;
@@ -144,6 +149,14 @@ function executeOrder(ctx: TurnContext, q: Queued): void {
   if (result.success && result.charge !== false && costGold > 0) {
     const nation = state.nations[q.nationId]!;
     nation.gold -= costGold;
+  }
+  if (result.success) {
+    const kind = result.experience !== undefined ? result.experience : def.experience !== undefined ? def.experience : registry.requiredRank(def)?.kind;
+    if (kind) {
+      const xp = ctx.scratch[SCRATCH_XP] as Record<string, Partial<Record<RankKind, number>>>;
+      const e = (xp[ch.id] ??= {});
+      e[kind] = (e[kind] ?? 0) + 1;
+    }
   }
   const entry: ReportInput = {
     ...base,

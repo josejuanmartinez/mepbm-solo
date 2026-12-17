@@ -170,6 +170,7 @@ export function recruitCost(rules: RulesConfig, type: TroopType, count: number):
 const recruit: OrderDefinition = {
   code: 'recruit',
   phase: 'recruitment',
+  experience: 'command',
   name: 'Recruit Troops',
   description: 'Raise troops of one type at the own population center where the commanded army stands. Costs gold and resources per unit (rules troops.cost); the PC size caps recruits per turn.',
   allowDuplicate: true,
@@ -217,6 +218,7 @@ function trainCost(army: Army, types: TroopType[], rules: RulesConfig): number {
 const trainTroops: OrderDefinition = {
   code: 'train_troops',
   phase: 'recruitment',
+  experience: 'command',
   name: 'Train Troops',
   description: 'Drill the army: training of one troop type (or all) rises by command.trainGain up to command.trainMax. Costs gold per unit trained.',
   params: [{ ...troopParam, optional: true }],

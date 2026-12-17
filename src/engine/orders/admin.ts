@@ -16,18 +16,34 @@ export function countedCharacters(state: GameState, nationId: NationId): number 
 }
 
 /**
- * Next free character id + placeholder name for a nation, following the data
+ * Next character id + placeholder name for a nation, following the data
  * convention `c<NN><KK>` / "Character NN-KK" (NN = nation number from "nNN").
+ * Numbers are monotonic per nation (GameState.characterSeq, falling back to the
+ * highest existing KK), so ids of retired/dead characters are never reused.
+ * Pure: call reserveCharacterIdentity to also advance the counter.
  */
-export function nextCharacterIdentity(state: GameState, nationId: NationId): { id: CharacterId; name: string } {
+export function nextCharacterIdentity(state: GameState, nationId: NationId): { id: CharacterId; name: string; k: number } {
   const m = /^n(\d+)$/.exec(nationId);
   const nn = m ? m[1]! : nationId;
   const prefix = m ? `c${nn}` : `c${nationId}-`;
-  for (let k = 1; ; k++) {
+  let max = state.characterSeq?.[nationId] ?? 0;
+  for (const id of Object.keys(state.characters)) {
+    if (!id.startsWith(prefix)) continue;
+    const rest = id.slice(prefix.length);
+    if (/^\d+$/.test(rest)) max = Math.max(max, Number(rest));
+  }
+  for (let k = max + 1; ; k++) {
     const kk = String(k).padStart(2, '0');
     const id = `${prefix}${kk}`;
-    if (!(id in state.characters)) return { id, name: `Character ${nn}-${kk}` };
+    if (!(id in state.characters)) return { id, name: `Character ${nn}-${kk}`, k };
   }
+}
+
+/** nextCharacterIdentity + record the number in GameState.characterSeq. */
+export function reserveCharacterIdentity(state: GameState, nationId: NationId): { id: CharacterId; name: string } {
+  const r = nextCharacterIdentity(state, nationId);
+  (state.characterSeq ??= {})[nationId] = r.k;
+  return { id: r.id, name: r.name };
 }
 
 const SCRATCH_NAMED = (nationId: NationId): string => `admin.named.${nationId}`;
@@ -115,7 +131,7 @@ const nameCharacter: OrderDefinition = {
   execute(ctx, order) {
     const pc = ctx.state.pcs[str(order.params.pcId)]!;
     const rank = str(order.params.rank) as RankKind;
-    const { id, name } = nextCharacterIdentity(ctx.state, ctx.nationId);
+    const { id, name } = reserveCharacterIdentity(ctx.state, ctx.nationId);
     const ranks = { command: 0, agent: 0, emissary: 0, mage: 0 };
     ranks[rank] = ctx.rules.characters.newCharacterRank;
     const c: Character = {
@@ -162,6 +178,9 @@ const retireCharacter: OrderDefinition = {
       const art = ctx.state.artifacts[aid];
       if (art) art.location = { kind: 'hex', hex: c.hex };
     }
+    // remember the highest number in use so the retired id is never issued again
+    const seq = (ctx.state.characterSeq ??= {});
+    seq[c.nationId] = Math.max(seq[c.nationId] ?? 0, nextCharacterIdentity(ctx.state, c.nationId).k - 1);
     delete ctx.state.characters[c.id];
     return { success: true, text: `${c.name} retires.`, hexes: [c.hex], data: { retiredCharacterId: c.id } };
   },

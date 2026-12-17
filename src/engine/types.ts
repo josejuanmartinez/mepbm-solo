@@ -144,6 +144,12 @@ export interface Nation {
    * still uncommitted). The commitment mechanic is implemented by a later feature.
    */
   committedAlliance?: CommittedAlliance;
+  /**
+   * Uncommitted neutrals only: accumulated pressure toward each side (emissary
+   * diplomacy and relations). The nation commits when a side reaches
+   * rules.emissary.diplomacy.commitThreshold (see orders/ranks.ts).
+   */
+  commitment?: Partial<Record<CommittedAlliance, number>>;
   /** Bot difficulty / personality hints (ignored for the player). */
   ai?: { personality: 'aggressive' | 'balanced' | 'economic'; difficulty: 'easy' | 'normal' | 'hard' };
 }
@@ -180,6 +186,16 @@ export interface Character {
   armyId?: ArmyId;
   /** Turn the character entered play. */
   createdTurn: number;
+  /** Temporary effects from spells (active while state.turn <= untilTurn). */
+  buffs?: CharacterBuff[];
+}
+
+/** A temporary set of effects on a character (e.g. from a spell). */
+export interface CharacterBuff {
+  effects: Effect[];
+  /** Last turn the buff applies. */
+  untilTurn: number;
+  spellId?: SpellId;
 }
 
 // ---------------------------------------------------------------------------
@@ -462,10 +478,13 @@ export interface TurnReport {
 export interface IntelSnapshot {
   turn: number;
   hex: HexId;
+  /** How it was learned. */
+  source?: 'scout' | 'magic' | 'sight';
   terrain?: Terrain;
-  pc?: Pick<PopulationCenter, 'id' | 'name' | 'nationId' | 'size' | 'fortification'>;
+  pc?: Pick<PopulationCenter, 'id' | 'name' | 'nationId' | 'size' | 'fortification'> &
+    Partial<Pick<PopulationCenter, 'loyalty' | 'hidden' | 'capital' | 'docks'>>;
   armies?: { id: ArmyId; nationId: NationId; approxTroops: number }[];
-  characters?: { id: CharacterId; nationId: NationId; name: string }[];
+  characters?: { id: CharacterId; nationId: NationId; name: string; hidden?: boolean }[];
 }
 
 /** Per-nation intel: hexId -> latest snapshot. */
@@ -526,6 +545,11 @@ export interface GameState {
   history: TurnReport[];
   /** Counter for generating new unique ids (characters, armies...). */
   nextId: number;
+  /**
+   * Highest character number (KK in cNNKK) ever issued per nation, so ids of
+   * retired/dead characters are never reused. Optional for older saves.
+   */
+  characterSeq?: Record<NationId, number>;
   /** Shared resource market (all nations trade with it). */
   market: MarketState;
   gameOver?: GameOver;
@@ -756,8 +780,12 @@ export interface CharacterRules {
   /** Experience gained per successful order, by rank kind. */
   xpPerSuccess: Record<RankKind, number>;
   maxRank: Percent;
-  /** Health regained per turn when not acting. */
+  /** Health regained per turn when not acting (issued no order). */
   healPerTurn: number;
+  /** Health regained per turn by a character who issued orders. */
+  healPerTurnActive: number;
+  /** Extra health per turn for a character resting at a PC of its own nation. */
+  healAtOwnPcBonus: number;
   /** Gold cost to name a new character. */
   nameCost: number;
   /** Rank (in the chosen class) a newly named character starts with. */
@@ -833,6 +861,101 @@ export interface SetupRules {
   spellSuccessBase: Percent;
 }
 
+/** Success odds of a character action: chance = base + rank * rankFactor - difficulty (clamped). */
+export interface ActionOdds {
+  /** Minimum (base) rank needed to issue the order. */
+  minRank: Percent;
+  /** Base success chance in percent. */
+  base: number;
+}
+
+/** Emissary orders (phase "emissary"), see orders/emissary.ts. */
+export interface EmissaryRules {
+  /** Percent chance per point of effective emissary rank. */
+  rankFactor: number;
+  minChance: Percent;
+  maxChance: Percent;
+  /** Chance that the owner of a foreign PC notices a failed attempt. */
+  detectPercent: Percent;
+  /** Difficulty (percent) by PC size / fortification. */
+  sizeDifficulty: Record<PcSize, number>;
+  fortificationDifficulty: Record<Fortification, number>;
+  /** Own PC: +ownBonus; foreign: -loyalty*loyaltyFactor - size - fortification. Change = gainBase + rank*gainPerRank. */
+  influence: ActionOdds & { ownBonus: number; loyaltyFactor: number; gainBase: number; gainPerRank: number; maxLoyalty: Percent };
+  /** Take a foreign/independent PC with loyalty <= maxLoyalty. */
+  take: ActionOdds & { maxLoyalty: Percent; loyaltyFactor: number; newLoyalty: Percent; allowCapital: boolean; garrisonBlocks: boolean };
+  /** Found a camp on an empty land hex. */
+  camp: ActionOdds & { cost: number; terrains: Terrain[]; loyalty: Percent; minPcDistance: number };
+  /** Grow an own PC one size; cost[size] = gold to grow from that size. */
+  improve: ActionOdds & { minLoyalty: Percent; cost: Record<PcSize, number> };
+  /** Raise fortification one level; cost[level] = gold to build that level; maxBySize caps it. */
+  fortify: ActionOdds & { minLoyalty: Percent; cost: Record<Fortification, number>; maxBySize: Record<PcSize, Fortification> };
+  dismantle: ActionOdds;
+  /** Recruit a foreign character: -targetRankFactor * target's highest rank, reduced by protection. */
+  recruit: ActionOdds & { targetRankFactor: number };
+  /** Diplomacy toward an uncommitted neutral nation. */
+  diplomacy: ActionOdds & { gainBase: number; gainPerRank: number; relationWeight: number; commitThreshold: number; commitMargin: number };
+}
+
+/** One agent action: odds plus the chance of being caught on failure. */
+export type AgentAction = ActionOdds & { caughtPercent: Percent };
+
+/** Agent orders (phase "agent"), see orders/agent.ts. */
+export interface AgentRules {
+  rankFactor: number;
+  /** Percent per point of effective stealth. */
+  stealthFactor: number;
+  /** Bonus for agents acting while hidden. */
+  hiddenBonus: number;
+  minChance: Percent;
+  maxChance: Percent;
+  /** Hostile actions need the issuer's relation toward the victim nation <= this. */
+  maxTargetRelation: number;
+  /** Difficulty per point of the target character's effective agent rank. */
+  targetAgentFactor: number;
+  /** Difficulty per point of PC loyalty. */
+  pcLoyaltyFactor: number;
+  fortificationDifficulty: Record<Fortification, number>;
+  /** Difficulty per point of agent rank of each enemy guard in the hex; extra caught chance if guarded. */
+  guardFactor: number;
+  guardCaughtBonus: Percent;
+  /** A caught agent is killed with this chance, else taken captive (killed if there is no captor). */
+  caughtKillPercent: Percent;
+  /** Chance the victim notices an uncaught failed attempt. */
+  detectPercent: Percent;
+  /** Captives taken by agents are moved to the captor's capital. */
+  captivesToCapital: boolean;
+  scoutHex: AgentAction & { range: number };
+  scoutArea: AgentAction & { range: number };
+  scoutCharacter: AgentAction & { range: number };
+  scoutPc: AgentAction & { range: number };
+  steal: AgentAction & { goldPercent: Percent; maxGoldBySize: Record<PcSize, number> };
+  sabotageFortification: AgentAction;
+  sabotageBridge: AgentAction;
+  assassinate: AgentAction;
+  kidnap: AgentAction;
+  rescue: AgentAction;
+  guard: { minRank: Percent };
+  hide: AgentAction;
+}
+
+/** Mage orders (phase "mage"), see orders/magic.ts. */
+export interface MagicRules {
+  /** Cast chance = successBase + (effective rank - required) * rankFactor. */
+  rankFactor: number;
+  minChance: Percent;
+  maxChance: Percent;
+  /** Max distance (hexes) to a spell's character/PC/army target. */
+  targetRange: number;
+  /** Turns a spell buff lasts (1 = only the casting turn). */
+  buffDuration: number;
+  research: ActionOdds & { rankFactor: number; sameSchoolBonus: number; costGold: number };
+  locate: ActionOdds & { rankFactor: number };
+  maxArtifactsPerCharacter: number;
+  /** revealHidden also strips hidden status from revealed foreign characters. */
+  revealExposes: boolean;
+}
+
 export interface RulesConfig {
   version: string;
   movement: MovementRules;
@@ -846,6 +969,9 @@ export interface RulesConfig {
   setup: SetupRules;
   economy: EconomyRules;
   market: MarketRules;
+  emissary: EmissaryRules;
+  agent: AgentRules;
+  magic: MagicRules;
 }
 
 // ---------------------------------------------------------------------------

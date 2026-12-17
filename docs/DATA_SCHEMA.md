@@ -238,8 +238,9 @@ different effect type, so that every effect type below has a working example.
 Replace or extend them with your own. Names go in `data/names.json`.
 
 Both files describe what an item or spell does with the same **effect** objects
-(see "Effects" below). F2 only models and validates effects. Executing them is
-the job of later features (F6 combat, F7 mage/agent orders).
+(see "Effects" below). Artifact effects are passive (`characterEffects` in
+`src/engine/effects.ts`); spell effects are executed generically by `executeEffect`
+when `cast_spell` succeeds (see "How effects execute" below).
 
 ### artifacts.json
 
@@ -314,6 +315,20 @@ out-of-range values.
 | `protection` | `amount`: number >= 0 (percent) | Hostile agent and curse actions against the holder are `amount`% less likely to succeed. | `{"type":"protection","amount":30}` |
 | `grantSpell` | `spellId`: id in spells.json | The holder can cast this spell (mainly for artifacts). | `{"type":"grantSpell","spellId":"s01"}` |
 | `locateArtifact` | none | Learns where an artifact is (the target is chosen in the order). | `{"type":"locateArtifact"}` |
+
+#### How effects execute
+- **Held artifacts (passive):** `rankBonus`, `combatBonus`, `defenseBonus`, `stealthBonus`, `challengeBonus`,
+  `protection` count while held (subject to `usableBy` / `requiredRank`); `grantSpell` lets the holder cast the spell.
+  Other types have no passive meaning.
+- **Spells (`cast_spell`, targets given as order params `characterId`, `pcId`, `armyId`, `hexId`, `nationId`, `artifactId`):**
+  `rankBonus`/`combatBonus`/`defenseBonus`/`stealthBonus`/`challengeBonus`/`protection` become a temporary buff on an own
+  character (default the caster) for `magic.buffDuration` turns; `heal` restores health to an own character; `grantSpell`
+  teaches an own character the spell; `curse` damages a foreign character (its protection lowers the cast chance);
+  `scry` gives an intel snapshot/report for a hex, PC or character within `range` (or an overview of a nation);
+  `revealHidden` snapshots everything within `range` including hidden PCs/characters (with `magic.revealExposes`, hidden
+  foreign characters there lose their hidden status); `teleport` moves the caster to a land hex within `range`;
+  `loyaltyChange` / `moraleChange` change a PC / army within `magic.targetRange`; `locateArtifact` reports where an artifact is.
+  Character, PC and army targets must be within `magic.targetRange` hexes of the caster.
 
 ---
 
@@ -427,9 +442,11 @@ Armies may carry a runtime `tactic` field (set by `set_tactic`); it is not read 
 ### characters
 | Key | Meaning |
 |---|---|
-| `xpPerSuccess` | `{ rank: points }` gained per successful order. |
-| `maxRank` | Rank cap. |
-| `healPerTurn` | Health regained per turn when resting. |
+| `xpPerSuccess` | `{ rank: points }` gained per successful order (applied in phase "ranks"; the rank is the order's `experience`, default its required rank kind; spells/research train the spell's rank kind; attack/recruit/train orders train `command`). |
+| `maxRank` | Rank cap (also for experience gains). |
+| `healPerTurn` | Health regained per turn by a free character that issued no orders. |
+| `healPerTurnActive` | Health regained per turn by a character that issued orders. |
+| `healAtOwnPcBonus` | Extra health per turn when at a PC of its own nation. Captives and the dead do not heal. |
 | `nameCost` | Gold to name a new character. |
 | `newCharacterRank` | Starting rank in the chosen class for a newly named character. |
 | `nameMinPcSize` | Smallest own PC size where a character can be named (e.g. `town`). |
@@ -483,6 +500,57 @@ Then stock moves `stockReversionPercent` of the way to `targetStock` and the new
 | `sellSpreadPercent` | Sellers receive price minus this percent. |
 | `minPriceFactor`, `maxPriceFactor` | Price bounds relative to `basePrice`. |
 
+### Character-action odds (emissary, agent, magic)
+Each action sub-section has `minRank` (base rank needed to issue the order; the order's
+`requiredRank` is built from the shipped value) and `base` (success percent). In general:
+`chance = base + effectiveRank * rankFactor + bonus - difficulty`, rounded and clamped to
+`[minChance, maxChance]`. Effective ranks include artifact and spell `rankBonus`.
+
+### emissary (phase 2, `src/engine/orders/emissary.ts`)
+| Key | Meaning |
+|---|---|
+| `rankFactor`, `minChance`, `maxChance` | Odds per emissary rank point; clamp. |
+| `detectPercent` | Chance that the PC owner / target nation hears of a failed attempt. |
+| `sizeDifficulty`, `fortificationDifficulty` | Difficulty (percent) by PC size / fortification level. |
+| `influence` | `influence_pc`: own PC gets `+ownBonus`; foreign/independent difficulty `loyalty*loyaltyFactor + size + fortification`. Loyalty changes by `gainBase + rank*gainPerRank` (own capped at `maxLoyalty`). |
+| `take` | `take_pc`: only if loyalty <= `maxLoyalty`, not a capital unless `allowCapital`, no owner army in the hex if `garrisonBlocks`. Difficulty `loyalty*loyaltyFactor + size + fortification`. The PC gets `newLoyalty`. |
+| `camp` | `create_camp`: `cost` gold (on success), allowed `terrains`, starting `loyalty`; no PC within `minPcDistance` hexes. New PC id `pc<XXYY>`, placeholder name "Camp XXYY". |
+| `improve` | `improve_pc`: needs loyalty >= `minLoyalty`; `cost[size]` gold to grow from that size (paid on success); difficulty `sizeDifficulty[size]`. |
+| `fortify` | `fortify_pc`: loyalty >= `minLoyalty`; `cost[level]` gold to build that level; `maxBySize[size]` highest level for a PC size; difficulty `fortificationDifficulty[level]`. |
+| `dismantle` | `dismantle_fortification`: lowers the level by one. |
+| `recruit` | `recruit_character`: difficulty `target's highest rank * targetRankFactor`, then reduced by the target's protection; the character limit applies. |
+| `diplomacy` | `diplomacy`: at a PC of an uncommitted neutral; adds `gainBase + rank*gainPerRank` to `Nation.commitment[side]` (side = the issuer's alliance or committed side). Every turn (phase "ranks") each side also adds `relationWeight * Σ (neutral→n + n→neutral)/2` over that side's nations (totals >= 0). A side with >= `commitThreshold` and >= `commitMargin` more than the other wins: `committedAlliance` is set and relations reset to `setup.relations` (same/opposing alliance). |
+
+### agent (phase 3, `src/engine/orders/agent.ts`)
+| Key | Meaning |
+|---|---|
+| `rankFactor`, `stealthFactor`, `hiddenBonus` | Odds per agent rank point, per stealth point (incl. stealthBonus), bonus while hidden. |
+| `minChance`, `maxChance` | Clamp. |
+| `maxTargetRelation` | Hostile actions (steal, sabotage, assassinate, kidnap) need our relation toward the victim <= this. |
+| `targetAgentFactor` | Difficulty per agent rank point of a target character (+ its PC's `fortificationDifficulty` if it stands in an own PC). Protection then reduces the chance by its percent. |
+| `pcLoyaltyFactor`, `fortificationDifficulty` | PC difficulty = `loyalty*pcLoyaltyFactor + fortificationDifficulty[fort]`. |
+| `guardFactor`, `guardCaughtBonus` | Each opposing `guard` in the target hex adds `its agent rank * guardFactor` difficulty; any guard adds `guardCaughtBonus` to the caught chance (and guard nations get the caught report). |
+| `caughtKillPercent` | A caught agent is executed with this chance, else taken captive (executed if there is no captor nation). |
+| `detectPercent` | Chance an uncaught failure is noticed by the victim. |
+| `captivesToCapital` | Kidnapped / captured agents are moved to the captor's capital (rescue happens there). |
+| `scoutHex`, `scoutArea`, `scoutCharacter`, `scoutPc` | `{minRank, base, caughtPercent, range}`. scout_hex sees hidden PCs/characters; scout_area does not. |
+| `steal` | `{minRank, base, caughtPercent, goldPercent, maxGoldBySize}`: steals `goldPercent` of the owner's treasury, capped by PC size. |
+| `sabotageFortification`, `sabotageBridge`, `assassinate`, `kidnap`, `rescue`, `hide` | `{minRank, base, caughtPercent}`. |
+| `guard` | `{minRank}`. |
+Hostages (captives) keep counting toward their own nation's character limit (`limits`).
+
+### magic (phase 4, `src/engine/orders/magic.ts`)
+| Key | Meaning |
+|---|---|
+| `rankFactor` | Cast chance = spell `successBase + (effective rank - required) * rankFactor`. |
+| `minChance`, `maxChance` | Clamp for casting, research and locating. |
+| `targetRange` | Max hexes to a spell's character/PC/army target. |
+| `buffDuration` | Turns a buff spell lasts (counting the casting turn). |
+| `research` | `research_spell`: `{minRank, base, rankFactor (per rank above the spell's requirement), sameSchoolBonus (knows a spell of the same school = research category), costGold (on success)}`. |
+| `locate` | `locate_artifact`: `{minRank, base, rankFactor}`. |
+| `maxArtifactsPerCharacter` | Carry limit for pick_up/transfer. |
+| `revealExposes` | revealHidden strips the hidden status of revealed foreign characters. |
+
 ## orders.json (optional order metadata overrides)
 `data/orders.json` = `{ "orders": { "<code>": { numericCode?, name?, description?, cost?: {gold?}, requiredRank?: {kind, min} | null, disabled? } } }`.
 Overrides the built-in order definitions (`src/engine/orders/`). `numericCode` lets you map your
@@ -490,7 +558,11 @@ own order numbers (orders can then be issued with that number as `code`). Codes 
 `set_tax`, `transfer_gold`, `name_character`, `retire_character`, `set_relation`, `market_buy`, `market_sell`,
 `create_army`, `transfer_command`, `recruit`, `train_troops`, `equip_troops`, `build_ships`, `transfer_troops`,
 `disband_troops`, `pick_up_food`, `drop_food` (phase recruitment), `join_army`, `leave_army`, `move_character`,
-`move_army` (phase movement).
+`move_army` (phase movement), `set_tactic`, `defend`, `attack_army`, `attack_pc`, `challenge` (phase combat),
+`influence_pc`, `take_pc`, `create_camp`, `improve_pc`, `fortify_pc`, `dismantle_fortification`, `recruit_character`,
+`diplomacy` (phase emissary), `guard`, `hide`, `scout_hex`, `scout_area`, `scout_character`, `scout_pc`, `steal_gold`,
+`sabotage_fortification`, `sabotage_bridge`, `assassinate`, `kidnap`, `rescue` (phase agent), `reveal_character` (admin),
+`cast_spell`, `research_spell`, `locate_artifact`, `pick_up_artifact`, `transfer_artifact`, `drop_artifact` (phase mage).
 
 ---
 

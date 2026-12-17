@@ -238,7 +238,7 @@ export function replaceCommander(state: GameState, army: Army, rules: RulesConfi
 }
 
 /** Detach a character from its army; a commander's army gets a new commander if possible. */
-function detach(state: GameState, c: Character, rules: RulesConfig): void {
+export function detachCharacter(state: GameState, c: Character, rules: RulesConfig): void {
   const army = c.armyId ? state.armies[c.armyId] : undefined;
   delete c.armyId;
   if (army && army.commanderId === c.id) replaceCommander(state, army, rules);
@@ -248,13 +248,14 @@ function detach(state: GameState, c: Character, rules: RulesConfig): void {
 export function killCharacter(state: GameState, c: Character, rules: RulesConfig): void {
   c.status = 'dead';
   c.health = 0;
-  detach(state, c, rules);
+  delete c.buffs;
+  detachCharacter(state, c, rules);
 }
 
 export function captureCharacter(state: GameState, c: Character, captor: NationId, rules: RulesConfig): void {
   c.status = 'captive';
   c.captorNationId = captor;
-  detach(state, c, rules);
+  detachCharacter(state, c, rules);
 }
 
 /** Apply damage; returns true if the character died. */

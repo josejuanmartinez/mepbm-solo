@@ -184,6 +184,8 @@
     "xpPerSuccess": { "command": 2, "agent": 3, "emissary": 3, "mage": 3 },
     "maxRank": 100,
     "healPerTurn": 10,
+    "healPerTurnActive": 5,
+    "healAtOwnPcBonus": 5,
     "nameCost": 5000,
     "newCharacterRank": 10,
     "nameMinPcSize": "town"
@@ -228,5 +230,64 @@
     "sellSpreadPercent": 20,
     "minPriceFactor": 0.25,
     "maxPriceFactor": 4
+  },
+  "emissary": {
+    "rankFactor": 0.6,
+    "minChance": 5,
+    "maxChance": 95,
+    "detectPercent": 50,
+    "sizeDifficulty": { "camp": 0, "village": 5, "town": 10, "major_town": 20, "city": 30 },
+    "fortificationDifficulty": { "none": 0, "tower": 5, "fort": 10, "castle": 15, "keep": 20, "citadel": 25 },
+    "influence": { "minRank": 10, "base": 30, "ownBonus": 30, "loyaltyFactor": 0.5, "gainBase": 5, "gainPerRank": 0.1, "maxLoyalty": 100 },
+    "take": { "minRank": 20, "base": 40, "maxLoyalty": 35, "loyaltyFactor": 1, "newLoyalty": 40, "allowCapital": false, "garrisonBlocks": true },
+    "camp": { "minRank": 10, "base": 60, "cost": 1000, "terrains": ["coast", "plains", "forest", "hills", "swamp", "desert", "wasteland"], "loyalty": 50, "minPcDistance": 1 },
+    "improve": { "minRank": 20, "base": 50, "minLoyalty": 40, "cost": { "camp": 2000, "village": 4000, "town": 8000, "major_town": 15000, "city": 0 } },
+    "fortify": {
+      "minRank": 20, "base": 60, "minLoyalty": 30,
+      "cost": { "none": 0, "tower": 1500, "fort": 3000, "castle": 6000, "keep": 10000, "citadel": 16000 },
+      "maxBySize": { "camp": "tower", "village": "fort", "town": "castle", "major_town": "keep", "city": "citadel" }
+    },
+    "dismantle": { "minRank": 10, "base": 80 },
+    "recruit": { "minRank": 40, "base": 10, "targetRankFactor": 0.5 },
+    "diplomacy": { "minRank": 20, "base": 50, "gainBase": 5, "gainPerRank": 0.1, "relationWeight": 1, "commitThreshold": 100, "commitMargin": 20 }
+  },
+  "agent": {
+    "rankFactor": 0.6,
+    "stealthFactor": 1,
+    "hiddenBonus": 10,
+    "minChance": 3,
+    "maxChance": 95,
+    "maxTargetRelation": 0,
+    "targetAgentFactor": 0.4,
+    "pcLoyaltyFactor": 0.2,
+    "fortificationDifficulty": { "none": 0, "tower": 5, "fort": 10, "castle": 15, "keep": 20, "citadel": 25 },
+    "guardFactor": 0.4,
+    "guardCaughtBonus": 20,
+    "caughtKillPercent": 50,
+    "detectPercent": 50,
+    "captivesToCapital": true,
+    "scoutHex": { "minRank": 10, "base": 70, "caughtPercent": 0, "range": 3 },
+    "scoutArea": { "minRank": 10, "base": 60, "caughtPercent": 0, "range": 1 },
+    "scoutCharacter": { "minRank": 15, "base": 50, "caughtPercent": 15, "range": 2 },
+    "scoutPc": { "minRank": 10, "base": 60, "caughtPercent": 10, "range": 2 },
+    "steal": { "minRank": 20, "base": 35, "caughtPercent": 40, "goldPercent": 10, "maxGoldBySize": { "camp": 500, "village": 1000, "town": 2500, "major_town": 4000, "city": 6000 } },
+    "sabotageFortification": { "minRank": 25, "base": 30, "caughtPercent": 40 },
+    "sabotageBridge": { "minRank": 20, "base": 45, "caughtPercent": 25 },
+    "assassinate": { "minRank": 40, "base": 25, "caughtPercent": 50 },
+    "kidnap": { "minRank": 40, "base": 20, "caughtPercent": 50 },
+    "rescue": { "minRank": 30, "base": 35, "caughtPercent": 40 },
+    "guard": { "minRank": 10 },
+    "hide": { "minRank": 20, "base": 70, "caughtPercent": 0 }
+  },
+  "magic": {
+    "rankFactor": 0.5,
+    "minChance": 5,
+    "maxChance": 95,
+    "targetRange": 2,
+    "buffDuration": 2,
+    "research": { "minRank": 10, "base": 40, "rankFactor": 0.5, "sameSchoolBonus": 15, "costGold": 1000 },
+    "locate": { "minRank": 20, "base": 40, "rankFactor": 0.5 },
+    "maxArtifactsPerCharacter": 6,
+    "revealExposes": true
   }
 }

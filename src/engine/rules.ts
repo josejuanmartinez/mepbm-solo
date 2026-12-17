@@ -16,7 +16,7 @@ export function validateRules(raw: unknown): RulesConfig {
   const obj = (v: unknown): boolean => typeof v === 'object' && v !== null;
 
   need('version', typeof r?.version === 'string');
-  for (const section of ['movement', 'production', 'troops', 'command', 'combat', 'limits', 'characters', 'visibility', 'setup', 'economy', 'market']) {
+  for (const section of ['movement', 'production', 'troops', 'command', 'combat', 'limits', 'characters', 'visibility', 'setup', 'economy', 'market', 'emissary', 'agent', 'magic']) {
     need(section, obj(r?.[section]));
   }
   if (errors.length === 0) {
@@ -137,6 +137,50 @@ export function validateRules(raw: unknown): RulesConfig {
       need(`market.${k}`, isNum(m[k]));
     }
     need('market.maxPriceFactor', isNum(m.maxPriceFactor) && m.maxPriceFactor >= m.minPriceFactor && m.minPriceFactor > 0);
+    for (const k of ['healPerTurnActive', 'healAtOwnPcBonus', 'healPerTurn', 'maxRank']) need(`characters.${k}`, isNum(r.characters[k]));
+    const nums = (path: string, o: any, keys: readonly string[]): void => {
+      for (const k of keys) need(`${path}.${k}`, isNum(o?.[k]));
+    };
+    const bools = (path: string, o: any, keys: readonly string[]): void => {
+      for (const k of keys) need(`${path}.${k}`, typeof o?.[k] === 'boolean');
+    };
+    const table = (path: string, o: any, keys: readonly string[]): void => nums(path, o, keys);
+    const odds = ['minRank', 'base'];
+    const em = r.emissary;
+    nums('emissary', em, ['rankFactor', 'minChance', 'maxChance', 'detectPercent']);
+    table('emissary.sizeDifficulty', em.sizeDifficulty, PC_SIZES);
+    table('emissary.fortificationDifficulty', em.fortificationDifficulty, FORTIFICATIONS);
+    nums('emissary.influence', em.influence, [...odds, 'ownBonus', 'loyaltyFactor', 'gainBase', 'gainPerRank', 'maxLoyalty']);
+    nums('emissary.take', em.take, [...odds, 'maxLoyalty', 'loyaltyFactor', 'newLoyalty']);
+    bools('emissary.take', em.take, ['allowCapital', 'garrisonBlocks']);
+    nums('emissary.camp', em.camp, [...odds, 'cost', 'loyalty', 'minPcDistance']);
+    need('emissary.camp.terrains', Array.isArray(em.camp?.terrains) && em.camp.terrains.every((t: unknown) => (TERRAINS as readonly unknown[]).includes(t)));
+    nums('emissary.improve', em.improve, [...odds, 'minLoyalty']);
+    table('emissary.improve.cost', em.improve?.cost, PC_SIZES);
+    nums('emissary.fortify', em.fortify, [...odds, 'minLoyalty']);
+    table('emissary.fortify.cost', em.fortify?.cost, FORTIFICATIONS);
+    for (const s of PC_SIZES) need(`emissary.fortify.maxBySize.${s}`, (FORTIFICATIONS as readonly unknown[]).includes(em.fortify?.maxBySize?.[s]));
+    nums('emissary.dismantle', em.dismantle, odds);
+    nums('emissary.recruit', em.recruit, [...odds, 'targetRankFactor']);
+    nums('emissary.diplomacy', em.diplomacy, [...odds, 'gainBase', 'gainPerRank', 'relationWeight', 'commitThreshold', 'commitMargin']);
+    const ag = r.agent;
+    nums('agent', ag, [
+      'rankFactor', 'stealthFactor', 'hiddenBonus', 'minChance', 'maxChance', 'maxTargetRelation', 'targetAgentFactor', 'pcLoyaltyFactor',
+      'guardFactor', 'guardCaughtBonus', 'caughtKillPercent', 'detectPercent',
+    ]);
+    bools('agent', ag, ['captivesToCapital']);
+    table('agent.fortificationDifficulty', ag.fortificationDifficulty, FORTIFICATIONS);
+    const agentAction = [...odds, 'caughtPercent'];
+    for (const k of ['scoutHex', 'scoutArea', 'scoutCharacter', 'scoutPc']) nums(`agent.${k}`, ag[k], [...agentAction, 'range']);
+    for (const k of ['sabotageFortification', 'sabotageBridge', 'assassinate', 'kidnap', 'rescue', 'hide']) nums(`agent.${k}`, ag[k], agentAction);
+    nums('agent.steal', ag.steal, [...agentAction, 'goldPercent']);
+    table('agent.steal.maxGoldBySize', ag.steal?.maxGoldBySize, PC_SIZES);
+    nums('agent.guard', ag.guard, ['minRank']);
+    const mg = r.magic;
+    nums('magic', mg, ['rankFactor', 'minChance', 'maxChance', 'targetRange', 'buffDuration', 'maxArtifactsPerCharacter']);
+    bools('magic', mg, ['revealExposes']);
+    nums('magic.research', mg.research, [...odds, 'rankFactor', 'sameSchoolBonus', 'costGold']);
+    nums('magic.locate', mg.locate, [...odds, 'rankFactor']);
   }
   if (errors.length > 0) throw new Error(`Invalid rules config; bad/missing: ${errors.join(', ')}`);
   return raw as RulesConfig;
