@@ -3,7 +3,7 @@
  * Vite, read natively by Vitest). Use `validateRules` for user-supplied rule sets.
  */
 import rulesJson from '../../data/rules.json';
-import { FORTIFICATIONS, PC_SIZES, RANK_KINDS, RESOURCE_KINDS, TERRAINS, TROOP_TYPES, type RulesConfig } from './types';
+import { FORTIFICATIONS, PC_SIZES, RANK_KINDS, RESOURCE_KINDS, TACTICS, TERRAINS, TROOP_TYPES, type RulesConfig } from './types';
 
 /** Throws an Error listing every missing/invalid key. Returns the input typed. */
 export function validateRules(raw: unknown): RulesConfig {
@@ -62,6 +62,40 @@ export function validateRules(raw: unknown): RulesConfig {
       need(`troops.upkeep.${t}`, isNum(r.troops.upkeep?.[t]?.gold) && isNum(r.troops.upkeep?.[t]?.food));
       need(`combat.attack.${t}`, isNum(r.combat.attack?.[t]));
       need(`combat.defense.${t}`, isNum(r.combat.defense?.[t]));
+    }
+    const cb = r.combat;
+    for (const k of [
+      'trainingWeight', 'weaponsWeight', 'armorWeight', 'pcLoyaltyFactor', 'moraleFactor', 'commandFactor', 'defendBonusPercent',
+      'randomMinPercent', 'randomMaxPercent', 'loserCasualties', 'winnerCasualties', 'minCasualties', 'maxCasualties', 'annihilationRatio',
+      'moraleLossLoser', 'moraleGainWinner', 'routMorale', 'commanderRisk', 'winnerCharacterRisk', 'destroyedCharacterRisk',
+      'characterKillPercent', 'characterCapturePercent', 'woundMin', 'woundMax', 'attackMaxRelation', 'allyMinRelation', 'pcCaptureRatio',
+      'pcFortDamage', 'capturedLoyalty', 'razeLoyaltyLoss', 'capitalLossGoldPercent', 'capitalLossLoyalty',
+    ]) {
+      need(`combat.${k}`, isNum(cb[k]));
+    }
+    need('combat.randomMaxPercent', isNum(cb.randomMaxPercent) && cb.randomMaxPercent >= cb.randomMinPercent && cb.randomMinPercent > 0);
+    need('combat.woundMax', isNum(cb.woundMax) && cb.woundMax >= cb.woundMin);
+    need('combat.terrainModifiers', obj(cb.terrainModifiers));
+    need('combat.terrainDefense', obj(cb.terrainDefense));
+    for (const f of FORTIFICATIONS) {
+      need(`combat.fortification.${f}`, isNum(cb.fortification?.[f]));
+      need(`combat.fortificationDefensePercent.${f}`, isNum(cb.fortificationDefensePercent?.[f]));
+    }
+    for (const s of PC_SIZES) need(`combat.pcSizeDefense.${s}`, isNum(cb.pcSizeDefense?.[s]));
+    const isTactic = (v: unknown): boolean => (TACTICS as readonly unknown[]).includes(v);
+    need('combat.pcTactic', isTactic(cb.pcTactic));
+    need('combat.tactics.default', isTactic(cb.tactics?.default));
+    for (const a of TACTICS) {
+      need(`combat.tactics.casualtyModifier.${a}`, isNum(cb.tactics?.casualtyModifier?.[a]));
+      for (const b of TACTICS) need(`combat.tactics.matrix.${a}.${b}`, isNum(cb.tactics?.matrix?.[a]?.[b]));
+    }
+    need('combat.tactics.terrain', obj(cb.tactics?.terrain));
+    const ch = cb.challenge;
+    for (const k of [
+      'commandWeight', 'agentWeight', 'combatBonusWeight', 'healthWeight', 'randomMinPercent', 'randomMaxPercent', 'killRatio', 'killPercent',
+      'woundMin', 'woundMax', 'winnerWoundMin', 'winnerWoundMax',
+    ]) {
+      need(`combat.challenge.${k}`, isNum(ch?.[k]));
     }
     for (const k of RANK_KINDS) need(`characters.xpPerSuccess.${k}`, isNum(r.characters.xpPerSuccess?.[k]));
     for (const k of ['maxCharactersPerNation', 'ordersPerCharacter', 'championOrdersPerCharacter', 'maxNewCharactersPerTurn']) {

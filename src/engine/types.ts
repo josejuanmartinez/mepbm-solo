@@ -215,6 +215,8 @@ export interface Army {
   food: number;
   /** Ships (if any): army can move by sea. */
   navy?: { warships: number; transports: number };
+  /** Standing battle tactic (set_tactic order); rules.combat.tactics.default when unset. */
+  tactic?: Tactic;
 }
 
 // ---------------------------------------------------------------------------
@@ -630,22 +632,109 @@ export interface TroopRules {
   maxRecruitBySize: Record<PcSize, number>;
 }
 
+/** Duel (character challenge) tuning, rules.combat.challenge. */
+export interface ChallengeRules {
+  /** Duel value = challenge + challengeBonus effects + combatBonus effects * combatBonusWeight + command * commandWeight + agent * agentWeight. */
+  commandWeight: number;
+  agentWeight: number;
+  combatBonusWeight: number;
+  /** Health scaling: value *= (1 - healthWeight) + healthWeight * health / 100. */
+  healthWeight: number;
+  /** Random factor range (percent) applied to each duellist's value. */
+  randomMinPercent: Percent;
+  randomMaxPercent: Percent;
+  /** Loser dies if the winner's value >= loser's * killRatio; otherwise dies with killPercent chance, else is wounded. */
+  killRatio: number;
+  killPercent: Percent;
+  /** Health lost by the wounded loser / by the winner (random in [min, max]). */
+  woundMin: number;
+  woundMax: number;
+  winnerWoundMin: number;
+  winnerWoundMax: number;
+}
+
 export interface CombatRules {
   /** Base attack/defence per unit type. */
   attack: Record<TroopType, number>;
   defense: Record<TroopType, number>;
-  /** Terrain modifiers (percent) for the defender. */
+  /** Quality weights: factor = 1 + weight * (value - 50) / 100 (training for both; weapons for attack, armor for defence). */
+  trainingWeight: number;
+  weaponsWeight: number;
+  armorWeight: number;
+  /** Percent strength modifier by troop type and terrain of the battle hex (all roles). */
+  terrainModifiers: Partial<Record<TroopType, Partial<Record<Terrain, number>>>>;
+  /** Terrain modifiers (percent) for defending armies. */
   terrainDefense: Partial<Record<Terrain, number>>;
-  /** Fortification defence value. */
+  /** Fortification defence value of a PC (added to its size value). */
   fortification: Record<Fortification, number>;
-  /** Base percent casualties for the loser/winner. */
+  /** Percent defence bonus for defending armies at a PC of their own (or a mutually allied) nation. */
+  fortificationDefensePercent: Record<Fortification, number>;
+  /** Base defence value of a PC by size. */
+  pcSizeDefense: Record<PcSize, number>;
+  /** PC defence multiplier per loyalty point above/below 50: 1 + pcLoyaltyFactor * (loyalty - 50) / 100. */
+  pcLoyaltyFactor: number;
+  /** Tactic the PC itself "uses" in the tactics matrix. */
+  pcTactic: Tactic;
+  /** Percent of army strength per morale point above/below 50. */
+  moraleFactor: number;
+  /** Percent strength per point of the commander's command rank. */
+  commandFactor: number;
+  /** Percent defence bonus for armies with a `defend` order. */
+  defendBonusPercent: number;
+  /** Random factor range (percent) applied to each army's strength. */
+  randomMinPercent: Percent;
+  randomMaxPercent: Percent;
+  tactics: {
+    default: Tactic;
+    /** matrix[own][enemy] = percent strength modifier. */
+    matrix: Record<Tactic, Record<Tactic, number>>;
+    /** Percent change to the user's own casualties. */
+    casualtyModifier: Record<Tactic, number>;
+    /** Tactics that only work in these terrains (else the army fights with `default`). */
+    terrain: Partial<Record<Tactic, Terrain[]>>;
+  };
+  /** Base percent casualties: loser = loserCasualties * ratio, winner = winnerCasualties / ratio (ratio = winner/loser strength), clamped. */
   loserCasualties: Percent;
   winnerCasualties: Percent;
-  /** Percent chance a commander is wounded/killed when on the losing side. */
+  minCasualties: Percent;
+  maxCasualties: Percent;
+  /** At or above this strength ratio the losing side is wiped out. */
+  annihilationRatio: number;
+  moraleLossLoser: number;
+  moraleGainWinner: number;
+  /** Losing armies whose morale falls below this rout (retreat to an adjacent hex or are destroyed). */
+  routMorale: Percent;
+  /** Percent chance that a character with a losing army is hit (wounded/killed/captured). */
   commanderRisk: Percent;
-  /** Percent of army strength contributed per morale point above/below 50. */
-  moraleFactor: number;
+  /** Same for characters with a winning army, and with an army that is destroyed. */
+  winnerCharacterRisk: Percent;
+  destroyedCharacterRisk: Percent;
+  /** When hit: percent killed, percent captured (losers only), the rest wounded. */
+  characterKillPercent: Percent;
+  characterCapturePercent: Percent;
+  woundMin: number;
+  woundMax: number;
+  /** attack_* / challenge need the ordering nation's relation toward the target to be <= this. */
+  attackMaxRelation: number;
+  /** Nations join a battle on the side of a nation they and it both rate >= this. */
+  allyMinRelation: number;
+  /** A PC falls when the assault beats its defence by this ratio and no garrison is left. */
+  pcCaptureRatio: number;
+  /** Fortification levels knocked down by a successful assault. */
+  pcFortDamage: number;
+  /** Loyalty of a captured PC. */
+  capturedLoyalty: Percent;
+  /** Raze: loyalty lost by the PC (its size also drops one level; a razed camp is destroyed). */
+  razeLoyaltyLoss: number;
+  /** When a capital falls: percent of the treasury lost and loyalty lost in every other PC of the nation. */
+  capitalLossGoldPercent: Percent;
+  capitalLossLoyalty: number;
+  challenge: ChallengeRules;
 }
+
+/** Army battle tactics (rules.combat.tactics). */
+export const TACTICS = ['charge', 'standard', 'hold', 'ambush', 'surround', 'hit_and_run'] as const;
+export type Tactic = (typeof TACTICS)[number];
 
 export interface OrderLimits {
   /** Absolute cap on characters per nation (the schedule's highest value). */

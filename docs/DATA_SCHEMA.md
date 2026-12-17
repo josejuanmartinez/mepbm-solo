@@ -376,15 +376,44 @@ unit. At an own PC it eats from the nation's food stock first, otherwise (or for
 its carried `food`. Any shortfall = starvation for that army (`economy.starvationDesertionPercent`,
 `economy.starvationMoraleLoss`). Load/unload carried food with `pick_up_food` / `drop_food`.
 
-### combat
+### combat (`src/engine/combat.ts`, orders in `src/engine/orders/combat.ts`)
+Army strength = sum over stacks of `count * attack|defense[type] * qf(training, trainingWeight) * qf(weapons|armor, weaponsWeight|armorWeight) * (1 + terrainModifiers[type][terrain]/100)`
+with `qf(v, w) = 1 + w * (v - 50) / 100`, then times morale, commander command rank (incl. artifact `rankBonus`),
+artifact `combatBonus` (attackers) / `defenseBonus` (defenders) of the army's characters, defender-only
+`terrainDefense`, `fortificationDefensePercent` (at an own or mutually allied PC) and `defendBonusPercent`
+(`defend` order), the tactics matrix and a random factor. Armies with an attack order use `attack`, all others `defense`.
+
 | Key | Meaning |
 |---|---|
 | `attack`, `defense` | Per troop type, base strength per unit. |
+| `trainingWeight`, `weaponsWeight`, `armorWeight` | Quality weights (see formula). |
+| `terrainModifiers` | `{ troopType: { terrain: percent } }` for every role. |
 | `terrainDefense` | `{ terrain: percent }` defender bonus. |
-| `fortification` | Defence value per fortification level. |
-| `loserCasualties`, `winnerCasualties` | Base casualty percent. |
-| `commanderRisk` | Percent chance a losing commander is wounded or killed. |
+| `fortification` | PC defence value per fortification level (added to `pcSizeDefense`). |
+| `fortificationDefensePercent` | Percent bonus per level for armies defending at an own/allied PC. |
+| `pcSizeDefense` | PC defence value by size. |
+| `pcLoyaltyFactor` | PC defence multiplier `1 + f * (loyalty - 50) / 100`. |
+| `pcTactic` | Tactic a PC counts as in the matrix. |
 | `moraleFactor` | Percent of strength per morale point above or below 50. |
+| `commandFactor` | Percent of strength per point of the commander's command rank. |
+| `defendBonusPercent` | Bonus for armies with a `defend` order. |
+| `randomMinPercent`, `randomMaxPercent` | Random factor range per army (and per PC). |
+| `tactics.default`, `tactics.matrix`, `tactics.casualtyModifier`, `tactics.terrain` | Tactics `charge, standard, hold, ambush, surround, hit_and_run`: default tactic; `matrix[own][enemy]` percent strength modifier (enemy = tactic of the other side's largest army); percent change to the user's own casualties; tactics restricted to terrains (else the default is used). |
+| `loserCasualties`, `winnerCasualties`, `minCasualties`, `maxCasualties` | Loser loses `loserCasualties * ratio` percent, winner `winnerCasualties / ratio` (ratio = winner/loser strength), clamped. |
+| `annihilationRatio` | Ratio at which the losers are wiped out. |
+| `moraleLossLoser`, `moraleGainWinner`, `routMorale` | Morale changes after a battle; losers below `routMorale` rout to an adjacent hex without hostile armies (own PC, then allied armies preferred) or are destroyed if there is none. |
+| `commanderRisk`, `winnerCharacterRisk`, `destroyedCharacterRisk` | Percent chance each character with a losing / winning / destroyed army is hit. |
+| `characterKillPercent`, `characterCapturePercent`, `woundMin`, `woundMax` | When hit: killed, captured (losers only, by the winning side's strongest nation), else wounded by woundMin..woundMax health (0 health = dead). |
+| `attackMaxRelation` | The attacker's relation toward the target nation must be <= this (attack_army with a nation, attack_pc, challenge). `attack_army` without a nation attacks every hostile (movement.hostileRelationMax) army in the hex. |
+| `allyMinRelation` | Nations that rate each other >= this fight on the same side if hostile to the other side. |
+| `pcCaptureRatio` | An assault that beats the PC defence (+ garrison) by this ratio, with no garrison left, takes the PC in phase 8. |
+| `pcFortDamage` | Fortification levels lost on every successful assault. |
+| `capturedLoyalty` | Loyalty of a captured PC. |
+| `razeLoyaltyLoss` | attack_pc mode `raze`: size drops one level (a camp is destroyed) and loyalty drops by this. |
+| `capitalLossGoldPercent`, `capitalLossLoyalty` | When a capital is captured/destroyed: treasury loss, loyalty loss in all the nation's PCs; the largest remaining PC becomes the capital. |
+| `challenge` | Duels: value = `challenge + challengeBonus + combatBonus * combatBonusWeight + command * commandWeight + agent * agentWeight`, times `(1 - healthWeight) + healthWeight * health/100`, times a random `randomMinPercent..randomMaxPercent`. The loser dies if the winner's value >= `killRatio` times his (or with `killPercent` chance), else loses `woundMin..woundMax` health; the winner loses `winnerWoundMin..winnerWoundMax`. |
+
+Armies may carry a runtime `tactic` field (set by `set_tactic`); it is not read from armies.json.
 
 ### limits
 | Key | Meaning |
