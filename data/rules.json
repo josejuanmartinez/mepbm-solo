@@ -8,7 +8,19 @@
     "armyCost": { "sea": null, "coast": 3, "plains": 3, "forest": 5, "hills": 5, "mountains": 10, "swamp": 6, "desert": 5, "wasteland": 4 },
     "roadMultiplier": 0.5,
     "riverCrossingCost": 2,
-    "navalPoints": 3
+    "navalPoints": 3,
+    "cavalryTroopTypes": ["heavyCav", "lightCav"],
+    "slowTroopTypes": ["levies"],
+    "slowArmyPoints": 9,
+    "forcedMarchPercent": 50,
+    "forcedMarchMoraleLoss": 8,
+    "forcedMarchFoodPercent": 100,
+    "hostileRelationMax": -1,
+    "fortPassageMinRelation": 0,
+    "dockAccessMinRelation": 1,
+    "navyPoints": 24,
+    "transportCapacity": 100,
+    "coastLanding": true
   },
   "production": {
     "goldBySize": { "camp": 100, "village": 250, "town": 500, "major_town": 900, "city": 1500 },
@@ -50,6 +62,35 @@
     },
     "maxRecruitBySize": { "camp": 0, "village": 100, "town": 300, "major_town": 600, "city": 1000 }
   },
+  "command": {
+    "minCommandRank": 10,
+    "createArmyMinPcSize": "village",
+    "recruitStats": {
+      "heavyCav": { "training": 20, "weapons": 30, "armor": 30 },
+      "lightCav": { "training": 15, "weapons": 20, "armor": 15 },
+      "heavyInf": { "training": 15, "weapons": 25, "armor": 30 },
+      "lightInf": { "training": 10, "weapons": 15, "armor": 10 },
+      "archers": { "training": 15, "weapons": 20, "armor": 10 },
+      "levies": { "training": 0, "weapons": 5, "armor": 0 }
+    },
+    "trainGain": 10,
+    "trainMax": 80,
+    "trainCostGold": 1,
+    "equipGain": 10,
+    "equipMax": 100,
+    "equipCost": {
+      "weapons": { "gold": 2, "ore": 1 },
+      "armor": { "gold": 2, "ore": 1, "leather": 1 }
+    },
+    "shipCost": {
+      "warships": { "gold": 400, "timber": 60 },
+      "transports": { "gold": 200, "timber": 40 }
+    },
+    "maxShipsByDocks": { "none": 0, "port": 3, "harbor": 6 },
+    "foodCarryPerTroop": 10,
+    "fedMoraleGain": 2,
+    "fedMoraleCap": 80
+  },
   "combat": {
     "attack": { "heavyCav": 12, "lightCav": 7, "heavyInf": 8, "lightInf": 4, "archers": 5, "levies": 2 },
     "defense": { "heavyCav": 10, "lightCav": 5, "heavyInf": 10, "lightInf": 4, "archers": 3, "levies": 2 },
@@ -84,7 +125,8 @@
   "visibility": {
     "characterSight": 1,
     "armySight": 1,
-    "pcSight": { "camp": 1, "village": 1, "town": 2, "major_town": 2, "city": 3 }
+    "pcSight": { "camp": 1, "village": 1, "town": 2, "major_town": 2, "city": 3 },
+    "armyEstimateRounding": 50
   },
   "setup": {
     "relations": { "sameAlliance": 2, "opposingAlliance": -2, "withNeutral": 0, "neutralToNeutral": 0 },

@@ -5,7 +5,8 @@
  * Economy phase pipeline (phase "economy"):
  *   1. market_buy / market_sell orders (RNG-shuffled; buying is limited by market stock)
  *   2. handler "economy.upkeep" (after, priority 0): per nation — tax loyalty drift,
- *      PC production + taxes, upkeep, insolvency/starvation consequences, summary report
+ *      PC production + taxes, gold upkeep, insolvency consequences, summary report
+ *      (army food/starvation is the "command.supply" handler, priority 10, orders/command.ts)
  *   3. handler "economy.market" (after, priority 100): market stock reversion + new prices
  */
 import { buyCost, sellProceeds, updateMarket } from './market';
@@ -57,7 +58,6 @@ export function nationIncome(state: GameState, nationId: NationId, rules: RulesC
 
 export interface NationUpkeep {
   gold: number;
-  food: number;
   characters: number;
   armies: number;
   navy: number;
@@ -65,11 +65,12 @@ export interface NationUpkeep {
 }
 
 /**
- * Per-turn upkeep: characters (active/hidden, already in play — not those named
- * this turn), troops (gold+food), ships, PC fortifications.
+ * Per-turn gold upkeep: characters (active/hidden, already in play — not those
+ * named this turn), troops, ships, PC fortifications. Troop FOOD is not part of
+ * it: armies eat carried food / stores at own PCs (orders/command.ts runArmySupply).
  */
 export function nationUpkeep(state: GameState, nationId: NationId, rules: RulesConfig): NationUpkeep {
-  const u: NationUpkeep = { gold: 0, food: 0, characters: 0, armies: 0, navy: 0, fortifications: 0 };
+  const u: NationUpkeep = { gold: 0, characters: 0, armies: 0, navy: 0, fortifications: 0 };
   for (const c of Object.values(state.characters)) {
     if (c.nationId === nationId && (c.status === 'active' || c.status === 'hidden') && c.createdTurn <= state.turn) {
       u.characters += rules.economy.characterUpkeep;
@@ -79,7 +80,6 @@ export function nationUpkeep(state: GameState, nationId: NationId, rules: RulesC
     for (const t of TROOP_TYPES) {
       const n = a.troops[t]?.count ?? 0;
       u.armies += n * rules.troops.upkeep[t].gold;
-      u.food += n * rules.troops.upkeep[t].food;
     }
     if (a.navy) u.navy += a.navy.warships * rules.economy.navyUpkeep.warships + a.navy.transports * rules.economy.navyUpkeep.transports;
   }
@@ -135,7 +135,6 @@ export function runNationEconomy(ctx: TurnContext, nationId: NationId): void {
 
   const upkeep = nationUpkeep(state, nationId, rules);
   nation.gold -= upkeep.gold;
-  nation.resources.food -= upkeep.food;
 
   const e = rules.economy;
   const armies = ownedArmies(state, nationId);
@@ -155,27 +154,9 @@ export function runNationEconomy(ctx: TurnContext, nationId: NationId): void {
       data: { insolvent: true, deficit, deserted: lost },
     });
   }
-  if (nation.resources.food < 0) {
-    const shortfall = -nation.resources.food;
-    nation.resources.food = 0;
-    let lost = 0;
-    for (const pc of pcs) pc.loyalty = clampPct(pc.loyalty - e.starvationLoyaltyLoss);
-    for (const a of armies) {
-      lost += desert(a, e.starvationDesertionPercent);
-      a.morale = clampPct(a.morale - e.starvationMoraleLoss);
-    }
-    ctx.report(nationId, {
-      category: 'economy',
-      text: `Food stores ran out (short ${shortfall} food): troops starve, ${lost} deserted; PC loyalty -${e.starvationLoyaltyLoss}.`,
-      hexes: armies.map((a) => a.hex),
-      data: { starving: true, shortfall, deserted: lost },
-    });
-  }
-
   const data: Record<string, number> = {
     incomeGold: income.gold,
     upkeepGold: upkeep.gold,
-    upkeepFood: upkeep.food,
     upkeepCharacters: upkeep.characters,
     upkeepArmies: upkeep.armies,
     upkeepNavy: upkeep.navy,
@@ -193,7 +174,7 @@ export function runNationEconomy(ctx: TurnContext, nationId: NationId): void {
     category: 'economy',
     text:
       `Income ${income.gold} gold${res.length ? `, ${res.join(', ')}` : ''} from ${pcs.length} PCs at ${nation.taxRate}% tax. ` +
-      `Upkeep ${upkeep.gold} gold, ${upkeep.food} food. Treasury ${nation.gold} gold.`,
+      `Upkeep ${upkeep.gold} gold. Treasury ${nation.gold} gold.`,
     data,
   });
 }

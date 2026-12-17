@@ -9,14 +9,18 @@ import ordersJson from '../../../data/orders.json';
 import { economyModule } from '../economy';
 import type { OrdersFile } from '../types';
 import { adminModule } from './admin';
+import { commandModule } from './command';
+import { movementModule } from './movement';
 import { OrderRegistry, type EngineModule } from './registry';
 
 export * from './registry';
 export * from './validate';
 export { adminModule, countedCharacters, nextCharacterIdentity, relationLabel } from './admin';
+export { commandModule, dissolveEmptyArmies, recruitCost, runArmySupply, supplyArmy } from './command';
+export { movementModule, resolveArmyMovement, type MoveIntent } from './movement';
 
 /** Modules registered by default, in registration order. */
-export const BUILTIN_MODULES: readonly EngineModule[] = [adminModule, economyModule];
+export const BUILTIN_MODULES: readonly EngineModule[] = [adminModule, commandModule, movementModule, economyModule];
 
 export const ORDER_OVERRIDES: OrdersFile = ordersJson as unknown as OrdersFile;
 

@@ -16,7 +16,7 @@ export function validateRules(raw: unknown): RulesConfig {
   const obj = (v: unknown): boolean => typeof v === 'object' && v !== null;
 
   need('version', typeof r?.version === 'string');
-  for (const section of ['movement', 'production', 'troops', 'combat', 'limits', 'characters', 'visibility', 'setup', 'economy', 'market']) {
+  for (const section of ['movement', 'production', 'troops', 'command', 'combat', 'limits', 'characters', 'visibility', 'setup', 'economy', 'market']) {
     need(section, obj(r?.[section]));
   }
   if (errors.length === 0) {
@@ -26,9 +26,31 @@ export function validateRules(raw: unknown): RulesConfig {
       need(`movement.characterCost.${t}`, c === null || isNum(c));
       need(`movement.armyCost.${t}`, a === null || isNum(a));
     }
-    for (const k of ['characterPoints', 'armyPoints', 'cavalryArmyPoints', 'roadMultiplier', 'riverCrossingCost', 'navalPoints']) {
+    for (const k of [
+      'characterPoints', 'armyPoints', 'cavalryArmyPoints', 'roadMultiplier', 'riverCrossingCost', 'navalPoints', 'slowArmyPoints',
+      'forcedMarchPercent', 'forcedMarchMoraleLoss', 'forcedMarchFoodPercent', 'hostileRelationMax', 'fortPassageMinRelation',
+      'dockAccessMinRelation', 'navyPoints', 'transportCapacity',
+    ]) {
       need(`movement.${k}`, isNum(r.movement[k]));
     }
+    need('movement.navalPoints', isNum(r.movement.navalPoints) && r.movement.navalPoints > 0);
+    const troopList = (v: unknown): boolean => Array.isArray(v) && v.every((t) => (TROOP_TYPES as readonly unknown[]).includes(t));
+    need('movement.cavalryTroopTypes', troopList(r.movement.cavalryTroopTypes));
+    need('movement.slowTroopTypes', troopList(r.movement.slowTroopTypes));
+    need('movement.coastLanding', typeof r.movement.coastLanding === 'boolean');
+    const c = r.command;
+    for (const k of ['minCommandRank', 'trainGain', 'trainMax', 'trainCostGold', 'equipGain', 'equipMax', 'foodCarryPerTroop', 'fedMoraleGain', 'fedMoraleCap']) {
+      need(`command.${k}`, isNum(c[k]));
+    }
+    need('command.createArmyMinPcSize', (PC_SIZES as readonly unknown[]).includes(c.createArmyMinPcSize));
+    for (const t of TROOP_TYPES) {
+      const st = c.recruitStats?.[t];
+      need(`command.recruitStats.${t}`, isNum(st?.training) && isNum(st?.weapons) && isNum(st?.armor));
+    }
+    for (const k of ['weapons', 'armor']) need(`command.equipCost.${k}.gold`, isNum(c.equipCost?.[k]?.gold));
+    for (const k of ['warships', 'transports']) need(`command.shipCost.${k}.gold`, isNum(c.shipCost?.[k]?.gold));
+    for (const k of ['none', 'port', 'harbor']) need(`command.maxShipsByDocks.${k}`, isNum(c.maxShipsByDocks?.[k]));
+    need('visibility.armyEstimateRounding', isNum(r.visibility.armyEstimateRounding) && r.visibility.armyEstimateRounding > 0);
     for (const s of PC_SIZES) {
       need(`production.goldBySize.${s}`, isNum(r.production.goldBySize?.[s]));
       need(`production.resourcesBySize.${s}`, obj(r.production.resourcesBySize?.[s]));

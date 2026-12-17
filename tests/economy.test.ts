@@ -44,7 +44,6 @@ describe('production & upkeep math', () => {
     const t = RULES.troops.upkeep;
     expect(u.characters).toBe(e.characterUpkeep);
     expect(u.armies).toBe(100 * t.heavyInf.gold + 200 * t.levies.gold);
-    expect(u.food).toBe(100 * t.heavyInf.food + 200 * t.levies.food);
     expect(u.navy).toBe(2 * e.navyUpkeep.warships + e.navyUpkeep.transports);
     expect(u.fortifications).toBe(e.fortificationUpkeep.castle);
     expect(u.gold).toBe(u.characters + u.armies + u.navy + u.fortifications);
@@ -56,7 +55,8 @@ describe('production & upkeep math', () => {
     const up = nationUpkeep(s, 'n01', RULES);
     const { state, reports } = resolveTurn(s, {}, { rules: RULES, registry });
     expect(state.nations.n01!.gold).toBe(s.nations.n01!.gold + inc.gold - up.gold);
-    expect(state.nations.n01!.resources.food).toBe(s.nations.n01!.resources.food + inc.resources.food - up.food);
+    const armyFood = reports.n01!.entries.find((e) => e.data?.armyFoodFromStock !== undefined)!;
+    expect(state.nations.n01!.resources.food).toBe(s.nations.n01!.resources.food + inc.resources.food - Number(armyFood.data!.armyFoodFromStock));
     const summary = reports.n01!.entries.find((e) => e.category === 'economy' && e.data?.incomeGold !== undefined)!;
     expect(summary.data).toMatchObject({ incomeGold: inc.gold, upkeepGold: up.gold, gold: state.nations.n01!.gold });
     expect(summary.phase).toBe('economy');
@@ -93,14 +93,15 @@ describe('insolvency and starvation', () => {
     expect(reports.n01!.entries.some((e) => e.data?.insolvent === true)).toBe(true);
   });
 
-  it('food shortage: stock floors at 0, armies starve and desert', () => {
+  it('food shortage: carried food and stores run out, armies starve and desert', () => {
     const up = RULES.troops.upkeep;
     const hungry = Object.fromEntries(Object.entries(up).map(([k, v]) => [k, { ...v, food: v.food * 100_000 }])) as RulesConfig['troops']['upkeep'];
     const rules: RulesConfig = { ...RULES, troops: { ...RULES.troops, upkeep: hungry } };
     const s = fresh();
     const army = Object.values(s.armies).find((a) => a.nationId === 'n01')!;
     const { state, reports } = resolveTurn(s, {}, { rules, registry });
-    expect(state.nations.n01!.resources.food).toBe(0);
+    expect(state.armies[army.id]!.food).toBe(0);
+    expect(state.nations.n01!.resources.food).toBeGreaterThanOrEqual(0);
     expect(state.armies[army.id]!.morale).toBe(Math.max(0, army.morale - rules.economy.starvationMoraleLoss));
     expect(armyCount(state)).toBeLessThan(armyCount(s));
     expect(reports.n01!.entries.some((e) => e.data?.starving === true)).toBe(true);

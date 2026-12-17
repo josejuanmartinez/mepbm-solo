@@ -329,7 +329,19 @@ A bad or missing key throws an error naming the key.
 | `characterCost`, `armyCost` | `{ terrain: points or null }`. Points to enter a hex of that terrain. `null` means impassable. |
 | `roadMultiplier` | Cost multiplier when moving across a road edge (0.5 halves the cost). |
 | `riverCrossingCost` | Extra points to cross a river edge without a bridge or ford. |
-| `navalPoints` | Points per sea hex for navies. |
+| `navalPoints` | Points per sea hex for armies at sea (also the cost of embarking). |
+| `cavalryTroopTypes`, `slowTroopTypes`, `slowArmyPoints` | An army of only cavalry types moves `cavalryArmyPoints`; any slow type (e.g. levies) caps it at `slowArmyPoints`; otherwise `armyPoints`. |
+| `forcedMarchPercent`, `forcedMarchMoraleLoss`, `forcedMarchFoodPercent` | Forced march (`move_army forcedMarch`): +percent points, morale loss, extra food = percent of one turn's ration (taken from carried food). |
+| `hostileRelationMax` | Two nations are hostile when either one's relation toward the other is <= this (-1 = disliked or hated). A moving army halts on entering a hex with a hostile army; a moving hostile army already standing in that hex is pinned too. |
+| `fortPassageMinRelation` | A foreign fortified PC (fortification other than none) lets an army pass only if its owner's relation toward the mover is >= this; otherwise the army halts in that hex. Independent PCs never stop armies. |
+| `dockAccessMinRelation` | Foreign docks can be used to embark/disembark if the owner's relation toward the mover is >= this (own docks always). |
+| `navyPoints` | Movement points of an army that moves by sea (starts at sea or its route enters sea). |
+| `transportCapacity` | Troops per transport ship. An army can go to sea only if `transports * transportCapacity >= troops`. |
+| `coastLanding` | true = armies may also disembark onto any `coast` terrain hex, not only at usable docks. |
+
+Step cost into a land hex = `armyCost`/`characterCost` of its terrain, times `roadMultiplier` if the
+crossed edge has a road, plus `riverCrossingCost` if the edge has a river without bridge or ford.
+See `src/engine/movement.ts`.
 
 ### production
 | Key | Meaning |
@@ -345,7 +357,24 @@ A bad or missing key throws an error naming the key.
 |---|---|
 | `cost` | `{ troopType: { gold, ...resources } }`, recruitment cost per unit. |
 | `upkeep` | `{ troopType: { gold, food } }` per unit per turn. |
-| `maxRecruitBySize` | Maximum recruits per order, by PC size. |
+| `maxRecruitBySize` | Maximum recruits per PC per turn (all `recruit` orders there together), by PC size. |
+
+### command (army administration, `src/engine/orders/command.ts`)
+| Key | Meaning |
+|---|---|
+| `minCommandRank` | Command rank needed to create an army or take over command. |
+| `createArmyMinPcSize` | Smallest own PC size where `create_army` works. |
+| `recruitStats` | `{ troopType: {training, weapons, armor} }` of new recruits (merged into existing stacks as a count-weighted average). |
+| `trainGain`, `trainMax`, `trainCostGold` | `train_troops`: training gain per order, cap, gold per unit trained. |
+| `equipGain`, `equipMax`, `equipCost` | `equip_troops`: weapons/armor gain per order, cap, `{weapons|armor: {gold, ...resources}}` per unit. |
+| `shipCost`, `maxShipsByDocks` | `build_ships`: `{warships|transports: {gold, ...resources}}` per ship; ships per PC per turn by docks (none/port/harbor). |
+| `foodCarryPerTroop` | Food an army can carry per troop. |
+| `fedMoraleGain`, `fedMoraleCap` | A fully fed army gains this much morale per turn, up to the cap. |
+
+Army food: each turn (economy phase, after income) every army eats `troops.upkeep[type].food` per
+unit. At an own PC it eats from the nation's food stock first, otherwise (or for the rest) from
+its carried `food`. Any shortfall = starvation for that army (`economy.starvationDesertionPercent`,
+`economy.starvationMoraleLoss`). Load/unload carried food with `pick_up_food` / `drop_food`.
 
 ### combat
 | Key | Meaning |
@@ -381,6 +410,7 @@ A bad or missing key throws an error naming the key.
 |---|---|
 | `characterSight`, `armySight` | Sight range in hexes. |
 | `pcSight` | Sight range by PC size. |
+| `armyEstimateRounding` | Foreign army sizes in encounter/sighting reports are rounded to a multiple of this. |
 
 ### setup (defaults used by newGame)
 | Key | Meaning |
@@ -402,11 +432,11 @@ is added, and upkeep is paid.
 |---|---|
 | `minTaxRate`, `maxTaxRate` | Allowed tax rate range. |
 | `taxLoyaltyStep` | Tax percent per loyalty step (see above). |
-| `characterUpkeep` | Gold per active/hidden character per turn. Troop upkeep is `troops.upkeep` (gold + food, from the nation's food stock). |
+| `characterUpkeep` | Gold per active/hidden character per turn. Troop gold upkeep is `troops.upkeep.gold`; troop food is eaten by each army (see "command" above), not charged here. |
 | `fortificationUpkeep` | Gold per owned PC by fortification. |
 | `navyUpkeep` | `{warships, transports}` gold per ship. |
 | `insolvencyLoyaltyLoss`, `insolvencyDesertionPercent`, `insolvencyMoraleLoss` | When gold goes below 0 (treasury set to 0): loyalty loss on every own PC, percent of each troop stack that deserts, army morale loss. |
-| `starvationLoyaltyLoss`, `starvationDesertionPercent`, `starvationMoraleLoss` | Same when food goes below 0. |
+| `starvationLoyaltyLoss`, `starvationDesertionPercent`, `starvationMoraleLoss` | Starvation of an army that cannot get its ration: percent of each stack deserts, morale loss (`starvationLoyaltyLoss` is currently unused). |
 
 ### market (shared resource market, `src/engine/market.ts`)
 Prices are posted at the end of each turn and stay fixed while the next turn's `market_buy` /
@@ -428,7 +458,10 @@ Then stock moves `stockReversionPercent` of the way to `targetStock` and the new
 `data/orders.json` = `{ "orders": { "<code>": { numericCode?, name?, description?, cost?: {gold?}, requiredRank?: {kind, min} | null, disabled? } } }`.
 Overrides the built-in order definitions (`src/engine/orders/`). `numericCode` lets you map your
 own order numbers (orders can then be issued with that number as `code`). Codes shipped so far:
-`set_tax`, `transfer_gold`, `name_character`, `retire_character`, `set_relation`, `market_buy`, `market_sell`.
+`set_tax`, `transfer_gold`, `name_character`, `retire_character`, `set_relation`, `market_buy`, `market_sell`,
+`create_army`, `transfer_command`, `recruit`, `train_troops`, `equip_troops`, `build_ships`, `transfer_troops`,
+`disband_troops`, `pick_up_food`, `drop_food` (phase recruitment), `join_army`, `leave_army`, `move_character`,
+`move_army` (phase movement).
 
 ---
 

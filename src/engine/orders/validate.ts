@@ -59,6 +59,13 @@ export function validateParams(
       case 'enum':
         if (typeof v !== 'string' || !(spec.values ?? []).includes(v)) err(`must be one of: ${(spec.values ?? []).join(', ')}`);
         break;
+      case 'hexPath': {
+        if (!Array.isArray(v) || v.length === 0 || !v.every((x) => typeof x === 'string')) { err('must be a non-empty list of hex ids'); break; }
+        const bad = (v as string[]).find((x) => !(x in state.hexes));
+        if (bad !== undefined) err(`hex "${bad}" does not exist`);
+        if (spec.max !== undefined && v.length > spec.max) err(`may list at most ${spec.max} hexes`);
+        break;
+      }
       default: {
         if (typeof v !== 'string') { err('must be an id'); break; }
         let owner: NationId | null | undefined;

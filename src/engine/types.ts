@@ -362,6 +362,8 @@ export const ORDER_PARAM_TYPES = [
   'armyId',
   'artifactId',
   'spellId',
+  /** Ordered list of hex ids (string[]), e.g. a movement route; each must exist. */
+  'hexPath',
   'number',
   'enum',
   'string',
@@ -552,8 +554,58 @@ export interface MovementRules {
   roadMultiplier: number;
   /** Extra cost for crossing a river edge without bridge/ford. */
   riverCrossingCost: number;
-  /** Points per hex when moving by sea (navy). */
+  /** Points per hex when moving by sea (navy), also the cost of embarking. */
   navalPoints: number;
+  /** Troop types that count as cavalry (an army of only these uses cavalryArmyPoints). */
+  cavalryTroopTypes: TroopType[];
+  /** Slow troop types: any of them in an army limits it to slowArmyPoints. */
+  slowTroopTypes: TroopType[];
+  slowArmyPoints: number;
+  /** Forced march: +percent movement points, morale loss, extra food (percent of one turn's ration). */
+  forcedMarchPercent: Percent;
+  forcedMarchMoraleLoss: number;
+  forcedMarchFoodPercent: Percent;
+  /**
+   * Armies are hostile when either nation's relation toward the other is <= this
+   * (e.g. -1 = disliked or hated). Moving armies stop on entering a hex with a hostile army.
+   */
+  hostileRelationMax: number;
+  /** A fortified PC lets a foreign army pass only if its owner's relation toward the mover is >= this; otherwise the army stops there. */
+  fortPassageMinRelation: number;
+  /** Docks of a foreign PC can be used to embark/disembark if its owner's relation toward the mover is >= this. */
+  dockAccessMinRelation: number;
+  /** Movement points per turn for an army that moves by sea (starts at sea or its route enters sea). */
+  navyPoints: number;
+  /** Troops one transport ship carries. */
+  transportCapacity: number;
+  /** Allow disembarking onto any `coast` terrain hex (not just PCs with docks). */
+  coastLanding: boolean;
+}
+
+/** Army administration (phase "recruitment") and army supply (phase "economy"). */
+export interface CommandRules {
+  /** Command rank needed to create/lead an army or take over command. */
+  minCommandRank: Percent;
+  /** Smallest own PC size where a new army can be formed. */
+  createArmyMinPcSize: PcSize;
+  /** Training/weapons/armor of freshly recruited troops, per type. */
+  recruitStats: Record<TroopType, { training: Percent; weapons: Percent; armor: Percent }>;
+  /** train_troops: training gained per order, cap, gold per unit trained. */
+  trainGain: number;
+  trainMax: Percent;
+  trainCostGold: number;
+  /** equip_troops: quality gained per order, cap, per-unit cost by item. */
+  equipGain: number;
+  equipMax: Percent;
+  equipCost: Record<'weapons' | 'armor', { gold: number } & Partial<Resources>>;
+  /** build_ships: per-ship cost and max ships per PC per turn by docks. */
+  shipCost: Record<'warships' | 'transports', { gold: number } & Partial<Resources>>;
+  maxShipsByDocks: Record<PopulationCenter['docks'], number>;
+  /** Food an army can carry per troop. */
+  foodCarryPerTroop: number;
+  /** Morale gained per turn by a fully fed army, up to fedMoraleCap. */
+  fedMoraleGain: number;
+  fedMoraleCap: Percent;
 }
 
 export interface ProductionRules {
@@ -669,6 +721,8 @@ export interface VisibilityRules {
   characterSight: number;
   armySight: number;
   pcSight: Record<PcSize, number>;
+  /** Foreign army sizes in sighting reports are rounded to a multiple of this. */
+  armyEstimateRounding: number;
 }
 
 /** Defaults applied by newGame() when scenario data leaves a field out. */
@@ -695,6 +749,7 @@ export interface RulesConfig {
   movement: MovementRules;
   production: ProductionRules;
   troops: TroopRules;
+  command: CommandRules;
   combat: CombatRules;
   limits: OrderLimits;
   characters: CharacterRules;
