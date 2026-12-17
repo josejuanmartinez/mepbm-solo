@@ -14,6 +14,23 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/** Button element with a click handler. */
+export function button(label: string | Node, cls: string, onClick: (e: MouseEvent) => void, title?: string): HTMLButtonElement {
+  const b = h('button', cls, label);
+  b.type = 'button';
+  if (title) b.title = title;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+/** Inline clickable hex label (XXYY) that centres the map. */
+export function hexLink(label: string, onClick: () => void): HTMLButtonElement {
+  return button(label, 'hex-link', (e) => {
+    e.stopPropagation();
+    onClick();
+  }, 'Show on map');
+}
+
 /** Small coloured square for a nation/terrain colour. */
 export function swatch(color: string, cls = 'swatch'): HTMLSpanElement {
   const s = h('span', cls);

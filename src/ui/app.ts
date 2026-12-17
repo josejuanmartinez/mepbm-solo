@@ -1,15 +1,14 @@
 /**
- * App shell: starts a game and shows the map full-screen with a side panel.
- * F8 will add the new-game screen, order editor, reports, save/load.
+ * App shell / screen router: title (new game, continue, load) -> game screen
+ * (which hosts the turn report viewer). `startApp(root, {scenarioId, nationId, seed})`
+ * with explicit options skips the title screen (handy for debugging).
  */
 import { newGame } from '../engine/data';
-import { capitalOf, nationName } from '../engine/state';
 import type { GameState, NationId, ScenarioId } from '../engine/types';
-import { MapView } from './map';
-import { h, swatch } from './panels/dom';
-import { renderHexInfo } from './panels/hexInfo';
-import { renderLayersPanel } from './panels/layersPanel';
-import { renderLegend } from './panels/legend';
+import { GameScreen } from './game';
+import { toast } from './modal';
+import { renderTitleScreen, type Difficulty, type NewGameChoice } from './screens/title';
+import type { SaveFile } from './logic/save';
 
 export interface AppOptions {
   scenarioId?: ScenarioId;
@@ -20,56 +19,65 @@ export interface AppOptions {
 export const DEFAULT_APP_OPTIONS: Required<AppOptions> = { scenarioId: 'scenario-a', nationId: 'n01', seed: 20261217 };
 
 export interface App {
-  state: GameState;
-  map: MapView;
+  /** Current game screen (null on the title screen). */
+  game(): GameScreen | null;
+  showTitle(): void;
 }
 
-export function startApp(root: HTMLElement, opts: AppOptions = {}): App {
-  const o = { ...DEFAULT_APP_OPTIONS, ...opts };
-  const state = newGame(o.scenarioId, o.nationId, o.seed);
-  const player = state.nations[state.playerNationId];
+/** Store the chosen bot difficulty on every bot nation (read by the F9 AI). */
+export function applyDifficulty(state: GameState, difficulty: Difficulty): void {
+  for (const n of Object.values(state.nations)) {
+    if (n.id === state.playerNationId) continue;
+    n.ai = { personality: n.ai?.personality ?? 'balanced', difficulty };
+  }
+}
 
-  const mapHost = h('div', 'map-host');
-  const hexInfo = h('div', 'hex-info');
-  const layers = h('div', 'layers');
-  const legend = h('div', 'legend');
+export function startApp(root: HTMLElement, opts?: AppOptions): App {
+  let game: GameScreen | null = null;
 
-  const header = h(
-    'header',
-    'topbar',
-    h('div', 'brand', 'Solo PBM Strategy'),
-    h('div', 'topbar-item', state.scenario.name),
-    h('div', 'topbar-item nation', swatch(player?.color ?? '#999'), nationName(state, state.playerNationId)),
-    h('div', 'topbar-item', `Turn ${state.turn}`),
-    h('div', 'topbar-spacer'),
-    h('div', 'topbar-hint', 'Drag / WASD to pan · wheel / +− to zoom · C capital · F fit'),
-  );
-
-  const details = (title: string, body: HTMLElement, open: boolean): HTMLDetailsElement => {
-    const d = h('details', 'panel-sec', h('summary', '', title), body);
-    d.open = open;
-    return d;
+  const startGame = (state: GameState, difficulty: string | undefined, showLatestReport = false): void => {
+    game?.destroy();
+    game = new GameScreen(root, state, {
+      ...(difficulty ? { difficulty } : {}),
+      showLatestReport,
+      onQuit: showTitle,
+      onLoad: loadSave,
+    });
   };
-  const side = h(
-    'aside',
-    'sidepanel',
-    h('section', 'panel-sec panel-main', h('h2', '', 'Hex information'), hexInfo),
-    details('Map layers', layers, true),
-    details('Legend', legend, false),
-  );
 
-  root.replaceChildren(h('div', 'app-shell', header, h('main', 'app-main', mapHost, side)));
+  const loadSave = (f: SaveFile): void => {
+    try {
+      startGame(f.state, f.meta.difficulty, f.state.history.length > 0);
+      toast(`Loaded ${f.meta.nationName}, turn ${f.state.turn}`, 'ok');
+    } catch (e) {
+      console.error(e);
+      toast(`Cannot start saved game: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
+      showTitle();
+    }
+  };
 
-  const map = new MapView(mapHost);
-  map.setState(state);
-  renderLayersPanel(layers, map);
-  renderLegend(legend);
+  const newFromChoice = (c: NewGameChoice): void => {
+    try {
+      const state = newGame(c.scenarioId, c.nationId, c.seed);
+      applyDifficulty(state, c.difficulty);
+      startGame(state, c.difficulty);
+    } catch (e) {
+      console.error(e);
+      toast(`Cannot start game: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
+    }
+  };
 
-  const showHex = (hex: string | null): void =>
-    renderHexInfo(hexInfo, { state, viewer: state.playerNationId, visible: map.getVisible(), hex });
-  map.onHexClick((hex) => showHex(hex));
-  const cap = capitalOf(state, state.playerNationId);
-  map.select(cap?.hex ?? null);
-  showHex(cap?.hex ?? null);
-  return { state, map };
+  function showTitle(): void {
+    game?.destroy();
+    game = null;
+    renderTitleScreen(root, { onNewGame: newFromChoice, onLoad: loadSave });
+  }
+
+  if (opts && (opts.scenarioId || opts.nationId)) {
+    const o = { ...DEFAULT_APP_OPTIONS, ...opts };
+    newFromChoice({ scenarioId: o.scenarioId, nationId: o.nationId, seed: o.seed, difficulty: 'normal' });
+  } else {
+    showTitle();
+  }
+  return { game: () => game, showTitle };
 }
