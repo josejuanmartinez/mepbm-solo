@@ -13,7 +13,10 @@
 // Ids & primitives
 // ---------------------------------------------------------------------------
 
-/** Hex id in offset coords: `${col},${row}` (odd-q, flat-top). */
+/**
+ * Hex id in offset coords: `${col},${row}`, 0-based (pointy-top, odd-r: odd
+ * 0-based rows shifted right — Joverseer's layout). Label XXYY = (col+1)(row+1).
+ */
 export type HexId = string;
 export type NationId = string;
 export type CharacterId = string;
@@ -44,8 +47,8 @@ export const TERRAINS = [
 export type Terrain = (typeof TERRAINS)[number];
 
 /**
- * Edge index of a flat-top hex, clockwise starting at the top edge:
- *   0 = N, 1 = NE, 2 = SE, 3 = S, 4 = SW, 5 = NW.
+ * Edge index of a pointy-top hex, clockwise starting at the upper-right side:
+ *   0 = NE, 1 = E, 2 = SE, 3 = SW, 4 = W, 5 = NW  (= Joverseer hex side - 1).
  * The opposite edge of `e` is `(e + 3) % 6`. See hex.ts DIRECTIONS.
  */
 export type HexEdge = 0 | 1 | 2 | 3 | 4 | 5;
@@ -649,7 +652,7 @@ export interface MapFile {
   edges: EdgeDef[];
   flags?: { hex: HexId; flags: HexFlag[] }[];
   pcs: PcDef[];
-  /** Provenance info written by importers (e.g. the Joverseer coordinate transform). Ignored by the engine. */
+  /** Provenance info written by importers (e.g. `{format: 'joverseer', gameType}`). Ignored by the engine. */
   source?: Record<string, string | number>;
 }
 

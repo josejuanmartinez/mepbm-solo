@@ -37,15 +37,15 @@ export interface ZoomLimits {
 /** Absolute maximum zoom (px per hex radius). */
 export const MAX_ZOOM = 140;
 
-/** World-space bounding box of a width x height odd-q map. */
+/** World-space bounding box of a width x height pointy-top odd-r map. */
 export function mapBounds(width: number, height: number): Bounds {
-  const lastColX = hexToPixel({ col: Math.max(0, width - 1), row: 0 }, HEX_SIZE).x;
-  const oddShift = width > 1 ? 0.5 : 0;
+  const lastRowY = hexToPixel({ col: 0, row: Math.max(0, height - 1) }, HEX_SIZE).y;
+  const oddShift = height > 1 ? 0.5 : 0;
   return {
-    minX: -HEX_SIZE,
-    minY: (-SQRT3 / 2) * HEX_SIZE,
-    maxX: lastColX + HEX_SIZE,
-    maxY: SQRT3 * HEX_SIZE * (Math.max(0, height - 1) + oddShift) + (SQRT3 / 2) * HEX_SIZE,
+    minX: (-SQRT3 / 2) * HEX_SIZE,
+    minY: -HEX_SIZE,
+    maxX: SQRT3 * HEX_SIZE * (Math.max(0, width - 1) + oddShift) + (SQRT3 / 2) * HEX_SIZE,
+    maxY: lastRowY + HEX_SIZE,
   };
 }
 
@@ -132,11 +132,11 @@ export interface HexRange {
 export function visibleHexRange(cam: Camera, vp: Viewport, mapWidth: number, mapHeight: number): HexRange {
   const tl = screenToWorld(cam, vp, { x: 0, y: 0 });
   const br = screenToWorld(cam, vp, { x: vp.width, y: vp.height });
-  const colMin = Math.floor((tl.x - HEX_SIZE) / (1.5 * HEX_SIZE)) - 1;
-  const colMax = Math.ceil((br.x + HEX_SIZE) / (1.5 * HEX_SIZE)) + 1;
-  const rowH = SQRT3 * HEX_SIZE;
-  const rowMin = Math.floor(tl.y / rowH - 1) - 1;
-  const rowMax = Math.ceil(br.y / rowH + 1) + 1;
+  const colW = SQRT3 * HEX_SIZE;
+  const colMin = Math.floor(tl.x / colW - 1) - 1;
+  const colMax = Math.ceil(br.x / colW + 1) + 1;
+  const rowMin = Math.floor((tl.y - HEX_SIZE) / (1.5 * HEX_SIZE)) - 1;
+  const rowMax = Math.ceil((br.y + HEX_SIZE) / (1.5 * HEX_SIZE)) + 1;
   return {
     colMin: Math.max(0, colMin),
     colMax: Math.min(mapWidth - 1, colMax),

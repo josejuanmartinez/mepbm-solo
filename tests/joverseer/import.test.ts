@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTransform, joverseerNeighbor, sideToEdge } from '../../scripts/joverseer/coords';
+import { hexNoToId, idToHexNo, joverseerNeighbor, mapExtent, sideToEdge } from '../../scripts/joverseer/coords';
 import {
   alignmentOf,
   convertJoverseer,
@@ -21,7 +21,7 @@ import {
   parseTraffic,
 } from '../../scripts/joverseer/parse';
 import { bundlesFromFiles, CATALOGS } from '../../src/engine/data';
-import { hexId, neighborOffset, oppositeEdge } from '../../src/engine/hex';
+import { hexId, hexLabel, neighborOffset, oppositeEdge, parseHexId } from '../../src/engine/hex';
 import { RULES } from '../../src/engine/rules';
 import type { HexEdge, ScenarioBundle } from '../../src/engine/types';
 import { buildGameState, validateScenarioBundle } from '../../src/engine/worldData';
@@ -52,54 +52,45 @@ const gridNos = (cols: [number, number], rows: [number, number]): number[] => {
   return out;
 };
 
-describe('Joverseer coordinates', () => {
-  it('maps hex sides to our edges: (side + 1) % 6, opposite sides to opposite edges', () => {
-    expect([1, 2, 3, 4, 5, 6].map(sideToEdge)).toEqual([2, 3, 4, 5, 0, 1]);
+describe('Joverseer coordinates (direct 1:1 mapping)', () => {
+  it('maps hex sides to our edges: side - 1, opposite sides to opposite edges', () => {
+    expect([1, 2, 3, 4, 5, 6].map(sideToEdge)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(sideToEdge(0)).toBeNull();
     expect(sideToEdge(7)).toBeNull();
     const opposite: Record<number, number> = { 1: 4, 2: 5, 3: 6, 4: 1, 5: 2, 6: 3 };
     for (let s = 1; s <= 6; s++) expect(sideToEdge(opposite[s]!)).toBe(oppositeEdge(sideToEdge(s)!));
   });
 
-  it.each([
-    ['odd first row, even row span', [1, 7], [1, 6]],
-    ['odd first row, odd row span', [1, 5], [1, 5]],
-    ['even first row', [3, 6], [2, 7]],
-  ] as const)('preserves every adjacency (%s)', (_label, cols, rows) => {
-    const nos = gridNos([...cols], [...rows]);
-    const tf = buildTransform(nos);
+  it('keeps the Joverseer hex number as our label', () => {
+    expect(hexNoToId(101)).toBe('0,0');
+    expect(hexNoToId(4439)).toBe('43,38');
+    expect(hexNoToId(2213)).toBe('21,12');
+    expect(hexNoToId(1000)).toBeNull();
+    for (const no of gridNos([1, 44], [1, 39])) {
+      expect(hexLabel(hexNoToId(no)!)).toBe(String(no).padStart(4, '0'));
+      expect(idToHexNo(hexNoToId(no)!)).toBe(no);
+    }
+    expect(mapExtent(gridNos([1, 44], [1, 39]))).toEqual({ width: 44, height: 39 });
+    expect(mapExtent(gridNos([3, 6], [2, 7]))).toEqual({ width: 6, height: 7 });
+  });
+
+  it('preserves every Joverseer adjacency on the full 44x39 grid', () => {
+    const nos = gridNos([1, 44], [1, 39]);
     const set = new Set(nos);
     let checked = 0;
     for (const no of nos) {
-      const id = tf.toId(no)!;
-      expect(id).not.toBeNull();
-      expect(tf.toHexNo(id)).toBe(no);
+      const id = hexNoToId(no)!;
       for (let side = 1; side <= 6; side++) {
         const nb = joverseerNeighbor(no, side);
         if (!set.has(nb)) continue;
-        const o = neighborOffset(splitId(id), sideToEdge(side) as HexEdge);
-        expect(hexId(o.col, o.row)).toBe(tf.toId(nb));
+        const o = neighborOffset(parseHexId(id), sideToEdge(side) as HexEdge);
+        expect(hexId(o.col, o.row)).toBe(hexNoToId(nb));
         checked++;
       }
     }
-    expect(checked).toBeGreaterThan(nos.length * 3);
-  });
-
-  it('rotates 90 degrees clockwise: source north -> our east, source west -> our top', () => {
-    const tf = buildTransform(gridNos([1, 44], [1, 39]));
-    expect([tf.width, tf.height]).toEqual([39, 44]);
-    expect(tf.toId(101)).toBe('38,0'); // top-left -> top-right
-    expect(tf.toId(4401)).toBe('38,43'); // top-right -> bottom-right
-    expect(tf.toId(139)).toBe('0,0'); // bottom-left -> top-left
-    // an even row span gets one padding column at our column 0
-    expect(buildTransform(gridNos([1, 4], [1, 4])).width).toBe(5);
+    expect(checked).toBeGreaterThan(nos.length * 5);
   });
 });
-
-const splitId = (id: string): { col: number; row: number } => {
-  const [c, r] = id.split(',').map(Number) as [number, number];
-  return { col: c, row: r };
-};
 
 describe('Joverseer parsers', () => {
   it('skips "#" comments, blank lines and a BOM', () => {
@@ -171,28 +162,29 @@ describe('convertJoverseer (synthetic fixture)', () => {
     const g = buildGameState(bundle, CATALOGS, RULES, 'n01', 1);
     expect(g.artifacts.ja001!.location).toEqual({ kind: 'character', characterId: 'c0101' });
     expect(g.artifacts.ja001!.name).toBe('Fixture Blade');
-    expect(g.hexes['3,3']!.edges[0]).toEqual(['river']);
+    expect(g.hexes['2,1']!.edges[1]).toEqual(['river']); // 0302 Right
+    expect(g.hexes['3,1']!.edges[4]).toEqual(['river']); // mirrored: 0402 Left
   });
 
-  it('converts terrain into the rotated grid with a padding column', () => {
+  it('converts terrain 1:1 (row YY = terrain line, column XX = char)', () => {
     expect(bundle.map.width).toBe(5);
-    expect(bundle.map.height).toBe(5);
-    expect(bundle.map.terrain).toEqual(['~~c~~', '~f..c', '~.sh.', '~.dMf', '~~c~~']);
-    expect(bundle.map.source).toMatchObject({ format: 'joverseer', gameType: '1650', minCol: 1, rowBase: 1, k: 4 });
+    expect(bundle.map.height).toBe(4);
+    expect(bundle.map.terrain).toEqual(['~c.f~', '~.hM~', 'c.sdc', '~f..~']);
+    expect(bundle.map.source).toEqual({ format: 'joverseer', gameType: '1650' });
   });
 
   it('converts traffic into deduplicated edges and flags', () => {
-    // canonical side = edge 0..2 of one hex; sorted by row, col, edge
+    // canonical side = edge 0..2 (NE/E/SE) of one hex; sorted by row, col, edge
     expect(bundle.map.edges).toEqual([
-      { hex: '2,1', edge: 2, features: ['river', 'bridge'] }, // 0203 TopRight -> 0202: bridge (implies river)
-      { hex: '1,2', edge: 1, features: ['river'] }, // 0303 BottomRight -> 0304: major river
-      { hex: '3,2', edge: 0, features: ['road'] }, // 0202 Right / 0302 Left: one road listed from both sides
-      { hex: '1,3', edge: 1, features: ['river', 'ford'] }, // 0404 TopLeft -> 0403: ford
-      { hex: '3,3', edge: 0, features: ['river'] }, // 0302 Right -> 0402: minor river
+      { hex: '1,1', edge: 1, features: ['road'] }, // 0202 Right / 0302 Left: one road listed from both sides
+      { hex: '2,1', edge: 1, features: ['river'] }, // 0302 Right -> 0402: minor river
+      { hex: '1,2', edge: 0, features: ['river', 'bridge'] }, // 0203 TopRight -> 0202: bridge (implies river)
+      { hex: '2,2', edge: 2, features: ['river'] }, // 0303 BottomRight -> 0304: major river
+      { hex: '3,2', edge: 2, features: ['river', 'ford'] }, // 0404 TopLeft = 0403 BottomRight: ford
     ]);
     expect(bundle.map.flags).toEqual([
-      { hex: '1,2', flags: ['major_river'] },
-      { hex: '2,2', flags: ['major_river', 'ruins'] },
+      { hex: '2,2', flags: ['major_river', 'ruins'] }, // 0303
+      { hex: '2,3', flags: ['major_river'] }, // 0304
     ]);
     expect(result.problems.some((p) => p.includes('unknown side 7'))).toBe(true);
     expect(result.problems.some((p) => p.includes('0504 side 2 leads off the map'))).toBe(true);
@@ -200,12 +192,13 @@ describe('convertJoverseer (synthetic fixture)', () => {
 
   it('converts population centers (owner, size, fort, docks, hidden, capital)', () => {
     expect(bundle.map.pcs).toEqual([
-      { id: 'pc0502', hex: '4,1', nationId: 'n01', size: 'town', fortification: 'tower', docks: 'harbor' },
-      { id: 'pc0503', hex: '4,2', nationId: 'n01', size: 'city', fortification: 'castle', capital: true },
-      { id: 'pc0304', hex: '2,3', nationId: 'n02', size: 'village', fortification: 'none', hidden: true, capital: true },
-      { id: 'pc0305', hex: '2,4', nationId: null, size: 'camp', fortification: 'none', docks: 'port' },
+      { id: 'pc0201', hex: '1,0', nationId: 'n01', size: 'town', fortification: 'tower', docks: 'harbor' },
+      { id: 'pc0301', hex: '2,0', nationId: 'n01', size: 'city', fortification: 'castle', capital: true },
+      { id: 'pc0403', hex: '3,2', nationId: 'n02', size: 'village', fortification: 'none', hidden: true, capital: true },
+      { id: 'pc0503', hex: '4,2', nationId: null, size: 'camp', fortification: 'none', docks: 'port' },
     ]);
-    expect(bundle.names.pcs).toEqual({ pc0502: 'Fixture Port', pc0503: 'Fixture City', pc0304: 'Fixture Village', pc0305: 'Fixture Camp' });
+    // PC ids carry the original Joverseer hex numbers
+    expect(bundle.names.pcs).toEqual({ pc0201: 'Fixture Port', pc0301: 'Fixture City', pc0403: 'Fixture Village', pc0503: 'Fixture Camp' });
     expect(result.problems.some((p) => p.includes('"Fixture Sunken"'))).toBe(true);
     expect(result.needsInput.some((p) => p.includes('n02 has no capital'))).toBe(true);
   });
@@ -218,16 +211,16 @@ describe('convertJoverseer (synthetic fixture)', () => {
 
   it('imports starting characters with ranks, champions and commanders', () => {
     const byName = Object.fromEntries(bundle.characters.characters.map((c) => [bundle.names.characters![c.id], c]));
-    expect(byName['Fixture Hero']).toMatchObject({ id: 'c0101', hex: '4,2', ranks: { command: 40, agent: 0, emissary: 20, mage: 0 }, champion: true, artifacts: ['ja001'] });
-    expect(byName['Fixture Sailor']).toMatchObject({ hex: '4,2', ranks: { command: 30, agent: 0, emissary: 0, mage: 0 } });
-    expect(byName['Fixture Captain']).toMatchObject({ nationId: 'n02', hex: '1,3' });
+    expect(byName['Fixture Hero']).toMatchObject({ id: 'c0101', hex: '2,0', ranks: { command: 40, agent: 0, emissary: 20, mage: 0 }, champion: true, artifacts: ['ja001'] });
+    expect(byName['Fixture Sailor']).toMatchObject({ hex: '2,0', ranks: { command: 30, agent: 0, emissary: 0, mage: 0 } });
+    expect(byName['Fixture Captain']).toMatchObject({ nationId: 'n02', hex: '3,3' });
     expect(byName['Fixture Ghost']).toBeUndefined();
     expect(bundle.armies.armies).toEqual([
-      { id: 'army011', nationId: 'n01', commanderId: 'c0101', hex: '4,2', morale: 70, troops: {
+      { id: 'army011', nationId: 'n01', commanderId: 'c0101', hex: '2,0', morale: 70, troops: {
         heavyCav: { count: 500, training: 60, weapons: 30, armor: 20 },
         heavyInf: { count: 300, training: 50, weapons: 10, armor: 0 },
       } },
-      { id: 'army021', nationId: 'n02', commanderId: byName['Fixture Captain']!.id, hex: '1,3', troops: {
+      { id: 'army021', nationId: 'n02', commanderId: byName['Fixture Captain']!.id, hex: '3,3', troops: {
         lightInf: { count: 200, training: 50, weapons: 10, armor: 0 },
       } },
     ]);

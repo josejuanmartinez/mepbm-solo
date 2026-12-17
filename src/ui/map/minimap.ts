@@ -20,7 +20,7 @@ export function buildMinimapImage(scene: Scene, t: MinimapTransform, w: number, 
   const hexes = Object.values(scene.state.hexes);
   const poly = (x: number, y: number, rr: number): void => {
     for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i;
+      const a = (Math.PI / 3) * i - Math.PI / 6; // pointy-top
       if (i === 0) ctx.moveTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
       else ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
     }

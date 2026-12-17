@@ -13,7 +13,8 @@ no Tolkien names, never open `rulebook-1-93.pdf`; ship original placeholder cont
   (typed by `RulesConfig`, loaded/validated in `src/engine/rules.ts`). World content goes in `data/`.
 - **Deterministic RNG**: never `Math.random()` in engine. Use `src/engine/rng.ts`
   (`withRng(state, rng => ...)` or `createRng(state.rngState)` then write `rng.state` back).
-- Hex grid: flat-top, odd-q offset ids `"col,row"`; edges 0=N,1=NE,2=SE,3=S,4=SW,5=NW (`src/engine/hex.ts`).
+- Hex grid: Joverseer's layout — pointy-top, odd-r (even YY rows shifted right), 0-based ids `"col,row"`,
+  label XXYY = Joverseer hex number; edges 0=NE,1=E,2=SE,3=SW,4=W,5=NW (`src/engine/hex.ts`).
 - TypeScript strict with `noUncheckedIndexedAccess`; tests in `tests/` mirror `src/engine`.
 
 ## Before finishing any task

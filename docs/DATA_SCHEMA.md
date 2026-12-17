@@ -31,15 +31,17 @@ together, each naming its file and entity, for example
 ## Conventions
 
 ### Hex coordinates
-- The grid is **flat-top hexes in an "odd-q" layout**: odd columns sit half a hex lower.
+- The grid is **pointy-top hexes in horizontal rows, "odd-r" layout** — the same layout as
+  Joverseer: rows with an even 1-based number `YY` (odd 0-based row) are shifted half a hex
+  to the right.
 - **Internal hex id** (used in every JSON file): `"col,row"`, 0-based, e.g. `"0,0"`, `"43,38"`.
 - **Display label** (shown to the player, used in reports and default PC names):
   4 digits `XXYY`, **column first, 1-based**, each half zero-padded to 2 digits.
-  `"0,0"` displays as `0101` and `"43,38"` as `4439`. If a coordinate reaches 100,
-  both halves widen equally (`"100,5"` gives `101006`).
+  `"0,0"` displays as `0101` and `"43,38"` as `4439`. This is exactly the Joverseer hex
+  number. If a coordinate reaches 100, both halves widen equally (`"100,5"` gives `101006`).
   Helpers: `hexLabel(id)` and `parseHexLabel(label)` in `src/engine/hex.ts`.
-- **Edges** are numbered clockwise from the top: `0`=N, `1`=NE, `2`=SE, `3`=S, `4`=SW, `5`=NW.
-  The edge opposite `e` is `(e+3)%6`.
+- **Edges** are numbered clockwise from the upper-right side: `0`=NE, `1`=E, `2`=SE, `3`=SW,
+  `4`=W, `5`=NW (Joverseer hex side minus 1). The edge opposite `e` is `(e+3)%6`.
 - **Map size always comes from `map.json`** (`width`, `height`). No engine code assumes a size.
   The shipped placeholder maps are 44 x 39.
 
@@ -135,7 +137,7 @@ Used by `buildHexes` (hex grid) and `buildGameState` (PCs). The validator checks
 | `edges` | EdgeDef[] | yes (may be `[]`) | Rivers, roads, bridges and fords on hex edges. |
 | `flags` | `{hex, flags}[]` | no | Whole-hex flags. |
 | `pcs` | PcDef[] | yes | Population centers. |
-| `source` | object | no | Provenance written by importers (e.g. the Joverseer coordinate transform). Ignored by the engine. |
+| `source` | object | no | Provenance written by importers (e.g. `{ "format": "joverseer", "gameType": "2950" }`). Ignored by the engine. |
 
 ### Default terrain legend
 | Char | Terrain | Notes |
@@ -156,7 +158,7 @@ Movement costs, production modifiers and defence bonuses per terrain are in `rul
 | Field | Type | Meaning |
 |---|---|---|
 | `hex` | hexId | One of the two hexes sharing the edge. |
-| `edge` | 0..5 | Edge index on that hex (0=N, 1=NE, 2=SE, 3=S, 4=SW, 5=NW). |
+| `edge` | 0..5 | Edge index on that hex (0=NE, 1=E, 2=SE, 3=SW, 4=W, 5=NW). |
 | `features` | (river, road, bridge, ford)[] | Non-empty. `bridge` and `ford` require `river` on the same edge. |
 
 List each edge **once, from either side**. The loader mirrors it onto the
@@ -451,24 +453,21 @@ lines starting with `#` and empty lines are skipped, and a leading BOM is droppe
 Joverseer numbers hexes `XXYY` (column*100 + row, 1-based) on a **pointy-top** grid:
 odd rows are unshifted and even rows are shifted half a hex to the right. Its hex sides are
 1 TopRight, 2 Right, 3 BottomRight, 4 BottomLeft, 5 Left, 6 TopLeft.
-Our grid is flat-top odd-q, so the importer **rotates the map 90 degrees clockwise**. This keeps
-every adjacency, river and road exact without mirroring. The source's north ends up at our east
-and its west at our top.
+Our engine uses **exactly the same layout**, so the mapping is direct (no rotation):
 
 ```
-rowBase = minRow if minRow is odd, else minRow - 1
-k       = maxRow - rowBase, rounded up to an even number   (width = k + 1, height = maxCol - minCol + 1)
-our id  = "(k - (row - rowBase)),(col - minCol)"
+our id    = "(XX - 1),(YY - 1)"        e.g. 0101 -> "0,0", 2213 -> "21,12", 4439 -> "43,38"
+width     = largest XX, height = largest YY   (the grid always starts at 0101)
+our edge  = side - 1
 ```
-With the standard 1-based map, `0101` becomes `"k,0"` and `0139` becomes `"0,0"`. When the
-row span is even, our column 0 is an extra all-sea padding column. The numbers are stored in
-`map.json` `source` (`minCol`, `rowBase`, `k`), so you can convert back:
-`col = ourRow + minCol`, `row = k - ourCol + rowBase`.
-**Our hex labels differ from Joverseer's numbers.**
+**Our hex labels are the Joverseer hex numbers** (`hexLabel(id)` gives back `XXYY`), and the map
+looks the same as in Joverseer. Grid cells the source does not list become sea (reported under
+"needs manual input"). Hex numbers with a `00` column or row are skipped. `map.json` `source` is
+just `{ format: "joverseer", gameType }`.
 
 | Joverseer side | 1 TopRight | 2 Right | 3 BottomRight | 4 BottomLeft | 5 Left | 6 TopLeft |
 |---|---|---|---|---|---|---|
-| Our edge `(side + 1) % 6` | 2 SE | 3 S | 4 SW | 5 NW | 0 N | 1 NE |
+| Our edge `side - 1` | 0 NE | 1 E | 2 SE | 3 SW | 4 W | 5 NW |
 
 ### Mapping tables
 | Joverseer | Ours |
@@ -484,7 +483,7 @@ row span is even, our column 0 is an extra all-sea padding column. The numbers a
 | artifact alignment | text starting with free/FP/good gives free, dark/DS/evil gives dark, anything else neutral |
 | artifact power text | first number + keyword (command, agent, emissary, mage, stealth, combat or attack, defense, challenge) gives a rankBonus, stealthBonus, combatBonus, defenseBonus or challengeBonus effect. Anything else gives a no-op `rankBonus mage 0` (needs manual input). |
 
-Ids: PCs `pc<our label>`, characters `cNNKK` (in source order), armies `armyNNK`, artifacts `jaNNN`.
+Ids: PCs `pc<XXYY>` (the Joverseer hex number), characters `cNNKK` (in source order), armies `armyNNK`, artifacts `jaNNN`.
 Real names go only to the output `names.json`.
 
 ### Defaults and limitations (listed under "needs manual input")

@@ -3,8 +3,10 @@ import {
   axialToOffset,
   distance,
   edgeBetween,
+  edgeEndpoints,
   findPath,
   hexId,
+  hexLabel,
   hexToPixel,
   hexesInRange,
   line,
@@ -13,6 +15,7 @@ import {
   offsetToAxial,
   oppositeEdge,
   parseHexId,
+  parseHexLabel,
   pixelToHex,
   ring,
   type Offset,
@@ -32,13 +35,42 @@ describe('hex ids & conversions', () => {
   });
 });
 
-describe('neighbors (odd-q, flat-top)', () => {
-  it('even column', () => {
-    // col 2 is even: N, NE, SE, S, SW, NW
-    expect(neighbors(o(2, 2))).toEqual([o(2, 1), o(3, 1), o(3, 2), o(2, 3), o(1, 2), o(1, 1)]);
+describe('neighbors (odd-r, pointy-top, Joverseer layout)', () => {
+  it('even 0-based row (odd YY, unshifted)', () => {
+    // NE, E, SE, SW, W, NW
+    expect(neighbors(o(2, 2))).toEqual([o(2, 1), o(3, 2), o(2, 3), o(1, 3), o(1, 2), o(1, 1)]);
   });
-  it('odd column', () => {
-    expect(neighbors(o(3, 2))).toEqual([o(3, 1), o(4, 2), o(4, 3), o(3, 3), o(2, 3), o(2, 2)]);
+  it('odd 0-based row (even YY, shifted right)', () => {
+    expect(neighbors(o(2, 3))).toEqual([o(3, 2), o(3, 3), o(3, 4), o(2, 4), o(1, 3), o(2, 2)]);
+  });
+  it('matches Joverseer numbering (even YY rows shifted right)', () => {
+    const nbLabels = (label: string) => neighbors(parseHexId(parseHexLabel(label))).map((n) => hexLabel(hexId(n.col, n.row)));
+    // 1011: YY odd -> unshifted. NE, E, SE, SW, W, NW
+    expect(nbLabels('1011')).toEqual(['1010', '1111', '1012', '0912', '0911', '0910']);
+    // 1010: YY even -> shifted right
+    expect(nbLabels('1010')).toEqual(['1109', '1110', '1111', '1011', '0910', '1009']);
+  });
+  it('edge endpoints are shared with the neighbour across the opposite edge', () => {
+    for (const c of [o(2, 2), o(2, 3)]) {
+      for (let e = 0; e < 6; e++) {
+        const n = neighborOffset(c, e as HexEdge);
+        const [a1, b1] = edgeEndpoints(c, e as HexEdge, 10);
+        const [a2, b2] = edgeEndpoints(n, oppositeEdge(e as HexEdge), 10);
+        expect(a1.x).toBeCloseTo(b2.x, 9);
+        expect(a1.y).toBeCloseTo(b2.y, 9);
+        expect(b1.x).toBeCloseTo(a2.x, 9);
+        expect(b1.y).toBeCloseTo(a2.y, 9);
+      }
+    }
+  });
+  it('edge 0 (NE) is the upper-right side and edge 1 (E) is vertical', () => {
+    const c = hexToPixel(o(4, 4), 10);
+    const [a, b] = edgeEndpoints(o(4, 4), 0, 10);
+    expect((a.y + b.y) / 2).toBeLessThan(c.y);
+    expect((a.x + b.x) / 2).toBeGreaterThan(c.x);
+    const [e1, e2] = edgeEndpoints(o(4, 4), 1, 10);
+    expect(e1.x).toBeCloseTo(e2.x, 9);
+    expect(e1.x).toBeGreaterThan(c.x);
   });
   it('all neighbours are at distance 1 and edges are symmetric', () => {
     for (const c of [o(2, 2), o(3, 2), o(0, 0), o(5, 9)]) {
@@ -87,6 +119,13 @@ describe('pixel conversion', () => {
     for (const size of [10, 24.5]) {
       for (let c = 0; c < 12; c++) for (let r = 0; r < 12; r++) expect(pixelToHex(hexToPixel(o(c, r), size), size)).toEqual(o(c, r));
     }
+  });
+  it('pointy-top layout: odd rows shifted right, rows 1.5*size apart', () => {
+    const size = 10;
+    expect(hexToPixel(o(0, 0), size)).toEqual({ x: 0, y: 0 });
+    expect(hexToPixel(o(1, 0), size).x).toBeCloseTo(Math.sqrt(3) * size, 9);
+    expect(hexToPixel(o(0, 1), size).x).toBeCloseTo((Math.sqrt(3) / 2) * size, 9);
+    expect(hexToPixel(o(0, 1), size).y).toBeCloseTo(1.5 * size, 9);
   });
   it('points near the centre map to the same hex', () => {
     const size = 20;

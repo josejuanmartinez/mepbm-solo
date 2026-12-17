@@ -11,11 +11,15 @@
  * The continent is shaped by hand-placed parameters (coast ellipse, bays,
  * mountain-range polylines, forest/desert/swamp/wasteland regions) plus light
  * seeded noise, so it reads as a plausible landmass rather than random noise.
+ *
+ * Grid: 44 columns (XX 01-44) x 39 rows (YY 01-39) in the engine's layout
+ * (pointy-top, even YY rows shifted right — same as Joverseer). Ids are
+ * "XX-1,YY-1"; PC ids are pc<XXYY>.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findPath, hexCorners, hexId, hexLabel, hexToPixel, hexesInRange, distance, inBounds, neighborOffset, parseHexId, type Offset } from '../src/engine/hex';
+import { EDGE_CORNERS, findPath, hexCorners, hexId, hexLabel, hexToPixel, hexesInRange, distance, inBounds, neighborOffset, parseHexId, type Offset } from '../src/engine/hex';
 import { createRng, type Rng } from '../src/engine/rng';
 import { RULES } from '../src/engine/rules';
 import { buildGameState, missingNameWarnings, validateScenarioBundle } from '../src/engine/worldData';
@@ -99,9 +103,12 @@ function fbm(u: number, v: number, seed: number, baseFreq = 4): number {
 
 type P = [number, number];
 
-/** Normalised (u,v) in [0,1]^2 of a hex centre, in true pixel proportions. */
-const PX_W = hexToPixel({ col: WIDTH - 1, row: 0 }, 1).x;
-const PX_H = hexToPixel({ col: 0, row: HEIGHT - 1 }, 1).y + Math.sqrt(3) / 2;
+/**
+ * Normalised (u,v) in [0,1]^2 of a hex centre (pointy-top, odd rows shifted
+ * right; the rightmost centre is on a shifted row).
+ */
+const PX_W = hexToPixel({ col: WIDTH - 1, row: 1 }, 1).x;
+const PX_H = hexToPixel({ col: 0, row: HEIGHT - 1 }, 1).y;
 function uv(o: Offset): P {
   const p = hexToPixel(o, 1);
   return [p.x / PX_W, p.y / PX_H];
@@ -272,7 +279,7 @@ function generateRivers(grid: Terrain[][], edges: EdgeSet, rng: Rng): void {
   // vertex -> adjacent edges (as hex+edge with the vertex at the other end)
   const adj = new Map<string, { to: string; o: Offset; e: HexEdge }[]>();
   const touchesSea = new Set<string>();
-  const pairs: [number, number][] = [[4, 5], [5, 0], [0, 1], [1, 2], [2, 3], [3, 4]];
+  const pairs = EDGE_CORNERS;
   for (let row = 0; row < HEIGHT; row++) {
     for (let col = 0; col < WIDTH; col++) {
       const o = { col, row };

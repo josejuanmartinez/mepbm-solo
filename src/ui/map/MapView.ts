@@ -27,7 +27,7 @@ import { TERRAIN_LABELS } from './theme';
 export type HexCallback = (hex: HexId) => void;
 
 const MINIMAP_W = 200;
-const MINIMAP_H = 180;
+const MINIMAP_H = 156; // pointy-top 44x39 map is ~1.33:1
 const PAN_SPEED = 700; // CSS px per second for keyboard panning
 const DRAG_THRESHOLD = 4;
 

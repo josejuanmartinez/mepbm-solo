@@ -1,14 +1,19 @@
 /**
- * Hex grid math. Flat-top hexes, "odd-q" vertical layout: odd columns are
- * shoved down by half a hex. Storage/ids use offset coords (col,row); math is
- * done in axial (q,r) / cube (q,r,s with q+r+s=0).
+ * Hex grid math. Matches Joverseer's native layout exactly: POINTY-TOP hexes in
+ * horizontal rows, "odd-r" layout — rows with an odd 0-based index (= even
+ * 1-based Joverseer row number YY) are shifted half a hex to the RIGHT.
+ * Storage/ids use offset coords "col,row" (0-based); the player-facing label
+ * XXYY is (col+1, row+1), i.e. exactly the Joverseer hex number.
+ * Math is done in axial (q,r) / cube (q,r,s with q+r+s=0).
  *
- * Edge / direction indices (clockwise from top), shared with types.ts HexEdge:
- *   0 = N, 1 = NE, 2 = SE, 3 = S, 4 = SW, 5 = NW
+ * Edge / direction indices (clockwise from the upper-right side), shared with
+ * types.ts HexEdge:
+ *   0 = NE, 1 = E, 2 = SE, 3 = SW, 4 = W, 5 = NW
+ * (= Joverseer hex side - 1: TopRight, Right, BottomRight, BottomLeft, Left, TopLeft).
  * Opposite edge: (e + 3) % 6.
  *
  * Pixel layout: `size` is the outer radius (centre to corner). A hex is
- * 2*size wide and sqrt(3)*size tall; columns are 1.5*size apart.
+ * sqrt(3)*size wide and 2*size tall; rows are 1.5*size apart.
  * Hex (0,0) is centred at pixel (0,0).
  */
 import type { HexEdge, HexId } from './types';
@@ -81,11 +86,11 @@ export function inBounds(o: Offset, width: number, height: number): boolean {
 // ---------------------------------------------------------------------------
 
 export function offsetToAxial({ col, row }: Offset): Axial {
-  return { q: col, r: row - (col - (col & 1)) / 2 };
+  return { q: col - (row - (row & 1)) / 2, r: row };
 }
 
 export function axialToOffset({ q, r }: Axial): Offset {
-  return { col: q, row: r + (q - (q & 1)) / 2 };
+  return { col: q + (r - (r & 1)) / 2, row: r };
 }
 
 export function axialToCube({ q, r }: Axial): Cube {
@@ -123,17 +128,17 @@ export function cubeRound(c: Cube): Cube {
 // Neighbours & directions
 // ---------------------------------------------------------------------------
 
-/** Axial direction vectors indexed by HexEdge (0=N .. 5=NW). */
+/** Axial direction vectors indexed by HexEdge (0=NE .. 5=NW), pointy-top. */
 export const DIRECTIONS: readonly Axial[] = [
-  { q: 0, r: -1 }, // 0 N
-  { q: 1, r: -1 }, // 1 NE
-  { q: 1, r: 0 }, // 2 SE
-  { q: 0, r: 1 }, // 3 S
-  { q: -1, r: 1 }, // 4 SW
-  { q: -1, r: 0 }, // 5 NW
+  { q: 1, r: -1 }, // 0 NE
+  { q: 1, r: 0 }, // 1 E
+  { q: 0, r: 1 }, // 2 SE
+  { q: -1, r: 1 }, // 3 SW
+  { q: -1, r: 0 }, // 4 W
+  { q: 0, r: -1 }, // 5 NW
 ];
 
-export const EDGE_NAMES = ['N', 'NE', 'SE', 'S', 'SW', 'NW'] as const;
+export const EDGE_NAMES = ['NE', 'E', 'SE', 'SW', 'W', 'NW'] as const;
 
 export function oppositeEdge(e: HexEdge): HexEdge {
   return ((e + 3) % 6) as HexEdge;
@@ -198,7 +203,7 @@ export function ring(center: Offset, radius: number): Offset[] {
   if (radius <= 0) return [center];
   const out: Offset[] = [];
   const c = offsetToAxial(center);
-  const start = DIRECTIONS[4] as Axial; // SW
+  const start = DIRECTIONS[4] as Axial; // W; walking dirs 0..5 then traces the ring
   let cur: Axial = { q: c.q + start.q * radius, r: c.r + start.r * radius };
   for (let side = 0; side < 6; side++) {
     const d = DIRECTIONS[side] as Axial;
@@ -239,44 +244,46 @@ export function line(a: Offset, b: Offset): Offset[] {
 
 export function hexToPixel(o: Offset, size: number): Point {
   return {
-    x: size * 1.5 * o.col,
-    y: size * SQRT3 * (o.row + 0.5 * (o.col & 1)),
+    x: size * SQRT3 * (o.col + 0.5 * (o.row & 1)),
+    y: size * 1.5 * o.row,
   };
 }
 
 export function pixelToHex(p: Point, size: number): Offset {
-  const q = ((2 / 3) * p.x) / size;
-  const r = ((-1 / 3) * p.x + (SQRT3 / 3) * p.y) / size;
+  const q = ((SQRT3 / 3) * p.x - (1 / 3) * p.y) / size;
+  const r = ((2 / 3) * p.y) / size;
   return cubeToOffset(cubeRound({ q, r, s: -q - r }));
 }
 
-/** The 6 corner points of a hex (flat-top), starting at the east corner, clockwise (y down). */
+/**
+ * The 6 corner points of a hex (pointy-top), clockwise (y down), starting at the
+ * upper-right corner: 0=upper right, 1=lower right, 2=bottom, 3=lower left,
+ * 4=upper left, 5=top.
+ */
 export function hexCorners(o: Offset, size: number): Point[] {
   const c = hexToPixel(o, size);
   const pts: Point[] = [];
   for (let i = 0; i < 6; i++) {
-    const ang = (Math.PI / 180) * (60 * i);
+    const ang = (Math.PI / 180) * (60 * i - 30);
     pts.push({ x: c.x + size * Math.cos(ang), y: c.y + size * Math.sin(ang) });
   }
   return pts;
 }
 
-/**
- * Endpoints of a given edge (for drawing rivers/roads on edges).
- * With corners from hexCorners (0=E,1=SE-ish lower right,2=lower left,3=W,4=upper left,5=upper right):
- * N=4-5, NE=5-0, SE=0-1, S=1-2, SW=2-3, NW=3-4.
- */
+/** Corner index pairs (into hexCorners) per edge: NE=5-0, E=0-1, SE=1-2, SW=2-3, W=3-4, NW=4-5. */
+export const EDGE_CORNERS: readonly (readonly [number, number])[] = [
+  [5, 0],
+  [0, 1],
+  [1, 2],
+  [2, 3],
+  [3, 4],
+  [4, 5],
+];
+
+/** Endpoints of a given edge (for drawing rivers/roads on edges). */
 export function edgeEndpoints(o: Offset, edge: HexEdge, size: number): [Point, Point] {
   const corners = hexCorners(o, size);
-  const pairs: [number, number][] = [
-    [4, 5],
-    [5, 0],
-    [0, 1],
-    [1, 2],
-    [2, 3],
-    [3, 4],
-  ];
-  const [i, j] = pairs[edge] as [number, number];
+  const [i, j] = EDGE_CORNERS[edge] as readonly [number, number];
   return [corners[i] as Point, corners[j] as Point];
 }
 

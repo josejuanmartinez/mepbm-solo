@@ -33,10 +33,11 @@ describe('camera', () => {
       [W - 1, 0],
     ] as [number, number][]) {
       const p = hexToPixel({ col: c, row: r }, HEX_SIZE);
-      expect(p.x - HEX_SIZE).toBeGreaterThanOrEqual(b.minX - 1e-9);
-      expect(p.x + HEX_SIZE).toBeLessThanOrEqual(b.maxX + 1e-9);
-      expect(p.y - (Math.sqrt(3) / 2) * HEX_SIZE).toBeGreaterThanOrEqual(b.minY - 1e-9);
-      expect(p.y + (Math.sqrt(3) / 2) * HEX_SIZE).toBeLessThanOrEqual(b.maxY + 1e-9);
+      // pointy-top: half width sqrt(3)/2, half height 1
+      expect(p.x - (Math.sqrt(3) / 2) * HEX_SIZE).toBeGreaterThanOrEqual(b.minX - 1e-9);
+      expect(p.x + (Math.sqrt(3) / 2) * HEX_SIZE).toBeLessThanOrEqual(b.maxX + 1e-9);
+      expect(p.y - HEX_SIZE).toBeGreaterThanOrEqual(b.minY - 1e-9);
+      expect(p.y + HEX_SIZE).toBeLessThanOrEqual(b.maxY + 1e-9);
     }
   });
 
@@ -141,10 +142,14 @@ describe('picking', () => {
 
   it('distinguishes neighbours across a shared edge', () => {
     const a = hexToPixel({ col: 5, row: 5 }, HEX_SIZE);
-    const n = hexToPixel({ col: 5, row: 6 }, HEX_SIZE); // directly south
+    const n = hexToPixel({ col: 6, row: 5 }, HEX_SIZE); // directly east (pointy-top)
     const mid = { x: (a.x + n.x) / 2, y: (a.y + n.y) / 2 };
-    expect(hexAtWorld({ x: mid.x, y: mid.y - 0.05 }, W, H)).toBe('5,5');
-    expect(hexAtWorld({ x: mid.x, y: mid.y + 0.05 }, W, H)).toBe('5,6');
+    expect(hexAtWorld({ x: mid.x - 0.05, y: mid.y }, W, H)).toBe('5,5');
+    expect(hexAtWorld({ x: mid.x + 0.05, y: mid.y }, W, H)).toBe('6,5');
+    const s = hexToPixel({ col: 5, row: 6 }, HEX_SIZE); // row 6 (even) lies SW of odd row 5
+    const mid2 = { x: (a.x + s.x) / 2, y: (a.y + s.y) / 2 };
+    expect(hexAtWorld({ x: mid2.x + 0.03, y: mid2.y - 0.05 }, W, H)).toBe('5,5');
+    expect(hexAtWorld({ x: mid2.x - 0.03, y: mid2.y + 0.05 }, W, H)).toBe('5,6');
   });
 });
 

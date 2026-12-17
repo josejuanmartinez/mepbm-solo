@@ -3,7 +3,7 @@
  * Layers (bottom -> top): terrain (+glyphs), grid, rivers, roads, PCs, armies,
  * characters, hex labels, fog, highlights/selection/hover.
  */
-import { hexLabel, hexToPixel, inBounds, neighborOffset, type Point } from '../../engine/hex';
+import { EDGE_CORNERS, hexLabel, hexToPixel, inBounds, neighborOffset, type Point } from '../../engine/hex';
 import { isArmyVisible, isCharacterVisible, isPcVisible, type HexSet } from '../../engine/state';
 import type {
   Army,
@@ -80,19 +80,11 @@ export function knownPcAt(scene: Pick<Scene, 'state' | 'viewer' | 'visible'>, he
 
 const SQRT3 = Math.sqrt(3);
 const MAX_CHAR_DOTS = 4;
+/** Pointy-top unit corners, same order as hex.ts hexCorners (0 = upper right, clockwise). */
 const UNIT_CORNERS: Point[] = Array.from({ length: 6 }, (_, i) => ({
-  x: Math.cos((Math.PI / 3) * i),
-  y: Math.sin((Math.PI / 3) * i),
+  x: Math.cos((Math.PI / 3) * i - Math.PI / 6),
+  y: Math.sin((Math.PI / 3) * i - Math.PI / 6),
 }));
-/** Corner index pairs per edge (see hex.ts edgeEndpoints). */
-const EDGE_CORNERS: [number, number][] = [
-  [4, 5],
-  [5, 0],
-  [0, 1],
-  [1, 2],
-  [2, 3],
-  [3, 4],
-];
 
 function hexPath(ctx: CanvasRenderingContext2D, c: Point, r: number): void {
   const first = UNIT_CORNERS[0] as Point;
@@ -105,7 +97,7 @@ function hexPath(ctx: CanvasRenderingContext2D, c: Point, r: number): void {
 }
 
 function edgePts(c: Point, edge: HexEdge): [Point, Point] {
-  const [i, j] = EDGE_CORNERS[edge] as [number, number];
+  const [i, j] = EDGE_CORNERS[edge] as readonly [number, number];
   const a = UNIT_CORNERS[i] as Point;
   const b = UNIT_CORNERS[j] as Point;
   return [
@@ -180,7 +172,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     ctx.stroke();
   }
 
-  // 3. Rivers (edges, drawn once per shared edge).
+  // 3. Rivers (edges, drawn once per shared edge: edges 0-2 = NE/E/SE are owned by the hex).
   const { width, height } = state.scenario;
   const ownsEdge = (h: Hex, e: HexEdge): boolean =>
     e <= 2 || !inBounds(neighborOffset({ col: h.col, row: h.row }, e), width, height);
@@ -291,7 +283,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     for (const v of vis) {
       const dark = v.hex.terrain === 'sea' || v.hex.terrain === 'coast';
       ctx.fillStyle = dark ? COLORS.labelOnDark : COLORS.label;
-      const p = toScreen({ x: v.c.x, y: v.c.y - (SQRT3 / 2) * HEX_SIZE + 0.06 });
+      // pointy-top: the top corner is at -HEX_SIZE; start the label where the hex is wide enough
+      const p = toScreen({ x: v.c.x, y: v.c.y - 0.74 * HEX_SIZE });
       ctx.fillText(hexLabel(v.hex.id), p.x, p.y);
     }
   }

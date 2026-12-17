@@ -32,7 +32,7 @@ import type {
   ScenarioFile,
   TroopType,
 } from '../../src/engine/types';
-import { buildTransform, sideToEdge, type HexTransform } from './coords';
+import { hexNoToId, mapExtent, sideToEdge } from './coords';
 import {
   parseArmies,
   parseArtifacts,
@@ -203,7 +203,6 @@ const keyOf = (name: string): string => name.trim().toLowerCase();
 
 /** The uncertainties that apply to every import (listed in the CLI output and docs). */
 export const FORMAT_UNCERTAINTIES = [
-  'Hex orientation: Joverseer hexes are pointy-top; the map is rotated 90 degrees clockwise to fit our flat-top grid (source north = our east). Hex labels therefore differ from Joverseer numbers; map.json "source" records the transform.',
   'startchars column 2 and chars.csv column 8 are not read by Joverseer either; their meaning is unknown and they are ignored.',
   'Rank, stealth, challenge, training, weapons and armor values are copied as numbers and clamped to 0..100; Joverseer may use a different scale.',
   'Artifact powers are free text; effects are guessed from keywords (command/agent/emissary/mage/stealth/combat/defense/challenge + first number).',
@@ -224,12 +223,13 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
   // --- terrain -------------------------------------------------------------
   const terrainParsed = parseTerrain(files.terrain);
   problems.push(...terrainParsed.problems);
-  const tf: HexTransform = buildTransform(terrainParsed.records.map((r) => r.hexNo));
+  // Direct 1:1 mapping (same pointy-top layout): id = (XX-1, YY-1), label = Joverseer number.
+  const tf = { ...mapExtent(terrainParsed.records.map((r) => r.hexNo)), toId: hexNoToId };
   const grid: string[][] = Array.from({ length: tf.height }, () => Array.from({ length: tf.width }, () => '~'));
   const known = new Set<HexId>();
   for (const r of terrainParsed.records) {
     const id = tf.toId(r.hexNo);
-    if (!id) continue;
+    if (!id) { problems.push(`terrain: hex ${pad(r.hexNo, 4)} has a 00 column or row; skipped`); continue; }
     const ch = TERRAIN_MAP[r.terrain];
     if (ch === undefined) problems.push(`terrain: hex ${pad(r.hexNo, 4)} has unknown terrain code ${r.terrain}; using sea`);
     const { col, row } = parseHexId(id);
@@ -496,7 +496,7 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
     if (isSea && navy.transports === 0) { problems.push(`${where} is at sea without transports; skipped`); continue; }
     const cmd = addCharacter(a.nationNo, a.commander || '', a.hexNo);
     if (!cmd) { problems.push(`${where}: commander "${a.commander}" could not be added; skipped`); continue; }
-    if (cmd.hex !== hex) { problems.push(`${where}: commander "${a.commander}" starts at ${hexLabel(cmd.hex)} (our label), not with the army; skipped`); continue; }
+    if (cmd.hex !== hex) { problems.push(`${where}: commander "${a.commander}" starts at ${hexLabel(cmd.hex)}, not with the army; skipped`); continue; }
     if (commanding.has(cmd.id)) { problems.push(`${where}: commander "${a.commander}" already commands another army; skipped`); continue; }
     if (cmd.ranks.command === 0) {
       cmd.ranks.command = 10;
@@ -566,14 +566,7 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
     edges,
     flags: flagList,
     pcs: pcs.sort((a, b) => compareHex(a.hex, b.hex)),
-    source: {
-      format: 'joverseer',
-      gameType,
-      transform: 'rotate90cw: ourCol = k - (row - rowBase), ourRow = col - minCol',
-      minCol: tf.minCol,
-      rowBase: tf.rowBase,
-      k: tf.k,
-    },
+    source: { format: 'joverseer', gameType },
   };
   const scenario: ScenarioFile = {
     id: scenarioId,

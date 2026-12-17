@@ -59,7 +59,7 @@ tests/           # vitest, mirrors src/engine
 ```
 
 ### Core model (src/engine/types.ts) — summary
-- `Hex { id: "x,y" col,row (offset, odd-q, flat-top), terrain, features: ('river'|'road'|'bridge'|'ford')[] per edge or flags, pcId? }`
+- `Hex { id: "x,y" col,row (0-based offset, odd-r, pointy-top = Joverseer layout; label XXYY = Joverseer hex number), terrain, features: ('river'|'road'|'bridge'|'ford')[] per edge or flags, pcId? }`
 - Terrain: `sea | coast | plains | forest | hills | mountains | swamp | desert | wasteland`.
 - `PopulationCenter { id, name, hex, nationId|null, size: camp|village|town|major_town|city, fortification: none|tower|fort|castle|keep|citadel, loyalty 0-100, docks, hidden, capital }`
 - `Nation { id, name, alliance: 'free'|'dark'|'neutral', isPlayer, gold, resources {food, timber, ore, mounts, leather, mithril-like rare}, taxRate, relations {nationId: -2..2}, victoryPoints, eliminated }`
@@ -146,3 +146,10 @@ Keep handoff notes ≤ 15 lines.
 - New optional per-scenario `artifacts.json` (`ScenarioBundle.artifacts`), merged by `scenarioCatalogs()` in worldData (validate/build/name warnings). Imported artifacts are `jaNNN`.
 - `data/scenarios/joverseer-*/` is git-ignored (licensed content). Nation names come only from the user's local NationReader.java. No Joverseer data was fetched or committed.
 - Only nations that own PCs are imported. Gold, resources, colours, victory and startTurn are defaults. Games without `startchars` get characters from army commanders only. Rank and troop scales are clamped to 0..100 (unverified).
+
+### Hex layout change — engine switched to Joverseer's native layout (done)
+- Supersedes the hex statements in the F1, F3 and F3b notes above. `src/engine/hex.ts` is now **pointy-top, odd-r**: 0-based odd rows (= even YY) are shifted half a hex right. Edges are `0=NE,1=E,2=SE,3=SW,4=W,5=NW` (Joverseer side - 1). `EDGE_NAMES`, `DIRECTIONS`, the new `EDGE_CORNERS` (corner pairs for `hexCorners`, which now starts at the upper-right corner) and `hexToPixel` are updated: rows are 1.5*size apart and columns sqrt(3)*size apart.
+- Importer: no rotation. `scripts/joverseer/coords.ts` has `hexNoToId(no)` = `"XX-1,YY-1"`, `idToHexNo`, `mapExtent` (width = max XX, height = max YY), and `sideToEdge` = side-1. `hexLabel(id)` is the Joverseer number, and PC ids are `pc<JoverseerXXYY>`. `map.json.source` is just `{format, gameType}` (no `minCol/rowBase/k`). `buildTransform` was removed.
+- Shipped scenario-a/b were regenerated with `npm run generate-world` (44x39, XX 01-44, YY 01-39). All ids, edges, PCs, characters and armies are new. names.json was overwritten (it had no hand edits).
+- UI: `camera.mapBounds/visibleHexRange`, renderer corners (`EDGE_CORNERS` from hex.ts), hex label position (near the top corner) and minimap polygons are now pointy-top. The minimap is now 200x156.
+- Gotcha: edges 0-2 (NE/E/SE) are still the "owned" half used for canonical storage and drawing once. Anything that hard-codes an edge index must use the new meaning.

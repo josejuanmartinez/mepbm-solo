@@ -7,26 +7,14 @@
  *    unshifted, rows with an EVEN row number are shifted half a hex to the RIGHT.
  *  - Hex sides 1..6 = TopRight, Right, BottomRight, BottomLeft, Left, TopLeft.
  *
- * Ours (src/engine/hex.ts): FLAT-TOP hexes, odd-q (odd columns sit half a hex
- * lower), ids "col,row" 0-based, edges 0=N,1=NE,2=SE,3=S,4=SW,5=NW.
- *
- * A pointy-top grid cannot be laid onto a flat-top grid without turning it, so
- * the importer ROTATES THE MAP 90 DEGREES CLOCKWISE (the only kind of transform
- * that keeps every adjacency, river and road intact without mirroring):
- *
- *   r0 = row - rowBase          (rowBase = minRow if minRow is odd, else minRow - 1)
- *   c0 = column - minCol
- *   ourCol = K - r0             (K = rowSpan - 1, rounded UP to an even number)
- *   ourRow = c0
- *
- * So Joverseer's north edge becomes our east edge and its west edge our top edge.
- * K is even so that "Joverseer row shifted right" == "our column shifted down".
- * When the row span is even, one extra all-sea column is added at our column 0.
- * Edge mapping (ourEdge = (side + 1) % 6):
- *   TopRight(1)->SE(2), Right(2)->S(3), BottomRight(3)->SW(4),
- *   BottomLeft(4)->NW(5), Left(5)->N(0), TopLeft(6)->NE(1)
+ * Ours (src/engine/hex.ts) uses exactly the same layout (pointy-top, odd-r with
+ * 0-based rows), so the mapping is direct, with no rotation:
+ *   our id   = "(XX - 1),(YY - 1)"   so hexLabel(id) === the Joverseer number
+ *   our edge = side - 1              (0=NE,1=E,2=SE,3=SW,4=W,5=NW)
+ * The grid always starts at 0101: width = max XX, height = max YY. Cells the
+ * source does not list (e.g. when its numbering starts above 01) become sea.
  */
-import { hexId } from '../../src/engine/hex';
+import { hexId, parseHexId } from '../../src/engine/hex';
 import type { HexEdge, HexId } from '../../src/engine/types';
 
 export interface JoverseerHexNo {
@@ -38,58 +26,42 @@ export function splitHexNo(no: number): JoverseerHexNo {
   return { col: Math.floor(no / 100), row: no % 100 };
 }
 
-/** Coordinate transform for one map, built from the extent of its hexes. */
-export interface HexTransform {
-  minCol: number;
-  maxCol: number;
-  rowBase: number;
-  /** Largest r0 mapped (even). ourCol = k - r0. */
-  k: number;
-  width: number;
-  height: number;
-  toId(no: number): HexId | null;
-  /** Inverse, for tests and messages. */
-  toHexNo(id: HexId): number | null;
+/** Joverseer hex number -> our id, or null for numbers with XX or YY of 0. */
+export function hexNoToId(no: number): HexId | null {
+  const { col, row } = splitHexNo(no);
+  if (!Number.isInteger(no) || col < 1 || row < 1) return null;
+  return hexId(col - 1, row - 1);
 }
 
-export function buildTransform(hexNos: Iterable<number>): HexTransform {
-  let minCol = Infinity, maxCol = -Infinity, minRow = Infinity, maxRow = -Infinity;
+/** Our id -> Joverseer hex number (inverse of hexNoToId). */
+export function idToHexNo(id: HexId): number {
+  const { col, row } = parseHexId(id);
+  return (col + 1) * 100 + (row + 1);
+}
+
+/** Map extent from the source hex numbers. */
+export interface MapExtent {
+  width: number;
+  height: number;
+}
+
+export function mapExtent(hexNos: Iterable<number>): MapExtent {
+  let maxCol = 0, maxRow = 0, any = false;
   for (const no of hexNos) {
     const { col, row } = splitHexNo(no);
-    minCol = Math.min(minCol, col);
+    if (col < 1 || row < 1) continue;
+    any = true;
     maxCol = Math.max(maxCol, col);
-    minRow = Math.min(minRow, row);
     maxRow = Math.max(maxRow, row);
   }
-  if (!Number.isFinite(minCol)) throw new Error('terrain file has no hexes');
-  const rowBase = minRow % 2 === 1 ? minRow : minRow - 1;
-  let k = maxRow - rowBase;
-  if (k % 2 === 1) k += 1;
-  const width = k + 1;
-  const height = maxCol - minCol + 1;
-  return {
-    minCol, maxCol, rowBase, k, width, height,
-    toId(no) {
-      const { col, row } = splitHexNo(no);
-      const r0 = row - rowBase;
-      const c0 = col - minCol;
-      const x = k - r0;
-      if (r0 < 0 || x < 0 || c0 < 0 || c0 >= height) return null;
-      return hexId(x, c0);
-    },
-    toHexNo(id) {
-      const [xs, ys] = id.split(',');
-      const x = Number(xs), y = Number(ys);
-      if (!(x >= 0 && x < width && y >= 0 && y < height)) return null;
-      return (y + minCol) * 100 + (k - x + rowBase);
-    },
-  };
+  if (!any) throw new Error('terrain file has no hexes');
+  return { width: maxCol, height: maxRow };
 }
 
 /** Joverseer hex side (1..6) -> our edge index on the same hex, or null for unknown sides. */
 export function sideToEdge(side: number): HexEdge | null {
   if (!Number.isInteger(side) || side < 1 || side > 6) return null;
-  return ((side + 1) % 6) as HexEdge;
+  return (side - 1) as HexEdge;
 }
 
 export const SIDE_NAMES: Readonly<Record<number, string>> = {
@@ -98,7 +70,7 @@ export const SIDE_NAMES: Readonly<Record<number, string>> = {
 
 /**
  * Joverseer's own neighbour rule (pointy-top, even absolute rows shifted right),
- * implemented independently from the transform so tests can cross-check them.
+ * implemented independently from hex.ts so tests can cross-check them.
  */
 export function joverseerNeighbor(no: number, side: number): number {
   const { col, row } = splitHexNo(no);
