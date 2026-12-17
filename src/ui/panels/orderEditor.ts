@@ -18,11 +18,13 @@ import {
   orderSlots,
   ordersForCharacter,
   paramCandidates,
+  PHASE_CATEGORY,
   previewRoute,
   setCharacterOrder,
 } from '../logic/orders';
-import { rankText } from '../logic/nation';
+import { icon, PHASE_ICONS } from '../icons';
 import { button, h, hexLink } from './dom';
+import { healthBar, rankChips } from './widgets';
 
 export class OrderEditor {
   private showUnavailable = false;
@@ -45,7 +47,7 @@ export class OrderEditor {
     this.el.replaceChildren();
     const c = this.characterId ? state.characters[this.characterId] : undefined;
     if (!c || c.nationId !== state.playerNationId) {
-      this.el.append(h('p', 'muted', 'Select one of your characters (Characters tab, the hex panel, or N for the next one without orders) to write its orders.'));
+      this.el.append(h('p', 'oe-empty', 'Select one of your characters (Characters tab, the hex panel, or N for the next one without orders) to write its orders.'));
       this.ui.map.setHighlight([]);
       return;
     }
@@ -54,9 +56,9 @@ export class OrderEditor {
       h(
         'div',
         'oe-head',
-        h('div', 'oe-name', c.name, c.champion ? h('span', 'badge champion', 'Champion') : null, c.status !== 'active' ? h('span', 'badge', c.status) : null),
-        h('div', 'oe-sub', h('span', 'ranks', rankText(c)), ` · HP ${c.health} · `, hexLink(hexLabel(c.hex), () => this.ui.showHex(c.hex, true))),
-        army ? h('div', 'oe-sub muted', `${army.commanderId === c.id ? 'Commands' : 'Travels with'} ${army.name}`) : null,
+        h('div', 'oe-name', icon('figure', 'lg'), c.name, c.champion ? h('span', 'badge champion', 'Champion') : null, c.status !== 'active' ? h('span', 'badge', c.status) : null),
+        h('div', 'oe-sub', rankChips(c), healthBar(c.health), hexLink(hexLabel(c.hex), () => this.ui.showHex(c.hex, true))),
+        army ? h('div', 'oe-sub muted', icon('banner', 'sm'), `${army.commanderId === c.id ? 'Commands' : 'Travels with'} ${army.name}`) : null,
       ),
     );
     if (!canAct(c)) {
@@ -111,9 +113,11 @@ export class OrderEditor {
       if (!info) return;
       this.write(c, slot, { characterId: c.id, code, params: this.defaultParams(c, info) });
     });
-    const clear = button('✕', 'btn icon', () => this.write(c, slot, null), 'Clear this order');
+    const clear = button(icon('close'), 'btn small icon', () => this.write(c, slot, null), 'Clear this order');
     clear.disabled = !order;
-    card.append(h('div', 'oe-slot-head', h('span', 'oe-slot-no', `${slot + 1}`), select, clear));
+    const phase = order ? registry.info(order.code, rules)?.phase : undefined;
+    const phaseEl = phase ? h('span', 'oe-phase', icon(PHASE_ICONS[phase], '', `${PHASE_CATEGORY[phase]} phase`)) : null;
+    card.append(h('div', 'oe-slot-head', h('span', 'oe-slot-no', `${slot + 1}`), phaseEl, select, clear));
     if (extra) card.append(h('div', 'oe-errors', h('div', 'err', 'More orders than this character may give — remove one.')));
     if (!order) return card;
 
@@ -147,7 +151,7 @@ export class OrderEditor {
     card.append(
       errors.length
         ? h('div', 'oe-errors', ...errors.map((e) => h('div', 'err', e)))
-        : h('div', 'oe-ok', `✓ Order valid${info.costGold ? ` · costs ${info.costGold} gold` : ''}`),
+        : h('div', 'oe-ok', icon('check', 'sm'), `Order valid${info.costGold ? ` · costs ${info.costGold}` : ''}`, info.costGold ? icon('gold', 'sm') : null),
     );
     return card;
   }
@@ -196,7 +200,7 @@ export class OrderEditor {
           if (!hex || this.characterId !== c.id) return;
           this.update(c, slot, move ? { [spec.name]: hex, path: undefined } : { [spec.name]: hex });
         });
-        const clr = button('✕', 'btn icon', () => this.update(c, slot, { [spec.name]: undefined }), 'Clear');
+        const clr = button(icon('close'), 'btn small icon', () => this.update(c, slot, { [spec.name]: undefined }), 'Clear');
         clr.disabled = value === undefined;
         field.append(h('span', 'oe-input-row', shown, pick, clr));
         break;
@@ -205,9 +209,9 @@ export class OrderEditor {
         const path = Array.isArray(value) ? (value as string[]) : [];
         const shown = path.length ? h('span', 'path-text', path.map(hexLabel).join(' › ')) : h('span', 'muted', 'none');
         const build = button(path.length ? 'Extend path' : 'Draw path', 'btn small', () => void this.buildPath(c, slot, order.code, spec.name, path));
-        const undo = button('↶', 'btn icon', () => this.update(c, slot, { [spec.name]: path.slice(0, -1) }), 'Remove last hex');
+        const undo = button('↶', 'btn small icon', () => this.update(c, slot, { [spec.name]: path.slice(0, -1) }), 'Remove last hex');
         undo.disabled = path.length === 0;
-        const clr = button('✕', 'btn icon', () => this.update(c, slot, { [spec.name]: undefined }), 'Clear');
+        const clr = button(icon('close'), 'btn small icon', () => this.update(c, slot, { [spec.name]: undefined }), 'Clear');
         clr.disabled = path.length === 0;
         field.append(h('span', 'oe-input-row', build, undo, clr), shown);
         break;

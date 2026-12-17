@@ -1,0 +1,99 @@
+/**
+ * Tiny WebAudio sound effects (generated square/triangle blips, no assets).
+ * Off by default; the choice is remembered in localStorage.
+ */
+
+export type Sfx = 'click' | 'select' | 'open' | 'seal' | 'error' | 'fanfare';
+
+const KEY = 'mepbm.sound';
+let enabled: boolean | null = null;
+let ac: AudioContext | null = null;
+const listeners = new Set<(on: boolean) => void>();
+
+export function soundEnabled(): boolean {
+  if (enabled === null) {
+    try {
+      enabled = window.localStorage.getItem(KEY) === 'on';
+    } catch {
+      enabled = false;
+    }
+  }
+  return enabled;
+}
+
+export function setSoundEnabled(on: boolean): void {
+  enabled = on;
+  try {
+    window.localStorage.setItem(KEY, on ? 'on' : 'off');
+  } catch {
+    /* ignore */
+  }
+  for (const l of listeners) l(on);
+  if (on) sfx('select');
+}
+
+export function onSoundChange(cb: (on: boolean) => void): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+type Note = [freq: number, start: number, dur: number, type?: OscillatorType, gain?: number];
+
+const SOUNDS: Record<Sfx, Note[]> = {
+  click: [[660, 0, 0.04, 'square', 0.05]],
+  select: [
+    [523, 0, 0.05, 'square', 0.05],
+    [784, 0.05, 0.07, 'square', 0.05],
+  ],
+  open: [
+    [392, 0, 0.06, 'triangle', 0.09],
+    [523, 0.06, 0.06, 'triangle', 0.09],
+    [659, 0.12, 0.1, 'triangle', 0.09],
+  ],
+  seal: [
+    [110, 0, 0.18, 'square', 0.08],
+    [82, 0.02, 0.25, 'triangle', 0.12],
+  ],
+  error: [
+    [220, 0, 0.08, 'square', 0.06],
+    [165, 0.09, 0.12, 'square', 0.06],
+  ],
+  fanfare: [
+    [523, 0, 0.1, 'square', 0.05],
+    [659, 0.1, 0.1, 'square', 0.05],
+    [784, 0.2, 0.1, 'square', 0.05],
+    [1047, 0.3, 0.25, 'square', 0.05],
+  ],
+};
+
+export function sfx(kind: Sfx): void {
+  if (!soundEnabled()) return;
+  try {
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    ac ??= new Ctor();
+    if (ac.state === 'suspended') void ac.resume();
+    const t0 = ac.currentTime + 0.01;
+    for (const [freq, start, dur, type = 'square', gain = 0.06] of SOUNDS[kind]) {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t0 + start);
+      g.gain.setValueAtTime(gain, t0 + start);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+      o.connect(g).connect(ac.destination);
+      o.start(t0 + start);
+      o.stop(t0 + start + dur + 0.02);
+    }
+  } catch {
+    /* audio is optional */
+  }
+}
+
+/** Play a soft click for every button press (delegated, installed once). */
+export function installClickSounds(root: HTMLElement | Document = document): void {
+  root.addEventListener('click', (e) => {
+    const t = e.target instanceof Element ? e.target.closest('button') : null;
+    if (t && !(t as HTMLButtonElement).disabled && !t.classList.contains('no-sfx')) sfx('click');
+  });
+}

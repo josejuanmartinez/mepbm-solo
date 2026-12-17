@@ -8,13 +8,15 @@ import { getDefaultRegistry, type OrderRegistry } from '../engine/orders';
 import { RULES } from '../engine/rules';
 import { capitalOf, isCharacterVisible, nationName, type HexSet } from '../engine/state';
 import { endTurn } from '../engine/turn';
-import type { CharacterId, GameState, HexId, Order, RulesConfig } from '../engine/types';
+import { RESOURCE_KINDS, type CharacterId, type GameState, type HexId, type Order, type ResourceKind, type RulesConfig } from '../engine/types';
 import type { GameUi } from './context';
+import { icon, RESOURCE_ICONS, type IconName } from './icons';
+import { onSoundChange, setSoundEnabled, sfx, soundEnabled } from './sound';
 import { charactersWithoutOrders, nextInCycle, ordersSummary } from './logic/orders';
 import { matchShortcut, type ShortcutAction } from './logic/shortcuts';
 import type { SaveFile } from './logic/save';
 import { MapView } from './map';
-import { closeTopModal, confirmDialog, hasOpenModal, nextPaint, openModal, showBusy, toast } from './modal';
+import { closeTopModal, confirmDialog, hasOpenModal, nextPaint, openModal, showTurnResolution, toast } from './modal';
 import { button, h, swatch } from './panels/dom';
 import { renderHexInfo } from './panels/hexInfo';
 import { renderLayersPanel } from './panels/layersPanel';
@@ -25,12 +27,15 @@ import { ownCharacters, renderArmiesTab, renderCharactersTab, renderIntelTab, re
 import { autosave, openSaveMenu } from './saveMenu';
 
 type Tab = 'nation' | 'characters' | 'armies' | 'intel';
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'nation', label: 'Nation' },
-  { id: 'characters', label: 'Characters' },
-  { id: 'armies', label: 'Armies' },
-  { id: 'intel', label: 'Intel' },
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'nation', label: 'Nation', icon: 'shield' },
+  { id: 'characters', label: 'Characters', icon: 'figure' },
+  { id: 'armies', label: 'Armies', icon: 'banner' },
+  { id: 'intel', label: 'Intel', icon: 'eye' },
 ];
+
+const RESOURCE_TITLES: Record<ResourceKind, string> = { food: 'Food', timber: 'Timber', ore: 'Ore', mounts: 'Mounts', leather: 'Leather', rare: 'Rare metal' };
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 export interface GameScreenOptions {
   difficulty?: string;
@@ -65,6 +70,7 @@ export class GameScreen implements GameUi {
   private readonly editorEl = h('div', 'order-editor');
   private readonly editor: OrderEditor;
   private readonly ordersBtn: HTMLButtonElement;
+  private readonly sealBtn: HTMLButtonElement;
   private reportEl: HTMLElement | null = null;
 
   constructor(
@@ -75,23 +81,28 @@ export class GameScreen implements GameUi {
     this.state = state;
     const mapHost = h('div', 'map-host');
     this.ordersBtn = button('Orders', 'btn', () => this.openOrdersSummary(), 'Orders summary (O)');
+    this.sealBtn = button(h('span', '', icon('hourglass'), h('span', 'seal-text', 'END TURN')), 'seal-btn no-sfx', () => void this.endTurnFlow(), 'Seal the orders and end the turn (Ctrl+Enter)');
+    this.sealBtn.setAttribute('aria-label', 'End turn');
+    const soundBtn = button(icon(soundEnabled() ? 'soundOn' : 'soundOff'), 'btn icon', () => setSoundEnabled(!soundEnabled()), 'Sound effects on/off');
+    this.cleanups.push(onSoundChange((on) => soundBtn.replaceChildren(icon(on ? 'soundOn' : 'soundOff'))));
     const top = h(
       'header',
       'topbar',
-      button('☰', 'btn icon', () => this.toggle('left'), 'Toggle left panel (Q)'),
+      button(icon('menu'), 'btn icon', () => this.toggle('left'), 'Toggle left panel (Q)'),
       h('div', 'brand', 'Solo PBM'),
       this.topInfo,
       h('div', 'topbar-spacer'),
       this.ordersBtn,
-      button('Report', 'btn', () => this.openReport(), 'Latest turn report (R)'),
-      button('Save / Load', 'btn', () => this.openSaveMenu(), 'Save / load (Ctrl+S)'),
-      button('?', 'btn icon', () => this.openHelp(), 'Keyboard shortcuts (?)'),
+      button(h('span', '', icon('scroll'), ' Report'), 'btn', () => this.openReport(), 'Latest turn dispatches (R)'),
+      button(icon('chest'), 'btn icon', () => this.openSaveMenu(), 'Save / load (Ctrl+S)'),
+      soundBtn,
+      button(icon('help'), 'btn icon', () => this.openHelp(), 'Keyboard shortcuts (?)'),
       button('Menu', 'btn', () => void this.quit(), 'Back to the title screen'),
-      button('End turn', 'btn primary', () => void this.endTurnFlow(), 'End turn (Ctrl+Enter)'),
-      button('☰', 'btn icon', () => this.toggle('right'), 'Toggle right panel (E)'),
+      button(icon('menu'), 'btn icon', () => this.toggle('right'), 'Toggle right panel (E)'),
+      this.sealBtn,
     );
     for (const t of TABS) {
-      const b = button(t.label, 'tab', () => this.setTab(t.id));
+      const b = button(h('span', 'tab-inner', icon(t.icon), h('span', 'tab-label', t.label)), 'tab', () => this.setTab(t.id), `${t.label} (${TABS.indexOf(t) + 1})`);
       b.dataset.tab = t.id;
       this.tabBar.append(b);
     }
@@ -100,8 +111,8 @@ export class GameScreen implements GameUi {
     const legend = h('div', 'legend');
     const details = (title: string, body: HTMLElement): HTMLDetailsElement => h('details', 'panel-sec', h('summary', '', title), body);
     this.right.append(
-      h('section', 'panel-sec', h('h2', '', 'Orders'), this.editorEl),
-      h('section', 'panel-sec', h('h2', '', 'Hex'), this.hexInfo, this.hexChars),
+      h('section', 'panel-sec', h('h2', '', icon('quill', 'lg'), 'Orders'), this.editorEl),
+      h('section', 'panel-sec', h('h2', '', icon('eye', 'lg'), 'Hex'), this.hexInfo, this.hexChars),
       details('Map layers', layers),
       details('Legend', legend),
     );
@@ -186,14 +197,21 @@ export class GameScreen implements GameUi {
     const s = this.state;
     const n = s.nations[s.playerNationId];
     const idle = charactersWithoutOrders(s).length;
-    this.topInfo.replaceChildren(
-      h('span', 'topbar-item muted', s.scenario.name),
-      h('span', 'topbar-item', swatch(n?.color ?? '#999'), nationName(s, s.playerNationId)),
-      h('span', 'topbar-item turn', `Turn ${s.turn}`),
-      h('span', 'topbar-item gold', `${n?.gold ?? 0} gold`),
-    );
-    this.ordersBtn.textContent = idle ? `Orders (${idle} idle)` : 'Orders ✓';
+    const res = h('div', 'res-row');
+    for (const k of RESOURCE_KINDS) {
+      const p = h('span', 'plaque res', icon(RESOURCE_ICONS[k]), String(n?.resources[k] ?? 0));
+      p.title = `${RESOURCE_TITLES[k]}: ${n?.resources[k] ?? 0} in stock`;
+      res.append(p);
+    }
+    const gold = h('span', 'plaque gold-total', icon('gold'), String(n?.gold ?? 0));
+    gold.title = `Gold in the treasury`;
+    const nation = h('span', 'plaque nation', swatch(n?.color ?? '#999'), nationName(s, s.playerNationId));
+    nation.title = s.scenario.name;
+    this.topInfo.replaceChildren(nation, h('span', 'plaque turn', `Turn ${s.turn}`), gold, res);
+    this.ordersBtn.replaceChildren(icon('quill'), idle ? ` Orders · ${idle} idle` : ' Orders ');
+    if (!idle) this.ordersBtn.append(icon('check', 'sm'));
     this.ordersBtn.classList.toggle('warn', idle > 0);
+    this.sealBtn.classList.toggle('ready', idle === 0 && !s.gameOver);
   }
 
   private setTab(t: Tab): void {
@@ -226,7 +244,7 @@ export class GameScreen implements GameUi {
     );
     if (!mine.length) return;
     const row = h('div', 'chip-row', h('span', 'muted small', 'Give orders: '));
-    for (const c of mine) row.append(button(c.name, `chip${c.id === this.selectedChar ? ' active' : ''}`, () => this.selectCharacter(c.id)));
+    for (const c of mine) row.append(button(h('span', '', icon('quill', 'sm'), ` ${c.name}`), `chip${c.id === this.selectedChar ? ' active' : ''}`, () => this.selectCharacter(c.id)));
     this.hexChars.append(row);
   }
 
@@ -267,6 +285,7 @@ export class GameScreen implements GameUi {
   /** Show the report viewer (latest turn by default). */
   openReport(index = this.state.history.length - 1, closeLabel = 'Close'): void {
     this.reportEl?.remove();
+    if (closeLabel === 'Close') sfx('open');
     const el = h('div', 'report-screen');
     this.reportEl = el;
     const close = (): void => {
@@ -302,10 +321,13 @@ export class GameScreen implements GameUi {
       idle ? h('p', 'warn', `${idle} character(s) have no orders.`) : null,
       invalid ? h('p', 'warn', `${invalid} order(s) currently fail validation and will probably fail.`) : null,
     );
-    if (!(await confirmDialog('End turn', msg, 'End turn'))) return;
+    if (!(await confirmDialog('End turn', msg, 'Seal orders'))) return;
     this.busy = true;
-    const hide = showBusy(`Resolving turn ${this.state.turn}…`);
+    sfx('seal');
+    const hide = showTurnResolution(this.state.turn);
     try {
+      await nextPaint();
+      await sleep(700); // let the seal stamp land before the (blocking) resolution
       await nextPaint();
       const bots = generateBotOrders(this.state);
       const res = endTurn(this.state, bots, { rules: this.rules, registry: this.registry });
@@ -321,6 +343,7 @@ export class GameScreen implements GameUi {
       hide();
       this.busy = false;
     }
+    sfx('fanfare');
     this.openReport(this.state.history.length - 1, `Continue to turn ${this.state.turn}`);
   }
 

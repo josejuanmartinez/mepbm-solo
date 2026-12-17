@@ -1,7 +1,13 @@
 /**
  * Canvas 2D map renderer. Stateless: draws a Scene with a Camera into a context.
- * Layers (bottom -> top): terrain (+glyphs), grid, rivers, roads, PCs, armies,
- * characters, hex labels, fog, highlights/selection/hover.
+ * Retro campaign-map look: pre-rendered pixel-art terrain tiles (sprites.ts, cached
+ * per terrain/variant/zoom bucket), inked coastlines with sand and ripples, wavy
+ * painted rivers, dotted trails, parchment-cloud fog, settlement icons with
+ * banners, army standards and character figures.
+ *
+ * Layers (bottom -> top): terrain tiles, shoreline, grid, rivers, roads, fog,
+ * PCs, armies, characters, count badges + hex labels, highlights/selection/hover,
+ * settlement names, vignette.
  */
 import { EDGE_CORNERS, hexLabel, hexToPixel, inBounds, neighborOffset, type Point } from '../../engine/hex';
 import { isArmyVisible, isCharacterVisible, isPcVisible, type HexSet } from '../../engine/state';
@@ -18,8 +24,10 @@ import type {
   PopulationCenter,
   Terrain,
 } from '../../engine/types';
+import { leatherTexture } from '../theme/textures';
 import { HEX_SIZE, visibleHexRange, type Camera, type Viewport } from './camera';
-import { COLORS, PC_RADIUS, TERRAIN_COLORS, TERRAIN_GLYPH } from './theme';
+import { armySprite, artBucket, characterSprite, drawSprite, fogTile, pcSprite, terrainTile, TILE_VARIANTS } from './sprites';
+import { COLORS, MAP_FONTS } from './theme';
 
 export interface LayerFlags {
   grid: boolean;
@@ -52,6 +60,8 @@ export interface Scene {
   hover: HexId | null;
   selected: HexId | null;
   highlight: HexSet;
+  /** Ordered highlight (e.g. a movement route); drawn as a march line when its hexes are adjacent. */
+  highlightPath?: HexId[];
 }
 
 /** A PC as the viewer knows it (live if visible, else last-known intel snapshot). */
@@ -79,7 +89,8 @@ export function knownPcAt(scene: Pick<Scene, 'state' | 'viewer' | 'visible'>, he
 }
 
 const SQRT3 = Math.sqrt(3);
-const MAX_CHAR_DOTS = 4;
+const MAX_CHAR_FIGURES = 4;
+const UNOWNED_COLOR = '#9a8f7a';
 /** Pointy-top unit corners, same order as hex.ts hexCorners (0 = upper right, clockwise). */
 const UNIT_CORNERS: Point[] = Array.from({ length: 6 }, (_, i) => ({
   x: Math.cos((Math.PI / 3) * i - Math.PI / 6),
@@ -114,6 +125,8 @@ function hash01(col: number, row: number, k: number): number {
   return (h >>> 0) / 4294967296;
 }
 
+const isWater = (t: Terrain): boolean => t === 'sea' || t === 'coast';
+
 interface VisHex {
   hex: Hex;
   c: Point;
@@ -123,8 +136,8 @@ function collectVisible(state: GameState, cam: Camera, vp: Viewport): VisHex[] {
   const { width, height } = state.scenario;
   const r = visibleHexRange(cam, vp, width, height);
   const out: VisHex[] = [];
-  for (let col = r.colMin; col <= r.colMax; col++) {
-    for (let row = r.rowMin; row <= r.rowMax; row++) {
+  for (let row = r.rowMin; row <= r.rowMax; row++) {
+    for (let col = r.colMin; col <= r.colMax; col++) {
       const hex = state.hexes[`${col},${row}`];
       if (hex) out.push({ hex, c: hexToPixel({ col, row }, HEX_SIZE) });
     }
@@ -132,11 +145,43 @@ function collectVisible(state: GameState, cam: Camera, vp: Viewport): VisHex[] {
   return out;
 }
 
+/** A wavy segment a -> b (control point pushed sideways by `bend`, in world units). */
+function curve(ctx: CanvasRenderingContext2D, a: Point, b: Point, bend: number): void {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const mx = (a.x + b.x) / 2 - (dy / len) * bend;
+  const my = (a.y + b.y) / 2 + (dx / len) * bend;
+  ctx.moveTo(a.x, a.y);
+  ctx.quadraticCurveTo(mx, my, b.x, b.y);
+}
+
+const patterns = new WeakMap<CanvasRenderingContext2D, CanvasPattern | null>();
+function tablePattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  if (!patterns.has(ctx)) {
+    let p: CanvasPattern | null = null;
+    try {
+      p = ctx.createPattern(leatherTexture(), 'repeat');
+    } catch {
+      p = null;
+    }
+    patterns.set(ctx, p);
+  }
+  return patterns.get(ctx) ?? null;
+}
+
+/** Sprite scale-up at low zoom so settlements and units stay recognisable. */
+export function iconScale(zoom: number): number {
+  return zoom < 20 ? Math.min(1.7, Math.sqrt(20 / zoom)) : 1;
+}
+
 export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, vp: Viewport, dpr: number): void {
   const z = cam.zoom;
   const px = 1 / z; // one CSS pixel in world units
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = COLORS.background;
+  ctx.fillStyle = tablePattern(ctx) ?? COLORS.background;
+  ctx.fillRect(0, 0, vp.width, vp.height);
+  ctx.fillStyle = 'rgba(16,9,4,0.45)';
   ctx.fillRect(0, 0, vp.width, vp.height);
 
   // World transform: draw in hex units.
@@ -147,24 +192,72 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
 
   const vis = collectVisible(scene.state, cam, vp);
   const { layers, state } = scene;
+  const { width, height } = state.scenario;
+  const R = artBucket(z * dpr);
   worldT();
+  ctx.imageSmoothingEnabled = false;
 
-  // 1. Terrain fill, batched by terrain.
-  const byTerrain: Partial<Record<Terrain, VisHex[]>> = {};
-  for (const v of vis) (byTerrain[v.hex.terrain] ??= []).push(v);
-  const fillR = HEX_SIZE + 0.6 * px;
-  for (const [terrain, list] of Object.entries(byTerrain) as [Terrain, VisHex[]][]) {
-    ctx.fillStyle = TERRAIN_COLORS[terrain];
-    ctx.beginPath();
-    for (const v of list) hexPath(ctx, v.c, fillR);
-    ctx.fill();
+  // 1. Terrain tiles (row order so the overdraw of lower rows lies on top consistently).
+  for (const v of vis) {
+    const variant = Math.floor(hash01(v.hex.col, v.hex.row, 7) * TILE_VARIANTS);
+    drawSprite(ctx, terrainTile(v.hex.terrain, variant, R), v.c.x, v.c.y);
   }
 
-  // 1b. Terrain glyphs at sufficient zoom.
-  if (z >= 13) drawTerrainGlyphs(ctx, vis, z);
+  // 2. Shoreline: ripples in the water, a sand band and an inked coastline.
+  const shore: [Point, Point][] = [];
+  const ripples: [Point, Point][] = [];
+  for (const v of vis) {
+    if (isWater(v.hex.terrain)) continue;
+    for (let e = 0 as HexEdge; e < 6; e = (e + 1) as HexEdge) {
+      const nb = neighborOffset({ col: v.hex.col, row: v.hex.row }, e);
+      if (!inBounds(nb, width, height)) continue;
+      const nh = state.hexes[`${nb.col},${nb.row}`];
+      if (!nh || !isWater(nh.terrain)) continue;
+      const seg = edgePts(v.c, e);
+      shore.push(seg);
+      const nc = hexToPixel(nb, HEX_SIZE);
+      const dx = (nc.x - v.c.x) / SQRT3;
+      const dy = (nc.y - v.c.y) / SQRT3;
+      for (const off of [0.16, 0.3]) {
+        const [a, b] = seg;
+        const k = off * 0.9;
+        ripples.push([
+          { x: a.x + dx * off + (b.x - a.x) * k, y: a.y + dy * off + (b.y - a.y) * k },
+          { x: b.x + dx * off - (b.x - a.x) * k, y: b.y + dy * off - (b.y - a.y) * k },
+        ]);
+      }
+    }
+  }
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (ripples.length && z >= 12) {
+    ctx.strokeStyle = COLORS.ripple;
+    ctx.lineWidth = Math.max(0.03, 1 * px);
+    ctx.setLineDash([0.12, 0.08]);
+    ctx.beginPath();
+    for (const [a, b] of ripples) {
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (shore.length) {
+    ctx.beginPath();
+    for (const [a, b] of shore) {
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.strokeStyle = COLORS.shoreSand;
+    ctx.lineWidth = Math.max(0.15, 3 * px);
+    ctx.stroke();
+    ctx.strokeStyle = COLORS.shoreInk;
+    ctx.lineWidth = Math.max(0.035, 1.2 * px);
+    ctx.stroke();
+  }
 
-  // 2. Grid.
-  if (layers.grid && z >= 5) {
+  // 3. Grid.
+  if (layers.grid && z >= 7) {
     ctx.strokeStyle = COLORS.grid;
     ctx.lineWidth = px;
     ctx.beginPath();
@@ -172,40 +265,45 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     ctx.stroke();
   }
 
-  // 3. Rivers (edges, drawn once per shared edge: edges 0-2 = NE/E/SE are owned by the hex).
-  const { width, height } = state.scenario;
-  const ownsEdge = (h: Hex, e: HexEdge): boolean =>
-    e <= 2 || !inBounds(neighborOffset({ col: h.col, row: h.row }, e), width, height);
+  // 4. Rivers: wavy painted lines along hex edges (each shared edge once: edges 0-2 belong to the hex).
+  const ownsEdge = (h: Hex, e: HexEdge): boolean => e <= 2 || !inBounds(neighborOffset({ col: h.col, row: h.row }, e), width, height);
   if (layers.rivers) {
-    const segs: [Point, Point][] = [];
+    const segs: { a: Point; b: Point; bend: number }[] = [];
     for (const v of vis) {
       for (const [k, feats] of Object.entries(v.hex.edges)) {
         const e = Number(k) as HexEdge;
-        if (feats?.includes('river') && ownsEdge(v.hex, e)) segs.push(edgePts(v.c, e));
+        if (!feats?.includes('river') || !ownsEdge(v.hex, e)) continue;
+        const [a, b] = edgePts(v.c, e);
+        segs.push({ a, b, bend: (hash01(v.hex.col, v.hex.row, 20 + e) - 0.5) * 0.36 });
       }
     }
     if (segs.length) {
-      ctx.lineCap = 'round';
-      const w = Math.max(0.13, 3 * px);
-      for (const [style, lw] of [
-        [COLORS.riverCasing, w + 2 * px],
-        [COLORS.river, w],
-      ] as [string, number][]) {
-        ctx.strokeStyle = style;
-        ctx.lineWidth = lw;
+      const w = Math.max(0.08, 2.4 * px);
+      const path = (): void => {
         ctx.beginPath();
-        for (const [a, b] of segs) {
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-        }
+        for (const s of segs) curve(ctx, s.a, s.b, s.bend);
+      };
+      ctx.lineCap = 'round';
+      path();
+      ctx.strokeStyle = COLORS.riverCasing;
+      ctx.lineWidth = w + Math.max(0.05, 2 * px);
+      ctx.stroke();
+      ctx.strokeStyle = COLORS.river;
+      ctx.lineWidth = w;
+      ctx.stroke();
+      if (z >= 22) {
+        ctx.strokeStyle = COLORS.riverShine;
+        ctx.lineWidth = w * 0.3;
+        ctx.setLineDash([0.18, 0.22]);
         ctx.stroke();
+        ctx.setLineDash([]);
       }
     }
   }
 
-  // 4. Roads (centre to neighbour centre) + bridges/fords at edge midpoints.
+  // 5. Roads (dotted trails centre to centre) + bridges/fords at edge midpoints.
   if (layers.roads) {
-    const roads: [Point, Point][] = [];
+    const roads: { a: Point; b: Point; bend: number }[] = [];
     const crossings: { mid: Point; dir: Point; kind: 'bridge' | 'ford' }[] = [];
     for (const v of vis) {
       for (const [k, feats] of Object.entries(v.hex.edges)) {
@@ -214,126 +312,121 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const nb = neighborOffset({ col: v.hex.col, row: v.hex.row }, e);
         const nc = hexToPixel(nb, HEX_SIZE);
         const mid = { x: (v.c.x + nc.x) / 2, y: (v.c.y + nc.y) / 2 };
-        if (feats.includes('road')) roads.push([v.c, nc]);
+        if (feats.includes('road')) roads.push({ a: v.c, b: nc, bend: (hash01(v.hex.col, v.hex.row, 40 + e) - 0.5) * 0.3 });
         const dir = { x: (nc.x - v.c.x) / SQRT3, y: (nc.y - v.c.y) / SQRT3 };
         if (feats.includes('bridge')) crossings.push({ mid, dir, kind: 'bridge' });
         else if (feats.includes('ford')) crossings.push({ mid, dir, kind: 'ford' });
       }
     }
     if (roads.length) {
+      ctx.beginPath();
+      for (const r of roads) curve(ctx, r.a, r.b, r.bend);
       ctx.lineCap = 'round';
       ctx.strokeStyle = COLORS.roadCasing;
-      ctx.lineWidth = Math.max(0.09, 2.5 * px) + 2 * px;
-      ctx.beginPath();
-      for (const [a, b] of roads) {
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-      }
+      ctx.lineWidth = Math.max(0.12, 3.5 * px);
       ctx.stroke();
       ctx.strokeStyle = COLORS.road;
-      ctx.lineWidth = Math.max(0.09, 2.5 * px);
-      ctx.lineCap = 'butt';
-      ctx.setLineDash([0.22, 0.12]);
+      if (z >= 10) {
+        ctx.lineWidth = Math.max(0.075, 2.2 * px);
+        ctx.setLineDash([0.001, Math.max(0.17, 5 * px)]);
+      } else {
+        ctx.lineWidth = Math.max(0.06, 1.2 * px);
+      }
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    if (z >= 10) {
-      for (const cr of crossings) drawCrossing(ctx, cr.mid, cr.dir, cr.kind, px);
-    }
+    if (z >= 10) for (const cr of crossings) drawCrossing(ctx, cr.mid, cr.dir, cr.kind, px);
   }
 
-  // 5. Population centres.
+  // 6. Fog of war: cloudy parchment over unobserved hexes.
+  if (layers.fog) {
+    const fog = fogTile(R);
+    for (const v of vis) if (!scene.visible[v.hex.id]) drawSprite(ctx, fog, v.c.x, v.c.y);
+  }
+
+  // 7. Population centres (last-known ones from intel are drawn faded, over the fog).
+  const scale = iconScale(z);
+  const RS = artBucket(z * dpr * scale);
   if (layers.pcs) {
     for (const v of vis) {
       const pc = knownPcAt(scene, v.hex);
-      if (pc) drawPc(ctx, v.c, pc, state.nations[pc.nationId ?? '']?.color ?? '#9a9a9a', z);
+      if (!pc) continue;
+      const color = state.nations[pc.nationId ?? '']?.color ?? UNOWNED_COLOR;
+      ctx.globalAlpha = pc.live ? (pc.hidden ? 0.72 : 1) : 0.62;
+      drawSprite(ctx, pcSprite(pc.size, pc.fortification, color, pc.capital, RS), v.c.x, v.c.y, scale * 0.9);
     }
+    ctx.globalAlpha = 1;
   }
 
-  // 6/7. Armies and characters.
+  // 8. Armies (standards, lower left) and characters (figures, lower right).
+  const armyCounts: { c: Point; n: number }[] = [];
+  const charCounts: { c: Point; n: number }[] = [];
   if (layers.units) {
+    // Units step aside when a settlement occupies the middle of the hex.
+    const hasPc = (v: VisHex): boolean => layers.pcs && knownPcAt(scene, v.hex) !== null;
     for (const v of vis) {
       const armies = (scene.armiesByHex[v.hex.id] ?? []).filter((a) => isArmyVisible(a, scene.viewer, scene.visible));
-      if (armies.length) drawArmies(ctx, v.c, armies, state, z);
+      if (!armies.length) continue;
+      const x0 = v.c.x - (hasPc(v) ? 0.62 : 0.36);
+      const shown = armies.slice(0, 3);
+      for (let i = shown.length - 1; i >= 0; i--) {
+        const a = shown[i] as Army;
+        const color = state.nations[a.nationId]?.color ?? '#999999';
+        drawSprite(ctx, armySprite(color, RS), x0 + i * 0.14, v.c.y + 0.42 - i * 0.07, scale);
+      }
+      if (armies.length > 1) armyCounts.push({ c: { x: x0, y: v.c.y - 0.5 * scale - 0.12 }, n: armies.length });
     }
     for (const v of vis) {
       const chars = (scene.charsByHex[v.hex.id] ?? []).filter((c) => isCharacterVisible(c, scene.viewer, scene.visible));
-      if (chars.length) drawCharacters(ctx, v.c, chars, state, z);
+      if (!chars.length) continue;
+      const n = z < 12 ? 1 : Math.min(chars.length, MAX_CHAR_FIGURES);
+      const x0 = v.c.x + (hasPc(v) ? 0.42 : 0.14);
+      const gap = Math.min(0.15, 0.42 / Math.max(1, n - 1));
+      for (let i = 0; i < n; i++) {
+        const ch = chars[i] as Character;
+        const color = state.nations[ch.nationId]?.color ?? '#cccccc';
+        drawSprite(ctx, characterSprite(color, RS), x0 + i * gap, v.c.y + 0.5 - (i % 2) * 0.06, scale);
+      }
+      if (chars.length > n) charCounts.push({ c: { x: x0 + 0.2, y: v.c.y + 0.02 }, n: chars.length });
     }
   }
 
-  // 8. Labels (screen space): army counts, hex labels, PC names.
+  // 9. Labels (screen space): unit counts, hex labels, PC names.
   screenT();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   if (layers.units && z >= 14) {
-    ctx.font = `600 ${Math.round(Math.min(13, z * 0.2))}px system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (const v of vis) {
-      const n = (scene.armiesByHex[v.hex.id] ?? []).filter((a) => isArmyVisible(a, scene.viewer, scene.visible)).length;
-      if (n > 1) badge(ctx, toScreen({ x: v.c.x - 0.34, y: v.c.y - 0.42 }), String(n));
-      const nc = (scene.charsByHex[v.hex.id] ?? []).filter((c) => isCharacterVisible(c, scene.viewer, scene.visible)).length;
-      if (nc > MAX_CHAR_DOTS) badge(ctx, toScreen({ x: v.c.x + 0.5, y: v.c.y - 0.22 }), `${nc}`);
-    }
+    ctx.font = `600 ${Math.round(Math.min(13, Math.max(10, z * 0.2)))}px ${MAP_FONTS.label}`;
+    for (const b of armyCounts) badge(ctx, toScreen(b.c), String(b.n));
+    for (const b of charCounts) badge(ctx, toScreen(b.c), String(b.n));
   }
-  if (layers.labels && z >= 32) {
-    const fs = Math.round(Math.min(13, Math.max(9, z * 0.2)));
-    ctx.font = `${fs}px ui-monospace, Consolas, monospace`;
-    ctx.textAlign = 'center';
+  if (layers.labels && z >= 30) {
+    const fs = Math.round(Math.min(13, Math.max(9, z * 0.19)));
+    ctx.font = `${fs}px ${MAP_FONTS.label}`;
     ctx.textBaseline = 'top';
     for (const v of vis) {
-      const dark = v.hex.terrain === 'sea' || v.hex.terrain === 'coast';
-      ctx.fillStyle = dark ? COLORS.labelOnDark : COLORS.label;
-      // pointy-top: the top corner is at -HEX_SIZE; start the label where the hex is wide enough
-      const p = toScreen({ x: v.c.x, y: v.c.y - 0.74 * HEX_SIZE });
+      ctx.fillStyle = isWater(v.hex.terrain) ? COLORS.labelOnDark : COLORS.label;
+      const p = toScreen({ x: v.c.x, y: v.c.y - 0.8 * HEX_SIZE });
       ctx.fillText(hexLabel(v.hex.id), p.x, p.y);
     }
   }
-  if (layers.pcs && z >= 44) {
-    const fs = Math.round(Math.min(14, z * 0.16));
-    ctx.font = `600 ${fs}px system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.lineJoin = 'round';
-    for (const v of vis) {
-      const pc = knownPcAt(scene, v.hex);
-      if (!pc) continue;
-      const p = toScreen({ x: v.c.x, y: v.c.y + PC_RADIUS[pc.size] + 0.1 });
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(10,12,16,0.8)';
-      ctx.strokeText(pc.name, p.x, p.y);
-      ctx.fillStyle = '#f3efe4';
-      ctx.fillText(pc.name, p.x, p.y);
-    }
-  }
-
-  // 9. Fog of war.
-  worldT();
-  if (layers.fog) {
-    ctx.fillStyle = COLORS.fog;
-    ctx.beginPath();
-    let any = false;
-    for (const v of vis) {
-      if (!scene.visible[v.hex.id]) {
-        hexPath(ctx, v.c, fillR);
-        any = true;
-      }
-    }
-    if (any) ctx.fill();
-  }
-
   // 10. Highlights, selection, hover.
+  worldT();
   const hl = Object.keys(scene.highlight);
   if (hl.length) {
-    ctx.fillStyle = 'rgba(80,200,255,0.18)';
+    ctx.fillStyle = COLORS.highlightFill;
     ctx.strokeStyle = COLORS.highlight;
     ctx.lineWidth = 2 * px;
+    ctx.setLineDash([6 * px, 4 * px]);
     ctx.beginPath();
     for (const id of hl) {
       const h = state.hexes[id];
-      if (h) hexPath(ctx, hexToPixel(h, HEX_SIZE), HEX_SIZE * 0.92);
+      if (h) hexPath(ctx, hexToPixel(h, HEX_SIZE), HEX_SIZE * 0.9);
     }
     ctx.fill();
     ctx.stroke();
+    ctx.setLineDash([]);
+    if (scene.highlightPath && scene.highlightPath.length >= 2) drawMarchLine(ctx, state, scene.highlightPath, px);
   }
   const outline = (id: HexId | null, color: string, lw: number, r: number): void => {
     const h = id ? state.hexes[id] : undefined;
@@ -344,31 +437,115 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     hexPath(ctx, hexToPixel(h, HEX_SIZE), r);
     ctx.stroke();
   };
-  outline(scene.selected, 'rgba(0,0,0,0.6)', 5, HEX_SIZE * 0.95);
-  outline(scene.selected, COLORS.selected, 3, HEX_SIZE * 0.95);
-  if (scene.hover !== scene.selected) outline(scene.hover, COLORS.hover, 2, HEX_SIZE * 0.97);
+  ctx.lineJoin = 'miter';
+  outline(scene.selected, 'rgba(26,15,6,0.85)', 6, HEX_SIZE * 0.94);
+  outline(scene.selected, COLORS.selected, 3, HEX_SIZE * 0.94);
+  outline(scene.selected, 'rgba(255,246,214,0.9)', 1, HEX_SIZE * 0.94 - 2 * px);
+  if (scene.hover !== scene.selected) {
+    outline(scene.hover, 'rgba(26,15,6,0.55)', 4, HEX_SIZE * 0.96);
+    outline(scene.hover, COLORS.hover, 2, HEX_SIZE * 0.96);
+  }
+
+  // 11. Settlement names (on top of the selection outline), then the vignette.
+  screenT();
+  if (layers.pcs && z >= 40) {
+    const fs = Math.round(Math.min(16, z * 0.18));
+    ctx.font = `${fs}px ${MAP_FONTS.name}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.lineJoin = 'round';
+    for (const v of vis) {
+      const pc = knownPcAt(scene, v.hex);
+      if (!pc) continue;
+      const p = toScreen({ x: v.c.x, y: v.c.y + 0.8 });
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(243,230,196,0.92)';
+      ctx.strokeText(pc.name, p.x, p.y);
+      ctx.fillStyle = pc.live ? COLORS.ink : 'rgba(60,44,26,0.75)';
+      ctx.fillText(pc.name, p.x, p.y);
+    }
+  }
+  const g = ctx.createRadialGradient(vp.width / 2, vp.height / 2, Math.min(vp.width, vp.height) * 0.35, vp.width / 2, vp.height / 2, Math.hypot(vp.width, vp.height) * 0.62);
+  g.addColorStop(0, 'rgba(30,16,6,0)');
+  g.addColorStop(1, 'rgba(30,16,6,0.42)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, vp.width, vp.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-function badge(ctx: CanvasRenderingContext2D, p: Point, text: string): void {
-  const w = Math.max(14, ctx.measureText(text).width + 8);
-  ctx.fillStyle = 'rgba(12,14,18,0.85)';
+/** Old-map style route: dashed red line through adjacent hex centres with an arrowhead. */
+function drawMarchLine(ctx: CanvasRenderingContext2D, state: GameState, path: HexId[], px: number): void {
+  const pts: Point[] = [];
+  for (const id of path) {
+    const h = state.hexes[id];
+    if (!h) return;
+    const p = hexToPixel(h, HEX_SIZE);
+    const prev = pts[pts.length - 1];
+    if (prev && Math.abs(Math.hypot(p.x - prev.x, p.y - prev.y) - SQRT3 * HEX_SIZE) > 0.01) return; // not a contiguous route
+    pts.push(p);
+  }
+  const first = pts[0] as Point;
+  const last = pts[pts.length - 1] as Point;
+  const before = pts[pts.length - 2] as Point;
+  const trace = (): void => {
+    ctx.beginPath();
+    ctx.moveTo(first.x, first.y);
+    for (const p of pts.slice(1, -1)) ctx.lineTo(p.x, p.y);
+    // stop short of the last centre so the arrowhead sits on it
+    const dx = last.x - before.x;
+    const dy = last.y - before.y;
+    const len = Math.hypot(dx, dy) || 1;
+    ctx.lineTo(last.x - (dx / len) * 0.25, last.y - (dy / len) * 0.25);
+  };
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  trace();
+  ctx.strokeStyle = 'rgba(243,230,196,0.85)';
+  ctx.lineWidth = Math.max(0.12, 5 * px);
+  ctx.stroke();
+  ctx.strokeStyle = '#9c2a20';
+  ctx.lineWidth = Math.max(0.06, 2.5 * px);
+  ctx.setLineDash([Math.max(0.16, 7 * px), Math.max(0.1, 4 * px)]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const ang = Math.atan2(last.y - before.y, last.x - before.x);
+  const s = Math.max(0.24, 10 * px);
   ctx.beginPath();
-  ctx.roundRect(p.x - w / 2, p.y - 8, w, 16, 8);
+  ctx.moveTo(last.x, last.y);
+  ctx.lineTo(last.x - Math.cos(ang - 0.45) * s, last.y - Math.sin(ang - 0.45) * s);
+  ctx.lineTo(last.x - Math.cos(ang + 0.45) * s, last.y - Math.sin(ang + 0.45) * s);
+  ctx.closePath();
+  ctx.fillStyle = '#9c2a20';
+  ctx.strokeStyle = 'rgba(243,230,196,0.9)';
+  ctx.lineWidth = Math.max(0.03, 1.5 * px);
   ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.fillText(text, p.x, p.y + 0.5);
+  ctx.stroke();
+  // start marker
+  ctx.beginPath();
+  ctx.arc(first.x, first.y, Math.max(0.07, 3 * px), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+}
+
+function badge(ctx: CanvasRenderingContext2D, p: Point, text: string): void {
+  const w = Math.max(16, ctx.measureText(text).width + 9);
+  ctx.fillStyle = '#26170c';
+  ctx.fillRect(Math.round(p.x - w / 2) - 1, Math.round(p.y - 9) - 1, Math.round(w) + 2, 20);
+  ctx.fillStyle = '#f4c542';
+  ctx.fillRect(Math.round(p.x - w / 2), Math.round(p.y - 9), Math.round(w), 18);
+  ctx.fillStyle = '#26170c';
+  ctx.fillText(text, p.x, p.y + 1);
 }
 
 function drawCrossing(ctx: CanvasRenderingContext2D, mid: Point, dir: Point, kind: 'bridge' | 'ford', px: number): void {
   // dir = unit vector across the edge (along the road).
   const perp = { x: -dir.y, y: dir.x };
   if (kind === 'bridge') {
-    const L = 0.2;
-    const W = 0.09;
-    ctx.fillStyle = '#5a3b22';
-    ctx.strokeStyle = '#efe2c4';
-    ctx.lineWidth = 1.2 * px;
+    const L = 0.22;
+    const W = 0.1;
+    ctx.fillStyle = '#7a5230';
+    ctx.strokeStyle = '#26170c';
+    ctx.lineWidth = Math.max(1.2 * px, 0.02);
     ctx.beginPath();
     ctx.moveTo(mid.x - dir.x * L + perp.x * W, mid.y - dir.y * L + perp.y * W);
     ctx.lineTo(mid.x + dir.x * L + perp.x * W, mid.y + dir.y * L + perp.y * W);
@@ -377,307 +554,23 @@ function drawCrossing(ctx: CanvasRenderingContext2D, mid: Point, dir: Point, kin
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    // planks
+    ctx.strokeStyle = 'rgba(38,23,12,0.6)';
+    ctx.beginPath();
+    for (const t of [-0.5, 0, 0.5]) {
+      ctx.moveTo(mid.x + dir.x * L * t + perp.x * W, mid.y + dir.y * L * t + perp.y * W);
+      ctx.lineTo(mid.x + dir.x * L * t - perp.x * W, mid.y + dir.y * L * t - perp.y * W);
+    }
+    ctx.stroke();
   } else {
-    ctx.fillStyle = '#e8f4ff';
-    ctx.strokeStyle = '#2a5f8f';
-    ctx.lineWidth = 1.2 * px;
+    ctx.fillStyle = '#d8cdb6';
+    ctx.strokeStyle = '#26170c';
+    ctx.lineWidth = Math.max(1 * px, 0.015);
     for (const s of [-1, 0, 1]) {
       ctx.beginPath();
-      ctx.arc(mid.x + perp.x * s * 0.09, mid.y + perp.y * s * 0.09, 0.045, 0, Math.PI * 2);
+      ctx.arc(mid.x + perp.x * s * 0.1 + dir.x * s * 0.03, mid.y + perp.y * s * 0.1 + dir.y * s * 0.03, 0.045, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
-  }
-}
-
-function drawTerrainGlyphs(ctx: CanvasRenderingContext2D, vis: VisHex[], z: number): void {
-  const px = 1 / z;
-  const detail = z >= 28;
-  for (const { hex, c } of vis) {
-    const { col, row } = hex;
-    const j = (k: number, amp: number): number => (hash01(col, row, k) - 0.5) * amp;
-    ctx.fillStyle = TERRAIN_GLYPH[hex.terrain];
-    ctx.strokeStyle = TERRAIN_GLYPH[hex.terrain];
-    switch (hex.terrain) {
-      case 'forest': {
-        const spots: Point[] = [
-          { x: -0.35, y: -0.15 },
-          { x: 0.05, y: -0.35 },
-          { x: 0.38, y: -0.05 },
-          { x: -0.12, y: 0.25 },
-          { x: 0.25, y: 0.35 },
-        ];
-        for (let i = 0; i < spots.length; i++) {
-          const s = spots[i] as Point;
-          const x = c.x + s.x + j(i, 0.12);
-          const y = c.y + s.y + j(i + 9, 0.12);
-          ctx.beginPath();
-          ctx.moveTo(x, y - 0.17);
-          ctx.lineTo(x + 0.12, y + 0.08);
-          ctx.lineTo(x - 0.12, y + 0.08);
-          ctx.closePath();
-          ctx.fill();
-          if (detail) ctx.fillRect(x - 0.015, y + 0.08, 0.03, 0.06);
-        }
-        break;
-      }
-      case 'hills': {
-        ctx.lineWidth = Math.max(1.3 * px, 0.04);
-        ctx.lineCap = 'round';
-        for (const [dx, dy, s] of [
-          [-0.3, 0.05, 0.22],
-          [0.22, -0.18, 0.2],
-          [0.15, 0.32, 0.17],
-        ] as [number, number, number][]) {
-          ctx.beginPath();
-          ctx.arc(c.x + dx + j(dx * 10, 0.08), c.y + dy + s * 0.5, s, Math.PI * 1.15, Math.PI * 1.85);
-          ctx.stroke();
-        }
-        break;
-      }
-      case 'mountains': {
-        for (const [dx, dy, s] of [
-          [-0.22, 0.12, 0.34],
-          [0.24, 0.18, 0.26],
-        ] as [number, number, number][]) {
-          const x = c.x + dx + j(dx * 7, 0.06);
-          const y = c.y + dy;
-          ctx.fillStyle = TERRAIN_GLYPH.mountains;
-          ctx.beginPath();
-          ctx.moveTo(x - s * 0.75, y + s * 0.3);
-          ctx.lineTo(x, y - s * 0.9);
-          ctx.lineTo(x + s * 0.75, y + s * 0.3);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = 'rgba(240,240,245,0.75)';
-          ctx.beginPath();
-          ctx.moveTo(x - s * 0.22, y - s * 0.55);
-          ctx.lineTo(x, y - s * 0.9);
-          ctx.lineTo(x + s * 0.22, y - s * 0.55);
-          ctx.closePath();
-          ctx.fill();
-        }
-        break;
-      }
-      case 'swamp': {
-        ctx.lineWidth = Math.max(1.2 * px, 0.035);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        for (const [dx, dy] of [
-          [-0.3, -0.2],
-          [0.2, -0.05],
-          [-0.1, 0.3],
-        ] as [number, number][]) {
-          const x = c.x + dx + j(dx * 5, 0.1);
-          const y = c.y + dy + j(dy * 5, 0.1);
-          ctx.moveTo(x - 0.16, y);
-          ctx.lineTo(x + 0.16, y);
-          for (const t of [-0.08, 0, 0.08]) {
-            ctx.moveTo(x + t, y);
-            ctx.lineTo(x + t * 1.4, y - 0.12);
-          }
-        }
-        ctx.stroke();
-        break;
-      }
-      case 'desert': {
-        const r = Math.max(0.025, 1.2 * px);
-        ctx.beginPath();
-        for (let i = 0; i < 9; i++) {
-          const x = c.x + j(i, 1.2);
-          const y = c.y + j(i + 20, 1.1);
-          ctx.moveTo(x + r, y);
-          ctx.arc(x, y, r, 0, Math.PI * 2);
-        }
-        ctx.fill();
-        break;
-      }
-      case 'wasteland': {
-        ctx.lineWidth = Math.max(1.1 * px, 0.03);
-        ctx.beginPath();
-        for (let i = 0; i < 4; i++) {
-          const x = c.x + j(i, 1.0);
-          const y = c.y + j(i + 30, 0.9);
-          ctx.moveTo(x - 0.08, y - 0.08);
-          ctx.lineTo(x + 0.08, y + 0.08);
-          ctx.moveTo(x + 0.08, y - 0.08);
-          ctx.lineTo(x - 0.08, y + 0.08);
-        }
-        ctx.stroke();
-        break;
-      }
-      case 'sea':
-      case 'coast': {
-        if (!detail) break;
-        ctx.lineWidth = Math.max(1 * px, 0.025);
-        ctx.beginPath();
-        for (let i = 0; i < 2; i++) {
-          const x = c.x + j(i, 0.8);
-          const y = c.y + j(i + 40, 0.8);
-          ctx.moveTo(x - 0.16, y);
-          ctx.quadraticCurveTo(x - 0.08, y - 0.07, x, y);
-          ctx.quadraticCurveTo(x + 0.08, y + 0.07, x + 0.16, y);
-        }
-        ctx.stroke();
-        break;
-      }
-      case 'plains': {
-        if (!detail) break;
-        ctx.lineWidth = Math.max(1 * px, 0.02);
-        ctx.beginPath();
-        for (let i = 0; i < 4; i++) {
-          const x = c.x + j(i, 1.1);
-          const y = c.y + j(i + 50, 1.0);
-          ctx.moveTo(x - 0.04, y);
-          ctx.lineTo(x - 0.06, y - 0.08);
-          ctx.moveTo(x + 0.04, y);
-          ctx.lineTo(x + 0.06, y - 0.08);
-        }
-        ctx.stroke();
-        break;
-      }
-    }
-  }
-}
-
-const FORT_LEVEL: Record<Fortification, number> = { none: 0, tower: 1, fort: 2, castle: 3, keep: 4, citadel: 5 };
-
-function drawPc(ctx: CanvasRenderingContext2D, c: Point, pc: KnownPc, color: string, z: number): void {
-  const px = 1 / z;
-  const r = Math.max(PC_RADIUS[pc.size], 3 * px);
-  const level = FORT_LEVEL[pc.fortification];
-  ctx.globalAlpha = pc.live ? 1 : 0.6;
-  // Fortification: stone square behind the icon; castle+ gets corner towers, citadel a double wall.
-  if (level > 0) {
-    const s = r + 0.07;
-    ctx.fillStyle = '#d8d0bf';
-    ctx.strokeStyle = '#2b2620';
-    ctx.lineWidth = 1.2 * px;
-    ctx.beginPath();
-    ctx.rect(c.x - s, c.y - s, 2 * s, 2 * s);
-    ctx.fill();
-    ctx.stroke();
-    if (level >= 3) {
-      const tr = 0.06 + 0.01 * level;
-      for (const [sx, sy] of [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ] as [number, number][]) {
-        ctx.beginPath();
-        ctx.arc(c.x + sx * s, c.y + sy * s, tr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-    }
-    if (level === 5) {
-      ctx.beginPath();
-      ctx.rect(c.x - s - 0.05, c.y - s - 0.05, 2 * s + 0.1, 2 * s + 0.1);
-      ctx.stroke();
-    }
-    if (level === 2 || level === 4) {
-      // battlement ticks on the top wall
-      ctx.beginPath();
-      for (const t of [-0.5, 0, 0.5]) {
-        ctx.moveTo(c.x + t * s, c.y - s);
-        ctx.lineTo(c.x + t * s, c.y - s - 0.06);
-      }
-      ctx.stroke();
-    }
-  }
-  // Body: camp = triangle (tent), others = circle; city gets an inner ring.
-  ctx.fillStyle = color;
-  ctx.strokeStyle = '#101215';
-  ctx.lineWidth = Math.max(1.4 * px, 0.03);
-  if (pc.hidden) ctx.setLineDash([0.06, 0.04]);
-  ctx.beginPath();
-  if (pc.size === 'camp') {
-    ctx.moveTo(c.x, c.y - r * 1.1);
-    ctx.lineTo(c.x + r, c.y + r * 0.8);
-    ctx.lineTo(c.x - r, c.y + r * 0.8);
-    ctx.closePath();
-  } else {
-    ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
-  }
-  ctx.fill();
-  ctx.stroke();
-  ctx.setLineDash([]);
-  if (pc.size === 'city' || pc.size === 'major_town') {
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-    ctx.lineWidth = Math.max(1 * px, 0.025);
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, r * 0.6, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  if (pc.capital) drawStar(ctx, { x: c.x, y: c.y }, r * 0.55, px);
-  ctx.globalAlpha = 1;
-}
-
-function drawStar(ctx: CanvasRenderingContext2D, c: Point, r: number, px: number): void {
-  ctx.fillStyle = '#ffd54a';
-  ctx.strokeStyle = '#3a2a00';
-  ctx.lineWidth = px;
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (Math.PI / 5) * i;
-    const rr = i % 2 === 0 ? r : r * 0.45;
-    const x = c.x + Math.cos(a) * rr;
-    const y = c.y + Math.sin(a) * rr;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-}
-
-function drawArmies(ctx: CanvasRenderingContext2D, c: Point, armies: Army[], state: GameState, z: number): void {
-  const px = 1 / z;
-  // Banner on a pole at the upper-left of the hex; stacked banners offset slightly.
-  const shown = armies.slice(0, 3);
-  for (let i = shown.length - 1; i >= 0; i--) {
-    const a = shown[i] as Army;
-    const color = state.nations[a.nationId]?.color ?? '#999';
-    const bx = c.x - 0.5 + i * 0.07;
-    const by = c.y - 0.05 - i * 0.05;
-    const poleTop = by - 0.42;
-    ctx.strokeStyle = '#1a1a1a';
-    ctx.lineWidth = Math.max(1.5 * px, 0.035);
-    ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.lineTo(bx, poleTop);
-    ctx.stroke();
-    ctx.fillStyle = color;
-    ctx.lineWidth = Math.max(1 * px, 0.02);
-    ctx.beginPath();
-    ctx.moveTo(bx, poleTop);
-    ctx.lineTo(bx + 0.3, poleTop);
-    ctx.lineTo(bx + 0.24, poleTop + 0.1);
-    ctx.lineTo(bx + 0.3, poleTop + 0.2);
-    ctx.lineTo(bx, poleTop + 0.2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-}
-
-function drawCharacters(ctx: CanvasRenderingContext2D, c: Point, chars: Character[], state: GameState, z: number): void {
-  const px = 1 / z;
-  const r = Math.max(0.065, 2.5 * px);
-  // Row of dots at the upper right of the hex (banners sit upper left, PC name below the icon).
-  const n = z < 12 ? 1 : Math.min(chars.length, MAX_CHAR_DOTS);
-  const gap = Math.min(r * 2.3, 0.4 / Math.max(1, n - 1));
-  const y = c.y - 0.42;
-  const x0 = c.x + 0.24;
-  ctx.strokeStyle = '#0d0f12';
-  ctx.lineWidth = Math.max(1 * px, 0.02);
-  for (let i = 0; i < n; i++) {
-    const ch = chars[i] as Character;
-    ctx.fillStyle = state.nations[ch.nationId]?.color ?? '#ccc';
-    ctx.beginPath();
-    ctx.arc(x0 + i * gap, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
   }
 }

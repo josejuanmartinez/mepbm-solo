@@ -22,7 +22,8 @@ import { buildMinimapImage, drawMinimap } from './minimap';
 import { minimapToWorld, minimapTransform, type MinimapTransform } from './minimapMath';
 import { pickHex } from './picking';
 import { DEFAULT_LAYERS, knownPcAt, renderMap, type LayerFlags, type Scene } from './renderer';
-import { TERRAIN_LABELS } from './theme';
+import { icon, type IconName } from '../icons';
+import { MAP_FONTS, TERRAIN_LABELS } from './theme';
 
 export type HexCallback = (hex: HexId) => void;
 
@@ -73,10 +74,10 @@ export class MapView {
     this.pickBanner = el('div', 'map-pick-banner');
     const controls = el('div', 'map-controls');
     controls.append(
-      button('+', 'Zoom in (+)', () => this.zoomBy(1.4)),
-      button('−', 'Zoom out (−)', () => this.zoomBy(1 / 1.4)),
-      button('⤢', 'Fit map (F)', () => this.fitToMap()),
-      button('★', 'Centre on capital (C)', () => this.centerOnCapital()),
+      button('plus', 'Zoom in (+)', () => this.zoomBy(1.4)),
+      button('minus', 'Zoom out (−)', () => this.zoomBy(1 / 1.4)),
+      button('fit', 'Fit map (F)', () => this.fitToMap()),
+      button('crown', 'Centre on capital (C)', () => this.centerOnCapital()),
     );
     container.append(this.canvas, this.mini, this.tooltip, this.pickBanner, controls);
     const ctx = this.canvas.getContext('2d');
@@ -88,6 +89,13 @@ export class MapView {
     this.mini.style.height = `${MINIMAP_H}px`;
     this.bindEvents();
     this.resize();
+    // Canvas text uses the bundled fonts: redraw once they are available.
+    const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
+    if (fonts) {
+      Promise.all([fonts.load(`12px ${MAP_FONTS.label}`), fonts.load(`14px ${MAP_FONTS.name}`)])
+        .catch(() => undefined)
+        .then(() => this.requestRedraw());
+    }
   }
 
   // ---------------------------------------------------------------- public API
@@ -105,6 +113,7 @@ export class MapView {
       hover: null,
       selected: prev && state.hexes[prev.selected ?? ''] ? prev.selected : null,
       highlight: prev?.highlight ?? {},
+      highlightPath: prev?.highlightPath ?? [],
     };
     this.bounds = mapBounds(state.scenario.width, state.scenario.height);
     this.miniT = minimapTransform(this.bounds, MINIMAP_W, MINIMAP_H);
@@ -154,6 +163,7 @@ export class MapView {
     const h: HexSet = {};
     for (const id of hexes) h[id] = true;
     this.scene.highlight = h;
+    this.scene.highlightPath = [...hexes];
     this.requestRedraw();
   }
 
@@ -532,11 +542,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string): HTMLEle
   return e;
 }
 
-function button(label: string, title: string, onClick: () => void): HTMLButtonElement {
+function button(name: IconName, title: string, onClick: () => void): HTMLButtonElement {
   const b = el('button', 'map-btn');
   b.type = 'button';
-  b.textContent = label;
+  b.append(icon(name));
   b.title = title;
+  b.setAttribute('aria-label', title);
   b.addEventListener('click', onClick);
   return b;
 }

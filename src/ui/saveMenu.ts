@@ -1,5 +1,6 @@
 /** Save/load dialog, autosave, export/import of save files (DOM side of logic/save.ts). */
 import type { GameState } from '../engine/types';
+import { icon } from './icons';
 import { confirmDialog, openModal, toast, type ModalHandle } from './modal';
 import { h } from './panels/dom';
 import {
@@ -121,7 +122,7 @@ export function openSaveMenu(o: SaveMenuOptions): ModalHandle {
   const render = (): void => {
     list.replaceChildren();
     for (const s of listSlots(store, [AUTOSAVE_SLOT, ...MANUAL_SLOTS])) {
-      const row = h('div', 'slot-row', h('div', 'slot-name', slotLabel(s.slot)), h('div', 'slot-desc', slotDescription(s), h('div', 'muted small', formatTime(s.savedAt))));
+      const row = h('div', 'slot-row', icon(s.slot === AUTOSAVE_SLOT ? 'hourglass' : s.meta ? 'chest' : 'scroll'), h('div', 'slot-name', slotLabel(s.slot)), h('div', 'slot-desc', slotDescription(s), h('div', 'muted small', formatTime(s.savedAt))));
       const actions = h('div', 'slot-actions');
       if (o.state && s.slot !== AUTOSAVE_SLOT) {
         actions.append(

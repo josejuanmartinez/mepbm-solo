@@ -10,22 +10,14 @@ import {
   allianceText,
   armyLine,
   economyForecast,
-  rankText,
   RELATION_LABELS,
   relationRows,
   victoryByAlliance,
 } from '../logic/nation';
+import { icon } from '../icons';
 import { FORT_LABELS, PC_SIZE_LABELS } from '../map';
 import { h, hexLink, swatch } from './dom';
-
-const RESOURCE_LABELS: Record<(typeof RESOURCE_KINDS)[number], string> = {
-  food: 'Food',
-  timber: 'Timber',
-  ore: 'Ore',
-  mounts: 'Mounts',
-  leather: 'Leather',
-  rare: 'Rare metal',
-};
+import { healthBar, rankChips, resourceLabel } from './widgets';
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
 
@@ -63,7 +55,7 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
       'section',
       'info-sec',
       h('h3', '', 'Treasury'),
-      kv('Gold', String(n.gold), 'big'),
+      kv('Gold', h('span', '', String(n.gold), icon('gold')), 'big'),
       kv('Income (forecast)', `+${f.income}`),
       kv('Upkeep (forecast)', `−${f.upkeep}`),
       kv('Net per turn', signed(f.net), f.net < 0 ? 'neg' : 'pos'),
@@ -71,7 +63,7 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
       kv('Characters', `${f.characterCount} / ${f.characterLimit}`),
     ),
   );
-  const resRows = RESOURCE_KINDS.map((k) => [RESOURCE_LABELS[k], String(n.resources[k]), signed(f.resourcesIncome[k] ?? 0), String(state.market.prices[k])]);
+  const resRows = RESOURCE_KINDS.map((k) => [resourceLabel(k), String(n.resources[k]), signed(f.resourcesIncome[k] ?? 0), String(state.market.prices[k])]);
   el.append(h('section', 'info-sec', h('h3', '', 'Resources'), table(['', 'Stock', 'Prod.', 'Price'], resRows, 'num')));
   if (f.armyFoodNeed > 0) el.append(h('div', 'muted small', `Armies eat ${f.armyFoodNeed} food per turn.`));
 
@@ -114,15 +106,6 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
 
 // ---------------------------------------------------------------------------
 
-function healthBar(v: number): HTMLElement {
-  const bar = h('span', 'hbar', h('span', 'hbar-fill'));
-  const fill = bar.firstChild as HTMLElement;
-  fill.style.width = `${Math.max(0, Math.min(100, v))}%`;
-  fill.classList.add(v >= 70 ? 'ok' : v >= 35 ? 'warn' : 'bad');
-  bar.title = `Health ${v}`;
-  return bar;
-}
-
 export function ownCharacters(ui: GameUi): Character[] {
   return Object.values(ui.state.characters)
     .filter((c) => c.nationId === ui.state.playerNationId && c.status !== 'dead')
@@ -150,13 +133,14 @@ export function renderCharactersTab(el: HTMLElement, ui: GameUi): void {
         c.champion ? h('span', 'badge champion', 'Champion') : null,
         c.status !== 'active' ? h('span', 'badge', c.status) : null,
         h('span', 'spacer'),
-        h('span', `order-count${nOrders === 0 ? ' none' : nOrders < slots ? ' partial' : ' full'}`, `${nOrders}/${slots}`),
+        h('span', `order-count${nOrders === 0 ? ' none' : nOrders < slots ? ' partial' : ' full'}`, icon('quill', 'sm'), `${nOrders}/${slots}`),
       ),
-      h('div', 'char-line', h('span', 'ranks', rankText(c)), healthBar(c.health), hexLink(hexLabel(c.hex), () => ui.showHex(c.hex, true))),
+      h('div', 'char-line', rankChips(c), h('span', 'spacer'), healthBar(c.health), hexLink(hexLabel(c.hex), () => ui.showHex(c.hex, true))),
     );
-    if (army) card.append(h('div', 'char-line muted small', `${commands ? 'Commands' : 'With'} ${army.name}`));
-    if (c.artifacts.length) card.append(h('div', 'char-line small', '◆ ', c.artifacts.map((a) => state.artifacts[a]?.name ?? a).join(', ')));
-    if (c.spells.length) card.append(h('div', 'char-line small muted', '✦ ', c.spells.map((s) => state.spells[s]?.name ?? s).join(', ')));
+    card.style.setProperty('--nation-color', state.nations[c.nationId]?.color ?? '#999');
+    if (army) card.append(h('div', 'char-line muted small', icon('banner', 'sm'), `${commands ? 'Commands' : 'With'} ${army.name}`));
+    if (c.artifacts.length) card.append(h('div', 'char-line small', icon('rare', 'sm'), c.artifacts.map((a) => state.artifacts[a]?.name ?? a).join(', ')));
+    if (c.spells.length) card.append(h('div', 'char-line small muted', icon('mage', 'sm'), c.spells.map((s) => state.spells[s]?.name ?? s).join(', ')));
     card.addEventListener('click', () => ui.selectCharacter(c.id, true));
     el.append(card);
   }
@@ -179,11 +163,12 @@ export function renderArmiesTab(el: HTMLElement, ui: GameUi): void {
     const card = h(
       'div',
       'army-card',
-      h('div', 'char-head', h('span', 'char-name', a.name), h('span', 'spacer'), hexLink(l.where, () => ui.showHex(a.hex, true))),
-      h('div', 'char-line', h('b', '', `${l.total}`), ' troops · ', l.troops),
-      h('div', 'char-line small', `Morale ${a.morale} · Food ${a.food}${l.foodTurns !== null ? ` (${l.foodTurns} turns)` : ''}${a.tactic ? ` · ${a.tactic.replace(/_/g, ' ')}` : ''}`),
-      h('div', 'char-line small muted', `Commander: ${l.commander}`),
+      h('div', 'char-head', icon('banner'), h('span', 'char-name', a.name), h('span', 'spacer'), hexLink(l.where, () => ui.showHex(a.hex, true))),
+      h('div', 'char-line', icon('helmet', 'sm'), h('b', '', `${l.total}`), ' troops · ', l.troops),
+      h('div', 'char-line small', `Morale ${a.morale} · `, icon('food', 'sm'), `${a.food}${l.foodTurns !== null ? ` (${l.foodTurns} turns)` : ''}${a.tactic ? ` · ${a.tactic.replace(/_/g, ' ')}` : ''}`),
+      h('div', 'char-line small muted', icon('command', 'sm'), `Commander: ${l.commander}`),
     );
+    card.style.setProperty('--nation-color', state.nations[a.nationId]?.color ?? '#999');
     if (a.navy && (a.navy.warships || a.navy.transports)) card.append(h('div', 'char-line small muted', `Fleet: ${a.navy.warships} warships, ${a.navy.transports} transports`));
     card.addEventListener('click', () => {
       if (state.characters[a.commanderId]) ui.selectCharacter(a.commanderId, false);

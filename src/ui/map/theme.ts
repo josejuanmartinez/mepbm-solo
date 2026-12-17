@@ -1,29 +1,17 @@
 /** Map colours and display labels (UI only). */
 import type { Fortification, PcSize, Terrain } from '../../engine/types';
 
+/** Flat terrain colours (minimap, legend swatches); the map itself uses the pixel tiles in sprites.ts. */
 export const TERRAIN_COLORS: Record<Terrain, string> = {
-  sea: '#1f4e6e',
-  coast: '#3a7591',
-  plains: '#9fb36a',
-  forest: '#4b7a3d',
-  hills: '#a88f5c',
-  mountains: '#8a8178',
-  swamp: '#5f7258',
-  desert: '#d8c48a',
-  wasteland: '#7d6b5d',
-};
-
-/** Colour of glyphs drawn over each terrain. */
-export const TERRAIN_GLYPH: Record<Terrain, string> = {
-  sea: 'rgba(200,230,255,0.25)',
-  coast: 'rgba(220,240,255,0.30)',
-  plains: 'rgba(60,80,30,0.35)',
-  forest: '#2c5326',
-  hills: '#6f5a33',
-  mountains: '#4d4740',
-  swamp: '#334a35',
-  desert: 'rgba(140,110,50,0.55)',
-  wasteland: 'rgba(50,40,35,0.6)',
+  sea: '#36616d',
+  coast: '#558889',
+  plains: '#adb069',
+  forest: '#4a6a33',
+  hills: '#ae9765',
+  mountains: '#8f8475',
+  swamp: '#67734e',
+  desert: '#ddc68c',
+  wasteland: '#887761',
 };
 
 export const TERRAIN_LABELS: Record<Terrain, string> = {
@@ -65,16 +53,28 @@ export const PC_RADIUS: Record<PcSize, number> = {
 };
 
 export const COLORS = {
-  grid: 'rgba(20,24,28,0.35)',
-  river: '#3d8fd6',
-  riverCasing: 'rgba(15,40,70,0.5)',
-  road: '#7a5230',
-  roadCasing: 'rgba(240,220,180,0.45)',
-  fog: 'rgba(8,10,14,0.6)',
-  hover: 'rgba(255,255,255,0.9)',
-  selected: '#ffd54a',
-  highlight: 'rgba(80,200,255,0.9)',
-  label: 'rgba(15,18,22,0.75)',
-  labelOnDark: 'rgba(235,240,245,0.8)',
-  background: '#0e1116',
+  grid: 'rgba(48,30,14,0.28)',
+  ink: '#2a1a0c',
+  river: '#4d8fae',
+  riverCasing: 'rgba(36,26,14,0.85)',
+  riverShine: 'rgba(200,230,235,0.55)',
+  road: '#5c3d20',
+  roadCasing: 'rgba(238,220,176,0.55)',
+  shoreSand: 'rgba(228,208,152,0.95)',
+  shoreInk: 'rgba(48,32,16,0.8)',
+  ripple: 'rgba(222,236,226,0.55)',
+  fog: 'rgba(214,194,150,0.7)',
+  hover: 'rgba(255,246,214,0.95)',
+  selected: '#f4c542',
+  highlight: 'rgba(244,197,66,0.95)',
+  highlightFill: 'rgba(255,214,110,0.22)',
+  label: 'rgba(40,26,12,0.8)',
+  labelOnDark: 'rgba(240,232,210,0.85)',
+  background: '#1a110a',
+};
+
+/** Canvas font stacks (fonts bundled via @fontsource, see main.ts). */
+export const MAP_FONTS = {
+  label: "'Pixelify Sans', ui-monospace, monospace",
+  name: "'MedievalSharp', Georgia, serif",
 };

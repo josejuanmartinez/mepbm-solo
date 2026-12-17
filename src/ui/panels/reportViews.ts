@@ -5,6 +5,7 @@ import type { GameUi } from '../context';
 import { ordersSummary } from '../logic/orders';
 import { extraHexLinks, groupReport, linkifyHexes, reportSummary, type ReportSection } from '../logic/reports';
 import { MAP_SHORTCUTS, SHORTCUTS } from '../logic/shortcuts';
+import { icon, SECTION_ICONS } from '../icons';
 import { button, h, hexLink } from './dom';
 
 /** Turn sheet: every character with its orders, errors and warnings. */
@@ -61,8 +62,13 @@ export interface ReportViewOptions {
 export function renderReportViewer(el: HTMLElement, ui: GameUi, o: ReportViewOptions): void {
   let index = Math.max(0, Math.min(o.index, o.history.length - 1));
   let section: ReportSection | 'all' = 'all';
+  el.addEventListener('pointerdown', (e) => {
+    if (e.target === el) o.onClose();
+  });
   const draw = (): void => {
     el.replaceChildren();
+    const scroll = h('div', 'scroll');
+    el.append(scroll);
     const report = o.history[index];
     const pick = h('select', 'input');
     o.history.forEach((r, i) => pick.append(new Option(`Turn ${r.turn}`, String(i))));
@@ -73,25 +79,27 @@ export function renderReportViewer(el: HTMLElement, ui: GameUi, o: ReportViewOpt
       draw();
     });
     const close = button(o.closeLabel, 'btn primary', () => o.onClose());
-    el.append(
+    scroll.append(
       h(
         'header',
         'report-head',
-        h('h2', '', report ? `Turn ${report.turn} report` : 'Turn reports'),
-        report ? h('span', 'muted', reportSummary(report)) : null,
+        icon('scroll', 'xl'),
+        h('h2', '', report ? `Turn ${report.turn} Dispatches` : 'Dispatches'),
+        report ? h('span', 'report-sub', reportSummary(report)) : null,
         h('span', 'spacer'),
-        h('label', 'field inline', h('span', 'field-label', 'History'), pick),
+        h('label', 'field inline', h('span', 'field-label', 'Archive'), pick),
         close,
       ),
     );
     if (!report) {
-      el.append(h('p', 'muted pad', 'No reports yet — end a turn first.'));
+      scroll.append(h('p', 'muted pad', 'No dispatches yet — seal your orders and end a turn first.'));
       return;
     }
     const groups = groupReport(report);
     const nav = h('nav', 'report-nav');
     const mk = (key: ReportSection | 'all', label: string, count: number, failures: number): void => {
-      const b = button(h('span', '', label, h('span', 'count', String(count)), failures ? h('span', 'count fail', `${failures}✕`) : null), `report-tab${section === key ? ' active' : ''}`, () => {
+      const ic = key === 'all' ? icon('scroll') : icon(SECTION_ICONS[key]);
+      const b = button(h('span', '', ic, label, h('span', 'count', String(count)), failures ? h('span', 'count fail', `${failures}✕`) : null), `report-tab${section === key ? ' active' : ''}`, () => {
         section = key;
         draw();
       });
@@ -102,17 +110,18 @@ export function renderReportViewer(el: HTMLElement, ui: GameUi, o: ReportViewOpt
     const body = h('div', 'report-body');
     for (const g of groups) {
       if (section !== 'all' && g.section !== section) continue;
-      const sec = h('section', 'report-sec', h('h3', '', g.label));
+      const sec = h('section', 'report-sec', h('h3', '', icon(SECTION_ICONS[g.section]), g.label));
       for (const e of g.entries) {
         const text = h('div', 'entry-text');
         for (const seg of linkifyHexes(ui.state, e.text, e.hexes)) {
-          text.append(seg.kind === 'hex' ? hexLink(seg.text, () => o.onHex(seg.hex)) : document.createTextNode(seg.text));
+          if (seg.kind === 'hex') text.append(hexLink(seg.text, () => o.onHex(seg.hex)));
+          else appendWithNumbers(text, seg.text);
         }
         const extra = extraHexLinks(e);
         const row = h(
           'div',
           `report-entry${e.success === false ? ' failed' : e.success === true ? ' ok' : ''}`,
-          h('span', `entry-mark`, e.success === false ? '✕' : e.success === true ? '✓' : '•'),
+          h('span', `entry-mark`, icon(e.success === false ? 'fail' : e.success === true ? 'check' : 'dot', '', e.success === false ? 'Failed' : e.success === true ? 'Succeeded' : undefined)),
           text,
         );
         if (extra.length) row.append(h('span', 'entry-hexes', ...extra.map((x) => hexLink(hexLabel(x), () => o.onHex(x)))));
@@ -121,9 +130,22 @@ export function renderReportViewer(el: HTMLElement, ui: GameUi, o: ReportViewOpt
       body.append(sec);
     }
     if (!groups.length) body.append(h('p', 'muted', 'Nothing was reported this turn.'));
-    el.append(h('div', 'report-main', nav, body));
+    scroll.append(h('div', 'report-main', nav, body), h('footer', 'report-foot', button(o.closeLabel, 'btn primary big', () => o.onClose())));
   };
   draw();
+}
+
+/** Append text, setting numbers in the (lining, pixel) UI font for readability. */
+function appendWithNumbers(el: HTMLElement, text: string): void {
+  const re = /[+−-]?\d[\d.,]*%?/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) el.append(text.slice(last, m.index));
+    el.append(h('span', 'num', m[0]));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) el.append(text.slice(last));
 }
 
 export function renderHelp(): HTMLElement {

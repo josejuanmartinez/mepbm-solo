@@ -11,6 +11,7 @@ import {
 import type { EdgeFeature, GameState, HexEdge, HexId, NationId } from '../../engine/types';
 import { FORT_LABELS, knownPcAt, PC_SIZE_LABELS, TERRAIN_COLORS, TERRAIN_LABELS } from '../map';
 import { h, swatch } from './dom';
+import { healthBar, rankChips } from './widgets';
 
 const FEATURE_LABELS: Record<EdgeFeature, string> = { river: 'River', road: 'Road', bridge: 'Bridge', ford: 'Ford' };
 
@@ -107,8 +108,7 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
       const item = h('div', 'unit', h('div', 'unit-name', c.name, c.champion ? h('span', 'badge', 'Champion') : null));
       item.append(h('div', 'unit-sub', nationTag(state, c.nationId), c.status !== 'active' ? ` · ${c.status}` : ''));
       if (own) {
-        const r = c.ranks;
-        item.append(h('div', 'unit-sub ranks', `C ${r.command} · A ${r.agent} · E ${r.emissary} · M ${r.mage} · HP ${c.health}`));
+        item.append(h('div', 'unit-sub', rankChips(c), healthBar(c.health)));
       }
       sec.append(item);
     }

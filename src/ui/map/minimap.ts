@@ -51,11 +51,13 @@ export function buildMinimapImage(scene: Scene, t: MinimapTransform, w: number, 
       const pc = knownPcAt(scene, hx);
       if (!pc) continue;
       const p = worldToMinimap(t, hexToPixel(hx, HEX_SIZE));
+      const s = pc.capital ? 3.4 : pc.size === 'city' || pc.size === 'major_town' ? 2.6 : 1.8;
+      ctx.fillStyle = '#26170c';
+      ctx.fillRect(p.x - s / 2 - 0.6, p.y - s / 2 - 0.6, s + 1.2, s + 1.2);
       ctx.fillStyle = scene.state.nations[pc.nationId ?? '']?.color ?? '#aaa';
-      const s = pc.capital ? 3.2 : pc.size === 'city' || pc.size === 'major_town' ? 2.4 : 1.6;
       ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
       if (pc.capital) {
-        ctx.strokeStyle = '#ffd54a';
+        ctx.strokeStyle = '#f4c542';
         ctx.lineWidth = 1;
         ctx.strokeRect(p.x - s / 2 - 0.5, p.y - s / 2 - 0.5, s + 1, s + 1);
       }
@@ -83,9 +85,12 @@ export function drawMinimap(
   ctx.beginPath();
   ctx.rect(0, 0, w, h);
   ctx.clip();
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillStyle = 'rgba(255,240,200,0.12)';
   ctx.fillRect(r.x, r.y, r.w, r.h);
-  ctx.strokeStyle = '#ffd54a';
+  ctx.strokeStyle = '#26170c';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = '#f4c542';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(r.x, r.y, r.w, r.h);
   ctx.restore();

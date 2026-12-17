@@ -1,4 +1,5 @@
 /** Modal dialogs, confirmation, toasts and the busy indicator (thin DOM helpers). */
+import { icon } from './icons';
 import { h } from './panels/dom';
 
 export interface ModalButton {
@@ -102,7 +103,26 @@ export function toast(text: string, kind: 'info' | 'error' | 'ok' = 'info', ms =
 
 /** Full-screen "working" indicator; returns a function that hides it. */
 export function showBusy(text: string): () => void {
-  const el = h('div', 'overlay busy', h('div', 'busy-box', h('div', 'spinner'), h('div', 'busy-text', text)));
+  const el = h('div', 'overlay busy', h('div', 'busy-box', h('div', 'hourglass', icon('hourglass')), h('div', 'busy-text', text)));
+  document.body.append(el);
+  return () => el.remove();
+}
+
+/** Turn-resolution overlay: a wax seal stamps the orders, an hourglass turns. Returns a hide function. */
+export function showTurnResolution(turn: number): () => void {
+  const el = h(
+    'div',
+    'overlay busy turn-resolving',
+    h(
+      'div',
+      'busy-box',
+      h('div', 'seal-stamp', icon('crown')),
+      h('div', 'busy-text', `Sealing the orders of turn ${turn}`),
+      h('div', 'hourglass', icon('hourglass')),
+      h('div', 'busy-sub', 'Couriers ride out… every nation’s orders resolve at once.'),
+    ),
+  );
+  el.setAttribute('role', 'status');
   document.body.append(el);
   return () => el.remove();
 }
