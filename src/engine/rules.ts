@@ -3,7 +3,7 @@
  * Vite, read natively by Vitest). Use `validateRules` for user-supplied rule sets.
  */
 import rulesJson from '../../data/rules.json';
-import { FORTIFICATIONS, PC_SIZES, RANK_KINDS, RESOURCE_KINDS, TACTICS, TERRAINS, TROOP_TYPES, type RulesConfig } from './types';
+import { AI_DIFFICULTIES, AI_PERSONALITIES, FORTIFICATIONS, PC_SIZES, RANK_KINDS, RESOURCE_KINDS, TACTICS, TERRAINS, TROOP_TYPES, type RulesConfig } from './types';
 
 /** Throws an Error listing every missing/invalid key. Returns the input typed. */
 export function validateRules(raw: unknown): RulesConfig {
@@ -16,7 +16,7 @@ export function validateRules(raw: unknown): RulesConfig {
   const obj = (v: unknown): boolean => typeof v === 'object' && v !== null;
 
   need('version', typeof r?.version === 'string');
-  for (const section of ['movement', 'production', 'troops', 'command', 'combat', 'limits', 'characters', 'visibility', 'setup', 'economy', 'market', 'emissary', 'agent', 'magic']) {
+  for (const section of ['movement', 'production', 'troops', 'command', 'combat', 'limits', 'characters', 'visibility', 'setup', 'economy', 'market', 'emissary', 'agent', 'magic', 'ai']) {
     need(section, obj(r?.[section]));
   }
   if (errors.length === 0) {
@@ -181,6 +181,18 @@ export function validateRules(raw: unknown): RulesConfig {
     bools('magic', mg, ['revealExposes']);
     nums('magic.research', mg.research, [...odds, 'rankFactor', 'sameSchoolBonus', 'costGold']);
     nums('magic.locate', mg.locate, [...odds, 'rankFactor']);
+    const ai = r.ai;
+    for (const d of AI_DIFFICULTIES) {
+      nums(`ai.difficulty.${d}`, ai.difficulty?.[d], ['incomeBonusPercent', 'attackRatio', 'optionalOrderPercent', 'maxStrikeArmies']);
+      bools(`ai.difficulty.${d}`, ai.difficulty?.[d], ['readEnemyTactics']);
+    }
+    for (const p of AI_PERSONALITIES) nums(`ai.personality.${p}`, ai.personality?.[p], ['attackRatioFactor', 'recruitSharePercent']);
+    nums('ai', ai, [
+      'reserveTurns', 'minReserveGold', 'minNetIncomePercent', 'retreatRatio', 'strikeRangeTurns', 'characterRangeTurns', 'minStrikeTroops',
+      'armyTargetTroops', 'foodReserveTurns', 'resourceKeep', 'lowLoyalty', 'agentMinChance', 'emissaryMinChance', 'spellMinChance',
+    ]);
+    nums('ai.tax', ai.tax, ['min', 'max', 'step', 'lowLoyalty', 'highLoyalty']);
+    table('ai.roleMix', ai.roleMix, RANK_KINDS);
   }
   if (errors.length > 0) throw new Error(`Invalid rules config; bad/missing: ${errors.join(', ')}`);
   return raw as RulesConfig;

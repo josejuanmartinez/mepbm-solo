@@ -151,7 +151,7 @@ export interface Nation {
    */
   commitment?: Partial<Record<CommittedAlliance, number>>;
   /** Bot difficulty / personality hints (ignored for the player). */
-  ai?: { personality: 'aggressive' | 'balanced' | 'economic'; difficulty: 'easy' | 'normal' | 'hard' };
+  ai?: { personality: AiPersonality; difficulty: AiDifficulty };
 }
 
 // ---------------------------------------------------------------------------
@@ -956,8 +956,64 @@ export interface MagicRules {
   revealExposes: boolean;
 }
 
+export const AI_DIFFICULTIES = ['easy', 'normal', 'hard'] as const;
+export type AiDifficulty = (typeof AI_DIFFICULTIES)[number];
+export const AI_PERSONALITIES = ['aggressive', 'balanced', 'economic'] as const;
+export type AiPersonality = (typeof AI_PERSONALITIES)[number];
+
+/** Per-difficulty knobs of the bot AI (rules.ai.difficulty). */
+export interface AiDifficultyRules {
+  /** Percent bonus on a bot nation's gold income (economy phase; never for the player). */
+  incomeBonusPercent: number;
+  /** Attack when own estimated strength >= enemy strength * attackRatio. */
+  attackRatio: number;
+  /** Percent chance that each optional order (scouting, research, improvements, ...) is issued. */
+  optionalOrderPercent: Percent;
+  /** Max armies on the offensive at once. */
+  maxStrikeArmies: number;
+  /** Pick tactics against the enemy army's standing tactic (else assume the default tactic). */
+  readEnemyTactics: boolean;
+}
+
+/** Bot AI tuning (src/engine/ai). */
+export interface AiRules {
+  difficulty: Record<AiDifficulty, AiDifficultyRules>;
+  /** attackRatio multiplier and share of spare gold spent on troops, by personality. */
+  personality: Record<AiPersonality, { attackRatioFactor: number; recruitSharePercent: Percent }>;
+  /** Gold kept back: max(0, upkeep - income) * reserveTurns + minReserveGold. */
+  reserveTurns: number;
+  minReserveGold: number;
+  /** Tax management: rate kept in [min, max], changed by step; raised when loyalty >= highLoyalty and money is short, lowered below lowLoyalty. */
+  tax: { min: Percent; max: Percent; step: number; lowLoyalty: Percent; highLoyalty: Percent };
+  /** Recruiting keeps net gold income >= this percent of income. */
+  minNetIncomePercent: Percent;
+  /** Retreat when own strength < enemy * retreatRatio. */
+  retreatRatio: number;
+  /** Offensive targets must be reachable within this many turns of army movement. */
+  strikeRangeTurns: number;
+  /** Characters look for work within this many turns of movement. */
+  characterRangeTurns: number;
+  /** Armies below this troop count do not go on the offensive. */
+  minStrikeTroops: number;
+  /** Troop target per army (recruiting stops above it). */
+  armyTargetTroops: number;
+  /** Food stock kept for this many turns of army rations (market buys below it). */
+  foodReserveTurns: number;
+  /** Units of each non-food resource kept; the surplus may be sold when gold is short. */
+  resourceKeep: number;
+  /** Emissaries raise own PCs below this loyalty. */
+  lowLoyalty: Percent;
+  /** Minimum estimated success chance for agent / emissary actions and spells. */
+  agentMinChance: Percent;
+  emissaryMinChance: Percent;
+  spellMinChance: Percent;
+  /** Wanted character mix (percent per class) when naming new characters. */
+  roleMix: Record<RankKind, number>;
+}
+
 export interface RulesConfig {
   version: string;
+  ai: AiRules;
   movement: MovementRules;
   production: ProductionRules;
   troops: TroopRules;

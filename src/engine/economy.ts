@@ -16,6 +16,7 @@ import {
   TROOP_TYPES,
   type Army,
   type GameState,
+  type Nation,
   type NationId,
   type PopulationCenter,
   type ResourceKind,
@@ -88,6 +89,13 @@ export function nationUpkeep(state: GameState, nationId: NationId, rules: RulesC
   return u;
 }
 
+/** Extra gold for bot nations by difficulty (rules.ai.difficulty[d].incomeBonusPercent); 0 for the player. */
+export function botIncomeBonus(nation: Nation, gold: number, rules: RulesConfig): number {
+  if (nation.isPlayer || !nation.ai) return 0;
+  const pct = rules.ai?.difficulty?.[nation.ai.difficulty]?.incomeBonusPercent ?? 0;
+  return Math.round((gold * pct) / 100);
+}
+
 /** Loyalty change per turn caused by the tax rate (negative above the default rate). */
 export function taxLoyaltyDelta(taxRate: number, rules: RulesConfig): number {
   return Math.round(((rules.production.defaultTaxRate - taxRate) / rules.economy.taxLoyaltyStep) * rules.production.loyaltyPerTaxStep);
@@ -130,6 +138,7 @@ export function runNationEconomy(ctx: TurnContext, nationId: NationId): void {
   if (delta !== 0) for (const pc of pcs) pc.loyalty = clampPct(pc.loyalty + delta);
 
   const income = nationIncome(state, nationId, rules);
+  income.gold += botIncomeBonus(nation, income.gold, rules);
   nation.gold += income.gold;
   for (const k of RESOURCE_KINDS) nation.resources[k] += income.resources[k];
 

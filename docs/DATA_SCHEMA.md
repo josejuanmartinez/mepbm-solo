@@ -551,6 +551,25 @@ Hostages (captives) keep counting toward their own nation's character limit (`li
 | `maxArtifactsPerCharacter` | Carry limit for pick_up/transfer. |
 | `revealExposes` | revealHidden strips the hidden status of revealed foreign characters. |
 
+### ai (bot nations, `src/engine/ai/`)
+Bots read the full state (no fog of war) and plan with these knobs. Difficulty comes from `Nation.ai.difficulty`
+(written by the new-game screen), personality from `Nation.ai.personality`.
+| Key | Meaning |
+|---|---|
+| `difficulty.<easy\|normal\|hard>` | `incomeBonusPercent` (extra gold income for bot nations in the economy phase; never the player), `attackRatio` (attack when own strength >= enemy * ratio), `optionalOrderPercent` (chance to issue each optional order: scouting, research, improvements, naming), `maxStrikeArmies` (armies on the offensive at once), `readEnemyTactics` (pick tactics against the enemy's standing tactic). |
+| `personality.<aggressive\|balanced\|economic>` | `attackRatioFactor` (multiplies attackRatio), `recruitSharePercent` (share of spendable gold used per recruit order). |
+| `reserveTurns`, `minReserveGold` | Gold kept back from discretionary spending: `max(0, upkeep - income) * reserveTurns + minReserveGold`. |
+| `tax` | `{min, max, step, lowLoyalty, highLoyalty}`: tax goes down a step when average PC loyalty < lowLoyalty, up when money is short and loyalty >= highLoyalty. |
+| `minNetIncomePercent` | Recruiting keeps net income >= this percent of income (a treasury above the reserve may fund extra upkeep). |
+| `retreatRatio` | An army retreats to an own PC when its strength < enemy * ratio. |
+| `strikeRangeTurns`, `characterRangeTurns` | How many turns of movement away armies / characters look for targets. |
+| `minStrikeTroops`, `armyTargetTroops` | Smallest army sent on offensives; recruiting stops at this army size. |
+| `foodReserveTurns` | Food is bought when the stock would not feed the armies for this many turns. |
+| `resourceKeep` | Units of each non-food resource kept; surplus is sold when gold is short, shortfalls are bought when rich. |
+| `lowLoyalty` | Emissaries raise own PCs below this loyalty. |
+| `agentMinChance`, `emissaryMinChance`, `spellMinChance` | Minimum estimated success chance for agent/emissary actions and spells. |
+| `roleMix` | Wanted character mix (percent per class) when naming new characters. |
+
 ## orders.json (optional order metadata overrides)
 `data/orders.json` = `{ "orders": { "<code>": { numericCode?, name?, description?, cost?: {gold?}, requiredRank?: {kind, min} | null, disabled? } } }`.
 Overrides the built-in order definitions (`src/engine/orders/`). `numericCode` lets you map your

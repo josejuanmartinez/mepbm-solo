@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "generate-world": "tsx scripts/generate-world.ts",
-    "import-joverseer": "tsx scripts/import-joverseer.ts"
+    "import-joverseer": "tsx scripts/import-joverseer.ts",
+    "simulate": "tsx scripts/simulate.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
