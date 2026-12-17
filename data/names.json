@@ -1,0 +1,10 @@
+{
+  "artifacts": {
+    "a01": "Artifact 01", "a02": "Artifact 02", "a03": "Artifact 03", "a04": "Artifact 04",
+    "a05": "Artifact 05", "a06": "Artifact 06", "a07": "Artifact 07"
+  },
+  "spells": {
+    "s01": "Spell 01", "s02": "Spell 02", "s03": "Spell 03", "s04": "Spell 04",
+    "s05": "Spell 05", "s06": "Spell 06", "s07": "Spell 07", "s08": "Spell 08"
+  }
+}

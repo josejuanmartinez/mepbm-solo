@@ -1,0 +1,410 @@
+# Data schema
+
+All world content and rule numbers live in JSON under `data/`. The engine is
+data-driven: replace these files with your own and the game runs on them.
+Types for every file are in `src/engine/types.ts` (section "Data files").
+Loading and validation happen in `src/engine/worldData.ts` (pure) and
+`src/engine/data.ts` (scenario registry, `newGame`, `listScenarios`).
+
+```
+data/
+  rules.json                       tunable numbers (costs, odds, limits, defaults)
+  artifacts.json                   shared artifact catalog (ids, no names)
+  spells.json                      shared spell catalog (ids, no names)
+  names.json                       shared display names for artifacts/spells
+  scenarios/<id>/scenario.json     meta, nations, victory, artifact placements
+  scenarios/<id>/map.json          size, terrain grid, edges (rivers/roads), hex flags, population centers
+  scenarios/<id>/characters.json   starting characters
+  scenarios/<id>/armies.json       starting armies
+  scenarios/<id>/names.json        display names for everything in the scenario
+```
+
+Validation runs on every `newGame()` and in `npm test`. Errors are listed all
+together, each naming its file and entity, for example
+`characters.json(scenario-a) character "c0101": placed on sea hex 0,3`.
+
+## Conventions
+
+### Hex coordinates
+- The grid is **flat-top hexes in an "odd-q" layout**: odd columns sit half a hex lower.
+- **Internal hex id** (used in every JSON file): `"col,row"`, 0-based, e.g. `"0,0"`, `"43,38"`.
+- **Display label** (shown to the player, used in reports and default PC names):
+  4 digits `XXYY`, **column first, 1-based**, each half zero-padded to 2 digits.
+  `"0,0"` displays as `0101` and `"43,38"` as `4439`. If a coordinate reaches 100,
+  both halves widen equally (`"100,5"` gives `101006`).
+  Helpers: `hexLabel(id)` and `parseHexLabel(label)` in `src/engine/hex.ts`.
+- **Edges** are numbered clockwise from the top: `0`=N, `1`=NE, `2`=SE, `3`=S, `4`=SW, `5`=NW.
+  The edge opposite `e` is `(e+3)%6`.
+- **Map size always comes from `map.json`** (`width`, `height`). No engine code assumes a size.
+  The shipped placeholder maps are 44 x 39.
+
+### Ids and names
+- Every entity has a **stable string id**. Ids are what the other files refer to.
+  The shipped data uses `n01`..`n25` (nations), `cNNKK` (character KK of nation NN),
+  `armyNNK`, `pcXXYY` (population center at display label XXYY), `a01`.. (artifacts), `s01`.. (spells).
+  You may use any ids, as long as each is unique within its kind.
+- **Display names never live in the rules data.** They live in `names.json` files (see below).
+  A missing name is not an error: the entity shows its id instead.
+  The shipped names are neutral placeholders ("Nation 01", "Character 01-02", "Town 2213").
+  **Fill `names.json` with your own names.**
+
+### Percentages
+`Percent` fields are numbers 0..100 (ranks, loyalty, health, morale, training, tax rate).
+
+---
+
+## names.json (per scenario) and data/names.json (shared)
+
+Used by `mergedNames()` / `buildGameState()` in `worldData.ts`. The shared file
+is applied first, then the scenario file. A scenario entry wins over a shared one.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `scenario` | string | Scenario title shown on the new-game screen (e.g. "Scenario A"). |
+| `nations` | `{ nationId: name }` | Nation names. |
+| `characters` | `{ characterId: name }` | Character names. |
+| `pcs` | `{ pcId: name }` | Population center names. |
+| `armies` | `{ armyId: name }` | Army names. |
+| `artifacts` | `{ artifactId: name }` | Artifact names (usually in `data/names.json`). |
+| `spells` | `{ spellId: name }` | Spell names (usually in `data/names.json`). |
+| `hexes` | `{ hexId: label }` | Optional region or landmark labels, copied to `Hex.label`. |
+
+Validation treats a key that matches no existing id (for example a typo) as an
+**error**. A missing name is only a **warning** (`scenarioNameWarnings()`).
+Unknown sections are errors. `data/names.json` may contain only `artifacts` and `spells`.
+
+---
+
+## scenario.json
+
+Used by `buildGameState` (nations, relations, victory, artifacts) and `listScenarios` (new-game screen).
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | string | yes | Must equal the folder name and the registry key in `data.ts`. |
+| `description` | string | yes | Short blurb for the new-game screen. |
+| `startTurn` | integer >= 1 | yes | First turn number. The character limit schedule is applied from this turn. |
+| `victory` | VictoryCondition[] | yes | See below. Evaluated by the victory checks (F10). |
+| `nations` | NationDef[] | yes | All nations, player and bots. |
+| `artifactPlacements` | `{ artifactId: hexId }` | no | Artifacts lying in a hex at the start (for example ruins). Must be land, and the artifact cannot also be held by a character. Artifacts neither placed nor held start with location `unknown`. |
+
+### Victory conditions
+| `kind` | Extra fields | Meaning |
+|---|---|---|
+| `eliminate_alliance` | `alliance`: free, dark or neutral | Win when every nation of that alliance is eliminated. |
+| `victory_points` | `points` > 0 | Win when a nation or alliance reaches this many VP. |
+| `hold_pcs` | `pcIds`: pcId[], `turns` > 0 | Hold all listed PCs for N consecutive turns. |
+| `turn_limit` | `turn` > startTurn | Game ends at this turn (highest score wins). |
+
+### NationDef (`nations[]`)
+| Field | Type | Required | Meaning / allowed values | Used by |
+|---|---|---|---|---|
+| `id` | string | yes | Unique nation id. | everywhere |
+| `short` | string (1-4 chars) | yes | Short code drawn on map markers. | UI |
+| `color` | CSS colour | yes | Map and nation colour, e.g. `#3b6fd4`. | UI map |
+| `alliance` | free, dark or neutral | yes | Side. `free` and `dark` are the two opposing alliances. Neutral nations must eventually commit to one of them. Shipped scenarios: n01-n10 free, n11-n20 dark, n21-n25 neutral. | relations, AI, victory |
+| `committedAlliance` | free or dark | no | **Neutral nations only.** The side the neutral has finally committed to. Leave it out while uncommitted. The commitment mechanic itself comes in a later feature. | diplomacy (later) |
+| `playable` | boolean | yes | Whether the player may choose this nation. At least one must be true. | new-game screen |
+| `description` | string | no | Blurb for the new-game screen. | UI |
+| `gold` | number >= 0 | yes | Starting treasury. | economy |
+| `resources` | `{food, timber, ore, mounts, leather, rare}` | yes | Starting stockpile. All six keys are required, each a number >= 0. `rare` is the precious metal. | economy, recruitment |
+| `taxRate` | Percent | no | Default: `rules.production.defaultTaxRate`. | economy |
+| `relations` | `{ nationId: -2..2 }` | no | Overrides of the default relations (-2 hated, -1 disliked, 0 neutral, 1 friendly, 2 allied). Defaults come from `rules.setup.relations`, by alliance pairing. | diplomacy, AI |
+| `ai` | `{personality, difficulty}` | no | Bot hints. `personality`: aggressive, balanced or economic. `difficulty`: easy, normal or hard. Ignored for the player. | AI (F9) |
+
+Validation: unique ids, every nation has **exactly one capital** and **at least one
+character**, relation keys name real nations, and `committedAlliance` appears only on neutral nations.
+
+---
+
+## map.json
+
+Used by `buildHexes` (hex grid) and `buildGameState` (PCs). The validator checks bounds, terrain chars and edge sanity.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `width` | integer > 0 | yes | Columns. **The engine reads the map size only from here.** |
+| `height` | integer > 0 | yes | Rows. |
+| `legend` | `{ char: terrain }` | no | Overrides the default terrain legend (below). |
+| `terrain` | string[] | yes | Exactly `height` strings of exactly `width` characters. `terrain[row][col]` is the terrain of hex `"col,row"`. |
+| `edges` | EdgeDef[] | yes (may be `[]`) | Rivers, roads, bridges and fords on hex edges. |
+| `flags` | `{hex, flags}[]` | no | Whole-hex flags. |
+| `pcs` | PcDef[] | yes | Population centers. |
+
+### Default terrain legend
+| Char | Terrain | Notes |
+|---|---|---|
+| `~` | sea | Impassable on land. Navies move here. |
+| `c` | coast | Land hex next to the sea (plains-like). |
+| `.` | plains | |
+| `f` | forest | |
+| `h` | hills | |
+| `M` | mountains | |
+| `s` | swamp | |
+| `d` | desert | |
+| `w` | wasteland | |
+
+Movement costs, production modifiers and defence bonuses per terrain are in `rules.json`.
+
+### EdgeDef (`edges[]`)
+| Field | Type | Meaning |
+|---|---|---|
+| `hex` | hexId | One of the two hexes sharing the edge. |
+| `edge` | 0..5 | Edge index on that hex (0=N, 1=NE, 2=SE, 3=S, 4=SW, 5=NW). |
+| `features` | (river, road, bridge, ford)[] | Non-empty. `bridge` and `ford` require `river` on the same edge. |
+
+List each edge **once, from either side**. The loader mirrors it onto the
+neighbour's opposite edge, and `Hex.edges` in the game state always carries both sides.
+A `road` on an edge means a road runs from this hex's centre to the neighbour's centre.
+A `river` means a river runs along the edge, between the two hexes.
+Crossing a river edge costs `movement.riverCrossingCost` unless there is a bridge or ford.
+An edge leading off the map is an error.
+
+### flags (`flags[]`)
+`{ "hex": "12,7", "flags": ["ruins"] }`. Allowed flags: `road` (road junction or
+whole-hex road), `ruins`, `lair`, `ford`, `major_river`. Ruins and lairs are
+places to search for artifacts (mage and agent orders).
+
+### PcDef (`pcs[]`) — population centers
+| Field | Type | Required | Meaning / allowed values |
+|---|---|---|---|
+| `id` | string | yes | Unique PC id (shipped: `pcXXYY`). |
+| `hex` | hexId | yes | Must be land, in bounds, and hold at most one PC. |
+| `nationId` | nationId or `null` | yes | Owner. `null` means independent. |
+| `size` | camp, village, town, major_town or city | yes | Drives production, recruitment limits and sight (rules.json). |
+| `fortification` | none, tower, fort, castle, keep or citadel | yes | Defence value in `rules.combat.fortification`. |
+| `loyalty` | Percent | no | Default: `rules.setup.pcLoyalty`. |
+| `docks` | none, port or harbor | no | Default none. Ports and harbors need an adjacent sea hex. |
+| `hidden` | boolean | no | Hidden PCs are visible only to the owner and to successful scouts. |
+| `capital` | boolean | no | Exactly one per nation. Independent PCs cannot be capitals. |
+| `production` | `{ resource: number }` | no | Per-PC production modifiers, by resource (multiplier). |
+
+---
+
+## characters.json
+
+`{ "characters": CharacterDef[] }`. Used by `buildGameState`, then by the order engine.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | string | yes | Unique character id. |
+| `nationId` | nationId | yes | Owning nation. |
+| `hex` | hexId | yes | Starting location. Must be land and in bounds. |
+| `ranks` | `{command, agent, emissary, mage}` | yes | Each a Percent. At least one must be above 0. Rank decides which orders a character does well. |
+| `health` | Percent | no | Default `rules.setup.characterHealth`. |
+| `stealth` | number | no | Agent concealment bonus. Default `rules.setup.characterStealth`. |
+| `challenge` | number | no | Personal duel value. Default `rules.setup.characterChallenge`. |
+| `artifacts` | artifactId[] | no | Artifacts held. Each artifact may be held by only one character. |
+| `spells` | spellId[] | no | Known spells. The character must meet each spell's `requiredRank`. |
+| `status` | active, dead, captive or hidden | no | Default active. |
+| `captorNationId` | nationId | with `captive` | The nation holding a captive. Required for `status: "captive"` and not allowed otherwise. |
+| `champion` | boolean | no | Default false. **Champions issue `limits.championOrdersPerCharacter` (3) orders per turn.** Standard characters issue `limits.ordersPerCharacter` (2). |
+
+A nation's character count must not exceed the character limit for `startTurn`
+(see `limits.characterLimitByTurn`). **Characters held hostage still count**
+toward their own nation's limit.
+A character who commands an army gets `armyId` set automatically from armies.json.
+
+## armies.json
+
+`{ "armies": ArmyDef[] }`.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | string | yes | Unique army id. |
+| `nationId` | nationId | yes | Owner. |
+| `commanderId` | characterId | yes | Must be of the same nation, in the same hex, with command rank > 0, and command only this army. |
+| `hex` | hexId | yes | Land, or sea if the army has `navy.transports` > 0. |
+| `troops` | `{ troopType: TroopStack }` | yes | Troop types: `heavyCav`, `lightCav`, `heavyInf`, `lightInf`, `archers`, `levies`. A TroopStack is `{count, training, weapons, armor}`: count is an integer >= 0, the others are Percent. The total must be > 0. |
+| `morale` | Percent | no | Default `rules.setup.armyMorale`. |
+| `food` | number >= 0 | no | Food carried. Default `rules.setup.armyFood`. |
+| `navy` | `{warships, transports}` | no | Integer ship counts. |
+
+---
+
+## artifacts.json and spells.json (shared fill-in templates)
+
+These two files are **templates for you to fill in**, not finished content. The shipped
+entries ("Artifact 01".."07", "Spell 01".."08") are placeholders. Each one demonstrates a
+different effect type, so that every effect type below has a working example.
+Replace or extend them with your own. Names go in `data/names.json`.
+
+Both files describe what an item or spell does with the same **effect** objects
+(see "Effects" below). F2 only models and validates effects. Executing them is
+the job of later features (F6 combat, F7 mage/agent orders).
+
+### artifacts.json
+
+`{ "artifacts": ArtifactDef[] }`
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | string | yes | Unique artifact id. |
+| `alignment` | free, dark or neutral | yes | Lore alignment of the item. |
+| `usableBy` | Alliance[] | no | Alignment restriction. If set, only nations of these alliances benefit from the effects (e.g. `["dark"]`). |
+| `requiredRank` | `{kind, min}` | no | The holder needs at least `min` in rank `kind` (command, agent, emissary or mage) for the effects to apply. |
+| `effects` | Effect[] | yes | Non-empty. **Passive** effects while the artifact is held. |
+| `description` | string | no | Free text for the UI. |
+
+Example:
+```json
+{ "id": "a07", "alignment": "neutral", "requiredRank": { "kind": "mage", "min": 20 },
+  "effects": [ { "type": "rankBonus", "rank": "mage", "amount": 10 }, { "type": "grantSpell", "spellId": "s01" } ] }
+```
+Where an artifact starts is set per scenario: held (characters.json `artifacts`),
+lying in a hex (`scenario.json artifactPlacements`), or otherwise `unknown`.
+
+### spells.json
+
+`{ "spells": SpellDef[] }`
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | string | yes | Unique spell id. |
+| `school` | lore, scrying, conjuring, protection or curse | yes | Category, also used as the **research category** when learning spells. |
+| `requiredRank` | `{kind, min}` | yes | Rank needed to learn and cast (usually `mage`, but e.g. `emissary` is allowed). Characters who start knowing a spell must meet it. |
+| `cost` | `{gold?, health?}` | no | Paid per cast. Missing values count as 0. |
+| `successBase` | Percent | no | Base success chance before rank modifiers. Default `rules.setup.spellSuccessBase`. |
+| `learnable` | boolean | no | Default true. False means the spell cannot be researched: only starting knowledge or an artifact's `grantSpell` gives it. |
+| `effects` | Effect[] | yes | Non-empty. Applied on a successful cast. |
+| `description` | string | no | Free text for the UI. |
+
+Example:
+```json
+{ "id": "s03", "school": "curse", "requiredRank": { "kind": "mage", "min": 40 },
+  "cost": { "gold": 0, "health": 5 }, "successBase": 45, "learnable": true,
+  "effects": [ { "type": "curse", "damage": 30 } ] }
+```
+
+### Effects
+
+An effect is an object with a `type` and that type's parameters (`Effect` in
+types.ts). For artifacts, effects are passive while held. For spells, they apply
+to the cast's target. Several effects may be combined in one `effects` array.
+Validation rejects unknown types, missing or non-numeric parameters, and
+out-of-range values.
+
+| `type` | Parameters | Meaning | Example |
+|---|---|---|---|
+| `rankBonus` | `rank`: command, agent, emissary or mage; `amount`: number | Adds `amount` to a rank (0-100 scale). | `{"type":"rankBonus","rank":"command","amount":15}` |
+| `combatBonus` | `amount`: number (percent) | Increases the attack strength of the army the holder or caster is with by `amount`%. | `{"type":"combatBonus","amount":10}` |
+| `defenseBonus` | `amount`: number (percent) | Increases that army's (or its defended PC's) defence by `amount`%. | `{"type":"defenseBonus","amount":15}` |
+| `stealthBonus` | `amount`: number | Adds to the character's stealth. | `{"type":"stealthBonus","amount":20}` |
+| `challengeBonus` | `amount`: number | Adds to the character's challenge (duel) value. | `{"type":"challengeBonus","amount":25}` |
+| `heal` | `amount`: number >= 0 | Restores `amount` health to a character. | `{"type":"heal","amount":25}` |
+| `scry` | `target`: hex, character, pc or nation; `range`: integer >= 0 (hexes) | Reveals information about a target within range. | `{"type":"scry","target":"hex","range":3}` |
+| `revealHidden` | `range`: integer >= 0 | Reveals hidden PCs and characters within range. | `{"type":"revealHidden","range":2}` |
+| `teleport` | `range`: integer >= 0 | Moves the caster up to `range` hexes, ignoring terrain. | `{"type":"teleport","range":8}` |
+| `curse` | `damage`: number >= 0 | Deals `damage` health to a target character. | `{"type":"curse","damage":30}` |
+| `loyaltyChange` | `amount`: number (+/-) | Changes a target PC's loyalty. | `{"type":"loyaltyChange","amount":10}` |
+| `moraleChange` | `amount`: number (+/-) | Changes a target army's morale. | `{"type":"moraleChange","amount":-15}` |
+| `protection` | `amount`: number >= 0 (percent) | Hostile agent and curse actions against the holder are `amount`% less likely to succeed. | `{"type":"protection","amount":30}` |
+| `grantSpell` | `spellId`: id in spells.json | The holder can cast this spell (mainly for artifacts). | `{"type":"grantSpell","spellId":"s01"}` |
+| `locateArtifact` | none | Learns where an artifact is (the target is chosen in the order). | `{"type":"locateArtifact"}` |
+
+---
+
+## rules.json
+
+Typed by `RulesConfig` and validated by `validateRules()` in `src/engine/rules.ts`.
+A bad or missing key throws an error naming the key.
+
+### movement
+| Key | Meaning |
+|---|---|
+| `characterPoints`, `armyPoints`, `cavalryArmyPoints` | Movement points per turn (cavalry-only armies use `cavalryArmyPoints`). |
+| `characterCost`, `armyCost` | `{ terrain: points or null }`. Points to enter a hex of that terrain. `null` means impassable. |
+| `roadMultiplier` | Cost multiplier when moving across a road edge (0.5 halves the cost). |
+| `riverCrossingCost` | Extra points to cross a river edge without a bridge or ford. |
+| `navalPoints` | Points per sea hex for navies. |
+
+### production
+| Key | Meaning |
+|---|---|
+| `goldBySize` | Base gold per PC size, before tax scaling. |
+| `resourcesBySize` | `{ size: { resource: amount } }`, base resource output. |
+| `terrainModifiers` | `{ terrain: { resource: multiplier } }`, applied to PCs in that terrain. |
+| `defaultTaxRate` | Percent. Used when a nation has no `taxRate`. |
+| `loyaltyPerTaxStep` | Loyalty change per turn for each 10% of tax above or below the default. |
+
+### troops
+| Key | Meaning |
+|---|---|
+| `cost` | `{ troopType: { gold, ...resources } }`, recruitment cost per unit. |
+| `upkeep` | `{ troopType: { gold, food } }` per unit per turn. |
+| `maxRecruitBySize` | Maximum recruits per order, by PC size. |
+
+### combat
+| Key | Meaning |
+|---|---|
+| `attack`, `defense` | Per troop type, base strength per unit. |
+| `terrainDefense` | `{ terrain: percent }` defender bonus. |
+| `fortification` | Defence value per fortification level. |
+| `loserCasualties`, `winnerCasualties` | Base casualty percent. |
+| `commanderRisk` | Percent chance a losing commander is wounded or killed. |
+| `moraleFactor` | Percent of strength per morale point above or below 50. |
+
+### limits
+| Key | Meaning |
+|---|---|
+| `maxCharactersPerNation` | Absolute cap on characters (21). |
+| `characterLimitByTurn` | Schedule `[{fromTurn, max}]`, sorted by ascending `fromTurn`. On a given turn, the entry with the greatest `fromTurn` <= turn applies. Shipped: turns 1-5: 12, 6-10: 15, 11-15: 17, 16-20: 19, 21+: 21. **Captive (hostage) characters count toward their own nation's limit.** Helper: `characterLimitForTurn(rules, turn)`. |
+| `ordersPerCharacter` | Orders per turn for a standard character (2). |
+| `championOrdersPerCharacter` | Orders per turn for a character with `champion: true` (3). Helper: `ordersAllowed(rules, character)`. |
+| `maxNewCharactersPerTurn` | New characters a nation may name per turn. |
+
+### characters
+| Key | Meaning |
+|---|---|
+| `xpPerSuccess` | `{ rank: points }` gained per successful order. |
+| `maxRank` | Rank cap. |
+| `healPerTurn` | Health regained per turn when resting. |
+| `nameCost` | Gold to name a new character. |
+
+### visibility
+| Key | Meaning |
+|---|---|
+| `characterSight`, `armySight` | Sight range in hexes. |
+| `pcSight` | Sight range by PC size. |
+
+### setup (defaults used by newGame)
+| Key | Meaning |
+|---|---|
+| `relations` | `{sameAlliance, opposingAlliance, withNeutral, neutralToNeutral}`, each -2..2. Default relations between nations by alliance pairing. |
+| `characterHealth`, `characterStealth`, `characterChallenge` | Defaults for omitted character fields. |
+| `pcLoyalty` | Default PC loyalty. |
+| `armyMorale`, `armyFood` | Defaults for omitted army fields. |
+| `victoryPoints` | Starting VP for every nation. |
+| `spellSuccessBase` | Default spell `successBase` (percent) when spells.json leaves it out. |
+
+---
+
+## How to add a scenario
+
+1. Create `data/scenarios/<your-id>/` with `scenario.json`, `map.json`,
+   `characters.json`, `armies.json` and `names.json`. The easiest start is a copy of `scenario-a`.
+2. Set `"id": "<your-id>"` in scenario.json.
+3. Draw the map. Set `width` and `height`, then write `height` terrain strings of `width`
+   characters each, using the legend. Add rivers and roads in `edges` and PCs in `pcs`.
+   Give each nation exactly one PC with `"capital": true`.
+   (The F3b Joverseer importer will be able to write map.json for you.)
+4. Add nations to `scenario.json`, and characters and armies referencing them.
+5. Put every display name in `names.json`.
+6. Register it in `src/engine/data.ts`: add five `import` lines and one
+   entry in `SCENARIOS`:
+   ```ts
+   import xScenario from '../../data/scenarios/<your-id>/scenario.json';
+   // ... map, characters, armies, names
+   'your-id': bundle(xScenario, xMap, xCharacters, xArmies, xNames),
+   ```
+7. Run `npm test`. The data tests validate every registered scenario and print
+   every problem found. You can also call `validateScenario('<your-id>')`.
+
+## Regenerating the shipped placeholder world
+
+`npm run generate-world` (or `npx tsx scripts/generate-world.ts`) rebuilds both
+shipped scenarios deterministically from the parameters at the top of
+`scripts/generate-world.ts`: coast ellipse, bays, mountain ranges, terrain regions,
+nation home positions and strength settings per scenario. It validates its output
+before writing. **It overwrites the scenario folders**, including names.json, so
+do not run it after you have hand-edited those files.

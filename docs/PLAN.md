@@ -12,8 +12,15 @@ the player receives a **turn report**. The map is an explorable hex map (Joverse
 - Shipped content is **original placeholder content** written by us: an invented continent,
   invented nation/character/place names. Do **not** use Tolkien/Middle-earth names, and do
   **not** open or transcribe `rulebook-1-93.pdf`. Design genre-typical mechanics instead.
-- Two scenario slots: `scenario-a` ("Age of Kings", early era, large/young nations) and
-  `scenario-b` ("Age of Shadow", late era, fewer/stronger nations). Same engine, different data.
+- Scale/structure to match (numbers only, content stays original): 25 nations per scenario
+  (10 free, 10 dark, 5 neutral that must later commit to a side); 44×39 hex grid shown as
+  XXYY labels (0101..4439); character limit schedule 12/15/17/19/21 at turns 1/6/11/16/21
+  (hostages count); 2 orders per character, 3 for champions.
+- NO invented names anywhere. All display names are placeholders ("Nation 01", "Character 01-01",
+  "Town 2213", "Artifact 01") resolved by id from `data/scenarios/<id>/names.json`, which the
+  owner fills with real names. Entities in other files carry ids only.
+- Two scenario slots: `scenario-a` ("Scenario A", early era, younger nations) and
+  `scenario-b` ("Scenario B", late era, stronger established nations); both 25 nations. Same engine, different data.
 
 ## Tech stack
 - TypeScript (strict) + Vite. No framework; plain DOM for panels, **Canvas 2D** for the map.
@@ -55,7 +62,7 @@ tests/           # vitest, mirrors src/engine
 - `Hex { id: "x,y" col,row (offset, odd-q, flat-top), terrain, features: ('river'|'road'|'bridge'|'ford')[] per edge or flags, pcId? }`
 - Terrain: `sea | coast | plains | forest | hills | mountains | swamp | desert | wasteland`.
 - `PopulationCenter { id, name, hex, nationId|null, size: camp|village|town|major_town|city, fortification: none|tower|fort|castle|keep|citadel, loyalty 0-100, docks, hidden, capital }`
-- `Nation { id, name, alliance: 'light'|'dark'|'neutral', isPlayer, gold, resources {food, timber, ore, mounts, leather, mithril-like rare}, taxRate, relations {nationId: -2..2}, victoryPoints, eliminated }`
+- `Nation { id, name, alliance: 'free'|'dark'|'neutral', isPlayer, gold, resources {food, timber, ore, mounts, leather, mithril-like rare}, taxRate, relations {nationId: -2..2}, victoryPoints, eliminated }`
 - `Character { id, name, nationId, hex, ranks {command, agent, emissary, mage} 0-100, health 0-100, stealth, challenge, artifacts[], spells[], status: active|dead|captive|hidden, armyId? }` — max N characters per nation (rules.json), max 2 orders/turn each.
 - `Army { id, nationId, commanderId, hex, troops {heavyCav, lightCav, heavyInf, lightInf, archers, levies: {count, training, weapons, armor}}, morale, food, navy? }`
 - `Order { characterId, code: string, params: Record<string, unknown> }`
@@ -78,6 +85,11 @@ tests/           # vitest, mirrors src/engine
 Player sees: own hexes/PCs/units, hexes within scouting range of own characters/armies/PCs,
 and intel gathered by scouting orders (stored as last-known snapshots).
 
+## Agent process rules (avoid permission prompts — the user is away)
+- Create/modify files ONLY with the Write/Edit tools. Never shell heredocs, `cat >`, `echo >`, `sed -i`.
+- Shell: single standalone commands starting with `npm`, `npx`, `node`, `git`, `ls`, `cat`, `mkdir`. No `;`, `&&`, pipes or redirects. Throwaway scripts go in files run via `node`/`npx tsx`.
+- Never ask the user anything; pick sensible defaults and note them in the handoff.
+
 ## Feature plan (one subagent per feature, sequential)
 Each feature: implement → tests pass (`npm test`, `npm run typecheck`, `npm run build`) →
 append a short **handoff note** to the "Progress log" below (what exists, key APIs, gotchas).
@@ -88,6 +100,7 @@ Keep handoff notes ≤ 15 lines.
 | F1 | Scaffold & core types | Vite+TS+Vitest, folder layout, `types.ts`, `rng.ts`, `hex.ts` with tests, `rules.json` skeleton, CLAUDE.md conventions, git init + first commit |
 | F2 | World data & new game | Original placeholder continent (~40×30 hexes) for both scenarios (map generator script allowed, output committed as JSON), nations (≈10 in A, ≈8 in B, 2 alliances + neutrals), PCs, starting characters/armies, `data.ts` loader + validation, `newGame()`; `docs/DATA_SCHEMA.md` documenting every JSON file |
 | F3 | Map renderer | Canvas hex map: pan/zoom (wheel, drag, keyboard), terrain colours/patterns, rivers/roads, PCs by size/fort with nation colours, unit markers, selection + hover, hex info panel, layer toggles, minimap, fog-of-war shading |
+| F3b | Joverseer map importer | Node script `scripts/import-joverseer.ts`: reads map/game-metadata files from a LOCAL Joverseer install/checkout the user supplies (path arg), converts terrain, rivers/roads/fords/bridges and population centers into our `map.json` schema, AND whatever starting-setup data Joverseer's game metadata holds (nations, PCs with owners/sizes/forts, starting characters, artifacts) into scenario.json / characters.json / artifacts.json, writing a full scenario folder per Joverseer game type. Map dimensions taken from the source data. Write it against Joverseer's file-format code (public GitHub repo, read the loader code only); never fetch, read, commit or bundle actual map data. Unit-test with small synthetic fixtures. Document usage in DATA_SCHEMA.md |
 | F4 | Turn engine & economy | `turn.ts` phase pipeline, order registry/validation framework, admin orders, economy (production, tax, upkeep, market buy/sell), report generation, end-turn flow |
 | F5 | Movement & command | character & army movement with terrain/road/river costs and pathfinding, recruit/train/equip troops, transfer troops, army food/morale |
 | F6 | Combat | army vs army, army vs PC (fortifications), PC capture, casualties, morale, commander risk, character challenges |
@@ -106,3 +119,13 @@ Keep handoff notes ≤ 15 lines.
 - `src/engine/hex.ts`: odd-q flat-top. `hexId/parseHexId`, offset<->axial<->cube, `DIRECTIONS` (edge 0=N,1=NE,2=SE,3=S,4=SW,5=NW), `neighbors`, `neighborIds`, `edgeBetween`, `oppositeEdge`, `distance(Ids)`, `hexesInRange`, `ring`, `line`, `hexToPixel/pixelToHex(p,size)` (size=outer radius, hex(0,0) at origin), `hexCorners`, `edgeEndpoints`, `findPath(start, goal, {cost(from,to,edge)->number|null, bounds?, maxCost?, minStepCost?})` -> `{path, cost}|null`.
 - `data/rules.json` + `src/engine/rules.ts`: `RULES` (validated default), `validateRules(raw)` throws listing bad keys. Extend `RulesConfig` + validator when adding rule sections.
 - Gotchas: `findPath` with no `minStepCost` = Dijkstra (safe); pass the cheapest step cost (e.g. road-reduced) for A* speed. Always pass `bounds`, otherwise an unreachable goal searches until `maxNodes`. The first-ever `vitest run` once failed with a transient "reading 'config'" error that didn't come back. Empty dirs hold `.gitkeep`.
+
+### F2 — World data & new game (done)
+- Data format and every field documented in `docs/DATA_SCHEMA.md`. Scenario files: scenario/map/characters/armies/names.json. Shared: artifacts/spells/names.json. **Names live only in names.json**, which falls back to ids. Placeholders like "Nation 01", "City 2213".
+- `map.json`: `width`/`height` (the only source of map size), `terrain` = row strings with a 1-char legend, `edges` listed once (the loader mirrors them), `flags`, `pcs`. Shipped map: 44x39, both scenarios. 25 nations each: n01-10 `free`, n11-20 `dark`, n21-25 `neutral`. Alliance values are `free|dark|neutral`. B is stronger and has 2 neutrals with `committedAlliance` set.
+- `src/engine/worldData.ts` (pure): `validateScenarioBundle(bundle, catalogs, rules) -> string[]`, `buildGameState(...)` (throws `ScenarioDataError{problems}`), `missingNameWarnings`, `mergedNames`, `validateEffects`, `buildHexes`. `src/engine/data.ts`: static JSON registry `SCENARIOS`, `newGame(scenarioId, nationId, seed)`, `listScenarios()`, `playableNations()`, `validateScenario()`, `CATALOGS`.
+- `hex.ts`: `hexLabel("0,0")="0101"` / `parseHexLabel` (XXYY, column first, 1-based) for all player-facing hex text.
+- types: `Character.champion` (3 orders vs 2), `Nation.committedAlliance?`, `Army.name`, generic `Effect` tagged union (15 types) + `RankRequirement`. Spells and artifacts are effect-based templates (8 + 7 entries, together covering every effect type). Effects are validated only; executing them is F6/F7.
+- rules.json: `limits.characterLimitByTurn` schedule (12/15/17/19/21; captives count) + `championOrdersPerCharacter`. Helpers `characterLimitForTurn`, `ordersAllowed` in rules.ts. New `setup` section holds newGame defaults (relations by alliance pairing, character/PC/army defaults, `spellSuccessBase`).
+- `scripts/generate-world.ts` (`npm run generate-world`, tsx) rebuilds both scenarios deterministically (terrain from hand-placed coast/bays/ranges/regions, vertex-graph rivers, findPath roads with bridges) and **overwrites names.json**. Don't run it after hand edits. `npm run typecheck` now also checks `scripts/` (tsconfig adds node types).
+- Gotchas: `GameState.version` = `SAVE_VERSION` (1). `nextId` starts at 1, and generated ids must not clash with data ids (`cNNKK`, `armyNNK`, `pcXXYY`). Default relations come from `rules.setup.relations`. A nation's character count at startTurn must fit the schedule.

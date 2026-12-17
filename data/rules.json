@@ -62,7 +62,15 @@
   },
   "limits": {
     "maxCharactersPerNation": 21,
+    "characterLimitByTurn": [
+      { "fromTurn": 1, "max": 12 },
+      { "fromTurn": 6, "max": 15 },
+      { "fromTurn": 11, "max": 17 },
+      { "fromTurn": 16, "max": 19 },
+      { "fromTurn": 21, "max": 21 }
+    ],
     "ordersPerCharacter": 2,
+    "championOrdersPerCharacter": 3,
     "maxNewCharactersPerTurn": 1
   },
   "characters": {
@@ -75,5 +83,16 @@
     "characterSight": 1,
     "armySight": 1,
     "pcSight": { "camp": 1, "village": 1, "town": 2, "major_town": 2, "city": 3 }
+  },
+  "setup": {
+    "relations": { "sameAlliance": 2, "opposingAlliance": -2, "withNeutral": 0, "neutralToNeutral": 0 },
+    "characterHealth": 100,
+    "characterStealth": 0,
+    "characterChallenge": 10,
+    "pcLoyalty": 60,
+    "armyMorale": 60,
+    "armyFood": 0,
+    "victoryPoints": 0,
+    "spellSuccessBase": 60
   }
 }

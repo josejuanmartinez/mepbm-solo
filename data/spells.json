@@ -1,0 +1,12 @@
+{
+  "spells": [
+    { "id": "s01", "school": "scrying", "requiredRank": { "kind": "mage", "min": 10 }, "cost": { "gold": 0, "health": 0 }, "successBase": 70, "learnable": true, "effects": [{ "type": "scry", "target": "hex", "range": 3 }], "description": "Template: scry a hex within 3." },
+    { "id": "s02", "school": "conjuring", "requiredRank": { "kind": "mage", "min": 15 }, "cost": { "gold": 0, "health": 0 }, "successBase": 75, "learnable": true, "effects": [{ "type": "heal", "amount": 25 }], "description": "Template: heal 25 health." },
+    { "id": "s03", "school": "curse", "requiredRank": { "kind": "mage", "min": 40 }, "cost": { "gold": 0, "health": 5 }, "successBase": 45, "learnable": true, "effects": [{ "type": "curse", "damage": 30 }], "description": "Template: curse a character for 30 damage, costs the caster 5 health." },
+    { "id": "s04", "school": "conjuring", "requiredRank": { "kind": "mage", "min": 50 }, "cost": { "gold": 500, "health": 0 }, "successBase": 50, "learnable": true, "effects": [{ "type": "teleport", "range": 8 }], "description": "Template: teleport up to 8 hexes." },
+    { "id": "s05", "school": "scrying", "requiredRank": { "kind": "mage", "min": 30 }, "successBase": 60, "effects": [{ "type": "revealHidden", "range": 2 }], "description": "Template: reveal hidden things within 2 (uses default cost/learnable)." },
+    { "id": "s06", "school": "lore", "requiredRank": { "kind": "emissary", "min": 20 }, "cost": { "gold": 200, "health": 0 }, "successBase": 55, "learnable": true, "effects": [{ "type": "loyaltyChange", "amount": 10 }], "description": "Template: raise a PC's loyalty by 10 (emissary-rank spell)." },
+    { "id": "s07", "school": "curse", "requiredRank": { "kind": "mage", "min": 35 }, "successBase": 50, "learnable": false, "effects": [{ "type": "moraleChange", "amount": -15 }], "description": "Template: lower an army's morale by 15; not learnable by research." },
+    { "id": "s08", "school": "scrying", "requiredRank": { "kind": "mage", "min": 25 }, "successBase": 40, "effects": [{ "type": "locateArtifact" }], "description": "Template: locate an artifact." }
+  ]
+}

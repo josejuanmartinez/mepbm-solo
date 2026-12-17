@@ -16,7 +16,7 @@ export function validateRules(raw: unknown): RulesConfig {
   const obj = (v: unknown): boolean => typeof v === 'object' && v !== null;
 
   need('version', typeof r?.version === 'string');
-  for (const section of ['movement', 'production', 'troops', 'combat', 'limits', 'characters', 'visibility']) {
+  for (const section of ['movement', 'production', 'troops', 'combat', 'limits', 'characters', 'visibility', 'setup']) {
     need(section, obj(r?.[section]));
   }
   if (errors.length === 0) {
@@ -42,12 +42,42 @@ export function validateRules(raw: unknown): RulesConfig {
       need(`combat.defense.${t}`, isNum(r.combat.defense?.[t]));
     }
     for (const k of RANK_KINDS) need(`characters.xpPerSuccess.${k}`, isNum(r.characters.xpPerSuccess?.[k]));
-    for (const k of ['maxCharactersPerNation', 'ordersPerCharacter', 'maxNewCharactersPerTurn']) {
+    for (const k of ['maxCharactersPerNation', 'ordersPerCharacter', 'championOrdersPerCharacter', 'maxNewCharactersPerTurn']) {
       need(`limits.${k}`, isNum(r.limits[k]));
+    }
+    const sched = r.limits.characterLimitByTurn;
+    need(
+      'limits.characterLimitByTurn',
+      Array.isArray(sched) &&
+        sched.length > 0 &&
+        sched.every((e: any, i: number) => isNum(e?.fromTurn) && isNum(e?.max) && (i === 0 || e.fromTurn > sched[i - 1].fromTurn)),
+    );
+    const isRel = (v: unknown): boolean => v === -2 || v === -1 || v === 0 || v === 1 || v === 2;
+    for (const k of ['sameAlliance', 'opposingAlliance', 'withNeutral', 'neutralToNeutral']) {
+      need(`setup.relations.${k}`, isRel(r.setup.relations?.[k]));
+    }
+    for (const k of ['characterHealth', 'characterStealth', 'characterChallenge', 'pcLoyalty', 'armyMorale', 'armyFood', 'victoryPoints', 'spellSuccessBase']) {
+      need(`setup.${k}`, isNum(r.setup[k]));
     }
   }
   if (errors.length > 0) throw new Error(`Invalid rules config; bad/missing: ${errors.join(', ')}`);
   return raw as RulesConfig;
+}
+
+/**
+ * Character limit for a nation on a given turn (schedule entry with the greatest
+ * fromTurn <= turn, capped by maxCharactersPerNation). Captives count toward it.
+ */
+export function characterLimitForTurn(rules: RulesConfig, turn: number): number {
+  const sched = rules.limits.characterLimitByTurn;
+  let max = sched[0]?.max ?? rules.limits.maxCharactersPerNation;
+  for (const e of sched) if (e.fromTurn <= turn) max = e.max;
+  return Math.min(max, rules.limits.maxCharactersPerNation);
+}
+
+/** Orders per turn allowed for a character (champions get more). */
+export function ordersAllowed(rules: RulesConfig, character: { champion: boolean }): number {
+  return character.champion ? rules.limits.championOrdersPerCharacter : rules.limits.ordersPerCharacter;
 }
 
 /** Default rule set shipped in data/rules.json. Treat as read-only. */

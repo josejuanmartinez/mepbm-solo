@@ -50,6 +50,28 @@ export function parseHexId(id: HexId): Offset {
   return { col, row };
 }
 
+/**
+ * Player-facing hex label: "XXYY", column first, 1-based, each part zero-padded
+ * to 2 digits (internal "0,0" -> "0101", "43,38" -> "4439"). Coordinates >= 99
+ * widen both halves equally (e.g. "100,5" -> "101006") so labels stay parseable.
+ */
+export function hexLabel(id: HexId): string {
+  const { col, row } = parseHexId(id);
+  const width = Math.max(2, String(col + 1).length, String(row + 1).length);
+  return String(col + 1).padStart(width, '0') + String(row + 1).padStart(width, '0');
+}
+
+/** Inverse of hexLabel: "0101" -> "0,0". Throws on malformed labels. */
+export function parseHexLabel(label: string): HexId {
+  const s = label.trim();
+  if (!/^\d+$/.test(s) || s.length < 4 || s.length % 2 !== 0) throw new Error(`Invalid hex label: ${label}`);
+  const half = s.length / 2;
+  const col = Number(s.slice(0, half)) - 1;
+  const row = Number(s.slice(half)) - 1;
+  if (col < 0 || row < 0) throw new Error(`Invalid hex label: ${label}`);
+  return hexId(col, row);
+}
+
 export function inBounds(o: Offset, width: number, height: number): boolean {
   return o.col >= 0 && o.row >= 0 && o.col < width && o.row < height;
 }

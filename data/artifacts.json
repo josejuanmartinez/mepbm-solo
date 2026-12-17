@@ -1,0 +1,11 @@
+{
+  "artifacts": [
+    { "id": "a01", "alignment": "neutral", "effects": [{ "type": "rankBonus", "rank": "command", "amount": 15 }], "description": "Template: +15 command." },
+    { "id": "a02", "alignment": "free", "effects": [{ "type": "combatBonus", "amount": 10 }], "description": "Template: +10% attack for the holder's army." },
+    { "id": "a03", "alignment": "neutral", "effects": [{ "type": "defenseBonus", "amount": 15 }], "description": "Template: +15% defence for the holder's army." },
+    { "id": "a04", "alignment": "dark", "usableBy": ["dark"], "effects": [{ "type": "stealthBonus", "amount": 20 }], "description": "Template: +20 stealth, only for dark nations." },
+    { "id": "a05", "alignment": "free", "effects": [{ "type": "challengeBonus", "amount": 25 }], "description": "Template: +25 challenge." },
+    { "id": "a06", "alignment": "neutral", "effects": [{ "type": "protection", "amount": 30 }], "description": "Template: hostile actions against the holder are 30% less likely to succeed." },
+    { "id": "a07", "alignment": "neutral", "requiredRank": { "kind": "mage", "min": 20 }, "effects": [{ "type": "rankBonus", "rank": "mage", "amount": 10 }, { "type": "grantSpell", "spellId": "s01" }], "description": "Template: needs mage 20; +10 mage and grants spell s01." }
+  ]
+}

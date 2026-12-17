@@ -107,7 +107,11 @@ export interface PopulationCenter {
 // Nations & economy
 // ---------------------------------------------------------------------------
 
-export type Alliance = 'light' | 'dark' | 'neutral';
+export const ALLIANCES = ['free', 'dark', 'neutral'] as const;
+/** 'free' and 'dark' are the two opposing alliances; neutrals must eventually commit to one. */
+export type Alliance = (typeof ALLIANCES)[number];
+/** The side a neutral nation can commit to. */
+export type CommittedAlliance = Exclude<Alliance, 'neutral'>;
 
 export const RESOURCE_KINDS = ['food', 'timber', 'ore', 'mounts', 'leather', 'rare'] as const;
 /** `rare` is the precious/magical metal (generic placeholder name). */
@@ -132,6 +136,11 @@ export interface Nation {
   relations: Record<NationId, Relation>;
   victoryPoints: number;
   eliminated: boolean;
+  /**
+   * Neutral nations only: the side they have finally committed to (unset while
+   * still uncommitted). The commitment mechanic is implemented by a later feature.
+   */
+  committedAlliance?: CommittedAlliance;
   /** Bot difficulty / personality hints (ignored for the player). */
   ai?: { personality: 'aggressive' | 'balanced' | 'economic'; difficulty: 'easy' | 'normal' | 'hard' };
 }
@@ -160,6 +169,8 @@ export interface Character {
   artifacts: ArtifactId[];
   spells: SpellId[];
   status: CharacterStatus;
+  /** Champions issue limits.championOrdersPerCharacter orders/turn instead of ordersPerCharacter. */
+  champion: boolean;
   /** If captive: the nation holding them. */
   captorNationId?: NationId;
   /** Army this character commands or travels with. */
@@ -189,6 +200,8 @@ export type Troops = Partial<Record<TroopType, TroopStack>>;
 
 export interface Army {
   id: ArmyId;
+  /** Display name (from names.json, falls back to the id). */
+  name: string;
   nationId: NationId;
   /** Character commanding the army (must be in the same hex). */
   commanderId: CharacterId;
@@ -205,28 +218,104 @@ export interface Army {
 // Catalogs (artifacts & spells)
 // ---------------------------------------------------------------------------
 
+/**
+ * Generic, data-driven effects shared by spells and artifacts (tagged union on
+ * `type`). Artifact effects are passive while held; spell effects apply when
+ * cast. Execution is implemented by later features; data.ts only validates.
+ * See docs/DATA_SCHEMA.md "Effects" for units and examples.
+ */
+export const EFFECT_TYPES = [
+  'rankBonus',
+  'combatBonus',
+  'defenseBonus',
+  'stealthBonus',
+  'challengeBonus',
+  'heal',
+  'scry',
+  'revealHidden',
+  'teleport',
+  'curse',
+  'loyaltyChange',
+  'moraleChange',
+  'protection',
+  'grantSpell',
+  'locateArtifact',
+] as const;
+export type EffectType = (typeof EFFECT_TYPES)[number];
+
+export const SCRY_TARGETS = ['hex', 'character', 'pc', 'nation'] as const;
+export type ScryTarget = (typeof SCRY_TARGETS)[number];
+
+export type Effect =
+  /** +amount to a character rank (0..100 scale). */
+  | { type: 'rankBonus'; rank: RankKind; amount: number }
+  /** +amount percent attack strength for the army the holder/caster is with. */
+  | { type: 'combatBonus'; amount: number }
+  /** +amount percent defence for that army (or the PC it defends). */
+  | { type: 'defenseBonus'; amount: number }
+  /** +amount to the character's stealth. */
+  | { type: 'stealthBonus'; amount: number }
+  /** +amount to the character's challenge (duel) value. */
+  | { type: 'challengeBonus'; amount: number }
+  /** Restore `amount` health points to a character. */
+  | { type: 'heal'; amount: number }
+  /** Reveal information about a target within `range` hexes. */
+  | { type: 'scry'; target: ScryTarget; range: number }
+  /** Reveal hidden PCs/characters within `range` hexes. */
+  | { type: 'revealHidden'; range: number }
+  /** Move the caster up to `range` hexes ignoring terrain. */
+  | { type: 'teleport'; range: number }
+  /** Deal `damage` health points to a target character. */
+  | { type: 'curse'; damage: number }
+  /** Change a target PC's loyalty by `amount` (negative = reduce). */
+  | { type: 'loyaltyChange'; amount: number }
+  /** Change a target army's morale by `amount` (negative = reduce). */
+  | { type: 'moraleChange'; amount: number }
+  /** Reduce the success chance of hostile agent/curse actions on the holder by `amount` percent. */
+  | { type: 'protection'; amount: number }
+  /** Holder can cast this spell while holding the artifact. */
+  | { type: 'grantSpell'; spellId: SpellId }
+  /** Learn the location of an artifact (target chosen in the order). */
+  | { type: 'locateArtifact' };
+
+/** Minimum rank of a given kind needed to use/learn something. */
+export interface RankRequirement {
+  kind: RankKind;
+  min: Percent;
+}
+
 export interface Artifact {
   id: ArtifactId;
   name: string;
-  /** Rank boosted by this artifact, and by how much. */
-  bonus?: { rank: RankKind | 'challenge' | 'stealth' | 'combat'; amount: number };
-  /** Spell granted while held. */
-  grantsSpell?: SpellId;
+  /** Lore alignment of the item. */
+  alignment: Alliance;
+  /** If set, only nations of these alliances benefit from its effects. */
+  usableBy?: Alliance[];
+  /** If set, the holder needs this rank for the effects to apply. */
+  requiredRank?: RankRequirement;
+  /** Passive effects while held. */
+  effects: Effect[];
   /** Where it is: held by a character, lying in a hex, or unknown. */
   location: { kind: 'character'; characterId: CharacterId } | { kind: 'hex'; hex: HexId } | { kind: 'unknown' };
-  alignment: Alliance;
 }
 
+/** Spell school; also the research category used when learning spells. */
 export type SpellSchool = 'lore' | 'scrying' | 'conjuring' | 'protection' | 'curse';
 
 export interface Spell {
   id: SpellId;
   name: string;
   school: SpellSchool;
-  /** Minimum mage rank required to learn/cast. */
-  minRank: Percent;
-  /** Free-form effect key resolved by the mage order executor. */
-  effect: string;
+  /** Rank needed to learn/cast (usually mage). */
+  requiredRank: RankRequirement;
+  /** Cost paid per cast. */
+  cost: { gold: number; health: number };
+  /** Base success chance percent before rank modifiers. */
+  successBase: Percent;
+  /** Can be learned by research; false = only via artifacts or starting knowledge. */
+  learnable: boolean;
+  /** Effects applied on a successful cast. */
+  effects: Effect[];
 }
 
 // ---------------------------------------------------------------------------
@@ -429,8 +518,17 @@ export interface CombatRules {
 }
 
 export interface OrderLimits {
+  /** Absolute cap on characters per nation (the schedule's highest value). */
   maxCharactersPerNation: number;
+  /**
+   * Character limit by game turn: the entry with the greatest `fromTurn` <= turn
+   * applies. Characters held hostage (captive) by other nations still count.
+   */
+  characterLimitByTurn: { fromTurn: number; max: number }[];
+  /** Orders per turn for a standard character. */
   ordersPerCharacter: number;
+  /** Orders per turn for a character flagged `champion`. */
+  championOrdersPerCharacter: number;
   /** Max new characters named per nation per turn. */
   maxNewCharactersPerTurn: number;
 }
@@ -452,6 +550,25 @@ export interface VisibilityRules {
   pcSight: Record<PcSize, number>;
 }
 
+/** Defaults applied by newGame() when scenario data leaves a field out. */
+export interface SetupRules {
+  /** Default relation between nations, by alliance pairing (overridable per nation). */
+  relations: { sameAlliance: Relation; opposingAlliance: Relation; withNeutral: Relation; neutralToNeutral: Relation };
+  /** Defaults for omitted character fields. */
+  characterHealth: Percent;
+  characterStealth: number;
+  characterChallenge: number;
+  /** Default PC loyalty when omitted. */
+  pcLoyalty: Percent;
+  /** Default army morale / food when omitted. */
+  armyMorale: Percent;
+  armyFood: number;
+  /** Starting victory points for every nation. */
+  victoryPoints: number;
+  /** Default spell successBase (percent) when spells.json omits it. */
+  spellSuccessBase: Percent;
+}
+
 export interface RulesConfig {
   version: string;
   movement: MovementRules;
@@ -461,4 +578,157 @@ export interface RulesConfig {
   limits: OrderLimits;
   characters: CharacterRules;
   visibility: VisibilityRules;
+  setup: SetupRules;
+}
+
+// ---------------------------------------------------------------------------
+// Data files (data/*.json) — raw, hand-authorable formats read by data.ts.
+// See docs/DATA_SCHEMA.md for field-by-field documentation.
+// ---------------------------------------------------------------------------
+
+/** data/scenarios/<id>/scenario.json -> nations[] */
+export interface NationDef {
+  id: NationId;
+  short: string;
+  color: string;
+  alliance: Alliance;
+  /** May the player pick this nation on the new-game screen? */
+  playable: boolean;
+  description?: string;
+  gold: number;
+  resources: Resources;
+  /** Defaults to rules.production.defaultTaxRate. */
+  taxRate?: Percent;
+  /** Overrides of the alliance-derived default relations. */
+  relations?: Record<NationId, Relation>;
+  /** Neutral nations only: already committed to a side at game start. */
+  committedAlliance?: CommittedAlliance;
+  ai?: Nation['ai'];
+}
+
+/** data/scenarios/<id>/scenario.json */
+export interface ScenarioFile {
+  id: ScenarioId;
+  description: string;
+  startTurn: number;
+  victory: VictoryCondition[];
+  nations: NationDef[];
+  /** Artifacts lying in hexes at game start: artifactId -> hexId. */
+  artifactPlacements?: Record<ArtifactId, HexId>;
+}
+
+/** One edge entry in map.json. Listing either side is enough; the loader mirrors it. */
+export interface EdgeDef {
+  hex: HexId;
+  edge: HexEdge;
+  features: EdgeFeature[];
+}
+
+/** data/scenarios/<id>/map.json -> pcs[] */
+export interface PcDef {
+  id: PopulationCenterId;
+  hex: HexId;
+  nationId: NationId | null;
+  size: PcSize;
+  fortification: Fortification;
+  loyalty?: Percent;
+  docks?: PopulationCenter['docks'];
+  hidden?: boolean;
+  capital?: boolean;
+  production?: Partial<Record<ResourceKind, number>>;
+}
+
+/** data/scenarios/<id>/map.json */
+export interface MapFile {
+  width: number;
+  height: number;
+  /** Optional override of the one-character terrain legend (char -> terrain). */
+  legend?: Record<string, Terrain>;
+  /** `height` strings of `width` chars; terrain[row][col]. */
+  terrain: string[];
+  edges: EdgeDef[];
+  flags?: { hex: HexId; flags: HexFlag[] }[];
+  pcs: PcDef[];
+}
+
+/** data/scenarios/<id>/characters.json -> characters[] */
+export interface CharacterDef {
+  id: CharacterId;
+  nationId: NationId;
+  hex: HexId;
+  ranks: Ranks;
+  health?: Percent;
+  stealth?: number;
+  challenge?: number;
+  artifacts?: ArtifactId[];
+  spells?: SpellId[];
+  status?: CharacterStatus;
+  /** Defaults to false. */
+  champion?: boolean;
+  /** For status "captive": the nation holding them. */
+  captorNationId?: NationId;
+}
+
+export interface CharactersFile {
+  characters: CharacterDef[];
+}
+
+/** data/scenarios/<id>/armies.json -> armies[] */
+export interface ArmyDef {
+  id: ArmyId;
+  nationId: NationId;
+  commanderId: CharacterId;
+  hex: HexId;
+  troops: Troops;
+  morale?: Percent;
+  food?: number;
+  navy?: { warships: number; transports: number };
+}
+
+export interface ArmiesFile {
+  armies: ArmyDef[];
+}
+
+/** data/artifacts.json -> artifacts[] (location is decided per scenario). */
+export type ArtifactDef = Omit<Artifact, 'location' | 'name'> & { description?: string };
+
+/** data/spells.json -> spells[] (cost/successBase/learnable have defaults). */
+export type SpellDef = Omit<Spell, 'name' | 'cost' | 'successBase' | 'learnable'> & {
+  cost?: { gold?: number; health?: number };
+  successBase?: Percent;
+  learnable?: boolean;
+  description?: string;
+};
+
+/**
+ * Display names, kept apart from rules data so the owner can drop in real names.
+ * data/names.json (shared: artifacts, spells) and data/scenarios/<id>/names.json
+ * (everything; its artifact/spell entries override the shared ones).
+ * Missing names fall back to the entity id.
+ */
+export interface NamesFile {
+  scenario?: string;
+  nations?: Record<NationId, string>;
+  characters?: Record<CharacterId, string>;
+  pcs?: Record<PopulationCenterId, string>;
+  armies?: Record<ArmyId, string>;
+  artifacts?: Record<ArtifactId, string>;
+  spells?: Record<SpellId, string>;
+  /** Region/landmark labels: hexId -> label (shown as Hex.label). */
+  hexes?: Record<HexId, string>;
+}
+
+/** Everything needed to build a game for one scenario. */
+export interface ScenarioBundle {
+  scenario: ScenarioFile;
+  map: MapFile;
+  characters: CharactersFile;
+  armies: ArmiesFile;
+  names: NamesFile;
+}
+
+export interface Catalogs {
+  artifacts: { artifacts: ArtifactDef[] };
+  spells: { spells: SpellDef[] };
+  names: NamesFile;
 }
