@@ -1,0 +1,11 @@
+{
+  "orders": {
+    "set_tax": { "name": "Set Tax Rate", "description": "Change the nation tax rate (percent). Higher taxes raise gold but lower PC loyalty each turn." },
+    "transfer_gold": { "name": "Transfer Gold", "description": "Send gold from the treasury to another nation." },
+    "name_character": { "name": "Name New Character", "description": "Recruit a new character at an own town or larger. The character enters play next turn." },
+    "retire_character": { "name": "Retire Character", "description": "The character leaves play permanently. Carried artifacts are left in the hex." },
+    "set_relation": { "name": "Set Relations", "description": "Set the attitude toward another nation (-2 hated .. 2 allied)." },
+    "market_buy": { "name": "Buy at Market", "description": "Buy a resource from the shared market at the posted price (limited by market stock)." },
+    "market_sell": { "name": "Sell at Market", "description": "Sell a resource to the shared market at the posted price minus the spread." }
+  }
+}

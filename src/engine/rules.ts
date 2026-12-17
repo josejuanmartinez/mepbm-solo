@@ -3,7 +3,7 @@
  * Vite, read natively by Vitest). Use `validateRules` for user-supplied rule sets.
  */
 import rulesJson from '../../data/rules.json';
-import { PC_SIZES, RANK_KINDS, TERRAINS, TROOP_TYPES, type RulesConfig } from './types';
+import { FORTIFICATIONS, PC_SIZES, RANK_KINDS, RESOURCE_KINDS, TERRAINS, TROOP_TYPES, type RulesConfig } from './types';
 
 /** Throws an Error listing every missing/invalid key. Returns the input typed. */
 export function validateRules(raw: unknown): RulesConfig {
@@ -16,7 +16,7 @@ export function validateRules(raw: unknown): RulesConfig {
   const obj = (v: unknown): boolean => typeof v === 'object' && v !== null;
 
   need('version', typeof r?.version === 'string');
-  for (const section of ['movement', 'production', 'troops', 'combat', 'limits', 'characters', 'visibility', 'setup']) {
+  for (const section of ['movement', 'production', 'troops', 'combat', 'limits', 'characters', 'visibility', 'setup', 'economy', 'market']) {
     need(section, obj(r?.[section]));
   }
   if (errors.length === 0) {
@@ -59,6 +59,28 @@ export function validateRules(raw: unknown): RulesConfig {
     for (const k of ['characterHealth', 'characterStealth', 'characterChallenge', 'pcLoyalty', 'armyMorale', 'armyFood', 'victoryPoints', 'spellSuccessBase']) {
       need(`setup.${k}`, isNum(r.setup[k]));
     }
+    need('characters.newCharacterRank', isNum(r.characters.newCharacterRank));
+    need('characters.nameMinPcSize', (PC_SIZES as readonly unknown[]).includes(r.characters.nameMinPcSize));
+    need('characters.nameCost', isNum(r.characters.nameCost));
+    const e = r.economy;
+    for (const k of [
+      'minTaxRate', 'maxTaxRate', 'taxLoyaltyStep', 'characterUpkeep', 'insolvencyLoyaltyLoss', 'insolvencyDesertionPercent',
+      'insolvencyMoraleLoss', 'starvationLoyaltyLoss', 'starvationDesertionPercent', 'starvationMoraleLoss',
+    ]) {
+      need(`economy.${k}`, isNum(e[k]));
+    }
+    need('economy.taxLoyaltyStep', isNum(e.taxLoyaltyStep) && e.taxLoyaltyStep > 0);
+    for (const f of FORTIFICATIONS) need(`economy.fortificationUpkeep.${f}`, isNum(e.fortificationUpkeep?.[f]));
+    need('economy.navyUpkeep', isNum(e.navyUpkeep?.warships) && isNum(e.navyUpkeep?.transports));
+    const m = r.market;
+    for (const k of RESOURCE_KINDS) {
+      need(`market.basePrice.${k}`, isNum(m.basePrice?.[k]) && m.basePrice[k] > 0);
+      need(`market.targetStock.${k}`, isNum(m.targetStock?.[k]) && m.targetStock[k] > 0);
+    }
+    for (const k of ['initialStockPercent', 'elasticity', 'stockReversionPercent', 'sellSpreadPercent', 'minPriceFactor', 'maxPriceFactor']) {
+      need(`market.${k}`, isNum(m[k]));
+    }
+    need('market.maxPriceFactor', isNum(m.maxPriceFactor) && m.maxPriceFactor >= m.minPriceFactor && m.minPriceFactor > 0);
   }
   if (errors.length > 0) throw new Error(`Invalid rules config; bad/missing: ${errors.join(', ')}`);
   return raw as RulesConfig;

@@ -353,6 +353,73 @@ export interface Order {
 /** Orders keyed by nation; each nation lists the orders of its characters. */
 export type OrdersByNation = Record<NationId, Order[]>;
 
+/** Parameter types an order can declare (drives validation and, later, UI pickers). */
+export const ORDER_PARAM_TYPES = [
+  'hexId',
+  'characterId',
+  'nationId',
+  'pcId',
+  'armyId',
+  'artifactId',
+  'spellId',
+  'number',
+  'enum',
+  'string',
+  'boolean',
+] as const;
+export type OrderParamType = (typeof ORDER_PARAM_TYPES)[number];
+
+/** JSON-safe description of one order parameter. */
+export interface OrderParamSpec {
+  name: string;
+  type: OrderParamType;
+  /** Display label for the order editor (defaults to `name`). */
+  label?: string;
+  optional?: boolean;
+  /** number: inclusive bounds and integer-only flag. */
+  min?: number;
+  max?: number;
+  integer?: boolean;
+  /** enum: allowed values. */
+  values?: readonly string[];
+  /**
+   * Ownership filter for entity params (characterId/pcId/armyId/nationId):
+   * 'own' = must belong to the ordering nation (nationId: must be it),
+   * 'other' = must not. Default 'any'.
+   */
+  owner?: 'own' | 'other' | 'any';
+}
+
+/** Data-overridable order metadata (data/orders.json). */
+export interface OrderOverride {
+  /** Owner's own order number, e.g. from a printed order sheet. */
+  numericCode?: number;
+  name?: string;
+  description?: string;
+  cost?: { gold?: number };
+  /** Replace the order's rank requirement (or `null` to remove it). */
+  requiredRank?: RankRequirement | null;
+  /** Disabled orders are rejected by validation. */
+  disabled?: boolean;
+}
+
+/** data/orders.json */
+export interface OrdersFile {
+  orders: Record<string, OrderOverride>;
+}
+
+/** Resolved, JSON-safe metadata of a registered order (for UI lists). */
+export interface OrderInfo {
+  code: string;
+  numericCode?: number;
+  name: string;
+  description: string;
+  phase: Phase;
+  requiredRank?: RankRequirement;
+  costGold: number;
+  params: OrderParamSpec[];
+}
+
 // ---------------------------------------------------------------------------
 // Reports
 // ---------------------------------------------------------------------------
@@ -455,7 +522,15 @@ export interface GameState {
   history: TurnReport[];
   /** Counter for generating new unique ids (characters, armies...). */
   nextId: number;
+  /** Shared resource market (all nations trade with it). */
+  market: MarketState;
   gameOver?: GameOver;
+}
+
+/** Shared market: posted prices (gold per unit, valid for the coming turn) and stock. */
+export interface MarketState {
+  prices: Resources;
+  stock: Resources;
 }
 
 // ---------------------------------------------------------------------------
@@ -544,6 +619,49 @@ export interface CharacterRules {
   healPerTurn: number;
   /** Gold cost to name a new character. */
   nameCost: number;
+  /** Rank (in the chosen class) a newly named character starts with. */
+  newCharacterRank: Percent;
+  /** Smallest own PC size where a new character can be named. */
+  nameMinPcSize: PcSize;
+}
+
+export interface EconomyRules {
+  /** Allowed tax rate range (percent). */
+  minTaxRate: Percent;
+  maxTaxRate: Percent;
+  /** Tax percent per loyalty step (loyalty changes by production.loyaltyPerTaxStep per step away from the default). */
+  taxLoyaltyStep: number;
+  /** Gold per turn per character (active or hidden). */
+  characterUpkeep: number;
+  /** Gold per turn per owned PC by fortification. */
+  fortificationUpkeep: Record<Fortification, number>;
+  /** Gold per turn per ship. */
+  navyUpkeep: { warships: number; transports: number };
+  /** Applied when the treasury cannot pay upkeep. */
+  insolvencyLoyaltyLoss: number;
+  insolvencyDesertionPercent: Percent;
+  insolvencyMoraleLoss: number;
+  /** Applied when the food stock cannot feed the armies. */
+  starvationLoyaltyLoss: number;
+  starvationDesertionPercent: Percent;
+  starvationMoraleLoss: number;
+}
+
+export interface MarketRules {
+  /** Price (gold/unit) when stock equals targetStock. */
+  basePrice: Resources;
+  /** Stock the market drifts toward; price = base * (target/stock)^elasticity. */
+  targetStock: Resources;
+  /** Starting stock as percent of targetStock. */
+  initialStockPercent: Percent;
+  elasticity: number;
+  /** Percent of the gap to targetStock closed each turn. */
+  stockReversionPercent: Percent;
+  /** Selling gets price * (100 - sellSpreadPercent) / 100. */
+  sellSpreadPercent: Percent;
+  /** Price bounds as factors of basePrice. */
+  minPriceFactor: number;
+  maxPriceFactor: number;
 }
 
 export interface VisibilityRules {
@@ -582,6 +700,8 @@ export interface RulesConfig {
   characters: CharacterRules;
   visibility: VisibilityRules;
   setup: SetupRules;
+  economy: EconomyRules;
+  market: MarketRules;
 }
 
 // ---------------------------------------------------------------------------

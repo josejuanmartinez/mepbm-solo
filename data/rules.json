@@ -77,7 +77,9 @@
     "xpPerSuccess": { "command": 2, "agent": 3, "emissary": 3, "mage": 3 },
     "maxRank": 100,
     "healPerTurn": 10,
-    "nameCost": 5000
+    "nameCost": 5000,
+    "newCharacterRank": 10,
+    "nameMinPcSize": "town"
   },
   "visibility": {
     "characterSight": 1,
@@ -94,5 +96,29 @@
     "armyFood": 0,
     "victoryPoints": 0,
     "spellSuccessBase": 60
+  },
+  "economy": {
+    "minTaxRate": 0,
+    "maxTaxRate": 100,
+    "taxLoyaltyStep": 10,
+    "characterUpkeep": 100,
+    "fortificationUpkeep": { "none": 0, "tower": 100, "fort": 250, "castle": 500, "keep": 800, "citadel": 1200 },
+    "navyUpkeep": { "warships": 50, "transports": 20 },
+    "insolvencyLoyaltyLoss": 10,
+    "insolvencyDesertionPercent": 10,
+    "insolvencyMoraleLoss": 10,
+    "starvationLoyaltyLoss": 5,
+    "starvationDesertionPercent": 15,
+    "starvationMoraleLoss": 15
+  },
+  "market": {
+    "basePrice": { "food": 1, "timber": 3, "ore": 4, "mounts": 10, "leather": 3, "rare": 60 },
+    "targetStock": { "food": 20000, "timber": 4000, "ore": 3000, "mounts": 1000, "leather": 3000, "rare": 100 },
+    "initialStockPercent": 100,
+    "elasticity": 1,
+    "stockReversionPercent": 10,
+    "sellSpreadPercent": 20,
+    "minPriceFactor": 0.25,
+    "maxPriceFactor": 4
   }
 }

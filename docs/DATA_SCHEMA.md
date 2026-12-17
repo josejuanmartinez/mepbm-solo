@@ -373,6 +373,8 @@ A bad or missing key throws an error naming the key.
 | `maxRank` | Rank cap. |
 | `healPerTurn` | Health regained per turn when resting. |
 | `nameCost` | Gold to name a new character. |
+| `newCharacterRank` | Starting rank in the chosen class for a newly named character. |
+| `nameMinPcSize` | Smallest own PC size where a character can be named (e.g. `town`). |
 
 ### visibility
 | Key | Meaning |
@@ -389,6 +391,44 @@ A bad or missing key throws an error naming the key.
 | `armyMorale`, `armyFood` | Defaults for omitted army fields. |
 | `victoryPoints` | Starting VP for every nation. |
 | `spellSuccessBase` | Default spell `successBase` (percent) when spells.json leaves it out. |
+
+### economy (turn phase "economy", `src/engine/economy.ts`)
+Each turn, per nation: PC loyalty changes by `production.loyaltyPerTaxStep` per `taxLoyaltyStep`
+percent of tax away from `production.defaultTaxRate` (higher tax = lower loyalty). Then income
+(gold = `goldBySize * taxRate / 100`; resources = `resourcesBySize * terrainModifiers * PC production`)
+is added, and upkeep is paid.
+
+| Key | Meaning |
+|---|---|
+| `minTaxRate`, `maxTaxRate` | Allowed tax rate range. |
+| `taxLoyaltyStep` | Tax percent per loyalty step (see above). |
+| `characterUpkeep` | Gold per active/hidden character per turn. Troop upkeep is `troops.upkeep` (gold + food, from the nation's food stock). |
+| `fortificationUpkeep` | Gold per owned PC by fortification. |
+| `navyUpkeep` | `{warships, transports}` gold per ship. |
+| `insolvencyLoyaltyLoss`, `insolvencyDesertionPercent`, `insolvencyMoraleLoss` | When gold goes below 0 (treasury set to 0): loyalty loss on every own PC, percent of each troop stack that deserts, army morale loss. |
+| `starvationLoyaltyLoss`, `starvationDesertionPercent`, `starvationMoraleLoss` | Same when food goes below 0. |
+
+### market (shared resource market, `src/engine/market.ts`)
+Prices are posted at the end of each turn and stay fixed while the next turn's `market_buy` /
+`market_sell` orders resolve (buys are limited by stock; contested stock goes in RNG order).
+Then stock moves `stockReversionPercent` of the way to `targetStock` and the new price is
+`basePrice * (targetStock / stock) ^ elasticity`, clamped to `[minPriceFactor, maxPriceFactor] * basePrice`.
+
+| Key | Meaning |
+|---|---|
+| `basePrice` | Gold per unit, per resource, when stock = target. |
+| `targetStock` | Stock level the market drifts toward, per resource. |
+| `initialStockPercent` | Starting stock as percent of `targetStock`. |
+| `elasticity` | How strongly price reacts to stock. |
+| `stockReversionPercent` | Percent of the gap to target closed per turn. |
+| `sellSpreadPercent` | Sellers receive price minus this percent. |
+| `minPriceFactor`, `maxPriceFactor` | Price bounds relative to `basePrice`. |
+
+## orders.json (optional order metadata overrides)
+`data/orders.json` = `{ "orders": { "<code>": { numericCode?, name?, description?, cost?: {gold?}, requiredRank?: {kind, min} | null, disabled? } } }`.
+Overrides the built-in order definitions (`src/engine/orders/`). `numericCode` lets you map your
+own order numbers (orders can then be issued with that number as `code`). Codes shipped so far:
+`set_tax`, `transfer_gold`, `name_character`, `retire_character`, `set_relation`, `market_buy`, `market_sell`.
 
 ---
 

@@ -4,6 +4,7 @@
  * module can also be used by scripts that generate data in memory.
  */
 import { hexId, inBounds, neighborOffset, oppositeEdge } from './hex';
+import { initialMarket } from './market';
 import { seedFrom } from './rng';
 import { characterLimitForTurn } from './rules';
 import {
@@ -831,5 +832,6 @@ export function buildGameState(
     intel,
     history: [],
     nextId: 1,
+    market: initialMarket(rules),
   };
 }

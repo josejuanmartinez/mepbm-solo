@@ -1,0 +1,37 @@
+/**
+ * Built-in engine modules and the default order registry.
+ *
+ * To add orders/phase logic in a later feature: write an EngineModule (see
+ * registry.ts) and append it to BUILTIN_MODULES. data/orders.json overrides
+ * display names, descriptions, gold costs, rank requirements and numeric codes.
+ */
+import ordersJson from '../../../data/orders.json';
+import { economyModule } from '../economy';
+import type { OrdersFile } from '../types';
+import { adminModule } from './admin';
+import { OrderRegistry, type EngineModule } from './registry';
+
+export * from './registry';
+export * from './validate';
+export { adminModule, countedCharacters, nextCharacterIdentity, relationLabel } from './admin';
+
+/** Modules registered by default, in registration order. */
+export const BUILTIN_MODULES: readonly EngineModule[] = [adminModule, economyModule];
+
+export const ORDER_OVERRIDES: OrdersFile = ordersJson as unknown as OrdersFile;
+
+/** Fresh registry with all built-in modules and the given overrides (default: data/orders.json). */
+export function createRegistry(overrides: OrdersFile | undefined = ORDER_OVERRIDES, modules: readonly EngineModule[] = BUILTIN_MODULES): OrderRegistry {
+  const r = new OrderRegistry();
+  for (const m of modules) r.use(m);
+  r.applyOverrides(overrides);
+  return r;
+}
+
+let defaultRegistry: OrderRegistry | undefined;
+
+/** Shared default registry (created lazily). */
+export function getDefaultRegistry(): OrderRegistry {
+  defaultRegistry ??= createRegistry();
+  return defaultRegistry;
+}
