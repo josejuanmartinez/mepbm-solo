@@ -20,6 +20,7 @@ import {
   type Alliance,
   type Army,
   type Artifact,
+  type ArtifactDef,
   type Catalogs,
   type Character,
   type EdgeFeature,
@@ -200,16 +201,30 @@ export function validateEffects(effects: Loose, where: string, spellIds: Readonl
 // ---------------------------------------------------------------------------
 
 /**
+ * The catalogs a scenario sees: the shared ones plus the scenario's own optional
+ * `artifacts.json` (appended; ids must not clash with shared artifact ids).
+ */
+export function scenarioCatalogs(bundle: ScenarioBundle, catalogs: Catalogs): Catalogs {
+  const extra = (bundle as Loose)?.artifacts?.artifacts;
+  if (!Array.isArray(extra) || extra.length === 0) return catalogs;
+  return { ...catalogs, artifacts: { artifacts: [...catalogs.artifacts.artifacts, ...(extra as ArtifactDef[])] } };
+}
+
+/**
  * Validate one scenario bundle against the shared catalogs and rules.
  * Returns a list of human-readable problems (empty = valid). Never throws.
  */
-export function validateScenarioBundle(bundle: ScenarioBundle, catalogs: Catalogs, rules: RulesConfig): string[] {
+export function validateScenarioBundle(bundle: ScenarioBundle, sharedCatalogs: Catalogs, rules: RulesConfig): string[] {
   const p: string[] = [];
   const b = bundle as Loose;
   const scen = b?.scenario;
   if (!isObj(scen)) return ['scenario.json: not an object'];
   const sid = isStr(scen.id) ? scen.id : '?';
   const S = `scenario.json(${sid})`;
+  if (b.artifacts !== undefined && !(isObj(b.artifacts) && Array.isArray(b.artifacts.artifacts))) {
+    p.push(`artifacts.json(${sid}): must be {"artifacts": [...]}`);
+  }
+  const catalogs = scenarioCatalogs(bundle, sharedCatalogs);
 
   // --- catalogs ---------------------------------------------------------
   const spellIds = new Set<string>();
@@ -553,7 +568,8 @@ export function validateScenarioBundle(bundle: ScenarioBundle, catalogs: Catalog
  * Entities without a display name in either names file (they will show their id).
  * Not an error: the owner fills names in later.
  */
-export function missingNameWarnings(bundle: ScenarioBundle, catalogs: Catalogs): string[] {
+export function missingNameWarnings(bundle: ScenarioBundle, sharedCatalogs: Catalogs): string[] {
+  const catalogs = scenarioCatalogs(bundle, sharedCatalogs);
   const n = mergedNames(bundle, catalogs);
   const w: string[] = [];
   const sid = bundle.scenario.id;
@@ -645,13 +661,14 @@ export function buildHexes(bundle: ScenarioBundle): Record<HexId, Hex> {
  */
 export function buildGameState(
   bundle: ScenarioBundle,
-  catalogs: Catalogs,
+  sharedCatalogs: Catalogs,
   rules: RulesConfig,
   playerNationId: NationId,
   seed: number,
 ): GameState {
   const scen = bundle.scenario;
-  const problems = validateScenarioBundle(bundle, catalogs, rules);
+  const problems = validateScenarioBundle(bundle, sharedCatalogs, rules);
+  const catalogs = scenarioCatalogs(bundle, sharedCatalogs);
   const player = Array.isArray(scen?.nations) ? scen.nations.find((n) => n.id === playerNationId) : undefined;
   if (!player) problems.push(`player nation "${playerNationId}" is not a nation of scenario "${String(scen?.id)}"`);
   else if (!player.playable) problems.push(`nation "${playerNationId}" is not playable in scenario "${scen.id}"`);

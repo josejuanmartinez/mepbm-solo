@@ -649,6 +649,8 @@ export interface MapFile {
   edges: EdgeDef[];
   flags?: { hex: HexId; flags: HexFlag[] }[];
   pcs: PcDef[];
+  /** Provenance info written by importers (e.g. the Joverseer coordinate transform). Ignored by the engine. */
+  source?: Record<string, string | number>;
 }
 
 /** data/scenarios/<id>/characters.json -> characters[] */
@@ -725,6 +727,8 @@ export interface ScenarioBundle {
   characters: CharactersFile;
   armies: ArmiesFile;
   names: NamesFile;
+  /** Optional scenario-specific artifacts (data/scenarios/<id>/artifacts.json), appended to the shared catalog. */
+  artifacts?: { artifacts: ArtifactDef[] };
 }
 
 export interface Catalogs {

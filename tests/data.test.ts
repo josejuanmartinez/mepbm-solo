@@ -20,8 +20,10 @@ const problemsOf = (b: ScenarioBundle): string[] => validateScenarioBundle(b, CA
 
 describe('scenario registry', () => {
   it('lists both scenarios with 25 playable nations each (10 free, 10 dark, 5 neutral)', () => {
-    const list = listScenarios();
+    // Locally imported scenarios (e.g. data/scenarios/joverseer-*) are auto-registered after the shipped ones.
+    const list = listScenarios().filter((s) => IDS.includes(s.id));
     expect(list.map((s) => s.id)).toEqual(IDS);
+    expect(listScenarios().slice(0, 2).map((s) => s.id)).toEqual(IDS);
     expect(list.map((s) => s.name)).toEqual(['Scenario A', 'Scenario B']);
     for (const s of list) {
       expect(s.nations).toHaveLength(25);

@@ -17,7 +17,12 @@ data/
   scenarios/<id>/characters.json   starting characters
   scenarios/<id>/armies.json       starting armies
   scenarios/<id>/names.json        display names for everything in the scenario
+  scenarios/<id>/artifacts.json    optional: extra artifacts only this scenario has (same format as data/artifacts.json)
 ```
+
+Scenario folders are **auto-discovered**: every `data/scenarios/<id>/` holding the five
+required files is registered under `<id>` (`import.meta.glob` in `src/engine/data.ts`).
+Shipped `scenario-*` folders are listed first, then the rest alphabetically.
 
 Validation runs on every `newGame()` and in `npm test`. Errors are listed all
 together, each naming its file and entity, for example
@@ -130,6 +135,7 @@ Used by `buildHexes` (hex grid) and `buildGameState` (PCs). The validator checks
 | `edges` | EdgeDef[] | yes (may be `[]`) | Rivers, roads, bridges and fords on hex edges. |
 | `flags` | `{hex, flags}[]` | no | Whole-hex flags. |
 | `pcs` | PcDef[] | yes | Population centers. |
+| `source` | object | no | Provenance written by importers (e.g. the Joverseer coordinate transform). Ignored by the engine. |
 
 ### Default terrain legend
 | Char | Terrain | Notes |
@@ -253,6 +259,11 @@ Example:
 ```
 Where an artifact starts is set per scenario: held (characters.json `artifacts`),
 lying in a hex (`scenario.json artifactPlacements`), or otherwise `unknown`.
+
+A scenario may add its own artifacts in `data/scenarios/<id>/artifacts.json`
+(`{ "artifacts": ArtifactDef[] }`). They are appended to the shared catalog for that
+scenario only (`scenarioCatalogs()` in worldData.ts). Their ids must not clash with shared ids.
+Their names go in the scenario's `names.json` `artifacts` section.
 
 ### spells.json
 
@@ -387,18 +398,113 @@ A bad or missing key throws an error naming the key.
 3. Draw the map. Set `width` and `height`, then write `height` terrain strings of `width`
    characters each, using the legend. Add rivers and roads in `edges` and PCs in `pcs`.
    Give each nation exactly one PC with `"capital": true`.
-   (The F3b Joverseer importer will be able to write map.json for you.)
+   (Or let the Joverseer importer write the whole folder, see below.)
 4. Add nations to `scenario.json`, and characters and armies referencing them.
 5. Put every display name in `names.json`.
-6. Register it in `src/engine/data.ts`: add five `import` lines and one
-   entry in `SCENARIOS`:
-   ```ts
-   import xScenario from '../../data/scenarios/<your-id>/scenario.json';
-   // ... map, characters, armies, names
-   'your-id': bundle(xScenario, xMap, xCharacters, xArmies, xNames),
-   ```
-7. Run `npm test`. The data tests validate every registered scenario and print
-   every problem found. You can also call `validateScenario('<your-id>')`.
+6. No registration code is needed: the folder is picked up automatically
+   (restart `npm run dev`). The folder name is the scenario id.
+7. Run `npm test`, or call `validateScenario('<your-id>')`, to list every problem found.
+
+## Importing from Joverseer
+
+`scripts/import-joverseer.ts` converts the game metadata of a **local** Joverseer copy
+(a checkout of its GitHub repo, or an install whose `metadata` folder you extracted from the jar)
+into a complete scenario folder. No Joverseer data is shipped with this project.
+Imported folders named `joverseer-*` are git-ignored.
+
+```
+npm run import-joverseer -- --source <path to Joverseer> --game-type 2950 [--out data/scenarios/joverseer-2950]
+npx tsx scripts/import-joverseer.ts --source C:/src/joverseer --game-type 1650
+```
+
+- `--game-type`: `1650`, `2950`, `BOFA`, `1000` (alias `FA`), `UW`, `KS`, `CME`, `CMF`, `OOE`
+  (also accepts `game2950` and so on). It is the prefix of the metadata files.
+- `--out`: default `data/scenarios/joverseer-<type>`. The folder name becomes the scenario id.
+  A folder directly under `data/scenarios/` is registered automatically.
+- The CLI searches below `--source` for `<type>.terrain`, reads the sibling files, and looks
+  for `NationReader.java` anywhere below `--source` (nation names are hard-coded in that Java file).
+  For `CMF`, missing files fall back to `CME.*`, as Joverseer does.
+- It prints: the files it read or missed, skipped or adjusted source lines, **uncertain format
+  details**, a **"needs manual input" list** (everything that got a default), and the result of
+  `validateScenarioBundle()`. The exit code is 1 if validation fails. The files are written anyway.
+- Code: `scripts/joverseer/coords.ts` (coordinates), `parse.ts` (one pure parser per file),
+  `convert.ts` (`convertJoverseer(files, opts)` returns the bundle plus reports). Tests:
+  `tests/joverseer/import.test.ts` with synthetic fixtures in `tests/fixtures/joverseer/`.
+
+### Source files read
+Formats come from Joverseer's loader classes (`org.joverseer.metadata.*`). In every file,
+lines starting with `#` and empty lines are skipped, and a leading BOM is dropped.
+
+| File | Separator | Columns used (0-based) | Becomes |
+|---|---|---|---|
+| `<type>.terrain` | `,` | 0 hex number (quotes allowed), 1 terrain code | map size, `terrain` |
+| `<type>.traffic` | `,` | 0 hex, 2 side 1..6, 3 element code | `edges`, `major_river` flag |
+| `<type>.pcs` | `,` | 0 hex, 2 size, 3 fortification, 4 nation (0 = none), 6 harbor, 7 name, 9 capital `True`, 12 hidden `True` | `pcs`, `ruins` flags, nations |
+| `<type>.chars.csv` | `;` | 0 nation, 1 name, 2-5 command/agent/emissary/mage, 6 stealth, 7 challenge, 9 orders per turn (default 2) | character ranks |
+| `<type>.startchars` | `;` | 0 hex, 1 name, 3 nation | starting characters |
+| `<type>.startarmies` | `;` | 0 hex, 1 commander, 3 nation, 4 navy `1`, 7 morale; troop type i at columns 9+5i..12+5i (count, training, weapons, armor) in order HC, LC, HI, LI, AR, MA, WM, WA, TR | armies |
+| `<type>.armies` (only if there is no startarmies) | `,` (quotes stripped) | 0 hex, 2 nation, 3 commander, 8 troops like `1200HC 300AR`, 9 navy `True`, 11 other characters split by `-` | armies; characters when there is no startchars |
+| `<type>.arties.csv` | `;` | 0 number, 1 name, 2 alignment, 3+4 power 1 (text + bonus), 5 power 2, 6 owner (trailing comma removed) | scenario `artifacts.json` |
+| `NationReader.java` | Java | rows `{ "Name", "Short", ... }` of the `nations_<type>` array. The row index is the nation number. Row 0 is a placeholder. | nation names, `short` |
+
+### Coordinates and orientation
+Joverseer numbers hexes `XXYY` (column*100 + row, 1-based) on a **pointy-top** grid:
+odd rows are unshifted and even rows are shifted half a hex to the right. Its hex sides are
+1 TopRight, 2 Right, 3 BottomRight, 4 BottomLeft, 5 Left, 6 TopLeft.
+Our grid is flat-top odd-q, so the importer **rotates the map 90 degrees clockwise**. This keeps
+every adjacency, river and road exact without mirroring. The source's north ends up at our east
+and its west at our top.
+
+```
+rowBase = minRow if minRow is odd, else minRow - 1
+k       = maxRow - rowBase, rounded up to an even number   (width = k + 1, height = maxCol - minCol + 1)
+our id  = "(k - (row - rowBase)),(col - minCol)"
+```
+With the standard 1-based map, `0101` becomes `"k,0"` and `0139` becomes `"0,0"`. When the
+row span is even, our column 0 is an extra all-sea padding column. The numbers are stored in
+`map.json` `source` (`minCol`, `rowBase`, `k`), so you can convert back:
+`col = ourRow + minCol`, `row = k - ourCol + rowBase`.
+**Our hex labels differ from Joverseer's numbers.**
+
+| Joverseer side | 1 TopRight | 2 Right | 3 BottomRight | 4 BottomLeft | 5 Left | 6 TopLeft |
+|---|---|---|---|---|---|---|
+| Our edge `(side + 1) % 6` | 2 SE | 3 S | 4 SW | 5 NW | 0 N | 1 NE |
+
+### Mapping tables
+| Joverseer | Ours |
+|---|---|
+| terrain 1 plains, 2 shore, 3 forest, 4 swamp, 5 hillsNrough, 6 mountains, 7 desert, 8 sea, 9 ocean | `.` plains, `c` coast, `f` forest, `s` swamp, `h` hills, `M` mountains, `d` desert, `~` sea, `~` sea |
+| side element 1 Ford, 2 Bridge, 3 MajorRiver, 4 MinorRiver, 5 Road | `river`+`ford`, `river`+`bridge`, `river` (+ `major_river` flag on both hexes), `river`, `road` |
+| PC size 1..5 | camp, village, town, major_town, city. Any other code is a ruin: a `ruins` hex flag, not a PC. |
+| fortification 1..5 | tower, fort, castle, keep, citadel. Anything else is none. |
+| harbor code | `1` port, `2` harbor. For 2950 and KS the codes are swapped, as in Joverseer. Docks without an adjacent sea hex are dropped. |
+| nation number N | id `nNN`, `alliance` by Joverseer's per-game rule: 1-10 free, 11-20 dark, others neutral. UW: 24 is also dark. BOFA: 1-2 dark, 3-5 free. CME: 1 free, 2 dark. CMF: 1-2 free, 11-12 dark. |
+| troops HC, LC, HI, LI, AR, MA | heavyCav, lightCav, heavyInf, lightInf, archers, levies. WA and TR become `navy.warships` and `navy.transports`. WM (war machines) are dropped. |
+| orders per turn >= 3 | `champion: true` |
+| artifact alignment | text starting with free/FP/good gives free, dark/DS/evil gives dark, anything else neutral |
+| artifact power text | first number + keyword (command, agent, emissary, mage, stealth, combat or attack, defense, challenge) gives a rankBonus, stealthBonus, combatBonus, defenseBonus or challengeBonus effect. Anything else gives a no-op `rankBonus mage 0` (needs manual input). |
+
+Ids: PCs `pc<our label>`, characters `cNNKK` (in source order), armies `armyNNK`, artifacts `jaNNN`.
+Real names go only to the output `names.json`.
+
+### Defaults and limitations (listed under "needs manual input")
+- Only nations that own at least one PC are imported, because every nation needs a capital.
+  Characters and armies of other nation numbers are dropped. A nation without a capital in the
+  source gets its largest PC as capital.
+- Gold, resources, colours (a palette by alliance), relations, AI hints, scenario description,
+  `startTurn` (1) and victory conditions are defaults.
+- Starting characters come from `startchars`. If that file is missing (it is missing for
+  several game types), they come from army commanders and the characters listed with armies.
+  A nation with no character gets a placeholder at its capital. Characters missing from
+  `chars.csv` get command 30. Characters at sea or off the map start at their capital.
+  A nation's characters beyond the turn-1 character limit are skipped.
+- An army commander missing from the characters is added at the army's hex. An army is skipped
+  if its commander is elsewhere or already commands an army, or if it has no land troops.
+- Artifacts held by a starting character (matched by name) start with that character.
+  All others start `unknown`. Their effects are guesses: review `artifacts.json`.
+- **Uncertain** (the CLI says so too): `startchars` column 2 and `chars.csv` column 8 are unread,
+  as in Joverseer. Rank, training, weapons and armor values are copied and clamped to 0..100,
+  but Joverseer's scale may differ. Artifact powers are free text.
 
 ## Regenerating the shipped placeholder world
 

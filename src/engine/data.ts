@@ -1,24 +1,17 @@
 /**
  * Scenario registry + new-game entry point.
  *
- * All data JSON is imported statically (bundled by Vite, read natively by
- * Vitest), so this works in the browser and in tests without fetch/fs.
- * To add a scenario: create data/scenarios/<id>/ with the five JSON files and
- * add one entry to SCENARIOS below (see docs/DATA_SCHEMA.md).
+ * Scenarios are auto-discovered: every folder data/scenarios/<id>/ that holds
+ * scenario.json, map.json, characters.json, armies.json and names.json
+ * (artifacts.json optional) is registered under <id>. Discovery uses Vite's
+ * `import.meta.glob` (eager), which works in the Vite build and in Vitest, so no
+ * code change is needed to add a scenario (see docs/DATA_SCHEMA.md).
+ * Node scripts run via tsx must not import this module (no import.meta.glob there);
+ * they use worldData.ts directly.
  */
 import artifactsJson from '../../data/artifacts.json';
 import namesJson from '../../data/names.json';
 import spellsJson from '../../data/spells.json';
-import aArmies from '../../data/scenarios/scenario-a/armies.json';
-import aCharacters from '../../data/scenarios/scenario-a/characters.json';
-import aMap from '../../data/scenarios/scenario-a/map.json';
-import aNames from '../../data/scenarios/scenario-a/names.json';
-import aScenario from '../../data/scenarios/scenario-a/scenario.json';
-import bArmies from '../../data/scenarios/scenario-b/armies.json';
-import bCharacters from '../../data/scenarios/scenario-b/characters.json';
-import bMap from '../../data/scenarios/scenario-b/map.json';
-import bNames from '../../data/scenarios/scenario-b/names.json';
-import bScenario from '../../data/scenarios/scenario-b/scenario.json';
 import { RULES } from './rules';
 import type { Alliance, Catalogs, CommittedAlliance, GameState, NationId, RulesConfig, ScenarioBundle, ScenarioId } from './types';
 import { buildGameState, mergedNames, missingNameWarnings, ScenarioDataError, validateScenarioBundle } from './worldData';
@@ -32,14 +25,41 @@ export const CATALOGS: Catalogs = {
   names: namesJson as unknown as Catalogs['names'],
 };
 
-const bundle = (scenario: unknown, map: unknown, characters: unknown, armies: unknown, names: unknown): ScenarioBundle =>
-  ({ scenario, map, characters, armies, names }) as ScenarioBundle;
+const SCENARIO_FILES = ['scenario', 'map', 'characters', 'armies', 'names'] as const;
 
-/** Registered scenarios, in display order. */
-export const SCENARIOS: Readonly<Record<ScenarioId, ScenarioBundle>> = {
-  'scenario-a': bundle(aScenario, aMap, aCharacters, aArmies, aNames),
-  'scenario-b': bundle(bScenario, bMap, bCharacters, bArmies, bNames),
-};
+/**
+ * Group raw files by scenario folder into bundles. `files` maps a path like
+ * ".../scenarios/<id>/<file>.json" to its parsed JSON. Folders missing one of the
+ * five required files are skipped. Order: shipped "scenario-*" folders first, then
+ * the rest, each alphabetically. Exported for tests.
+ */
+export function bundlesFromFiles(files: Record<string, unknown>): Record<ScenarioId, ScenarioBundle> {
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const [path, json] of Object.entries(files)) {
+    const m = /scenarios\/([^/]+)\/([^/]+)\.json$/.exec(path.replace(/\\/g, '/'));
+    if (!m) continue;
+    const [, id, file] = m as unknown as [string, string, string];
+    const entry = byId.get(id) ?? {};
+    entry[file] = json;
+    byId.set(id, entry);
+  }
+  const rank = (id: string): string => (id.startsWith('scenario-') ? `0${id}` : `1${id}`);
+  const ids = [...byId.keys()].sort((a, b) => rank(a).localeCompare(rank(b)));
+  const out: Record<ScenarioId, ScenarioBundle> = {};
+  for (const id of ids) {
+    const f = byId.get(id)!;
+    if (!SCENARIO_FILES.every((k) => f[k] !== undefined)) continue;
+    const b = { scenario: f.scenario, map: f.map, characters: f.characters, armies: f.armies, names: f.names } as ScenarioBundle;
+    if (f.artifacts !== undefined) b.artifacts = f.artifacts as ScenarioBundle['artifacts'];
+    out[id] = b;
+  }
+  return out;
+}
+
+/** Registered scenarios (auto-discovered from data/scenarios/<id>/), in display order. */
+export const SCENARIOS: Readonly<Record<ScenarioId, ScenarioBundle>> = bundlesFromFiles(
+  import.meta.glob('../../data/scenarios/*/*.json', { eager: true, import: 'default' }),
+);
 
 export interface NationSummary {
   id: NationId;
