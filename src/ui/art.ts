@@ -1,84 +1,81 @@
-import type { Character, GameState, PcSize } from '../engine/types';
-import index from './art-index.json';
+import type { Character, GameState, PopulationCenter, Terrain } from '../engine/types';
+import { ICONS, pixelSvg } from './icons';
+import { portrait } from './pixelArt/portrait';
+import { illustration, device, colors } from './pixelArt/scenes';
 
-const faces = new Set(index.faces);
-const places = new Set(index.places);
-const key = (name: string) => name.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+const key = (name: string) =>
+  name
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+const women = new Set(
+  (
+    'beawynn alquawen morwen finduilasiii finduilas nimrodel erennis errenis yezmin ejenna elfhild lothiriel dis pelnimloth ' +
+    'galadriel eowyn giordia itanaovan arwen adunaphel celebrian ioreth goldberry lomelinde feamire shamarakatub'
+  ).split(' '),
+);
+export function femalePortrait(c: Character) {
+  return c.gender ? c.gender === 'f' : women.has(key(c.name));
+}
 
-export const artUrl = (group: string, id: string) => `${import.meta.env.BASE_URL}pixels/${group}/${id}.webp`;
-
-const placeAliases: Record<string, string> = {
-  minasanor: 'minastirith', minasithil: 'minasmorgul', mtgundabad: 'gundabad',
-  mithlondwest: 'thegreyhavens', mithlondeast: 'thegreyhavens', angrenost: 'orthanc',
-  azanulinbardum: 'azanulimbardum', buhrwidufiras: 'buhrwidu', carrock: 'thecarrock',
-  jugrijesha: 'jugrijeisha', galadbrynd: 'galabrynd', aradhrynd: 'thranduilshalls',
-};
-const portraits: Record<string, string> = {
-  aragornii: 'aragorn', denethorii: 'denethor', dainii: 'dain', thorinoakenshield: 'thorin',
-  ciridan: 'cirdan', gildor: 'gildoringlorion', haruthramam: 'haruthrammam', grimawormtongue: 'grima',
-  ovathaii: 'ovatha', ovathaiv: 'ovatha', kavmakowi: 'kavmakow', celedhrin: 'celedhring',
-};
-const styles = {
-  woods: 'ingomer framwyrmslayer hama tharudan harrygoatleaf gamelin broccach bard',
-  men: 'beregond hama thorondir halbarad ingomer castamir celdacil gamelin',
-  dark: 'goblinminer goblinking azog morthrog gorbag mauhur lurtz golfimbul',
-  elves: 'haldir faemir taladhan galdor erestor gildoringlorion kingoftaurromen celeborn',
-  dwarves: 'fili dwalin kili thror nain bombur gloin bork',
-  east: 'southronscout troshesnef broccach vardun haruthrammam avasofigath angamaite huz',
-  women: 'ioreth tauriel giordia voteli gwyllion faemir arwen itanaovan',
-};
-const femaleNames = new Set('beawynn alquawen morwen finduilasiii finduilas nimrodel erennis errenis yezmin ejenna elfhild lothiriel dis pelnimloth'.split(' '));
-
-export function femalePortrait(c: Character): boolean {
-  if (c.gender) return c.gender === 'f';
+export function characterArt(c: Character, scenario: string) {
   const name = key(c.name);
-  return femaleNames.has(name) || ['galadriel','eowyn','giordia','itanaovan','arwen'].includes(name);
+  const origin = c.id.match(/^c(\d\d)\d\d$/)?.[1] ?? c.nationId.slice(1);
+  const n = Number(origin);
+  const elf = n === 9 || n === 10 || (n === 5 && scenario === '2950') || ['elladan', 'elrohir'].includes(name);
+  const role = (['command', 'mage', 'agent', 'emissary'] as const).reduce((a, b) => (c.ranks[a] >= c.ranks[b] ? a : b));
+  return [name, elf ? 'elf' : origin, femalePortrait(c) ? 'f' : 'm', role, colors[n]].join('|');
 }
 
-export function characterArt(c: Character): string {
-  const name = key(c.name);
-  const match = portraits[name] ?? name;
-  if (faces.has(match)) return match;
-  const n = Number(c.id.match(/^c(\d\d)/)?.[1] ?? c.nationId.slice(1));
-  const style = femalePortrait(c) ? 'women'
-    : n === 8 ? 'dwarves' : n === 9 || n === 10 ? 'elves'
-    : n >= 11 && n <= 20 ? 'dark' : [21, 22, 25].includes(n) ? 'east'
-    : [1, 2, 3, 23, 24].includes(n) ? 'woods' : 'men';
-  const pool = styles[style].split(' ');
-  // Use the original character slot so changing allegiance does not change the portrait.
-  const slot = Number(c.id.slice(3)) || name.length;
-  return pool[(slot - 1 + n * 3) % pool.length]!;
+type Site = Pick<PopulationCenter, 'name' | 'size' | 'nationId'> &
+  Partial<Pick<PopulationCenter, 'capital' | 'fortification' | 'docks'>>;
+export function siteArt(pc: Site, scenario: string, terrain?: Terrain) {
+  return [
+    key(pc.name),
+    scenario,
+    pc.nationId,
+    pc.size,
+    pc.fortification ?? 'none',
+    pc.capital ? 'capital' : '',
+    pc.docks ?? 'none',
+    terrain,
+  ].join('|');
+}
+// Nation illustrations can show a landmark even when the administrative capital is elsewhere.
+export function nationArt(pc: Site, scenario: string, terrain?: Terrain) {
+  const name =
+    pc.nationId === 'n05' && scenario === '1650'
+      ? 'Tharbad'
+      : pc.nationId === 'n04' && scenario === '2950'
+        ? 'Annuminas'
+        : pc.nationId === 'n02'
+          ? 'Esgaroth'
+          : pc.nationId === 'n10'
+            ? 'Imladris'
+            : pc.name;
+  return siteArt({ ...pc, name }, scenario, terrain);
+}
+export function hostArt(scenario: GameState['scenarioId'], nation: string) {
+  return [nation, scenario].join('|');
 }
 
-type Site = { name: string; size: PcSize; nationId: string | null };
-const alternatives: Record<PcSize, string[]> = {
-  camp: ['rhosgobel', 'fangornscamp', 'theangle'],
-  village: ['bywater', 'buckland', 'eastfold'],
-  town: ['bree', 'dale', 'westfold'],
-  major_town: ['tharbad', 'linhir', 'pelargir'],
-  city: ['fornosterain', 'annuminas', 'osgiliath'],
-};
-
-export function siteArt(pc: Site): string {
-  const name = key(pc.name);
-  const id = placeAliases[name] ?? name;
-  if (places.has(id)) return id;
-  const n = Number(pc.nationId?.slice(1));
-  const pool = n >= 11 && n <= 20 ? ['lagorod', 'lagscara', 'laglithlad', 'morannon']
-    : n === 8 ? ['norrdum', 'belegost'] : alternatives[pc.size];
-  const hash = Array.from(name).reduce((v, ch) => 31 * v + ch.charCodeAt(0) >>> 0, 0);
-  return pool[hash % pool.length]!;
-}
-
-const hosts = ('woodmen dorwinioninfantry ridersofrohan dunadanrangers menatarms towerguards knightsofdolamroth ' +
-  'dwarvenaxemen elvenarchers thegoldenhost angmarin forestorcs mordorwolfriders southronassassins durthangsorcerers ' +
-  'cavetrolls haradriminfantry morgulorcs nurncavalry morannongarrison corsairsofumbar haradriminfantry dunlendingwarriors hillmen khandeasterlings').split(' ');
-export function hostArt(scenario: GameState['scenarioId'], nation: string): string {
-  const n = Number(nation.slice(1));
-  if (scenario.endsWith('2950')) {
-    if (n === 5) return 'woodelfwarriors';
-    if (n === 22) return 'rhuneasterlings';
-    if (n === 24) return 'urukhai';
+// Share one lossless drawing between thumbnails, the large viewer and CSS backgrounds.
+const cache = new Map<string, string>();
+export function artUrl(group: string, id: string) {
+  const k = group + ':' + id;
+  const existing = cache.get(k);
+  if (existing) return existing;
+  let url: string;
+  if (group === 'ranks') {
+    const rank = id === 'commander' ? 'command' : id === 'emmissary' ? 'emissary' : id;
+    url =
+      'data:image/svg+xml;charset=utf-8,' +
+      encodeURIComponent(pixelSvg(ICONS[rank as keyof typeof ICONS] ?? ICONS.figure));
+  } else {
+    const canvas = group === 'faces' ? portrait(id) : group === 'arms' ? device(id) : illustration(group, id);
+    url = canvas.toDataURL();
   }
-  return hosts[n - 1] ?? 'menatarms';
+  if (cache.size >= 512) cache.delete(cache.keys().next().value!);
+  cache.set(k, url);
+  return url;
 }

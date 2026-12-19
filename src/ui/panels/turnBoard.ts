@@ -83,7 +83,7 @@ function fighterEl(state: GameState, f: DuelFighter, won: boolean): HTMLElement 
   return h(
     'div',
     `duel-fighter${won ? ' winner' : ' loser'}${f.killed ? ' slain' : ''}`,
-    ch ? portrait(ch, false) : h('span', 'duel-noface', icon('figure')),
+    ch ? portrait(ch, state.scenarioId, false) : h('span', 'duel-noface', icon('figure')),
     h('b', 'duel-name', f.name),
     h('span', 'duel-nation', f.nation),
     h('span', 'duel-value', icon('challenge', 'sm'), ` ${f.value}`),

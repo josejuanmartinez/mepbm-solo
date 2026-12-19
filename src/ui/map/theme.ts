@@ -1,5 +1,6 @@
 /** Map colours and display labels (UI only). */
-import type { Fortification, Hex, PcSize, Terrain } from '../../engine/types';
+import { calendar } from '../../engine/calendar';
+import { isWater, type Fortification, type GameState, type Hex, type PcSize, type Terrain } from '../../engine/types';
 
 /** Both imported maps encode Mordor's volcanic plain (3323 to 3726) as desert.
  * Choose its art independently of movement rules and terrain labels. */
@@ -26,6 +27,7 @@ export function terrainStyle(scenario: string, hex: Pick<Hex, 'col' | 'row' | 't
       break;
     case 'mountains':
       if (x === 31 && y === 7) return 'lonePeak';
+      if (x === 22 && y === 11) return 'caradhras';
       if (x >= 31 && x <= 42 && y >= 21 && y <= 27) return 'ash';
       break;
     case 'desert':
@@ -38,6 +40,36 @@ export function terrainStyle(scenario: string, hex: Pick<Hex, 'col' | 'row' | 't
   return 'plain';
 }
 export type TerrainStyle = ReturnType<typeof terrainStyle>;
+
+/** Angmar, the Witch-king's cold realm (displayed coordinates 1503 to 2307). */
+export function inAngmar(scenario: string, hex: Pick<Hex, 'col' | 'row'>): boolean {
+  if (scenario !== '1650' && scenario !== '2950') return false;
+  const x = hex.col + 1, y = hex.row + 1;
+  return x >= 15 && x <= 23 && y >= 2 && y <= 7;
+}
+
+/** The wastes north of Angmar's mountains (displayed 1501 to 3103, above the range on row 04). */
+function northOfAngmar(scenario: string, hex: Pick<Hex, 'col' | 'row'>): boolean {
+  if (scenario !== '1650' && scenario !== '2950') return false;
+  const x = hex.col + 1, y = hex.row + 1;
+  return y <= 3 && x >= 15 && x <= 31;
+}
+
+/**
+ * How hard it snows (falling flakes only, visual): 0 none, 1 light, 2 heavy, 3 Angmar's blizzard.
+ * Snow falls on mountains and over the wastes north of Angmar's mountains, except in summer
+ * (heavier in winter); Angmar is always a step heavier and Caradhras never stops.
+ */
+export function snowfall(state: Pick<GameState, 'turn' | 'scenarioId' | 'scenario'>, hex: Pick<Hex, 'col' | 'row' | 'terrain'>): 0 | 1 | 2 | 3 {
+  const style = terrainStyle(state.scenarioId, hex);
+  if (style === 'caradhras') return 2;
+  if (isWater(hex.terrain) || style === 'ash') return 0;
+  if (hex.terrain !== 'mountains' && !northOfAngmar(state.scenarioId, hex)) return 0;
+  const season = calendar(state as GameState).season;
+  if (season === 'Summer') return 0;
+  const base = season === 'Winter' ? 2 : 1;
+  return Math.min(3, base + (inAngmar(state.scenarioId, hex) ? 1 : 0)) as 1 | 2 | 3;
+}
 
 export const REGION_COLORS: Partial<Record<TerrainStyle, string>> = {
   lorien: '#e5b533', fangorn: '#37522b', mirkwood: '#234b42', rohan: '#c4ae53',
@@ -118,10 +150,15 @@ export const COLORS = {
   background: '#1a110a',
 };
 
-/** Canvas font stacks (fonts bundled via @fontsource, see main.ts). */
+/** Canvas font: monogram everywhere (src/style.css loads it). */
 export const MAP_FONTS = {
-  label: "'Clear Digits', 'Pixelify Sans', ui-monospace, monospace",
-  /** Digits stay unambiguous in a plain sans (the pixel face blurs 1/2/5/7 at map sizes). */
-  number: "Verdana, Tahoma, 'Segoe UI', sans-serif",
-  name: "'Clear Digits', 'MedievalSharp', Georgia, serif",
+  label: 'monogram, monospace',
+  number: 'monogram, monospace',
+  name: 'monogram, monospace',
 };
+/**
+ * monogram's x-height is small (5 of 12 pixels), so canvas text is scaled up to match the
+ * CSS side (font-size-adjust: ex-height 0.56). No bold: the font has none, and fake bold smears it.
+ */
+export const PIXEL_FONT_SCALE = 1;
+export const canvasFont = (px: number): string => `${Math.round(px * PIXEL_FONT_SCALE)}px ${MAP_FONTS.label}`;

@@ -1,7 +1,7 @@
+import { livingPlace } from '../pixelArt/livingPlace';
 import { hexLabel } from '../../engine/hex';
 import { RULES } from '../../engine/rules';
 import type { GameState } from '../../engine/types';
-import { nationShield } from '../heraldry';
 import { ALLIANCE_LABELS } from '../logic/nation';
 import { victoryConditionTexts } from '../logic/endgame';
 import { abilityText } from '../../engine/abilities';
@@ -16,7 +16,7 @@ import { rankChips, rankSymbol } from '../panels/widgets';
 import { TROOP_LABELS } from '../logic/nation';
 
 import profiles from '../../../data/nation-profiles.json';
-import { artUrl, hostArt, siteArt } from '../art';
+import { artUrl, hostArt, nationArt } from '../art';
 import './briefing.css';
 
 /** Two columns whose rows line up: row i holds left[i] and right[i]. */
@@ -45,7 +45,7 @@ function realmSummary(state: GameState, id: string): HTMLElement {
   const troops = TROOP_TYPES.map(t => [t, armies.reduce((sum, x) => sum + (x.troops[t]?.count ?? 0), 0)] as const).filter(([,n]) => n);
   const troopTotal = troops.reduce((sum, [,n]) => sum + n, 0);
   return h('div','realm-summary',
-    lead ? h('div','rs-leader',portrait(lead,false),h('div','rs-leader-text',h('small','','Leader'),h('strong','',lead.name),rankChips(lead))) : null,
+    lead ? h('div','rs-leader',portrait(lead,state.scenarioId,false),h('div','rs-leader-text',h('small','','Leader'),h('strong','',lead.name),rankChips(lead))) : null,
     h('div','rs-rows',
       row('Settlements', pcs.length, ...sizes.map(([z,n]) => chip(icon(PC_SIZE_ICONS[z],'sm'), n, SIZE_NAMES[z]!))),
       row('Characters', chars.length, ...classes.map(([k,n]) => chip(rankSymbol(k), n, RANK_NAMES[k] + ' (a character may hold several classes)'))),
@@ -65,9 +65,10 @@ export function briefing(state: GameState) {
   const story = (profiles[year] as Record<string,string>)[id] ?? side;
   const hero = h('div','realm-view',
     h('div','realm-era','THIRD AGE   /   ' + year),
-    h('div','realm-banner', nationShield(n.color,id,state.scenarioId),
+    h('div','realm-banner',
       h('h1','',n.name), h('span','realm-side',icon(ALLIANCE_ICON[n.alliance]),' ',ALLIANCE_LABELS[n.alliance])));
-  hero.style.backgroundImage = 'url("' + (capital ? artUrl('places',siteArt(capital)) : artUrl('hosts',hostArt(state.scenarioId,id))) + '")';
+  if (capital) hero.prepend(livingPlace(nationArt(capital,state.scenarioId,state.hexes[capital.hex]?.terrain)));
+  else hero.style.backgroundImage = 'url("' + artUrl('hosts',hostArt(state.scenarioId,id)) + '")';
   const left = h('aside','realm-cover',hero,
     h('div','realm-seat',capital ? capital.name + '  /  ' + hexLabel(capital.hex) : 'No capital'),
     realmSummary(state, id));

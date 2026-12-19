@@ -9,6 +9,7 @@ export function storyOf(e: Result): Story | undefined {
   const d=e.data, code=e.orderCode ?? '';
   if (e.combat || d?.observed || e.category==='rumour') return;
   if (Array.isArray(d?.path) && d.path.length>1) return 'journey';
+  if (d?.received && d.resource && e.category==='economy') return 'trade';
   if (d?.newSeason) return 'season';
   if (d?.sceneStage) return 'encounter';
   if (d?.pcFall) return 'capture';

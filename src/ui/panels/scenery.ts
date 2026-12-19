@@ -1,7 +1,9 @@
+import { vista } from '../pixelArt/vistas';
+import { motion } from '../logic/motion';
 import { calendar, climateAt } from '../../engine/calendar';
 import { isWater, TROOP_TYPES, type Army, type Character, type GameState, type Terrain } from '../../engine/types';
 import { armySide } from '../logic/nation';
-import { armySprite, characterSprite, drawSprite, idlePose, pcArchitecture, pcSprite, shipSprite, unitLook } from '../map/sprites';
+import { armySprite, characterSprite, drawSprite, walkFrames, orderedPose, idlePose, pcArchitecture, pcSprite, shipSprite, unitLook } from '../map/sprites';
 import { terrainArtFor } from '../map/theme';
 import type { KnownPc } from '../map/renderer';
 import { h } from './dom';
@@ -12,7 +14,7 @@ type Brush = CanvasRenderingContext2D;
 export type Painter = (ctx: Brush, seconds: number) => void;
 export const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const gold = '#ffdb76', ink = '#231828';
-const walk = ['left','pass','right','rest'] as const;
+
 
 // Keep each scene on its own clock and stop when its panel is removed.
 export function panorama(label: string, draw: Painter, still = 2.8) {
@@ -20,7 +22,7 @@ export function panorama(label: string, draw: Painter, still = 2.8) {
   canvas.className = 'story-canvas';
   canvas.setAttribute('role','img');
   canvas.setAttribute('aria-label',label);
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let frozen = motion.matches;
   let last = 0, elapsed = 0, playing = true;
   function paint(t: number) {
     ctx.save();
@@ -29,7 +31,13 @@ export function panorama(label: string, draw: Painter, still = 2.8) {
   }
   function tick(now: number) {
     if (!canvas.isConnected) return;
-    if (motion.matches) { paint(still); return; }
+    if (motion.matches) {
+      if (!frozen) paint(still);
+      frozen = true;
+      setTimeout(() => requestAnimationFrame(tick), 250);
+      return;
+    }
+    frozen = false;
     if (now-last >= 50) {
       if (playing && !document.hidden && canvas.getClientRects().length) {
         elapsed += Math.min(100,now-last);
@@ -54,10 +62,10 @@ export function setting(state: GameState, hex?: string, fallback: Terrain = 'pla
 }
 
 export function actor(ctx: Brush, state: GameState, id: string, x: number, y: number, t: number,
-  opts: { person?: Character | undefined; walk?: boolean; left?: boolean; size?: number; banner?: boolean; hood?: boolean } = {}) {
+  opts: { ordered?: boolean; person?: Character | undefined; walk?: boolean; left?: boolean; size?: number; banner?: boolean; hood?: boolean } = {}) {
   const color = state.nations[id]?.color ?? '#956139';
   const look = opts.hood ? 'shade' : unitLook(id,state.scenarioId,opts.person);
-  const pose = opts.walk ? walk[Math.floor(t*8)%4]! : idlePose(Math.floor(t*5),opts.person?.id ?? String(y));
+  const pose = opts.ordered ? orderedPose(motion.matches ? 0 : 1+Math.floor(t*4)) : opts.walk ? walkFrames[Math.floor(t*14)%walkFrames.length]! : idlePose(Math.floor(t*5),opts.person?.id ?? String(y));
   const sprite = opts.banner ? armySprite(color,armySide(state,id),look,pose) : characterSprite(color,look,pose);
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
@@ -191,14 +199,33 @@ export function settlementScene(state:GameState, pc:KnownPc, hex:string) {
     ['improve_pc','fortify_pc','build_ships'].includes(o.code) && state.characters[o.characterId]?.hex===hex);
   const season=calendar(state).season;
   const rank=['camp','village','town','major_town','city'].indexOf(pc.size);
+  const view=vista(pc.name,state.scenarioId,owner,color,pc.size,pc.fortification);
+  if(view)return panorama(pc.name+' settlement',(ctx,t)=>{
+    view.paint(ctx,t)
+    if(view.lake){
+      if(view.n===2)actor(ctx,state,owner??'',228+Math.sin(t*.6)*19,110,t,{size:21,walk:true,left:Math.cos(t*.6)<0})
+    }else if(!view.mounted){
+      const pathY=view.n===1||view.n===10?112:139
+      for(let i=0;i<3;i++){
+        const phase=t*.53+i*2.1
+        actor(ctx,state,owner??'',280+Math.sin(phase)*(view.fire?40:76),pathY+i*3,t+i,{size:24,walk:true,left:Math.cos(phase)<0})
+      }
+    }
+    if(building){for(let j=0;j<4;j++)box(ctx,'#905435',352+12*j,61,3,52);sparks(ctx,366,80,t,gold,10)}
+  }).canvas;
   const snow=season==='Winter' && ['Polar','Severe','Cold','Cool'].includes(climateAt(state,state.hexes[hex]!).name);
   return panorama(pc.name+' settlement', (ctx,t)=>{
     ctx.drawImage(base,0,0);
     if (snow) box(ctx,'#d7e1df',0,92,560,66);
     if (pc.docks) {
-      box(ctx,'#377d97',0,83,166,75);
+      for(let y=83;y<158;y++){
+        const shore=Math.round(150+Math.sin(y*.12)*7+(y-83)*.22);
+        box(ctx,'#b89557',0,y,shore+5,1);
+        box(ctx,'#377d97',0,y,shore,1);
+        box(ctx,'#a4e7e1',shore-3,y,3,1);
+      }
       for(let j=0;j<25;j++) box(ctx,'#a4e7e1',(j*37+t*12)%156,86+j*13%70,9,1);
-      drawSprite(ctx,shipSprite(color,false,true,Math.floor(t*5)%4),75+Math.sin(t*.6)*48,117,65);
+      drawSprite(ctx,shipSprite(color,false,true,Math.floor(t*5)%4),75+Math.sin(t*.6)*33,117,59);
       box(ctx,'#77462a',114,125,62,7);
     }
     for(let i=0;i<rank;i++) {
@@ -387,6 +414,7 @@ export function courtScene(state:GameState,nation:string,guest?:string,accepted?
 export function characterScene(state:GameState,c:Character) {
   const role=c.status==='captive'?'prison':c.champion?'champion':
     (['command','mage','agent','emissary'] as const).reduce((a,b)=>c.ranks[a]>=c.ranks[b]?a:b);
+  const ordered = c.nationId===state.playerNationId && state.pendingOrders.some(o=>o.characterId===c.id);
   const indoor=role==='prison'||role==='mage'||role==='emissary'||role==='agent';
   const base=indoor?hall(state,c.nationId,role==='prison'||role==='agent'):setting(state,c.hex);
   return panorama(c.name+' · '+role,(ctx,t)=>{
@@ -403,9 +431,9 @@ export function characterScene(state:GameState,c:Character) {
         box(ctx,'#fff9c1',378-w,26+y,w*2,1);
       }
     }
-    const sneaking=role==='agent', training=role==='champion';
+    const sneaking=!ordered && role==='agent', training=!ordered && role==='champion';
     const x=role==='prison'?265:sneaking?270+116*Math.sin(t*.7):245;
-    actor(ctx,state,c.nationId,x,139,t,{person:c,size:role==='command'?100:125,banner:role==='command',walk:sneaking||training,left:sneaking&&Math.cos(t*.7)<0});
+    actor(ctx,state,c.nationId,x,139,t,{ordered,person:c,size:role==='command'?100:125,banner:role==='command',walk:sneaking||training,left:sneaking&&Math.cos(t*.7)<0});
     if(role==='mage') {
       // The bookcase sits in front of the throne, turning the hall into a study.
       box(ctx,ink,323,17,99,89);

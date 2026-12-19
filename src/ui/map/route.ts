@@ -1,5 +1,7 @@
 ﻿import type { Point } from '../../engine/hex';
 
+export const REPLAY_HEX_MS = 780;
+
 /** Round the middle of a turn while leaving the hex crossings straight. */
 export function routePoint(points: Point[], step: number): Point {
   const corner = Math.round(step);

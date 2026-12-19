@@ -1,0 +1,133 @@
+﻿<!doctype html><meta charset="utf-8"><title>Errenis • Pixel portrait study</title>
+<style>body{background:#100e1b;color:#ffdd97;display:grid;place-content:center;min-height:100vh;margin:0;text-align:center;font:18px Georgia}canvas{width:min(90vw,70vh,672px);image-rendering:pixelated;box-shadow:0 0 0 2px #ad743e,0 0 0 6px #23172b,0 0 0 7px #634531}h1{font-weight:normal;letter-spacing:.18em;margin:24px 0 10px}button{background:#302137;color:inherit;border:1px solid #956f51;padding:8px 18px;font:inherit;cursor:pointer}</style>
+<canvas width="112" height="112"></canvas><h1>ERRENIS</h1><div><button id="pause">Pause</button> <button id="save">Save portrait</button></div>
+<script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
+const ink='#100d21', gold='#ecab54',light='#fff2af', skin='#e99166', shade='#ac5053', rose='#75334b', violet='#aa67ef'
+function box(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
+function oval(x,y,w,h,c){
+ for(let j=-h;j<=h;j++){let r=Math.round(w*Math.sqrt(1-j*j/(h*h)));box(x-r,y+j,2*r+1,1,c)}
+}
+function line(x,y,u,v,c,w=1){
+ const n=Math.max(Math.abs(u-x),Math.abs(v-y),1)
+ for(let i=0;i<=n;i++)box(x+(u-x)*i/n,y+(v-y)*i/n,w,w,c)
+}
+function poly(c,...p){
+ ctx.fillStyle=c
+ for(let y=0;y<112;y++){
+  const xs=[]
+  for(let i=0,j=p.length-2;i<p.length;j=i,i+=2){
+   if((p[i+1]>y)!=(p[j+1]>y))xs.push(Math.round(p[i]+(y-p[i+1])*(p[j]-p[i])/(p[j+1]-p[i+1])))
+  }
+  xs.sort((a,b)=>a-b)
+  for(let k=0;k<xs.length;k+=2)box(xs[k],y,xs[k+1]-xs[k]+1,1,c)
+ }
+}
+function gem(x,y,r){
+ for(const [s,c] of [[r+2,ink],[r+1,gold],[r,'#72247d'],[r-1,'#e248b7']])
+ poly(c,x,y-s-2,x+s,y,x,y+s+2,x-s,y)
+ line(x-1,y,x,y-r+1,'#ffecdb')
+}
+function star(x,y,r){box(x-r,y,2*r+1,1,'#bdfaff');box(x,y-r-1,1,2*r+3,'white')}
+function draw(t){
+ let seed=1402
+ const rnd=n=>Math.floor((seed=seed*16807%2147483647)/2147483647*n)
+ const pulse=Math.sin(t*3), wind=Math.round(2*Math.sin(t*2))
+ ;['#191938','#272150','#3a2a65','#573c7a','#94609a','#e78d94'].forEach((c,i)=>box(0,i*12,112,112,c))
+ for(let i=0;i<73;i++)box(rnd(112),rnd(55),1,1,i%3?'#af96d1':'#fffed4')
+ oval(86,28,21,21,'#9678b2');oval(86,28,19,19,'#ffdaa5');oval(86,28,17,17,'#fff0c1')
+ for(let i=0;i<23;i++)box(rnd(111),35+rnd(28),rnd(20),1,'#b6759b')
+ for(let i=0;i<2;i++)for(let x=0;x<112;x++){
+ const y=Math.round(60+12*i+6*Math.sin(x*.17+i)+5*Math.sin(x*.33)+rnd(4))
+ box(x,y,1,112,i?'#241939':'#543363')
+ }
+ for(let x of [3,12,95,103,109]){
+ const y=x===103?40:51+rnd(14)
+ box(x-3,y,7,32,'#251935');poly(ink,x-5,y,x,y-14,x+5,y)
+ for(let j=0;j<3;j++)box(x+1,y+3+j*5,1,2,gold)
+ }
+ // Back hair and high collar
+ oval(47,45,34,41,ink)
+ poly(ink,15,37,77,31,86,80,107,99,112,112,0,112,0,87,11,72)
+ poly('#62254f',16,81,10,57,38,76,80,55,72,83,56,95)
+ poly('#482448',31,54,62,47,63,76,74,81,48,107,23,81,33,76)
+ poly(shade,35,57,61,56,61,74,70,81,48,99,28,80,35,75)
+ poly(skin,52,68,61,61,61,76,66,79,47,94,42,83)
+ // Face planes
+ poly(rose,23,29,44,12,69,26,70,49,65,60,55,70,48,72,39,68,28,57)
+ poly(skin,31,30,51,15,68,30,69,48,64,59,55,68,48,69,37,61,32,49)
+ poly('#ffc18a',51,23,65,30,67,41,60,40,54,45,55,51,61,50,67,47,63,57,54,67,48,67,43,63,51,63,56,60,52,55,49,51,45,44,33,39,37,30)
+ poly('#ffb07d',34,48,44,48,48,52,42,57,35,54)
+ // Eyes
+ for(const [x,d] of [[44,-1],[56,1]]){
+ line(x,41,x+7*d,38,rose,2);line(x,40,x+8*d,38,ink)
+ line(x,45,x+9*d,43,shade,3)
+ if(t%5.2<4.96){
+ box(Math.min(x,x+8*d),45,9,3,'#ffedcd')
+ box(x+3*d-1,44,4,4,ink);box(x+3*d,46,2,2,'#55e4d7');box(x+3*d,45,1,1,'white')
+ line(x,45,x+10*d,43,ink,2);line(x+d,48,x+6*d,48,rose)
+ }else line(x,47,x+9*d,45,ink)
+ }
+ line(49,46,47,53,shade);line(47,54,52,54,rose);box(50,52,3,1,'#ffdc9e')
+ poly('#a02d4a',43,59,48,57,50,58,53,57,57,59,51,62,47,61)
+ line(44,59,55,59,'#581d39');box(48,60,4,1,'#ff927a')
+ line(48,65,52,65,'#ffdb98')
+ // Layered waves, highlighted along the moonlit edge
+ for(let d of [-1,1]){
+ for(let i=0;i<19;i++){
+ let prev=0
+ for(let y=6;y<94;y++){
+ const a=Math.min(1,(y-6)/31)
+ const x=Math.round(48+d*((22+i*.68)*Math.sqrt(a)+Math.sin(y*.16+i*.18)*3+Math.max(0,y-54)*.27+wind*a*a*Math.max(0,y-52)/39))
+ const c=i===18?(d>0?'#ffc478':'#b96b77'):i%5===2?'#592745':i%5===3?'#311936':ink
+ if(y>6)line(prev,y-1,x,y,c,2)
+ prev=x
+ }
+ }
+ }
+ // Diadem and earrings
+ for(let d of [-1,1]){
+ for(let j=0;j<=25;j++){
+ const y=31-Math.round(j*.43)
+ box(49+j*d,y,1,5,ink);box(49+j*d,y+1,1,2,gold)
+ if(j%5===0)box(49+j*d,y,2,2,light)
+ }
+ line(49,30,49+13*d,15,gold);line(49+13*d,15,49+12*d,23,light)
+ line(49+22*d,52,49+22*d,63,gold);gem(49+22*d,64,2)
+ }
+ gem(49,31,4);star(48,29,1)
+ // Embroidered mantle
+ for(let d of [-1,1]){
+ poly('#301e50',49,99,49+d*32,71,49+d*59,91,49+d*65,112,49,112)
+ for(let j=0;j<5;j++)line(49+d*(6+j*5),102,49+d*(30+j*4),78+j*4,'#583477',3)
+ line(49,98,49+d*32,71,ink,5);line(49,99,49+d*32,72,gold,2)
+ for(let j=0;j<7;j++)box(49+5*d*j,98-Math.round(j*4.2),2,2,light)
+ }
+ gem(49,101,6)
+ // Raised hand and floating witchlight
+ const y=70+Math.round(pulse*2)
+ oval(91,y,19,19,'#9b37ff33');oval(91,y,14,14,'#a04aff55')
+ poly(ink,77,112,76,97,70,88,69,80,74,81,82,88,91,88,104,75,108,76,105,92,98,101,99,112)
+ poly(rose,80,111,78,97,72,88,71,82,80,90,93,89,105,77,103,91,95,101,96,112)
+ poly('#e08cb7',79,91,91,89,105,77,102,85,92,95,85,97)
+ for(let j=0;j<3;j++){line(101+j*3,80+j,90+j*3,91+j,rose,2);line(101+j*3,79+j,90+j*3,90+j,'#ffb3da')}
+ line(71,82,79,91,'#ffe0f4',2)
+ box(78,103,21,9,ink);box(78,104,21,2,gold);gem(88,107,3)
+ for(let j=0;j<12;j++){
+ const a=t*1.6+j*2.4,r=11+j%6
+ box(91+Math.cos(a)*r,y+Math.sin(a)*r,2,2,j%2?violet:'#ffebff')
+ }
+ oval(91,y,9,9,'#7440cf');oval(91,y,8,8,'#ce85ff');oval(91,y,6,6,'#8defff');oval(91,y,4,4,'#f8feff')
+ star(91,y,6+Math.round(2*pulse));star(81,55+wind,2)
+}
+let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,t=0
+draw(0)
+const pause=document.querySelector('#pause')
+function label(){pause.textContent=playing?'Pause':'Play'}
+label()
+pause.onclick=()=>{playing=!playing;label()}
+setInterval(()=>{if(playing&&!document.hidden)draw(t+=.1)},100)
+document.querySelector('#save').onclick=()=>{
+ const link=document.createElement('a');link.download='errenis.png';link.href=canvas.toDataURL();link.click()
+}
+</script>

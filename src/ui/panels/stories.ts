@@ -1,3 +1,5 @@
+import { caravan, cargoOf } from '../pixelArt/caravan';
+import { motion } from '../logic/motion';
 import { isWater, FORTIFICATIONS, type Fortification, PC_SIZES, type Character, type GameState, type PcSize } from '../../engine/types';
 import { resultLine, type ResultSource } from '../logic/resultLine';
 import { playback, setPlayback, storyOf, type Playback } from '../logic/stories';
@@ -99,6 +101,35 @@ function film(state:GameState,e:ResultSource) {
   const base=kind==='diplomacy'||prison ? hall(state,target,prison) : setting(state,hex);
   return panorama(title,(ctx,t)=>{
     ctx.drawImage(base,0,0);
+    if(kind==='trade'){
+      const incoming=code==='market_buy'||d?.received===true;
+      const progress=clamp(t/2.5);
+      const retreat=failed?clamp((t-2.55)/1.4):0;
+      const distance=progress*246-retreat*138;
+      const cartX=incoming?475-distance:85+distance;
+      const merchant=incoming?82:478;
+      box(ctx,'#785431',0,134,560,12);
+      box(ctx,'#c89552',0,134,560,2);
+      actor(ctx,state,id,merchant,134,t,{person:c,left:!incoming,size:94});
+      ctx.save();
+      ctx.translate(Math.round(cartX),134);
+      ctx.scale(2.35,2.35);
+      caravan(ctx,distance/2.35,cargoOf(d?.resource),incoming!==!!retreat);
+      ctx.restore();
+      if(progress===1&&!failed){
+        const hue=d?.gold?'#ffd960':'#8cfff3';
+        sparks(ctx,merchant,68,t,hue,21);
+        if(d?.gold)for(let i=0;i<5;i++){
+          const f=clamp((t-2.5-i*.1)/.85);
+          if(f<=0||f>=1)continue;
+          const x=merchant+(cartX-merchant)*f,y=78-35*Math.sin(f*Math.PI);
+          box(ctx,'#a86118',x-4,y-4,9,10);
+          box(ctx,gold,x-3,y-4,7,8);
+          box(ctx,'#fff7b2',x-2,y-3,2,4);
+        }
+      }
+      return;
+    }
     const u=clamp(t/1.55), v=clamp((t-1.68)/1.32);
     const x=64+u*191-(failed?150*v:0);
     const moving=u<1||(failed&&v>0&&v<1);
@@ -233,7 +264,7 @@ function film(state:GameState,e:ResultSource) {
       return;
     }
     hero();
-    if(kind==='treasure'||kind==='trade') {
+    if(kind==='treasure') {
       chest(ctx,340,132,u===1&&!failed);
       if(u===1&&!failed) {
         box(ctx,'#56eacf',333,102-35*v,14,14);
@@ -250,6 +281,42 @@ function film(state:GameState,e:ResultSource) {
       }
     }
   }).canvas;
+}
+
+export function animationPanel(state: GameState) {
+  const selector=h('select','input');
+  selector.add(new Option('Use device setting','system'));
+  selector.add(new Option('On','on'));
+  selector.add(new Option('Reduced','off'));
+  selector.value=motion.mode;
+  const status=h('small','');
+  function update() {
+    status.textContent=motion.matches ? 'Reduced motion is active. Choose On to animate the map and scenes.' : 'Map and scene animations are on.';
+  }
+  selector.onchange=()=>{ motion.set(selector.value); update(); };
+  update();
+  const person=Object.values(state.characters).find(c=>c.nationId===state.playerNationId);
+  const stage=h('div','');
+  const choices=h('div','preview-choices');
+  const examples: [string, Partial<ResultSource>][]=[
+    ['Spellcasting',{orderCode:'cast_spell'}],
+    ['Dragon',{data:{sceneStage:'dragon',sceneTitle:'Dragon'}}],
+    ['Treasure',{data:{find:'artifact'}}],
+    ['Siege',{data:{pcFall:true}}],
+    ['Caravan',{orderCode:'nation_sell',data:{resource:'timber',gold:500}}],
+  ];
+  for(const [label,event] of examples) {
+    const show=()=>{
+      const scene=film(state,{text:label,characterId:person?.id,hexes:person?[person.hex]:[],...event});
+      stage.replaceChildren(scene);
+      for(const child of choices.children) child.classList.toggle('primary',child===choice);
+    };
+    const choice=button(label,'btn',show);
+    choices.append(choice);
+    if(!stage.childElementCount) show();
+  }
+  return h('div','atlas-settings',h('h3','','Scene previews'),stage,choices,
+    h('label','playback-options',h('strong','','Motion'),selector,status),playbackOptions());
 }
 
 export function playbackOptions() {

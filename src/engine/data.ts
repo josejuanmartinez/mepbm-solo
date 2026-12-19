@@ -15,7 +15,7 @@ import spellsJson from '../../data/spells.json';
 import { RULES } from './rules';
 import type { Alliance, Catalogs, Character, CommittedAlliance, GameState, NationId, RulesConfig, ScenarioBundle, ScenarioId } from './types';
 import { pickLeaderId } from './leaders';
-import { buildGameState, mergedNames, missingNameWarnings, ScenarioDataError, validateScenarioBundle } from './worldData';
+import { DEFAULT_TERRAIN_LEGEND, buildGameState, mergedNames, missingNameWarnings, ScenarioDataError, validateScenarioBundle } from './worldData';
 
 export { ScenarioDataError } from './worldData';
 
@@ -141,6 +141,18 @@ export function scenarioLeader(scenarioId: ScenarioId, nationId: NationId): Char
     id: d.id, name: names.characters?.[d.id] || d.id, nationId: d.nationId, hex: d.hex, ranks: { ...d.ranks },
     health: d.health ?? 100, stealth: d.stealth ?? 0, challenge: d.challenge ?? 0, artifacts: [...(d.artifacts ?? [])],
     spells: [...(d.spells ?? [])], status: d.status ?? 'active', champion: d.champion ?? false, createdTurn: 0,
+  };
+}
+
+export function scenarioCapital(scenarioId: ScenarioId, nationId: NationId) {
+  const bundle = SCENARIOS[scenarioId];
+  const pc = bundle?.map.pcs.find(p => p.capital && p.nationId === nationId);
+  if (!bundle || !pc) return;
+  const [col, row] = pc.hex.split(',').map(Number);
+  const symbol = bundle.map.terrain[row!]![col!]!;
+  return {
+    ...pc, name: bundle.names.pcs?.[pc.id] ?? pc.id,
+    terrain: (bundle.map.legend ?? DEFAULT_TERRAIN_LEGEND)[symbol],
   };
 }
 

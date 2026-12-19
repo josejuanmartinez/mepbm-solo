@@ -22,7 +22,7 @@
 import { darkBenefits } from '../balance';
 import { hasAbility } from '../abilities';
 import { isWater } from '../types';
-import { armyCharacters, armyFoodNeed, commandedArmy, estimateTroops, prospectiveArmy } from '../army';
+import { armyCharacters, armyFoodNeed, commandedArmy, disbandsArmy, estimateTroops, prospectiveArmy, SCRATCH_DISBANDED } from '../army';
 import { detachCharacter } from '../combat';
 import { edgeBetween, hexLabel, parseHexId } from '../hex';
 import { blocksMovement, characterRoute, fortificationStops, planArmyMove, relationToward } from '../movement';
@@ -170,6 +170,17 @@ function armyRequest(order: Order): { destination?: HexId; path?: HexId[]; force
   return { ...(path ? { path } : {}), ...(dest ? { destination: dest } : {}), forced: order.code === 'force_march' || order.params.forcedMarch === true };
 }
 
+/** A commander whose army is disbanded this turn (planned, or done in the recruitment phase). */
+function alone(state: GameState, character: Character, scratch?: Record<string, unknown>): boolean {
+  if (scratch) return ((scratch[SCRATCH_DISBANDED] as string[] | undefined) ?? []).includes(character.id) && !character.armyId;
+  return disbandsArmy(state, character);
+}
+/** The same journey as a Move Character order (to the path's end or the destination). */
+function asCharacterMove(order: Order): Order {
+  const path = strList(order.params.path);
+  return { ...order, code: 'move_character', params: { destination: path?.at(-1) ?? str(order.params.destination) } };
+}
+
 const moveArmy: OrderDefinition = {
   code: 'move_army',
   phase: 'movement',
@@ -182,7 +193,10 @@ const moveArmy: OrderDefinition = {
     { name: 'path', type: 'hexPath', optional: true, label: 'Path' },
     { name: 'forcedMarch', type: 'boolean', optional: true, label: 'Forced march' },
   ],
-  validate({ state, rules, character, turn }, order) {
+  validate(ctx, order) {
+    const { state, rules, character, turn } = ctx;
+    // The army is disbanded (or emptied) before movement: the commander travels alone.
+    if (alone(state, character, turn?.scratch)) return moveCharacter.validate!(ctx, asCharacterMove(order));
     // Planning (UI): an army the character takes over or hires earlier this turn counts.
     const army = turn ? commandedArmy(state, character) : prospectiveArmy(state, character);
     if (!army) return [`${character.name} does not command an army`];
@@ -196,6 +210,7 @@ const moveArmy: OrderDefinition = {
     return [];
   },
   execute(ctx, order) {
+    if (alone(ctx.state, ctx.character, ctx.scratch)) return moveCharacter.execute(ctx, asCharacterMove(order));
     const army = commandedArmy(ctx.state, ctx.character)!;
     const held = (ctx.scratch['combat.held'] as Record<string, string> | undefined)?.[army.id];
     if (held) return { success: false, text: `${army.name} stays at ${hexLabel(held)} to support the attack there.`, armyId: army.id, hexes: [held] };

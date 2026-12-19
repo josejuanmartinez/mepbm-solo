@@ -43,6 +43,7 @@ function row(label: string, value: Node | string): HTMLElement {
 }
 
 export interface HexInfoOptions {
+  inspection?: boolean;
   state: GameState;
   viewer: NationId;
   visible: HexSet;
@@ -64,12 +65,12 @@ export function appendFeatures(container: HTMLElement, hex: Hex): void {
   }
 }
 
-export function settlementHeading(known: KnownPc, hex?: HexId): HTMLElement {
+export function settlementHeading(state: GameState, known: KnownPc, hex?: HexId, picture = true): HTMLElement {
   const fortIcon = FORT_ICONS[known.fortification];
   const tags = h('span', 'pc-tags',
     h('span', 'pc-tag', icon(PC_SIZE_ICONS[known.size]), PC_SIZE_LABELS[known.size]),
     ...(fortIcon ? [h('span', 'pc-tag', icon(fortIcon), FORT_LABELS[known.fortification])] : []));
-  const title = h('div', 'pc-name', settlement(known, hex), h('span', 'pc-caption', known.name), tags);
+  const title = h('div', 'pc-name', picture ? settlement(state, known, hex) : null, h('span', 'pc-caption', known.name), tags);
   if (known.capital) title.append(h('span', 'badge capital', 'Capital'));
   if (known.hidden) title.append(h('span', 'badge', 'Hidden'));
   if (!known.live) title.append(h('span', 'badge', 'Last known'));
@@ -112,7 +113,8 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
     const live = hex.pcId ? state.pcs[hex.pcId] : undefined;
     const own = live?.nationId === viewer;
     const sec = h('section', 'info-sec', h('h3', '', 'Population centre'));
-    const title = settlementHeading(known, hex.id);
+    const title = settlementHeading(state, known, hex.id, !o.inspection);
+    if (o.inspection) sec.classList.add('pc-overview');
     sec.append(title, row('Owner', known.ownerKnown ? pcOwnerTag(state, known.nationId) : 'Unknown owner'));
     const home = own && live && known.live && isPcVisible(live, viewer, visible) ? live : undefined;
     const saved = state.intel[viewer]?.[hex.id]?.pc;
@@ -171,7 +173,7 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
   if (chars.length) {
     const sec = h('section', 'info-sec', h('h3', '', `Characters (${chars.length})`));
     for (const c of chars) {
-      const item = h('div', 'unit', h('div', 'unit-name', portrait(c), c.name, c.champion ? h('span', 'badge', 'Champion') : null));
+      const item = h('div', 'unit', h('div', 'unit-name', portrait(c, state.scenarioId), c.name, c.champion ? h('span', 'badge', 'Champion') : null));
       item.append(h('div', 'unit-sub', nationTag(state, c.nationId), c.status !== 'active' ? ` · ${c.status}` : ''));
       item.append(h('div', 'unit-sub', rankChips(c), c.nationId === viewer ? statChips(c) : null, healthBar(c.health)));
       sec.append(item);
@@ -206,7 +208,7 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
       const row = h('div', 'ally-plan-row');
       if (army) row.append(h('div', 'ally-host', armyPortrait(state, army),
         h('div', 'ally-who-info', h('span', 'muted small', `${Object.values(army.troops).reduce((t, x) => t + (x?.count ?? 0), 0)} troops`), troopChips(army))));
-      if (c) row.append(h('div', 'ally-who', portrait(c), h('div', 'ally-who-info', h('div', 'ally-who-line', h('span', 'unit-name', c.name), healthBar(c.health)), rankChips(c, state))));
+      if (c) row.append(h('div', 'ally-who', portrait(c, state.scenarioId), h('div', 'ally-who-info', h('div', 'ally-who-line', h('span', 'unit-name', c.name), healthBar(c.health)), rankChips(c, state))));
       if (row.childElementCount) body.append(row);
       if (m.destination) body.append(h('div', 'unit-sub muted', `Ordered to ${hexLabel(m.destination)}: arrives a later turn`));
       grid.append(card);
@@ -214,5 +216,15 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
     container.append(sec);
   }
 
+  if (o.inspection && known) {
+    const overview = container.querySelector<HTMLElement>('.pc-overview')!;
+    const head = container.querySelector<HTMLElement>('.hex-head')!;
+    const details = h('div', 'pc-surroundings');
+    for (const child of Array.from(container.children)) {
+      if (child !== head && child !== overview) details.append(child);
+    }
+    container.replaceChildren(head, overview);
+    if (details.childElementCount) container.append(details);
+  }
   if (!known && !armies.length && !chars.length && !sightings.length && !o.allyMarks?.length) container.append(h('p', 'muted', seen ? 'Nothing of note here.' : 'No information.'));
 }

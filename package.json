@@ -13,8 +13,6 @@
     "smoke:dist": "npm run build && node scripts/smoke-dist.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "generate-world": "tsx scripts/generate-world.ts",
-    "pixel-art": "tsx scripts/compile-pixels.ts",
-    "import-art": "tsx scripts/import-art.ts",
     "import-campaigns": "tsx scripts/import-campaigns.ts",
     "import-joverseer": "tsx scripts/import-joverseer.ts",
     "simulate": "tsx scripts/simulate.ts"

@@ -21,11 +21,17 @@ try {
   await page.goto(url);
   await page.locator('.valley').waitFor();
   await page.getByText('New Campaign', { exact: true }).click();
+  await page.locator('.tome').filter({ hasText: '1650' }).first().click();
   await page.locator('.shield-card').last().scrollIntoViewIfNeeded();
   for (const year of [1650, 2950]) {
-    await page.goto(url + '?scenario=joverseer-' + year + '&nation=n01&seed=42');
+    await page.goto(url + '?scenario=' + year + '&nation=n01&seed=42');
     await page.locator('.ready-meter i').first().waitFor();
-    await page.locator('.pc-logo').waitFor();
+    await page.locator('.pc-logo').first().waitFor();
+    for (const selector of ['.cycle-portrait img', '.settlement img', '.pc-logo']) {
+      const img = page.locator(selector).first();
+      await img.evaluate(el => el.decode());
+      assert.match(await img.getAttribute('src'), /^data:image\//);
+    }
     await page.waitForLoadState('networkidle');
     assert.ok(await page.locator('.topbar').innerText().then(text => text.includes(String(year))));
     await page.locator('.inspect-location').click();

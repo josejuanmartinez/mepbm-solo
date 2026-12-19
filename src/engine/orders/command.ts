@@ -28,6 +28,7 @@ import {
   nextArmyIdentity,
   removeTroops,
   troopArmyName,
+  SCRATCH_DISBANDED,
 } from '../army';
 import { desert, goldShort, pcUnderSiege, spendableGold } from '../economy';
 import { ability, costPercent, hasAbility, recruitTrainingFloor } from '../abilities';
@@ -46,6 +47,7 @@ import {
   type RulesConfig,
   type TroopType,
   resourceName,
+  isWater,
 } from '../types';
 import type { EngineModule, OrderDefinition, OrderValidationContext, TurnContext } from './registry';
 
@@ -108,6 +110,35 @@ function needArmy(ctx: OrderValidationContext, atOwnPc: boolean): { army?: Army;
   if (!pc) return { army, errors: [`${army.name} is not at an own population center`] };
   return { army, pc, errors: [] };
 }
+
+/** Commanders whose army was disbanded or dissolved this turn: their Move Army runs as a character move. */
+function noteDisbanded(ctx: TurnContext, commanderId: string): void {
+  ((ctx.scratch[SCRATCH_DISBANDED] as string[] | undefined) ?? (ctx.scratch[SCRATCH_DISBANDED] = [] as string[]) as string[]).push(commanderId);
+}
+
+/** 775: a character with command skill commanding or travelling with an army disbands it; the baggage train is lost. */
+const disbandArmy: OrderDefinition = {
+  code: 'disband_army',
+  phase: 'recruitment',
+  priority: 20,
+  name: 'Disband Army',
+  description: 'Disband the army or navy this character commands or travels with (needs command skill). Everything in its baggage train, food included, is lost. Not at sea. Its characters then move on their own.',
+  params: [],
+  validate({ state, character }) {
+    const army = character.armyId ? state.armies[character.armyId] : undefined;
+    if (!army) return [`${character.name} is not with an army`];
+    if (character.ranks.command <= 0) return [`${character.name} has no command skill`];
+    if (isWater(state.hexes[army.hex]?.terrain)) return [`${army.name} is at sea`];
+    return [];
+  },
+  execute(ctx) {
+    const army = ctx.state.armies[ctx.character.armyId ?? '']!;
+    noteDisbanded(ctx, army.commanderId);
+    for (const c of armyCharacters(ctx.state, army.id)) delete c.armyId;
+    delete ctx.state.armies[army.id];
+    return { success: true, text: `disbanded ${army.name}; its baggage train is lost.`, armyId: army.id, hexes: [army.hex] };
+  },
+};
 
 const scratchNum = (ctx: TurnContext | undefined, key: string): number => (ctx?.scratch[key] as number | undefined) ?? 0;
 const RECRUITED = (pcId: string): string => `command.recruited.${pcId}`;
@@ -559,6 +590,7 @@ export function dissolveEmptyArmies(ctx: TurnContext): void {
   for (const id of Object.keys(state.armies).sort()) {
     const a = state.armies[id]!;
     if (armyTroopCount(a) > 0 || (a.navy && a.navy.warships + a.navy.transports > 0)) continue;
+    noteDisbanded(ctx, a.commanderId);
     for (const c of armyCharacters(state, id)) delete c.armyId;
     const home = pcAt(state, a.hex);
     if (a.food > 0 && home?.nationId === a.nationId) addStores(state, home, { food: a.food });
@@ -641,7 +673,7 @@ export function runArmySupply(ctx: TurnContext): void {
 
 export const commandModule: EngineModule = {
   id: 'command',
-  orders: [createArmy, transferCommand, recruit, trainTroops, equipTroops, buildShips, transferTroops, disbandTroops, pickUpFood, dropFood],
+  orders: [createArmy, transferCommand, recruit, trainTroops, equipTroops, buildShips, transferTroops, disbandTroops, disbandArmy, pickUpFood, dropFood],
   phaseHandlers: [
     { id: 'command.cleanup', phase: 'recruitment', stage: 'after', priority: 0, run: dissolveEmptyArmies },
     { id: 'command.supply', phase: 'economy', stage: 'after', priority: 10, run: runArmySupply },

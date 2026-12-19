@@ -54,7 +54,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { action: 'tabArmies', keys: '3', description: 'Armies tab', match: plain('3') },
   { action: 'tabIntel', keys: '4', description: 'Intel tab', match: plain('4') },
   { action: 'save', keys: 'Ctrl+S', description: 'Save / load menu', match: (e) => !!(e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's' },
-  { action: 'close', keys: 'Esc', description: 'Close dialog / cancel hex picking', match: plain('Escape') },
+  { action: 'close', keys: 'Esc', description: 'Close dialog / cancel hex picking, else open the menu', match: plain('Escape') },
 ];
 
 export const MAP_SHORTCUTS: readonly { keys: string; description: string }[] = [

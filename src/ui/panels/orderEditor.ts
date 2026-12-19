@@ -1,3 +1,4 @@
+import { characterScene } from './scenery';
 import { glyphLine } from './resultLine';
 import type { DestinationPreview } from '../map/MapView';
 import { magicPills } from './magicPills';
@@ -9,7 +10,7 @@ import { armyPortrait, portrait } from './portraits';
  * generated from the registry's param schema (map picking for hexes/paths,
  * dropdowns for entities), live validation and a movement route preview.
  */
-import { commandedArmy } from '../../engine/army';
+import { commandedArmy, disbandsArmy } from '../../engine/army';
 import { bestRecruit, maxRecruit, recruitableAt } from '../../engine/orders/command';
 import { pcProduction, spendableGold } from '../../engine/economy';
 import { buyCost, sellProceeds } from '../../engine/market';
@@ -120,7 +121,7 @@ export class OrderEditor {
       return panel;
     }
     const owner = pc.ownerKnown ? pcOwnerTag(state, pc.nationId) : 'Unknown owner';
-    body.append(settlementHeading(pc, c.hex), h('div', 'location-owner', owner, terrain));
+    body.append(settlementHeading(state, pc, c.hex), h('div', 'location-owner', owner, terrain));
     const out = h('div', 'loc-summary');
     const chip = (...parts: (string | Node)[]) => out.append(h('span', 'loc-chip', ...parts));
     const live = hex.pcId ? state.pcs[hex.pcId] : undefined;
@@ -186,7 +187,8 @@ export class OrderEditor {
     const head = h(
         'div',
         'oe-head',
-        h('div', 'cycle-portrait', portrait(c)),
+        h('div', 'cycle-portrait', portrait(c, state.scenarioId)),
+        characterScene(state, c),
         h('div', 'oe-name', c.name, c.champion ? h('span', 'badge champion', 'Champion') : null, c.status !== 'active' ? h('span', 'badge', c.status) : null),
         h('div', 'oe-sub', ranks, healthBar(c.health)),
         this.attachmentLine(c),
@@ -268,7 +270,8 @@ export class OrderEditor {
     const { state, rules, registry } = this.ui;
     const bar = h('div', 'quick-orders');
     // Shortcut: armies get Move Army only, characters Move Character only (other moves stay in the dropdown).
-    const army = commandedArmy(state, c);
+    // A commander disbanding the army this turn moves alone.
+    const army = disbandsArmy(state, c) ? undefined : commandedArmy(state, c);
     const commands = !!army;
     const company = c.companyLeaderId === c.id || mine.some(o => o.code === 'create_company');
     const move = army ? 'move_army' : company ? 'move_company' : 'move_character';
@@ -1034,7 +1037,7 @@ export class OrderEditor {
       c.hex === from && c.nationId === state.playerNationId && canAct(c) && (!banner || commandedArmy(state, c)));
     const c = here.find(c => c.id === this.characterId) ?? here.find(c => commandedArmy(state, c)) ?? here[0];
     if (!c) return null;
-    const army = commandedArmy(state, c);
+    const army = disbandsArmy(state, c) ? undefined : commandedArmy(state, c);
     const code = army ? 'move_army' : 'move_character';
     const label = (army ? 'Move Army' : 'Move Character') + ' | ' + c.name;
     const mine = characterOrders(state.pendingOrders, c.id);

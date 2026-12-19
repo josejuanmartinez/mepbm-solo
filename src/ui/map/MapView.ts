@@ -23,8 +23,8 @@ import {
 import { buildMinimapImage, drawMinimap } from './minimap';
 import { minimapToWorld, minimapTransform, type MinimapTransform } from './minimapMath';
 import { hasWarships, armySide } from '../logic/nation';
-import { shipSprite, armySprite, characterSprite, drawSprite, unitLook } from './sprites';
-import { routePoint } from './route';
+import { walkFrames, walkIndex, shipSprite, armySprite, characterSprite, drawSprite, unitLook } from './sprites';
+import { REPLAY_HEX_MS, routePoint } from './route';
 import { MapEffects } from './MapEffects';
 import { pickHex } from './picking';
 import { DEFAULT_LAYERS, knownPcAt, renderMap, type LayerFlags, type Scene } from './renderer';
@@ -413,7 +413,7 @@ export class MapView {
       scene.marching = null;
       this.requestRedraw();
     }
-    if (!scene || hexes.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!scene || hexes.length < 2 || this.effects.motion.matches) return;
     // One standard per army: hide the static banner on the route while the sprite marches.
     const done = (): void => {
       canvas.hidden = true;
@@ -440,7 +440,7 @@ export class MapView {
     const end = points.length - 1;
     let arrived = false;
     const warship = army && (opts.warship ?? hasWarships(Object.values(scene.state.armies).find(a => a.commanderId === actor)));
-    const frames = (['left', 'pass', 'right', 'rest'] as const).map(pose => {
+    const frames = ([...walkFrames, 'rest'] as const).map(pose => {
       const mover = army ? armySprite(color, armySide(scene.state, nation), look, pose) : characterSprite(color, look, pose);
       const sprite = document.createElement('canvas');
       sprite.width = sprite.height = 96;
@@ -458,7 +458,7 @@ export class MapView {
     });
     const tick = (now: number): void => {
       if (this.effects.motion.matches) { done(); return; }
-      const step = Math.max(0, now - start) / ((follow ? 390 : 510) / speed);
+      const step = Math.max(0, now - start) / ((follow ? REPLAY_HEX_MS : 920) / speed);
       const t = Math.min(end, step);
       const i = Math.min(end - 1, Math.floor(t));
       const a = points[i]!, b = points[i + 1]!;
@@ -473,7 +473,7 @@ export class MapView {
         this.effects.burst(points[end]!, 'gold');
         arrived = true;
       }
-      if (step > end + (follow ? 1.8 : .9)) { done(); return; }
+      if (step > end + .55) { done(); return; }
       // Leave a short wake on water or dust on land. Stop emitting at arrival.
       const water = isWater(scene.state.hexes[hexes[i + (t - i < .5 ? 0 : 1)]!]!.terrain);
       ctx.clearRect(0, 0, 96, 96);
@@ -490,8 +490,7 @@ export class MapView {
       }
       ctx.globalAlpha = 1;
       ctx.shadowBlur = 6;
-      const phase = Math.floor(t * 4) % 4;
-      const frame = arrived || step === 0 || water ? 3 : phase === 3 ? 1 : phase;
+      const frame = arrived || step === 0 ? walkFrames.length : walkIndex(t);
       if (water) {
         const vessel = shipSprite(color, warship, army, Math.floor(now / 170) % 4);
         if (b.x < a.x) {
@@ -501,9 +500,11 @@ export class MapView {
         drawSprite(ctx, vessel, 48, 77, 58);
         ctx.resetTransform();
       } else {
+        if (b.x < a.x) { ctx.translate(96,0); ctx.scale(-1,1); }
         ctx.drawImage(frames[frame]!, 0, 0);
+        ctx.resetTransform();
       }
-      canvas.style.opacity = String(Math.min(1, step * 6, ((follow ? 1.8 : .9) + end - step) * 3));
+      canvas.style.opacity = '1';
       const size = Math.min(106, Math.max(36, this.cam.zoom * 1.8));
       canvas.hidden = x < 0 || y < 0 || x > this.vp.width || y > this.vp.height;
       canvas.style.width = `${size}px`;
@@ -790,10 +791,10 @@ export class MapView {
     const scene = preview ? { ...this.scene, liveRoute: true, highlightPath: preview.path ?? [], marchCosts: preview.costs ?? [], forcedFrom: preview.forcedFrom } : this.scene;
     clearTimeout(this.terrainTimer);
     const tick = this.cam.zoom >= 34 && !this.effects.motion.matches ? 1 + Math.floor(performance.now() / 250) : 0;
-    const { token, terrain, banners, animated } = renderMap(this.ctx, scene, this.cam, this.vp, this.dpr, tick);
+    const { token, terrain, banners, countBounds, marquees, animated } = renderMap(this.ctx, scene, this.cam, this.vp, this.dpr, tick);
     if (animated) this.terrainTimer = window.setTimeout(() => this.requestRedraw(), Math.max(16, tick * 250 - performance.now()));
     this.banners = banners;
-    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers);
+    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers, countBounds, marquees);
     // Animate only a transparent copy of the focused sprite, never the whole map.
     this.pulse.hidden = !token;
     if (token) {

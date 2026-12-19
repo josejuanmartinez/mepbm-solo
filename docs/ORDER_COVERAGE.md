@@ -122,7 +122,7 @@ Compared with chapter L of [rulebook 1.93](../rulebook-1-93.pdf). The book lists
 | 760 | Leave Company | `leave_company` |
 | 765 | Split Army | No separate order |
 | 770 | Hire Army | `create_army` |
-| 775 | Disband Army | No separate order |
+| 775 | Disband Army | `disband_army` |
 | 780 | Transfer Command | `transfer_command` |
 | 785 | Join Army | `join_army` |
 | 790 | Leave Army | `leave_army` |

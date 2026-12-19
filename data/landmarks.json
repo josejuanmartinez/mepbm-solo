@@ -1,0 +1,205 @@
+{
+  "_comment": "Purely visual map landmarks (no gameplay effect). hexes use Joverseer labels XXYY; scenarios limits a landmark to those campaigns (all when absent).",
+  "landmarks": [
+    {
+      "kind": "argonath",
+      "name": "The Argonath",
+      "hexes": [
+        "2619"
+      ]
+    },
+    {
+      "kind": "carrock",
+      "name": "The Carrock",
+      "hexes": [
+        "2609"
+      ]
+    },
+    {
+      "kind": "eyrie",
+      "name": "The Eagles' Eyrie",
+      "hexes": [
+        "2408"
+      ]
+    },
+    {
+      "kind": "pathOfDead",
+      "name": "The Paths of the Dead",
+      "hexes": [
+        "2322"
+      ]
+    },
+    {
+      "kind": "erech",
+      "name": "The Stone of Erech",
+      "hexes": [
+        "2224"
+      ]
+    },
+    {
+      "kind": "webs",
+      "name": "Webs of Southern Mirkwood",
+      "hexes": [
+        "2814",
+        "3015"
+      ]
+    },
+    {
+      "kind": "ruinsTharbad",
+      "name": "Ruins of Tharbad",
+      "hexes": [
+        "1614"
+      ],
+      "scenarios": [
+        "2950"
+      ]
+    },
+    {
+      "kind": "hobbiton",
+      "name": "Hobbiton",
+      "hexes": [
+        "1210"
+      ]
+    },
+    {
+      "kind": "rhosgobel",
+      "name": "Rhosgobel",
+      "hexes": [
+        "2812"
+      ]
+    },
+    {
+      "kind": "beorn",
+      "name": "Beorn's House",
+      "hexes": [
+        "2610"
+      ]
+    },
+    {
+      "kind": "deadFaces",
+      "name": "The Dead Marshes",
+      "hexes": [
+        "2820",
+        "2920"
+      ]
+    },
+    {
+      "kind": "barrows",
+      "name": "The Barrow-downs",
+      "hexes": [
+        "1411"
+      ]
+    },
+    {
+      "kind": "elvenShips",
+      "name": "Elven ships",
+      "hexes": [
+        "0609",
+        "0410"
+      ]
+    },
+    {
+      "kind": "ruinsFornost",
+      "name": "Ruins of Fornost",
+      "hexes": [
+        "1407"
+      ],
+      "scenarios": [
+        "2950"
+      ]
+    },
+    {
+      "kind": "ruinsAnnuminas",
+      "name": "Ruins of Annúminas",
+      "hexes": [
+        "1108"
+      ]
+    },
+    {
+      "kind": "ruinsMoria",
+      "name": "Ruins of Khazad-dûm",
+      "hexes": [
+        "2212"
+      ],
+      "scenarios": [
+        "2950"
+      ]
+    },
+    {
+      "kind": "mumakil",
+      "name": "Mûmakil of Harad",
+      "hexes": [
+        "2936",
+        "3236"
+      ]
+    },
+    {
+      "kind": "caravan",
+      "name": "Caravans of Khand",
+      "hexes": [
+        "4329",
+        "4131"
+      ]
+    },
+    {
+      "kind": "chariot",
+      "name": "Chariots of Rhûn",
+      "hexes": [
+        "3818",
+        "4219"
+      ]
+    },
+    {
+      "kind": "amonSul",
+      "name": "Amon Sûl (Weathertop)",
+      "hexes": [
+        "1609"
+      ]
+    },
+    {
+      "kind": "trollCave",
+      "name": "Troll caverns of the Trollshaws",
+      "hexes": [
+        "2109"
+      ]
+    },
+    {
+      "kind": "whiteTowers",
+      "name": "The White Towers of Elostirion",
+      "hexes": [
+        "0810"
+      ]
+    },
+    {
+      "kind": "ruinsEregion",
+      "name": "Ruins of Eregion",
+      "hexes": [
+        "2013"
+      ]
+    },
+    {
+      "kind": "lake",
+      "name": "The pool before the West-gate",
+      "hexes": [
+        "2112"
+      ]
+    },
+    {
+      "kind": "lake",
+      "name": "Kheled-zâram (Mirrormere)",
+      "hexes": [
+        "2312"
+      ]
+    },
+    {
+      "kind": "ruinsErebor",
+      "name": "Ruins of Erebor",
+      "hexes": [
+        "3107"
+      ],
+      "scenarios": [
+        "2950"
+      ]
+    }
+  ]
+}

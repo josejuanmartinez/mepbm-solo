@@ -4,12 +4,13 @@ import { armySide, hasWarships } from '../logic/nation';
 import { isArmyMove, isMovementOrder, previewRoute } from '../logic/orders';
 import { HEX_SIZE, worldToScreen, type Camera, type Viewport } from './camera';
 import { routePoint } from './route';
-import { armySprite, characterSprite, drawSprite, shipSprite, unitLook } from './sprites';
+import { walkFrames, walkIndex, armySprite, characterSprite, drawSprite, shipSprite, unitLook } from './sprites';
 
 type Paint = (ctx: CanvasRenderingContext2D, cam: Camera, vp: Viewport, elapsed: number) => void;
 
 // Separate from replay movement. Rebuilding the order list preserves unchanged clocks.
 export class OrderEffects {
+  get active() { return this.loops.size > 0; }
   private loops = new Map<string, { start: number; paint: Paint }>();
 
   sync(state: GameState, rules: RulesConfig) {
@@ -34,15 +35,15 @@ export class OrderEffects {
         const side = armySide(state, c.nationId);
         const war = army && hasWarships(c.armyId ? state.armies[c.armyId] : undefined);
         next.set(key, { start, paint(ctx, cam, vp, ms) {
-          const step = (ms / 510) % (end + 1.65);
-          if (step > end + .68) return;
-          const p = worldToScreen(cam, vp, routePoint(points, Math.min(step, end)));
-          const scale = Math.min(54, cam.zoom * 1.25);
+          const step = Math.min(end,(ms / 1150) % (end + .42));
+          const i = Math.min(end - 1,Math.floor(step));
+          const p = worldToScreen(cam, vp, routePoint(points, step));
+          const scale = Math.min(80, cam.zoom * 1.3);
           const water = isWater(path[Math.min(end, Math.round(step))]!.terrain);
-          const pose = (['left','pass','right','rest'] as const)[Math.floor(ms / 120) % 4]!;
+          const pose = step === end ? 'rest' : walkFrames[walkIndex(step)]!;
           const sprite = water ? shipSprite(color, war, army, Math.floor(ms / 170) % 4)
             : army ? armySprite(color, side, look, pose) : characterSprite(color, look, pose);
-          ctx.globalAlpha = .9 * Math.min(1, step * 5, (end + .68 - step) * 2);
+          ctx.globalAlpha = 1;
           ctx.fillStyle = water ? '#cdfaff' : '#ffda76';
           for (let j = 1; j <= 6; j++) {
             const t = step - j * .08;
@@ -50,7 +51,11 @@ export class OrderEffects {
             const q = worldToScreen(cam, vp, routePoint(points, t));
             ctx.fillRect(Math.round(q.x), Math.round(q.y + Math.sin(j * 7 + ms / 200) * 3), 2, 2);
           }
-          drawSprite(ctx, sprite, Math.round(p.x), Math.round(p.y), scale);
+          ctx.save();
+          ctx.translate(Math.round(p.x),Math.round(p.y));
+          if(points[i+1]!.x < points[i]!.x)ctx.scale(-1,1);
+          drawSprite(ctx, sprite, 0, 0, scale);
+          ctx.restore();
         }});
         continue;
       }

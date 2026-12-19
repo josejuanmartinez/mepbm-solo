@@ -1,4 +1,5 @@
 /* Digits (and + - % . , / ×) come from a plain face: the pixel and medieval faces blur 1/2/5/7/8. */
+@font-face { font-family: 'monogram'; src: url('./ui/fonts/monogram-extended.ttf') format('truetype'); font-display: block; }
 @font-face { font-family: 'Clear Digits'; font-weight: 100 599; src: local('Verdana'), local('Tahoma'), local('Arial'), local('DejaVu Sans'); unicode-range: U+0030-0039, U+0025, U+002B-002F, U+00D7, U+2212, U+2192; }
 @font-face { font-family: 'Clear Digits'; font-weight: 600 900; src: local('Verdana Bold'), local('Verdana-Bold'), local('Tahoma Bold'), local('Arial Bold'), local('DejaVu Sans Bold'); unicode-range: U+0030-0039, U+0025, U+002B-002F, U+00D7, U+2212, U+2192; }
 /*
@@ -36,10 +37,11 @@
   --muted: var(--ink-soft);
   --accent: var(--gold);
   --accent-2: #2f6e9e;
-  /* fonts (bundled via @fontsource) */
-  --font-display: 'Clear Digits', 'MedievalSharp', 'Palatino Linotype', Georgia, serif;
-  --font-ui: 'Clear Digits', 'Pixelify Sans', 'Trebuchet MS', ui-monospace, monospace;
-  --font-body: 'Clear Digits', 'IM Fell English', 'Palatino Linotype', Georgia, serif;
+  /* fonts (monogram, bundled from src/ui/fonts) */
+  /* One pixel face everywhere: monogram (CC0, see public/font-licenses/monogram.txt). */
+  --font-display: 'monogram', ui-monospace, monospace;
+  --font-ui: 'monogram', ui-monospace, monospace;
+  --font-body: 'monogram', ui-monospace, monospace;
   --px: 2px; /* one "art pixel" of the chrome */
   font-family: var(--font-ui);
   font-size: 14px;
@@ -221,3 +223,21 @@ input[type='checkbox']:checked::after {
   border: solid var(--cream); border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
 input[type='checkbox']:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+/*
+ * Pixel font everywhere. Many rules set their own family (font shorthands, Georgia titles), so the
+ * face is forced here. monogram has no bold or italic: synthesis is off so nothing gets smeared,
+ * and its small x-height (5 of 12 px) is evened out with font-size-adjust (canvas: canvasFont()).
+ */
+*, *::before, *::after, input, select, textarea, button, option {
+  font-family: var(--font-ui) !important;
+  font-synthesis: none !important;
+  font-size-adjust: ex-height 0.56 !important;
+  -webkit-font-smoothing: none;
+}
+/* The native dropdown list ignores font-size-adjust, so options would show monogram at its raw,
+ * tiny x-height: enlarge them by the same ratio (0.56 / monogram's 5:12). */
+select option, select optgroup { font-size: 1.35em; }
+/* monogram runs wider than the old faces: keep short headers on one line, tame long army names. */
+.panel-heading .slot-count { white-space: nowrap; }
+.local-forces .field-army strong { font-size: 15px !important; }

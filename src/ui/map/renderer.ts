@@ -34,8 +34,9 @@ import type {
 import { leatherTexture } from '../theme/textures';
 import { routePoint } from './route';
 import { HEX_SIZE, visibleHexRange, type Camera, type Viewport } from './camera';
-import { type Sprite, shipSprite, idlePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, fogTile, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
-import { COLORS, MAP_FONTS, terrainArtFor, terrainStyle } from './theme';
+import { type Sprite, shipSprite, orderedPose, idlePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, fogTile, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
+import { COLORS, canvasFont, terrainArtFor, terrainStyle } from './theme';
+import { ANIMATED_LANDMARKS, LANDMARK_SIZE, dragonSightings, landmarkSprite, landmarksFor, type LandmarkKind } from './landmarks';
 
 export interface LayerFlags {
   owners: boolean;
@@ -148,6 +149,9 @@ export function edgePts(c: Point, edge: HexEdge): [Point, Point] {
     { x: c.x + b.x * HEX_SIZE, y: c.y + b.y * HEX_SIZE },
   ];
 }
+
+/** A settlement name too long for its plate: MapEffects scrolls it inside the box (CSS px). */
+export interface Marquee { text: string; font: string; color: string; left: number; top: number; width: number; height: number; y: number }
 
 /** Deterministic per-hex pseudo-random in [0,1). */
 function hash01(col: number, row: number, k: number): number {
@@ -500,6 +504,30 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   // 7. Population centres (last-known ones from intel are drawn faded, over the fog).
   const scale = iconScale(z);
   const RS = artBucket(z * dpr * scale);
+
+  // 6b. Landmarks (visual only) and dragons where our characters last met one. Geography is
+  // common knowledge, so landmarks show through the fog, faded. Beside a settlement they shrink
+  // into the lower-left corner.
+  if (!ownership && z >= 9) {
+    const marks = landmarksFor(state.scenarioId);
+    const dragons = dragonSightings(state);
+    const frame = tick & 3;
+    for (const v of vis) {
+      const mark = marks.get(v.hex.id);
+      const dragon = dragons.has(v.hex.id);
+      if (!mark && !dragon) continue;
+      const crowded = layers.pcs && knownPcAt(scene, v.hex) !== null;
+      ctx.globalAlpha = layers.fog && !scene.visible[v.hex.id] ? .78 : 1;
+      const draw = (kind: LandmarkKind, dx: number, dy: number, size: number): void => {
+        if (tick && ANIMATED_LANDMARKS.has(kind)) animated = true;
+        const k = size * (LANDMARK_SIZE[kind] ?? 1);
+        drawSprite(ctx, landmarkSprite(kind, artBucket(z * dpr * scale * k), frame), v.c.x + dx, v.c.y + dy, scale * k);
+      };
+      if (mark) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);
+      if (dragon) draw('dragon', mark || crowded ? .48 : 0, mark || crowded ? .36 : .12, mark || crowded ? .34 : .5);
+    }
+    ctx.globalAlpha = 1;
+  }
   if (layers.pcs || ownership) {
     for (const v of vis) {
       const pc = knownPcAt(scene, v.hex);
@@ -561,7 +589,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const color = state.nations[nation]?.color ?? '#999999';
         const look = unitLook(nation, state.scenarioId, person);
         if (tick) animated = true;
-        const pose = idlePose(tick, person?.id ?? force?.id ?? nation);
+        const ordered = own && person?.nationId === scene.viewer && state.pendingOrders.some(o => o.characterId === person.id);
+        const pose = ordered ? orderedPose(tick) : idlePose(tick, person?.id ?? force?.id ?? nation);
         const wave = tick ? (tick + v.hex.col + 3*v.hex.row + i) % 4 : 0;
         const sprite = sailing ? shipSprite(color, hasWarships(force), !!force, wave)
           : forces.length ? armySprite(color, armySide(state, nation), look, pose) : characterSprite(color, look, pose);
@@ -596,13 +625,15 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   screenT();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  const countBounds: DOMRect[] = [];
+  const marquees: Marquee[] = [];
   if (layers.units && z >= 14) {
-    ctx.font = `bold ${Math.round(Math.min(13, Math.max(10, z * 0.2)))}px ${MAP_FONTS.number}`;
-    for (const b of counts) badge(ctx, toScreen(b.c), b.text);
+    ctx.font = canvasFont(Math.round(Math.min(13, Math.max(10, z * 0.2))));
+    for (const b of counts) countBounds.push(badge(ctx, toScreen(b.c), b.text));
   }
   if (layers.labels && !ownership && z >= 30) {
     const fs = Math.round(Math.min(14, Math.max(10, z * 0.2)));
-    ctx.font = `bold ${fs}px ${MAP_FONTS.number}`;
+    ctx.font = canvasFont(fs);
     ctx.textBaseline = 'top';
     for (const v of vis) {
       // The lower corners of the two hexes above can contain ownership captions.
@@ -638,7 +669,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   if (path && path.length > 1 && z >= 28 && scene.marchCosts) {
     ctx.save();
     screenT();
-    ctx.font = 'bold 12px monospace';
+    ctx.font = canvasFont(12);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     scene.marchCosts.forEach((cost, i) => {
@@ -692,18 +723,22 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       ctx.globalAlpha = pc.live || focus ? 1 : .9;
       if (showText) {
         const limit = Math.floor(Math.min(spacing - Math.max(9, z * .16), 2.45 * z));
-        const fit = (text: string, start: number, family: string) => {
+        const fit = (text: string, start: number, _family: string) => {
           let fs = start;
-          ctx.font = 'bold ' + fs + 'px ' + family;
+          ctx.font = canvasFont(fs);
           while (fs > 11 && ctx.measureText(text).width > limit - 12) {
-            ctx.font = 'bold ' + (--fs) + 'px ' + family;
+            ctx.font = canvasFont(--fs);
           }
-          if (ctx.measureText(text).width > (limit - 12) * 1.1) {
+          const full = text;
+          const overflow = ctx.measureText(text).width > (limit - 12) * 1.1;
+          // When the map animates, a name that does not fit scrolls (see Marquee); otherwise "…".
+          if (overflow && tick) return { text, font: ctx.font, width: limit - 12, scroll: full };
+          if (overflow) {
             let prefix = text;
             while (prefix && ctx.measureText(prefix + '\u2026').width > limit - 12) prefix = prefix.slice(0,-1);
             text = prefix + '\u2026';
           }
-          return { text, font: ctx.font, width: Math.min(limit - 12, ctx.measureText(text).width) };
+          return { text, font: ctx.font, width: Math.min(limit - 12, ctx.measureText(text).width), scroll: '' };
         };
         const title = fit(ownership ? name : pc.name, fs, '"IM Fell English", Georgia, serif');
         const subtitle = detail ? fit(name, Math.max(11,fs-2), '"IM Fell English", Georgia, serif') : null;
@@ -743,11 +778,13 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         ctx.stroke();
         ctx.font = title.font;
         ctx.fillStyle = pc.capital && !ownership ? '#ffdb83' : '#fff3d4';
-        ctx.fillText(title.text, textX, top + fs/2 + 4, textWidth - 12);
+        if (title.scroll) marquees.push({ text: title.scroll, font: title.font, color: ctx.fillStyle, left: textX - (textWidth - 12) / 2, top: top + 2, width: textWidth - 12, height: fs + 4, y: top + fs / 2 + 4 });
+        else ctx.fillText(title.text, textX, top + fs/2 + 4, textWidth - 12);
         if (subtitle) {
           ctx.font = subtitle.font;
           ctx.fillStyle = '#e4cfaa';
-          ctx.fillText(subtitle.text, textX, bottom-fs/2-2, textWidth - 12);
+          if (subtitle.scroll) marquees.push({ text: subtitle.scroll, font: subtitle.font, color: ctx.fillStyle, left: textX - (textWidth - 12) / 2, top: bottom - fs - 2, width: textWidth - 12, height: fs, y: bottom - fs / 2 - 2 });
+          else ctx.fillText(subtitle.text, textX, bottom-fs/2-2, textWidth - 12);
         }
         if (owner) {
           ctx.fillStyle = color;
@@ -783,7 +820,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         ctx.strokeStyle = '#fff0c8';
         ctx.lineWidth = 1.5;
         ctx.stroke();
-        ctx.font = 'bold ' + Math.round(size * .72) + 'px Georgia, serif';
+        ctx.font = canvasFont(Math.round(size * .72));
         ctx.fillStyle = '#fff1cb';
         ctx.fillText(pc.ownerKnown ? 'I' : '?', crestX, crestY + 1);
       }
@@ -793,7 +830,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   // Allied intentions: small lettered seals at the upper right of each hex.
   if (!ownership && layers.allyPlans && scene.allyMarks && z >= 9) {
     const r = Math.max(7, Math.min(12, z * 0.2));
-    ctx.font = `bold ${Math.round(r * 1.3)}px Georgia, serif`;
+    ctx.font = canvasFont(Math.round(r * 1.3));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const v of vis) {
@@ -855,7 +892,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     const x = Math.round(point.x);
     const y = Math.round(point.y - z * 1.08 - 19);
     ctx.save();
-    ctx.font = 'bold 14px Georgia, serif';
+    ctx.font = canvasFont(14);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
@@ -864,10 +901,10 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     for (const k of ['command', 'agent', 'emissary', 'mage'] as const) if (focus.ranks[k] > 0) chips.push({ icon: k, text: String(focus.ranks[k]) });
     if (focus.armyId && state.armies[focus.armyId]?.commanderId === focus.id) chips.push({ icon: 'army', text: '' });
     const G = 12; // glyph size (px)
-    ctx.font = 'bold 12px Georgia, serif';
+    ctx.font = canvasFont(12);
     const chipW = chips.map((c) => G + (c.text ? 2 + ctx.measureText(c.text).width : 0));
     const row2 = chipW.reduce((s, w) => s + w, 0) + Math.max(0, chips.length - 1) * 7;
-    ctx.font = 'bold 14px Georgia, serif';
+    ctx.font = canvasFont(14);
     const half = Math.ceil(Math.max(Math.min(160, ctx.measureText(focus.name).width), row2) / 2) + 10;
     const hgt = chips.length ? 38 : 22;
     const top = y - 11 - (chips.length ? 16 : 0);
@@ -896,7 +933,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     if (chips.length) {
       let cx = x - row2 / 2;
       const cy = top + 22;
-      ctx.font = 'bold 12px Georgia, serif';
+      ctx.font = canvasFont(12);
       ctx.textAlign = 'left';
       chips.forEach((c, i) => {
         drawPixelIcon(ctx, c.icon, cx, cy, G);
@@ -950,7 +987,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     ctx.restore();
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  return { animated, banners, token: selectedToken, terrain: layers.fog ? vis.filter(v => scene.visible[v.hex.id]) : vis };
+  return { animated, banners, countBounds, marquees, token: selectedToken, terrain: layers.fog ? vis.filter(v => scene.visible[v.hex.id]) : vis };
 }
 
 /** Draw a 12x12 palette icon (icons.ts) at (x, y) with size `size` px. */
@@ -1021,14 +1058,16 @@ function drawMarchLine(ctx: CanvasRenderingContext2D, state: GameState, path: He
   ctx.stroke();
 }
 
-function badge(ctx: CanvasRenderingContext2D, p: Point, text: string): void {
+function badge(ctx: CanvasRenderingContext2D, p: Point, text: string): DOMRect {
   const w = Math.max(16, ctx.measureText(text).width + 9);
   ctx.fillStyle = '#26170c';
-  ctx.fillRect(Math.round(p.x - w / 2) - 1, Math.round(p.y - 9) - 1, Math.round(w) + 2, 20);
+  const bounds = new DOMRect(Math.round(p.x - w / 2) - 1, Math.round(p.y - 9) - 1, Math.round(w) + 2, 20);
+  ctx.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
   ctx.fillStyle = '#f4c542';
   ctx.fillRect(Math.round(p.x - w / 2), Math.round(p.y - 9), Math.round(w), 18);
   ctx.fillStyle = '#26170c';
   ctx.fillText(text, p.x, p.y + 1);
+  return bounds;
 }
 
 function drawCrossing(ctx: CanvasRenderingContext2D, mid: Point, dir: Point, kind: 'bridge' | 'ford', px: number): void {

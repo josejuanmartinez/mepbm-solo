@@ -8,7 +8,7 @@ import { hexLabel } from '../../engine/hex';
 import { knownArmySize } from '../../engine/intel';
 import { nationSide } from '../../engine/odds';
 import type { Character, GameState, NationId, RulesConfig } from '../../engine/types';
-import { artUrl, characterArt } from '../art';
+import { portraitImage } from './speaking';
 import { icon } from '../icons';
 import { h } from './dom';
 import { healthBar, rankChips, statChips } from './widgets';
@@ -20,9 +20,8 @@ export function characterSheet(state: GameState, c: Character, viewer: NationId,
   const own = c.nationId === viewer;
   const side = nationSide(state, viewer);
   const friendly = own || (side !== null && side === nationSide(state, c.nationId));
-  const art = h('img', 'sheet-art');
-  art.src = artUrl('faces', characterArt(c));
-  art.alt = c.name;
+  const art = portraitImage(c, state.scenarioId);
+  art.className = 'sheet-art';
 
   const facts = h('div', 'sheet-facts');
   const line = (label: string, ...value: (string | Node)[]) => facts.append(h('div', 'sheet-row', h('span', 'sheet-label', label), h('span', 'sheet-value', ...value)));

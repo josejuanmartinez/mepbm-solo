@@ -1,6 +1,7 @@
+import {horse} from '../pixelArt/horse';
 import { isWater, TROOP_TYPES, type CombatView, type CombatViewFate, type GameState, type TroopType } from '../../engine/types';
 import { armySide } from '../logic/nation';
-import { armySprite, characterSprite, drawSprite, idlePose, pcArchitecture, pcSprite, shipSprite, unitLook } from '../map/sprites';
+import { armySprite, characterSprite, drawSprite, walkFrames, idlePose, pcArchitecture, pcSprite, shipSprite, unitLook } from '../map/sprites';
 import { terrainArtFor } from '../map/theme';
 
 import { box, landscape, surface } from './landscape';
@@ -46,24 +47,6 @@ function formation(view: CombatView): Figure[] {
     }));
   }
   return figures.sort((a,b) => a.row-b.row || b.column-a.column);
-}
-
-function horse(ctx: Brush, step: number, heavy: boolean) {
-  const coat = heavy ? '#53342d' : '#a65832';
-  for (const d of [-1,1]) for (const k of [-1,1]) {
-    const x = d*7+k*2;
-    box(ctx,'#39242a',x,-8,2,5);
-    box(ctx,'#241d26',x+Math.round(k*step),-4,2,4);
-  }
-  box(ctx,'#291d23',-12,-15,23,9);
-  box(ctx,coat,-11,-14,21,7);
-  box(ctx,'#392127',-15,-14,4,8);
-  box(ctx,coat,7,-20,5,11);
-  box(ctx,heavy ? '#93939b' : '#ce8551',9,-21,7,6);
-  box(ctx,coat,13,-18,5,4);
-  box(ctx,'#221621',12,-20,1,1);
-  box(ctx,'#23191e',8,-23,2,5);
-  box(ctx,'#e5bf74',-5,-14,10,5);
 }
 
 function flash(ctx: Brush,x:number,y:number,color:string,time:number) {
@@ -125,7 +108,7 @@ export function battlefield(state: GameState, view: CombatView) {
       const x = Math.round(f.side ? W-pos : pos);
       const y = duel ? 132 : 84+f.row*15+(f.column%2)*3;
       const { color, look } = f;
-      const pose = moving || contact ? (['left','pass','right','rest'] as const)[Math.floor(ms/120+f.seed)%4]!
+      const pose = moving || contact ? walkFrames[Math.floor(ms/65+f.seed)%walkFrames.length]!
         : idlePose(Math.floor(ms/190),String(f.seed));
       ctx.save();
       ctx.translate(x,y);

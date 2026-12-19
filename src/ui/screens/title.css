@@ -1,23 +1,15 @@
 .title-screen {
-  position:relative; height:100%; overflow:hidden; background:#06181c url('/art/valley.webp') 55% center/cover no-repeat;
+  position:relative; height:100%; overflow:hidden; background:#06181c;
   color:#ffe8b6;
 }
 .title-sky {
   position:absolute; inset:0; pointer-events:none; overflow:hidden;
   background:linear-gradient(90deg,#021216dd,#02151cc2 23%,transparent 54%),linear-gradient(0deg,#030f15ab,transparent 30%);
 }
-.title-sky i { position:absolute; width:2px; height:2px; background:#fff0a2; box-shadow:0 0 6px 1px #ffbd44; border-radius:50%; opacity:0; }
 @media(prefers-reduced-motion:no-preference) {
-  .title-screen:not(.setup-mode) .title-sky i { animation: pollen linear infinite; }
   .title-logo,.main-menu { animation: title-in .7s ease-out both; }
   .main-menu { animation-delay:.1s; }
   .menu-item { transition:color .2s,background-color .2s,transform .2s; }
-}
-@keyframes pollen {
-  0% { transform:translate(0,0); opacity:0; }
-  35% { opacity:.78; }
-  65% { transform:translate(3vw,-12vh); opacity:.24; }
-  100% { transform:translate(8vw,-16vh); opacity:0; }
 }
 @keyframes title-in { from { opacity:0; transform:translateY(12px); } }
 .title-content {
@@ -343,3 +335,10 @@
 .shield-card { position: relative; }
 .shield { position: relative; }
 .shield-figure { position: absolute; left: 100%; bottom: 0; margin-left: 2px; width: 24px; height: 34px; image-rendering: pixelated; pointer-events: none; }
+
+.nation-info .ni-left { flex-direction:column; align-items:stretch; justify-content:start; gap:0; background:#1b1716; min-height:0; }
+.ni-capital { width:100%; min-width:0; display:block; image-rendering:pixelated; object-fit:cover; aspect-ratio:248/158; }
+.nation-info .ni-left .ni-leader { flex:0 0 auto; margin:0; border:0; border-top:2px solid #aa8046; padding:8px 12px; }
+.nation-info .ni-left .ni-leader .portrait { width:72px; height:72px; }
+.nation-info .ni-left .ni-leader .ranks { flex-wrap:wrap; }
+.nation-info .ni-left .shield.big { width:clamp(34px,3vw,54px); height:auto; top:5px; left:5px; }

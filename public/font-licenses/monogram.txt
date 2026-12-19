@@ -1,0 +1,3 @@
+monogram (extended) by datagoblin — https://datagoblin.itch.io/monogram
+Source: https://gitlab.com/datagoblin/monogram
+License: Creative Commons Zero v1.0 Universal (CC0). Attribution appreciated, not required.

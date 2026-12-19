@@ -4,8 +4,6 @@
 .living-inspection .scene-roster { display:flex; flex-wrap:wrap; gap:8px; }
 .scene-roster span { background:#22130c18; border:1px solid #967044; padding:6px; }
 .living-inspection .full-art { max-height:34vh; object-fit:contain; }
-.living-inspection .pc-popup { max-height:none; }
-.living-inspection .pc-popup .full-art { max-height:42vh; }
 .living-inspection summary { cursor:pointer; padding:5px; }
 .encounter-card .story-canvas { margin-bottom:8px; }
 .game .plaque.nation[role=button] { cursor:pointer; }
@@ -19,3 +17,20 @@
 .story-dialog footer button:first-child:not(:only-child) { margin-right:auto; }
 .story-dialog .btn { font:14px var(--font-ui); color:#ffe3a2; background:#392514; border:1px solid #ac8440; padding:8px 15px; cursor:pointer; }
 .story-dialog .btn:is(:hover,:focus-visible,.primary) { background:#f6cb73; color:#281808; }
+
+.character-profile .profile-body { container-type:inline-size; }
+.character-profile .oe-head > .story-canvas { display:none; }
+@container (min-width: 600px) {
+  .game .character-profile .profile-body .oe-head {
+    --scene-width:clamp(25%, 68% - 310px, 42%);
+    padding-left:min(30%, 340px);
+    padding-right:var(--scene-width);
+  }
+  .game .character-profile .cycle-portrait { width:min(33%, 375px); }
+  .character-profile .oe-head > .story-canvas {
+    display:block; position:absolute; inset:0 0 0 auto; width:var(--scene-width); height:100%;
+    object-fit:cover; object-position:46% center; border:0; pointer-events:none;
+    mask-image:linear-gradient(90deg,transparent,black 15%);
+  }
+}
+.preview-choices { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 16px; }

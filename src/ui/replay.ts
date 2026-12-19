@@ -1,3 +1,5 @@
+import { REPLAY_HEX_MS } from './map/route';
+import { motion } from './logic/motion';
 import type { Scene } from './logic/replay';
 import type { MapView } from './map/MapView';
 import { h } from './panels/dom';
@@ -14,7 +16,7 @@ import './results.css';
 export async function playScenes(map: MapView, host: HTMLElement, scenes: Scene[], state?: GameState) {
   const mode = playback();
   if (mode === 'fast') return;
-  const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const animate = !motion.matches;
   // National decisions and the new season need no public map coordinate.
   const extras = state?.history.at(-1)?.entries.filter(e => !e.hexes?.length && autoStory(e,mode)) ?? [];
   if (!scenes.length) {
@@ -118,7 +120,7 @@ export async function playScenes(map: MapView, host: HTMLElement, scenes: Scene[
     map.setHighlight(path);
     map.animateMarch(path, !!scene.army, scene.army, true, scene.sighted ? undefined : scene.moverId, { warship: scene.warship, ...(seen ? { speed: 3, anonymous: !seen.nationId } : {}) });
     // sighted armies play three times faster
-    duration = seen ? Math.max(1400, ((path.length - 1) * 390 + 1800) / 3) : Math.max(4200, scene.text.split(/\s+/).length * 320) + (path.length - 1) * 390;
+    duration = seen ? Math.max(1400, ((path.length - 1) * REPLAY_HEX_MS + 1800) / 3) : Math.max(4200, scene.text.split(/\s+/).length * 320) + (path.length - 1) * REPLAY_HEX_MS;
     // Long dispatches wait for the reader; plain marches always play on.
     if (path.length < 2 && rows.scrollHeight > rows.clientHeight + 24) paused = true;
     schedule();

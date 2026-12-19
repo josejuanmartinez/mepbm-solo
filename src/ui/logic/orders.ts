@@ -5,7 +5,7 @@ import { allianceText } from './nation';
  * pending-order bookkeeping and the turn-sheet summary. Unit-tested in
  * tests/ui/orders.test.ts.
  */
-import { commandedArmy, prospectiveArmy } from '../../engine/army';
+import { commandedArmy, disbandsArmy, prospectiveArmy } from '../../engine/army';
 import { artifactLocation, knownSpells, spellDifficulty, spellPrerequisite } from '../../engine/effects';
 import { researchBlocks } from '../../engine/arcana';
 import { distanceIds, hexLabel } from '../../engine/hex';
@@ -102,7 +102,8 @@ export function ordersForCharacter(
       if (['join_army', 'leave_army', 'create_army'].includes(info.code) && commands) unavailable = 'already commands an army';
       // A commander may always move alone (leaving the army); one about to take command marches with the army instead.
       if (info.code === 'move_character' && willCommand && !commands) unavailable = 'takes command of an army this turn: use Move Army';
-      if (isArmyMove(info.code) && !willCommand) unavailable = commands ? 'hands over command this turn' : 'requires an army commander';
+      if (isArmyMove(info.code) && !willCommand) unavailable = commands ? (disbandsArmy(state, c) ? 'the army is disbanded this turn: use Move Character' : 'hands over command this turn') : 'requires an army commander';
+      if (info.code === 'disband_army' && !c.armyId) unavailable = 'not with an army';
       if (['attack_army', 'attack_pc', 'destroy_pc', 'defend', 'transfer_command'].includes(info.code) && !commands) unavailable = 'requires an army commander';
       const company = c.companyLeaderId === c.id || state.pendingOrders.some(o => o.characterId === c.id && o.code === 'create_company');
       if (info.code === 'move_company' && !company) unavailable = 'requires a company commander';
@@ -443,7 +444,7 @@ export function previewRoute(state: GameState, c: Character, order: Order, rules
   const path = strList(order.params.path);
   const dest = typeof order.params.destination === 'string' && order.params.destination ? order.params.destination : undefined;
   if (!path?.length && !dest) return null;
-  if (isArmyMove(order.code)) {
+  if (isArmyMove(order.code) && !disbandsArmy(state, c)) {
     const army = prospectiveArmy(state, c);
     if (!army) return { route: [c.hex], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance: 0, outOfPoints: false, error: `${c.name} does not command an army` };
     const plan = planArmyMove(state, army, { ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), forced: order.code === 'force_march' || order.params.forcedMarch === true }, rules);

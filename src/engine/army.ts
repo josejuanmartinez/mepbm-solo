@@ -81,10 +81,37 @@ export function commandedArmy(state: GameState, c: Character): Army | undefined 
  * army this turn, a provisional empty army at their hex (id "new").
  * Only meaningful for planning (UI validation); resolution uses commandedArmy.
  */
+/** Turn scratch: commanders whose army was disbanded or dissolved this turn (they then move alone). */
+export const SCRATCH_DISBANDED = 'command.disbanded';
+
+/**
+ * Planning: do this commander's pending orders leave the army with no troops and no ships?
+ * It is then dissolved in the recruitment phase, before movement, so the commander moves alone.
+ */
+export function disbandsArmy(state: GameState, c: Character): boolean {
+  const army = commandedArmy(state, c);
+  // 775 Disband Army by anyone travelling with it
+  if (army && state.pendingOrders.some((o) => o.code === 'disband_army' && state.characters[o.characterId]?.armyId === army.id)) return true;
+  if (!army || (army.navy && army.navy.warships + army.navy.transports > 0)) return false;
+  const left: Partial<Record<string, number>> = {};
+  for (const [t, st] of Object.entries(army.troops)) left[t] = st?.count ?? 0;
+  for (const o of state.pendingOrders) {
+    // troops sent in by another army keep it alive
+    if (o.code === 'transfer_troops' && o.params.armyId === army.id) return false;
+    if (o.characterId !== c.id) continue;
+    const t = String(o.params.troopType ?? '');
+    const n = typeof o.params.count === 'number' ? o.params.count : 0;
+    if (o.code === 'disband_troops' || o.code === 'transfer_troops') left[t] = Math.max(0, (left[t] ?? 0) - n);
+    // recruiting or conjuring refills it
+    else if (o.code === 'recruit' || (o.code === 'cast_spell' && state.spells[String(o.params.spellId ?? '')]?.effects.some((e) => e.type === 'conjure'))) return false;
+  }
+  return Object.values(left).every((n) => !n);
+}
+
 export function prospectiveArmy(state: GameState, c: Character): Army | undefined {
   const mine = state.pendingOrders.filter((o) => o.characterId === c.id);
   const own = commandedArmy(state, c);
-  if (own) return mine.some((o) => o.code === 'transfer_command') ? undefined : own;
+  if (own) return mine.some((o) => o.code === 'transfer_command') || disbandsArmy(state, c) ? undefined : own;
   for (const o of state.pendingOrders) {
     if (o.code !== 'transfer_command' || o.params.characterId !== c.id) continue;
     const giver = state.characters[o.characterId];

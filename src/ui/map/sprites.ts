@@ -72,7 +72,7 @@ function vnoise(x: number, y: number, seed: number): number {
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
 }
 
-function rand(seed: number): () => number {
+export function rand(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -97,7 +97,7 @@ export function shade(c: string, f: number): string {
   return `#${ch(r)}${ch(g)}${ch(b)}`;
 }
 
-function newCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function newCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w));
   c.height = Math.max(1, Math.ceil(h));
@@ -108,7 +108,7 @@ function newCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCon
 }
 
 /** Pixel drawing helpers bound to a context (all coordinates rounded to whole pixels). */
-class Px {
+export class Px {
   constructor(readonly ctx: CanvasRenderingContext2D) {}
   rect(x: number, y: number, w: number, h: number, col: string): void {
     const x0 = Math.round(x);
@@ -491,7 +491,7 @@ function paintTerrain(terrain: Terrain, variant: number, R: number, style: Terra
           for (let x = left; x <= right; x++) {
             const f = (x - ridge) / span;
             const face = f + 0.12 * Math.sin(12 * f + 3 * t);
-            const snow = style !== 'ash' && t < (lone ? .5 : height < .6 ? -.16 : height < .8 ? .16 : .32) + Math.sin(f * 9) * 0.08 + rnd() * 0.05;
+            const snow = style !== 'ash' && t < (style === 'caradhras' ? 1.2 : lone ? .5 : height < .6 ? -.16 : height < .8 ? .16 : .32) + Math.sin(f * 9) * 0.08 + rnd() * 0.05;
             const rock = style === 'ash' ? (face < -.5 ? '#975d4a' : face < 0 ? '#704445' : face < .5 ? '#231d28' : '#47303a')
               : face < -0.75 ? '#988876' : face < -0.34 ? '#dac8a3'
               : face < 0 ? '#b7a792' : face < 0.28 ? '#504a52' : face < 0.7 ? '#726d71' : '#4c4a4b';
@@ -1168,7 +1168,16 @@ export function shipSprite(color: string, war: boolean, army: boolean, phase = 0
   return sprite;
 }
 
-export type Pose = 'rest' | 'inhale' | 'blink' | 'left' | 'right' | 'pass';
+export const walkFrames = ['step0','step1','step2','step3','step4','step5','step6','step7'] as const;
+export function walkIndex(hexes: number) {
+  return Math.floor(hexes * 2 * walkFrames.length) % walkFrames.length;
+}
+export type Pose = typeof walkFrames[number] | 'rest' | 'inhale' | 'blink' | 'left' | 'right' | 'pass' | 'guard' | 'lower' | 'level' | 'thrust';
+
+export function orderedPose(tick: number): Pose {
+  if (!tick) return 'level';
+  return (['guard','lower','level','thrust','thrust','thrust','level','lower','guard','guard'] as const)[tick % 10]!;
+}
 export function idlePose(tick: number, id: string): Pose {
   if (!tick) return 'rest';
   let phase = tick;
@@ -1184,7 +1193,7 @@ export function armySprite(color: string, side: Alliance, look: Look = side === 
   // Extend the traveller's staff into a standard. Match the exact foot anchor
   // and scale of the traveller, including during animated marches.
   const figure = characterSprite(color, look, pose);
-  const [canvas, ctx] = newCanvas(26, 54);
+  const [canvas, ctx] = newCanvas(figure.canvas.width + 2, 54);
   const p = new Px(ctx);
   p.rect(20, 2, 3, 29, INK);
   p.rect(21, 2, 1, 29, '#edbc62');
@@ -1266,9 +1275,11 @@ export function characterSprite(color: string, look: Look = 'ranger', pose: Pose
   const key = 'char|' + color + '|' + look + '|' + pose;
   const cached = unitCache.get(key);
   if (cached) return cached;
-  const [canvas, ctx] = newCanvas(24, 34);
+  const angle = pose === 'guard' ? .35 : pose === 'lower' ? .77 : pose === 'level' ? 1.17 : pose === 'thrust' ? 1.46 : 0;
+  const [canvas, ctx] = newCanvas(angle ? 44 : 24, 34);
   const p = new Px(ctx);
-  tokenBase(p, 11, 31, 9, 2, color);
+  if (pose.startsWith('step')) p.oval(11,32,10,1,'#21162777');
+  else tokenBase(p, 11, 31, 9, 2, color);
   const hero = look.startsWith('hero:') ? heroes[look.slice(5)] : undefined;
   if (hero) look = hero[0];
   const orc = look === 'orc';
@@ -1283,9 +1294,10 @@ export function characterSprite(color: string, look: Look = 'ranger', pose: Pose
     x:dark ? '#101019' : INK, a:cloth, b:light, c:deep, s:skin, t:shade(skin,-.28), h:hair, d:shade(hair,-.47),
     l:shade(hair,.42), m:metal, v:silver, g:gold, r:'#e94924', w:'#54311c', k:'#070810',
   };
+  const frame = walkFrames.findIndex(p => p === pose);
   const stride = pose === 'left' ? -1 : pose === 'right' ? 1 : 0;
-  const walking = stride !== 0 || pose === 'pass';
-  const dip = pose === 'inhale' || pose === 'pass' ? 1 : 0;
+  const walking = frame >= 0 || stride !== 0 || pose === 'pass';
+  const dip = frame >= 0 ? (frame % 4 === 2 ? -1 : 0) : pose === 'inhale' || pose === 'pass' ? 1 : 0;
   const squat = look === 'dwarf';
   function stamp(left: number, top: number, rows: string[]) {
     rows.forEach((row, y) => {
@@ -1302,10 +1314,12 @@ export function characterSprite(color: string, look: Look = 'ranger', pose: Pose
     });
   }
   // The grip stays at x=20 for all weapons and standards.
-  p.rect(19, 6, 3, 26, INK);
-  p.rect(20, 6, 1, 24, '#bc8142');
-  p.rect(20, 23, 1, 5, '#85552f');
-  stamp(17, 1, ['...x','..xvx','..xvmx','.xvvmmx','.xvmmmx','..xmx','..xgx']);
+  if (!angle) {
+    p.rect(19, 6, 3, 26, INK);
+    p.rect(20, 6, 1, 24, '#bc8142');
+    p.rect(20, 23, 1, 5, '#85552f');
+    stamp(17, 1, ['...x','..xvx','..xvmx','.xvvmmx','.xvmmmx','..xmx','..xgx']);
+  }
   stamp(1, squat ? 18 : 15, [
     '....xxxxxxxxxxxx','...xbbaaaggbaaccxx','..xbbbaagvgaaaaccxxx',
     '..xbaaaaagaaaaccccxsx','..xaacbaaaaacxxccxtsx','..xaccbbaaacxx.xxxxx',
@@ -1313,7 +1327,25 @@ export function characterSprite(color: string, look: Look = 'ranger', pose: Pose
     '.xbacbbaaacaccxx','.xaacbaaaccacccx','xbacgbaaccgacccxx',
     'xaccxxxxxxxcccccx','xxxxwwx..xwwxxxxx','...xxxx..xxxxx',
   ].slice(0, walking ? (squat ? 9 : 12) : squat ? 12 : 15));
-  if (walking && !dark) {
+  if (frame >= 0) {
+    // Each foot travels backwards during contact, then swings through with a bent knee.
+    const gait = [[5,0],[3,0],[0,0],[-3,0],[-5,0],[-3,2],[0,3],[4,2]] as const;
+    for (const near of [0,1]) {
+      const [reach,lift] = gait[(frame+near*4)%8]!;
+      const hip = 10;
+      const foot = hip + reach;
+      const knee = hip + Math.round(reach*.5) + lift;
+      const boot = near ? '#bf7539' : '#71402e';
+      for (let j=0;j<=5-lift;j++) {
+        const x = Math.round(j<2 ? hip+(knee-hip)*j/2 : knee+(foot-knee)*(j-2)/Math.max(1,3-lift));
+        p.rect(x-2,25+j,5,2,INK);
+        p.rect(x-1,25+j,3,1,j<2 ? deep : boot);
+      }
+      p.rect(foot-2,29-lift,7,3,INK);
+      p.rect(foot-1,29-lift,5,2,boot);
+      p.rect(foot+2,29-lift,2,1,near ? '#faca81' : '#a66b40');
+    }
+  } else if (walking && !dark) {
     for (const side of [-1,1]) {
       const raised = side === stride;
       const x = 8 + side * (stride ? 4 : 2);
@@ -1332,7 +1364,7 @@ export function characterSprite(color: string, look: Look = 'ranger', pose: Pose
       '...xtvkkkkkkkkvtx','....xttvttttvttx','..xxxtttttttttxxx',
       '.xvmxxxtttttxxxvmx','xvvmmmmxxxxxmmmmmxx','xmmmxcccrrrcccxmmmx','xxxx...xrgrx...xxx'
     ]);
-    stamp(17,2,['...x','x.xvx.x','xvxmxvx','xvmmvmx','xmmrmmx','.xmmmx','..xgx','..xxx']);
+    if (!angle) stamp(17,2,['...x','x.xvx.x','xvxmxvx','xvmmvmx','xmmrmmx','.xmmmx','..xgx','..xxx']);
   } else if (dark) {
     stamp(0, 0, [
       '.........xxxx','.......xxbbacx','......xbbaaacxx','.....xbbaaaaaccx',
@@ -1342,7 +1374,7 @@ export function characterSprite(color: string, look: Look = 'ranger', pose: Pose
       '.xaaccccxkkkkxcacxx','xxaccacccxxxxcacccx','xaccaaaccccccaaccxx',
       'xccccaabaccbaacccx','xxcccccaaagaaaccxx','..xxxccccgvgccxx',
     ]);
-    stamp(1,23,['.xaacabcccacacx','xacacabcccacaccx','xacaccacccacaccx','xacaccacccacaccx','xaccxcaccxacccxcx','xaccxcacxxacccxcx','xcxx.xcx.xxaccx.x','xx...xx....xxxx']);
+    if (frame < 0) stamp(1,23,['.xaacabcccacacx','xacacabcccacaccx','xacaccacccacaccx','xacaccacccacaccx','xaccxcaccxacccxcx','xaccxcacxxacccxcx','xcxx.xcx.xxaccx.x','xx...xx....xxxx']);
   } else {
     const y = squat ? 6 : 2;
     stamp(3, y, [
@@ -1390,15 +1422,15 @@ export function characterSprite(color: string, look: Look = 'ranger', pose: Pose
     }
   }
   if (squat || look === 'woodsman' || look === 'highlander') {
-    stamp(16, 5, ['...xx.xx','..xggxvx','.xmmgvvx','..xmgvmx','...xgxmx','...xgx.x','...xxx']);
+    if (!angle) stamp(16, 5, ['...xx.xx','..xggxvx','.xmmgvvx','..xmgvmx','...xgxmx','...xgx.x','...xxx']);
   }
   if (look === 'elf') {
     stamp(4, 1, ['x....x.....x','.x..xgx...x','.xggggggggx','..xggvgxgx']);
-    stamp(17, 7, ['..gx','..xgx','..xgx','..x.gx','..x.gx','..x.gx','..x..gx','..x..gx',
+    if (!angle) stamp(17, 7, ['..gx','..xgx','..xgx','..x.gx','..x.gx','..x.gx','..x..gx','..x..gx',
       '..x..gx','..x..gx','..x..gx','..x..gx','..x..gx','..x..gx','..x.gx','..x.gx','..xgx','..gx']);
   }
   if (dark) {
-    stamp(17, 4, ['...x','..xvx','..xvmx','..xvmx','..xvmx','..xvmx','..xvmx','..xvmx',
+    if (!angle) stamp(17, 4, ['...x','..xvx','..xvmx','..xvmx','..xvmx','..xvmx','..xvmx','..xvmx',
       '..xvmx','..xvmx','..xvmx','x.xvmxx','xgggggx','.xxxxx']);
     stamp(5, 14, ['b.........b','.b.......b','..b.....b','...bgggb','....grg','.....g']);
   }
@@ -1412,7 +1444,29 @@ export function characterSprite(color: string, look: Look = 'ranger', pose: Pose
       for (const x of [8,13]) p.rect(x,squat ? 15 : 11,2,1,skin);
     }
   }
-  stamp(17,18+dip,['.xxxx','xgsssx','xstttx','.xxxx']);
+  // Rotate a pixel spear about the hand while the feet and banner stay planted.
+  const reach = pose === 'thrust' ? 3 : pose === 'level' ? 1 : 0;
+  if (angle) {
+    p.rect(17,18,4+reach,4,INK);
+    p.rect(17,19,4+reach,2,light);
+    const [weapon, brush] = newCanvas(7,31);
+    const shaft = new Px(brush);
+    shaft.rect(2,5,3,26,INK);
+    shaft.rect(3,5,1,25,'#cc843f');
+    shaft.rect(2,6,3,2,gold);
+    for(let i=0;i<6;i++) {
+      const w=Math.min(i,3,6-i);
+      shaft.rect(3-w,i,2*w+1,1,INK);
+      if(w) shaft.rect(4-w,i,2*w-1,1,silver);
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled=false;
+    ctx.translate(20+reach,20);
+    ctx.rotate(angle);
+    ctx.drawImage(weapon,-3,-19);
+    ctx.restore();
+  }
+  stamp(17+reach,18+dip,['.xxxx','xgsssx','xstttx','.xxxx']);
   if (hero) {
     ctx.save();
     ctx.translate(-stride,dip);

@@ -13,7 +13,7 @@ export function speechBubble(state: GameState, nationId: NationId, text: string 
   const bubble = h(
     'div',
     'speech-bubble',
-    leader ? portrait(leader, false) : shield,
+    leader ? portrait(leader, state.scenarioId, false) : shield,
     h('div', 'speech-body', h('div', 'speech-who', leader ? shield : null, h('b', '', leader?.name ?? n?.name ?? nationId), h('span', 'speech-nation', n?.name ?? nationId)), h('div', 'speech-text', text)),
   );
   if (color ?? n?.color) bubble.style.setProperty('--livery', color ?? n!.color);

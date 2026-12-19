@@ -1,3 +1,4 @@
+import { livingPlace } from '../pixelArt/livingPlace';
 import { RULES } from '../../engine/rules';
 /**
  * Title screen: animated pixel-art backdrop, game-style main menu (New Campaign,
@@ -5,8 +6,8 @@ import { RULES } from '../../engine/rules';
  * nations as heraldic shields grouped by alliance, seed, bot difficulty).
  * Keyboard: arrows move through the menu, Enter activates, Esc goes back.
  */
-import { gameTitle, listScenarios, playableNations, scenarioLeader, type NationSummary } from '../../engine/data';
-import { artUrl, hostArt } from '../art';
+import { gameTitle, listScenarios, playableNations, scenarioCapital, scenarioLeader, type NationSummary } from '../../engine/data';
+import { nationArt } from '../art';
 import { portrait } from '../panels/portraits';
 import { rankChips } from '../panels/widgets';
 import { ALLIANCES } from '../../engine/types';
@@ -314,11 +315,16 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
       const lead = scenarioLeader(scenarioId, sel.id);
       // Left column: the nation's shield with its leader below.
       const left = h('div', 'ni-left', sh, lead
-        ? h('div', 'ni-leader', portrait(lead, false), h('div', 'ni-leader-text',
+        ? h('div', 'ni-leader', portrait(lead, scenarioId, false), h('div', 'ni-leader-text',
             h('small', 'ni-leader-role', 'Leader'), h('div', 'ni-leader-name', lead.name),
             lead.champion ? h('span', 'badge champion', 'Champion') : null, rankChips(lead)))
         : null);
-      left.style.backgroundImage = 'linear-gradient(transparent, #100e0bea), url("' + artUrl('hosts', hostArt(scenarioId, sel.id)) + '")';
+      const capital = scenarioCapital(scenarioId, sel.id);
+      if (capital) {
+        const view = livingPlace(nationArt(capital, scenarioId, capital.terrain));
+        view.className = 'ni-capital';
+        left.prepend(view);
+      }
       nationInfo.scrollTop = 0;
       nationInfo.append(
         left,

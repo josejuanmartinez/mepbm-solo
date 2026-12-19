@@ -6,7 +6,7 @@ import { showEncounter } from './panels/encounter';
 import { encounterTitle } from '../engine/encounters';
 import { nationShield } from './heraldry';
 import { knownPcAt } from './map/renderer';
-import { playbackOptions } from './panels/stories';
+import { animationPanel, playbackOptions } from './panels/stories';
 import { playback } from './logic/stories';
 import { settlementScene, courtScene } from './panels/scenery';
 import { setNationGlyphs } from './panels/resultLine';
@@ -153,7 +153,7 @@ export class GameScreen implements GameUi, LetterHost {
       button(icon('chest'), 'btn icon', () => this.openSaveMenu(), 'Save / load (Ctrl+S)'),
       soundBtn,
       button(icon('help'), 'btn icon', () => this.openHelp(), 'Keyboard shortcuts (?)'),
-      button('Menu', 'btn', () => void this.quit(), 'Back to the title screen'),
+      button('Menu', 'btn', () => void this.quit(), 'Back to the title screen (Esc)'),
       button(icon('menu'), 'btn icon', () => this.toggle('bottom'), 'Toggle bottom panel (E)'),
       this.gameOverPlaque,
       this.sealBtn,
@@ -185,21 +185,18 @@ export class GameScreen implements GameUi, LetterHost {
     this.map = new MapView(mapHost);
     this.map.setState(state);
     setCharacterView((c) => characterSheet(this.state, c, this.state.playerNationId, this.rules));
-    setPcView((hex, art) => {
-      const img = h('img', 'full-art');
-      img.src = art;
-      img.alt = '';
+    setPcView((hex) => {
       const info = h('div', 'pc-popup-info');
-      renderHexInfo(info, { state: this.state, viewer: this.state.playerNationId, visible: this.visible(), hex, allyMarks: this.plans.marks[hex] ?? [] });
+      renderHexInfo(info, { inspection: true, state: this.state, viewer: this.state.playerNationId, visible: this.visible(), hex, allyMarks: this.plans.marks[hex] ?? [] });
       const pc = knownPcAt({ state: this.state, viewer: this.state.playerNationId, visible: this.visible() }, this.state.hexes[hex]!);
-      return h('div', 'living-inspection', pc ? settlementScene(this.state, pc, hex) : null, h('div', 'pc-popup', img, info));
+      return h('div', 'living-inspection', pc ? settlementScene(this.state, pc, hex) : null, info);
     });
     // Allied hints: a stack of letters; each one opens / closes its hint on the map.
     mapHost.append(this.hintTray, this.standings);
     this.map.onHintsChange = () => this.renderHintTray();
     renderLayersPanel(layers, this.map);
     renderLegend(legend);
-    const atlas = h('div', 'atlas-settings', playbackOptions(), layers, h('h3', '', 'Legend'), legend);
+    const atlas = () => h('div', 'atlas-settings', playbackOptions(), layers, h('h3', '', 'Legend'), legend);
     const owners = button(h('span', '', icon('shield', 'sm'), ' Owners'), 'btn owners-btn', () => {
       const on = !this.map.getLayers().owners;
       this.map.setLayers({ owners: on });
@@ -207,8 +204,9 @@ export class GameScreen implements GameUi, LetterHost {
     }, 'Show settlement owners in place of units');
     owners.setAttribute('aria-pressed', 'false');
     mapHost.append(h('div', 'atlas-controls',
-      button(h('span', '', icon('eye', 'sm'), ' Map layers'), 'btn atlas-btn', () => openModal('Map layers', atlas), 'Map layers and legend'),
-      owners));
+      button(h('span', '', icon('eye', 'sm'), ' Map layers'), 'btn atlas-btn', () => openModal('Map layers', atlas()), 'Map layers and legend'),
+      owners,
+      button('\u25b6 Animations', 'btn atlas-btn', () => openModal('Animations', animationPanel(this.state)))));
     this.editor = new OrderEditor(this.editorEl, orders, this, direction => this.run(direction));
     this.map.destinationPreview = (from, to, banner) =>
       this.busy || this.reportEl || hasOpenModal() ? null : this.editor.previewDestination(from, to, banner);
@@ -554,7 +552,7 @@ export class GameScreen implements GameUi, LetterHost {
   private refresh(): void {
     this.updateAllyPlans();
     this.renderHintTray();
-    renderStandings(this.standings, this.state, this.rules);
+    renderStandings(this.standings, this.state, this.rules, !this.busy);
     this.renderTop();
     this.renderTab();
     this.renderFocus();
@@ -824,6 +822,7 @@ export class GameScreen implements GameUi, LetterHost {
       hide();
       this.busy = false;
     }
+    renderStandings(this.standings, this.state, this.rules); // now settled: animate the rank changes
     if (this.state.gameOver) {
       this.openEndScreen();
       return;
@@ -875,6 +874,10 @@ export class GameScreen implements GameUi, LetterHost {
       else if (this.reportEl) {
         this.reportEl.remove();
         this.reportEl = null;
+      } else if (!this.busy && !typing) {
+        // nothing left to close: Esc opens the menu
+        e.preventDefault();
+        void this.quit();
       }
       return;
     }

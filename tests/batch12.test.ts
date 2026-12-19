@@ -158,3 +158,30 @@ describe('starting army food', () => {
     }
   });
 });
+
+describe('commander of a disbanded army moves alone', () => {
+  const setup = () => {
+    const s = smallWorld();
+    addArmy(s, 'a1', 'n01', '3,3', { heavyInf: stack(100) });
+    return s;
+  };
+  it('retiring every troop turns Move Army into a character move', async () => {
+    const { disbandsArmy } = await import('../src/engine/army');
+    const s = setup();
+    const cmd = s.characters['cmd-a1']!;
+    s.pendingOrders = [o('cmd-a1', 'disband_troops', { troopType: 'heavyInf', count: 100 }), o('cmd-a1', 'move_army', { destination: '9,3' })];
+    expect(disbandsArmy(s, cmd)).toBe(true);
+    expect(validateOrder(s, 'n01', s.pendingOrders[1]!, { rules: RULES, registry: reg })).toEqual([]);
+    const r = resolveTurn(s, { n01: s.pendingOrders }, { rules: RULES, registry: reg });
+    expect(r.state.armies.a1).toBeUndefined();
+    expect(r.state.characters['cmd-a1']!.hex).toBe('9,3');
+  });
+  it('775 Disband Army: the army is gone, its baggage lost, and the commander moves alone', () => {
+    const s = setup();
+    s.armies.a1!.food = 500;
+    const r = resolveTurn(s, { n01: [o('cmd-a1', 'disband_army'), o('cmd-a1', 'move_army', { destination: '9,3' })] }, { rules: RULES, registry: reg });
+    expect(r.state.armies.a1).toBeUndefined();
+    expect(r.state.characters['cmd-a1']!.armyId).toBeUndefined();
+    expect(r.state.characters['cmd-a1']!.hex).toBe('9,3');
+  });
+});

@@ -4,7 +4,7 @@
 .realm-dialog .modal-head { display:none; }
 .realm-dialog .modal-body { padding:0; }
 .realm-dialog .modal-foot { background:#23170e; border-top:3px ridge #bd965a; padding:10px 20px; align-items:center; }
-.realm-dialog .modal-foot::before { content:'C O U N C I L    O F    W A R'; margin-right:auto; font:14px Georgia,serif; color:#d5b675; }
+.realm-dialog .modal-foot::before { content:'COUNCIL OF WAR'; letter-spacing:.5em; white-space:pre; margin-right:auto; font:14px Georgia,serif; color:#d5b675; }
 .realm-dialog .modal-foot .btn { min-width:175px; font-size:18px; }
 .war-intro { display:grid; grid-template-columns:40% 1fr; min-height:0; height:min(660px,78dvh); }
 .realm-cover { display:flex; flex-direction:column; color:#ffedc7; background:#1a110c; border-right:5px ridge #bf9550; min-height:0; }
@@ -13,7 +13,6 @@
 .realm-era,.realm-side { font: bold 14px Georgia,serif; letter-spacing:3px; text-transform:uppercase; color:#ffe2a3; }
 .realm-era { margin-top:20px; padding:8px 18px; background:#170d07cf; border-block:1px solid #bc9557; }
 .realm-banner { padding:8px 6px 16px; text-shadow:0 3px 4px #000; }
-.realm-banner .nation-shield { display:inline-block; width:clamp(78px,13vh,124px); height:auto; aspect-ratio:0.87; filter:drop-shadow(0 5px 5px #000b); }
 .realm-banner h1 { font: normal clamp(30px,3vw,48px)/1.12 var(--font-display); color:#fff1cd; margin:4px 0 12px; }
 .realm-side { border-bottom:4px solid var(--livery); padding-bottom:5px; }
 .realm-seat { text-align:center; font:italic 19px var(--font-body); padding:10px 0 15px; }
@@ -34,7 +33,6 @@
 @media(max-width:740px) {
   .war-intro { display:block; height:auto; }
   .realm-view { min-height:220px; }
-  .realm-banner .nation-shield { width:68px; }
   .realm-cover { border-right:0; }
   .realm-tabs button { font-size:14px; }
   .realm-dialog .modal-foot::before { display:none; }
@@ -86,3 +84,14 @@
 .rs-leader { width:118px; }
 .rs-leader-text > :last-child { display:flex; flex-wrap:nowrap; gap:4px; font-size:10px; }
 .rs-leader-text > :last-child .rank-symbol, .rs-leader-text > :last-child img { width:14px; height:14px; }
+/* Pixel font runs large: smaller copy, and the sheet scrolls when it still overflows. */
+.realm-copy:has(.nation-sheet) { overflow-y: auto !important; }
+.realm-dialog .realm-copy .nation-sheet p { font-size: clamp(11px,1.45vh,13.5px) !important; }
+.nation-facts h3 { font-size: clamp(12.5px,1.7vh,15px) !important; }
+.nation-facts .fact { font-size: clamp(10.5px,1.35vh,12.5px) !important; min-height: 0 !important; }
+.realm-dialog .realm-copy p { font-size: clamp(13px,1.1vw,16px) !important; }
+/* Leader card: room for long names and three class ranks in the pixel font. */
+.rs-leader { width:132px !important; }
+.rs-leader-text strong { font-size:13px !important; max-width:132px; overflow-wrap:anywhere; }
+.rs-leader-text > :last-child { gap:3px !important; font-size:10px !important; flex-wrap:wrap !important; }
+.rs-leader-text > :last-child .rank-symbol, .rs-leader-text > :last-child img { width:12px !important; height:12px !important; }

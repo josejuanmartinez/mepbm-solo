@@ -18,7 +18,7 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
     const seed = ((hex.col*71+hex.row*103)%119)/119;
     const site = hex.pcId && layers.pcs ? state.pcs[hex.pcId] : undefined;
     const pc = site && site.nationId===viewer ? site : undefined;
-    const birds = hex.terrain==='forest' && seed<.16;
+    const birds = hex.terrain==='forest' && seed<.29;
     const volcano = terrainStyle(state.scenarioId,hex)==='volcano';
     const dragon = encounter?.stage==='dragon' && encounter.hex===hex.id;
     const horse = layers.units && mounted.has(hex.id) && !isWater(hex.terrain);
@@ -49,12 +49,13 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
     };
     for(const {a,b,seed,shore,fall} of streams) {
       const phase=(t*.33+seed)%1;
-      ctx.globalAlpha=Math.sin(phase*Math.PI)*.74;
+      ctx.globalAlpha=Math.sin(phase*Math.PI)*.95;
       const at=.16+.64*phase;
-      for(let j=0;j<(shore?6:3);j++) {
+      for(let j=0;j<(shore?8:5);j++) {
         const f=at+j*.027;
         const x=a.x+(b.x-a.x)*f, y=a.y+(b.y-a.y)*f;
-        dot('#caffff',x,y,2,1);
+        dot('#caffff',x,y,3,2);
+        if(shore) dot('#fffde3',x,y+3*Math.sin(phase*Math.PI),2,1);
         if(fall) dot('#b5fbff',x+j,y+(t*22+j)%8,1,4);
       }
     }
@@ -62,23 +63,37 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
       const time=t+seed*49;
       ctx.globalAlpha=.88;
       if (pc && !layers.owners) {
-        const px=x+z*.32, py=y-z*.24;
-        dot('#39221a',px,py,1,11);
-        for(let i=0;i<8;i++) {
-          const top=py+Math.sin(time*4-i*.42);
-          dot('#21182a',px+i,top,1,6);
-          dot(state.nations[viewer]!.color,px+i,top+1,1,4);
+        const px=x+z*.59, py=y-z*.54;
+        const width=Math.round(Math.min(23,z*.32)), height=Math.round(width*.63);
+        dot('#39221a',px-1,py,3,Math.round(z*.49));
+        dot('#ffe687',px-1,py-2,3,3);
+        for(let i=1;i<=width;i++) {
+          const fold=Math.sin(time*5-i*7/width);
+          const top=py+fold*i*.2;
+          const h=height-Math.max(0,i-width*.68);
+          dot('#21182a',px+i,top,1,Math.round(h+2));
+          dot(state.nations[viewer]!.color,px+i,top+1,1,Math.round(h));
+          dot('#ffdc83',px+i,top+1,1,1);
+          if(fold>.55) dot('#fffad54a',px+i,top+2,1,Math.round(h-1));
+        }
+        if(z>=48) {
+          const step=Math.sin(time*11);
+          const vx=x+Math.sin(time*1.35)*z*.26, vy=y+z*.38-Math.abs(step);
+          dot('#321e24',vx-3,vy-8,6,8);
+          dot('#ffca88',vx-1,vy-7,3,3);
+          dot('#ce743b',vx-2,vy-4,4,4);
+          for(const d of [-1,1]) dot('#201b24',vx-1+d*(1+step),vy,2,2);
         }
         if(pc.fortification!=='none') {
           dot('#ff6722',px,y+2,3,4);
           dot('#ffe294',px+1,y+1+Math.sin(time*9),2,3);
         }
       }
-      if((pc && !layers.owners && seed<.57) || rubble || volcano) {
+      if((pc && !layers.owners) || rubble || volcano) {
         for(let i=0;i<6;i++) {
-          const u=(time*.33+i/6)%1, size=2+Math.floor(u*4);
-          ctx.globalAlpha=(1-u)*.58;
-          dot(rubble||volcano?'#281d27':'#e5e0c7',x+u*z*.24,y-z*(.21+u*.44),size,size);
+          const u=(time*.33+i/6)%1, size=2+Math.floor(u*z*.2);
+          ctx.globalAlpha=(1-u)*.84;
+          dot(rubble||volcano?'#281d27':'#e5e0c7',x-z*.19-u*z*.38+Math.sin(7*u+time*3)*2,y-z*(.26+u*.61),size,size);
         }
         if(volcano && time%10<2) for(let j=0;j<12;j++) {
           const u=(time+j/12)%1;
@@ -86,11 +101,49 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
           dot('#ff8130',x+Math.sin(j*8)*u*z*.5,y-z*(.25+u*(1-u)*1.8));
         }
       }
+      if(volcano) {
+        // Mount Doom: a breathing glow in the crater, lava crawling down the flanks,
+        // a towering ash plume leaning east, and a fountain of fire every few seconds.
+        const rimY=y-z*.36;
+        const pulse=.55+.45*Math.sin(t*2.1);
+        ctx.globalAlpha=.35+.4*pulse;
+        ctx.fillStyle='#ff5a14';
+        ctx.fillRect(Math.round(x-z*.2),Math.round(rimY-z*.06),Math.round(z*.4),Math.max(2,Math.round(z*.1)));
+        ctx.globalAlpha=.5*pulse;
+        dot('#ffe58a',x-z*.1,rimY-z*.03,Math.max(2,Math.round(z*.2)),2);
+        for(const [slope,len,speed] of [[-.72,.6,.23],[.44,1,.17],[.04,.34,.29]] as const) {
+          for(let j=0;j<4;j++) {
+            const u=(t*speed+j/4)%1;
+            if(u>len) continue;
+            const span=z*(.18+.46*u**1.5);
+            const lx=x+span*slope+Math.sin(u*15)*z*.042, ly=rimY+u*z*.76;
+            ctx.globalAlpha=1-u/len*.7;
+            dot('#ffdb55',lx,ly,2,2);
+            dot('#ff6314',lx-1,ly+2,3,1);
+          }
+        }
+        for(let i=0;i<14;i++) {
+          const u=(t*.09+i/14)%1, size=2+Math.floor(u*z*.36);
+          ctx.globalAlpha=(1-u)*.7;
+          dot(i%3?'#3a2b30':'#5e4448',x+u*z*.9+Math.sin(i*2.3+t)*z*.08-size/2,rimY-z*(.15+u*1.5),size,Math.ceil(size*.8));
+          if(u<.25 && i%2) { ctx.globalAlpha=(1-u*4)*.6; dot('#ff8130',x+u*z*.4,rimY-z*(.15+u*1.2),2,2); }
+        }
+        const burst=t%7;
+        if(burst<1.6) for(let j=0;j<18;j++) {
+          const a=(j/18-.5)*1.6, u=burst/1.6, v=z*(.5+(j%4)*.18);
+          ctx.globalAlpha=1-u;
+          dot(j%3?'#ff9c25':'#ffe46a',x+Math.sin(a)*v*u,rimY-Math.cos(a)*v*u*1.4+z*u*u*.9,2,2);
+        }
+      }
       ctx.globalAlpha=.95;
-      if (birds && time%16<4) for(let j=0;j<3;j++) {
-        const bx=x+z*((time%16)*.65-1.3)-j*6, by=y-z*.43+Math.sin(j*4)*6;
-        dot('#241c29',bx,by,2,1);
-        for(const d of [-1,1]) dot('#241c29',bx+2*d,by+Math.sin(time*9+j),2,1);
+      if (birds && time%9<5) for(let j=0;j<3;j++) {
+        const bx=x+z*((time%9)*.54-1.3)-j*12, by=y-z*.43+Math.sin(j*4)*6;
+        dot('#241c29',bx,by,3,3);
+        for(const d of [-1,1]) for(let k=1;k<=2;k++) {
+          const wing=by+Math.sin(time*8+j)*k*1.6;
+          dot('#241c29',bx+2*d*k,wing,3,3);
+          dot('#fff4cb',bx+2*d*k,wing,3,1);
+        }
       }
       if(dragon) {
         const dx=x+Math.sin(t)*z*.66,dy=y+Math.cos(t)*z*.34;

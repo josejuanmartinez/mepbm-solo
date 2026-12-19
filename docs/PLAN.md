@@ -408,3 +408,28 @@ Keep handoff notes ≤ 15 lines.
 - Weapon in use: `Character.weaponId`, read through `wieldedWeapon()` in effects.ts. It defaults to the strongest usable weapon and falls back to that if the chosen one is no longer carried. `characterEffects` drops the combatBonus of the other weapons. The order editor's artifact pills show a tick; clicking another weapon switches it as a free action, with no order. The rulebook has no shield artifacts and allows only one weapon, so there is no double wielding.
 - Armies start with `setup.armyFoodTurns` (3) turns of rations sized to their starting troops, capped by carry capacity, unless the scenario sets food (`buildGameState`).
 - Speech bubble (`.voice-bubble`, not `.speech-bubble`, which the ghost hints use): shown on every selection, even with sound off or autoplay blocked. It sits `radius*0.75` above the hex, using the new `hexClientPoint().radius` in screen pixels (`r` is the camera zoom, not a size).
+- 775 Disband Army (`disband_army`, command.ts): anyone with command skill in the army can give it; the army is removed and its baggage lost. `disbandsArmy()` (army.ts) is true when pending orders empty the army (disband or transfer every troop with no refill, or a 775). Then the commander moves as a character: `move_army` validates and executes as `move_character` (planning uses `disbandsArmy`, the turn uses scratch `SCRATCH_DISBANDED`, written by 775 and by `dissolveEmptyArmies`). The UI offers Move Character instead.
+
+### Pixel font: monogram everywhere
+- `src/ui/fonts/monogram-extended.ttf` (CC0, datagoblin; credit in `public/font-licenses/monogram.txt`) via @font-face in `style.css`.
+- `--font-display/ui/body` all monogram; a global rule forces it on every element with `font-synthesis: none` (no fake bold) and `font-size-adjust: ex-height 0.56`.
+- Canvas: `canvasFont(px)` in `src/ui/map/theme.ts` (`PIXEL_FONT_SCALE` = 1); renderer uses it for every label.
+- `@fontsource/*` imports removed from `main.ts`; the deps in package.json are now unused (left in place).
+
+### Top nations: animated rank changes
+- `renderStandings(el, state, rules, settled = true)` in `src/ui/panels/standings.ts`. `last` holds the top three ids and VP as last shown; when the turn changes, rows slide from their old place (climbers scale up, rise above, glow green; fallers sink, flash red), newcomers come up from below, dropped nations leave as fading ghost rows, VP count to the new total with a +N/-N badge.
+- Gotcha: `refresh()` passes `settled = !this.busy`, so renders during turn playback don't use up the animation; `endTurnFlow` re-renders the standings once `busy` is cleared. Skipped when the overlay is hidden or reduced-motion is on.
+
+### Esc opens the menu
+- `onKey` in `src/ui/game.ts`: Esc still closes the top modal, the report or a hex pick first; when nothing is open (and not busy or typing) it calls `quit()` (the "Leave game?" menu dialog). A second Esc closes that dialog.
+
+### Map landmarks, dragons, snow, Mount Doom (visual only)
+- `data/landmarks.json`: kind, name, Joverseer hex labels, optional `scenarios`. `src/ui/map/landmarks.ts`: `landmarksFor(scenario)`, `dragonSightings(state)` (last dragon encounter per dragon from the player's reports, until driven off or joined an army), `landmarkSprite(kind, R, frame)`: code-painted pixel art, cached; `ANIMATED_LANDMARKS` use the map tick (4 frames); `LANDMARK_SIZE` shrinks some (Beorn, Rhosgobel, troll caves).
+- Renderer step 6b draws them before settlements at half a hex; in a settlement hex they shrink into the lower-left corner; faded under fog; hidden in the ownership view and below zoom 9.
+- Caradhras is not a sprite: `terrainStyle` 'caradhras' paints that mountain tile fully white.
+- Snow is falling flakes only: `snowfall()` in `theme.ts` (mountains + north of Angmar's range, not in summer; Angmar heavy; Caradhras always). MapEffects uses it instead of the old climate rule.
+- Mount Doom: extra glow, lava, ash plume and eruptions in `ambience.ts` (volcano style hex).
+- Gotcha: native `<select>` popups ignore `font-size-adjust`; `select option` is enlarged 1.35em in `style.css` to match.
+
+### Scrolling settlement names
+- A name too long for its plate is not cut with "…" while the map animates: `renderMap` returns `marquees` (CSS-px boxes) and `MapEffects` draws them each frame, clipped, holding 1.4 s then gliding left in a loop. With reduced motion (tick 0) the renderer falls back to "…".

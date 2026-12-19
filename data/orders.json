@@ -46,6 +46,7 @@
     "join_company": { "numericCode": 755, "name": "Join Company", "type": "misc" },
     "leave_company": { "numericCode": 760, "name": "Leave Company", "type": "misc" },
     "create_army": { "numericCode": 770, "name": "Hire Army", "type": "command" },
+    "disband_army": { "numericCode": 775, "name": "Disband Army", "type": "misc" },
     "transfer_command": { "numericCode": 780, "name": "Transfer Command", "type": "command" },
     "join_army": { "numericCode": 785, "name": "Join Army", "type": "misc" },
     "leave_army": { "numericCode": 790, "name": "Leave Army", "type": "misc" },

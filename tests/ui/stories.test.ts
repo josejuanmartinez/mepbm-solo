@@ -6,6 +6,16 @@ import { autoStory, storyOf } from '../../src/ui/logic/stories';
 import { parseSave, serializeSave } from '../../src/ui/logic/save';
 
 describe('illustrated dispatches',()=>{
+  it('shows caravan results for sales, purchases and incoming deliveries',()=>{
+    for(const orderCode of ['market_buy','market_sell','nation_sell','nation_transport','caravan_transport']){
+      expect(storyOf({orderCode,data:{resource:'timber'}})).toBe('trade');
+    }
+    const delivery={category:'economy',data:{received:true,resource:'gold',amount:40}} as const;
+    expect(autoStory(delivery,'cinematic')).toBe(true);
+    expect(autoStory(delivery,'fast')).toBe(false);
+    expect(storyOf({category:'economy',data:{received:true}})).toBeUndefined();
+  });
+
   it('distinguishes automatic playback from manual replays',()=>{
     const spell={orderCode:'cast_spell',success:true};
     expect(autoStory(spell,'cinematic')).toBe(true);

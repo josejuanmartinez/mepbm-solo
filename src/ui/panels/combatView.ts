@@ -1,3 +1,4 @@
+import { motion } from '../logic/motion';
 /**
  * Combat viewer: an animated account of a battle, assault or challenge (ReportEntry.combat).
  * Left and right: the two sides (commander portraits / host art / the settlement), their troops
@@ -14,7 +15,7 @@ import { TROOP_LABELS } from '../logic/nation';
 import { h, button } from './dom';
 import { portrait } from './portraits';
 
-const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const reduced = () => motion.matches;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-GB');
 const sum = (r: Partial<Record<TroopType, number>>) => TROOP_TYPES.reduce((s, t) => s + (r[t] ?? 0), 0);
 const SIZE_LABEL: Record<string, string> = { camp: 'Camp', village: 'Village', town: 'Town', major_town: 'Major town', city: 'City' };
@@ -79,7 +80,7 @@ function fateRow(state: GameState, f: CombatViewFate, role?: string, spells?: st
   if (f.kind === 'wounded') detail.push(`-${f.damage} health (${f.health} left)`);
   if (f.kind === 'captured') detail.push(f.captorName ? `held by ${f.captorName}` : 'held as a hostage');
   if (f.artifacts?.length) detail.push(h('span', 'cv-arts', icon('chest', 'sm'), ` ${f.artifacts.join(', ')} ${f.artifactsTo === 'captor' ? 'taken by the captor' : 'fell to the ground here'}`));
-  return h('div', `cv-fate ${f.kind}`, c ? portrait(c, false) : null,
+  return h('div', `cv-fate ${f.kind}`, c ? portrait(c, state.scenarioId, false) : null,
     h('div', 'cv-fate-text', h('b', '', f.name), f.kind !== 'unhurt' ? h('span', 'cv-fate-kind', icon(FATE_ICON[f.kind] as never, 'sm'), ' ', FATE_TEXT[f.kind]) : null,
       role ? h('small', 'cv-role', role) : null,
       spells ? h('span', 'cv-magic', icon('mage', 'sm'), ' Cast ' + spells) : null,

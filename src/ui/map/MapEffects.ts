@@ -1,9 +1,11 @@
+import { motion } from '../logic/motion';
 ﻿import { ambience } from './ambience';
-import type { LayerFlags } from './renderer';
+import type { LayerFlags, Marquee } from './renderer';
 import { OrderEffects } from './OrderEffects';
 import { calendar, climateAt } from '../../engine/calendar';
 import { isWater, type GameState, type Hex } from '../../engine/types';
 import { worldToScreen, type Camera, type Viewport } from './camera';
+import { inAngmar, snowfall } from './theme';
 import type { Point } from '../../engine/hex';
 
 const colors = { good: '#96ffb7', bad: '#ff7041', info: '#a4ebff', gold: '#ffcf55' };
@@ -13,7 +15,7 @@ type Burst = { at: Point; start: number; color: string };
 export class MapEffects {
   readonly orders = new OrderEffects();
   readonly canvas = document.createElement('canvas');
-  readonly motion = matchMedia('(prefers-reduced-motion: reduce)');
+  readonly motion = motion;
   private ctx = this.canvas.getContext('2d')!;
   private bursts: Burst[] = [];
   private frame = 0;
@@ -38,7 +40,7 @@ export class MapEffects {
     this.schedule();
   }
 
-  update(cam: Camera, vp: Viewport, tiles: { hex: Hex; c: Point }[], state: GameState, layers: LayerFlags) {
+  update(cam: Camera, vp: Viewport, tiles: { hex: Hex; c: Point }[], state: GameState, layers: LayerFlags, countBounds: DOMRect[], marquees: Marquee[] = []) {
     const { canvas, ctx } = this;
     if (canvas.width !== vp.width) canvas.width = vp.width;
     if (canvas.height !== vp.height) canvas.height = vp.height;
@@ -53,30 +55,32 @@ export class MapEffects {
         + .5 * Math.cos(row * .73 - col * .19);
       const wet = band > (season === 'Summer' ? 1.15 : season === 'Autumn' ? .35 : .65)
         - (terrain === 'forest' || terrain === 'swamp' ? .3 : 0);
-      const frozen = ['Polar', 'Severe', 'Cold'].includes(climate)
-        || (climate === 'Cool' && (season === 'Winter' || terrain === 'mountains'));
+      const cover = snowfall(state, hex);
+      // Snow falls only where snowfall() says (mountains and the far north), never elsewhere.
+      const frozen = cover > 0;
       const kind = isWater(terrain) ? 'wave'
         : terrain === 'desert' || terrain === 'wasteland' ? 'sand'
         : frozen ? 'snow' : wet && climate !== 'Hot' ? 'rain' : 'wind';
-      return { ...worldToScreen(cam, vp, c), seed, kind };
+      return { ...worldToScreen(cam, vp, c), seed, kind, heavy: kind === 'snow' && inAngmar(state.scenarioId, hex), thick: cover >= 2 };
     });
-    const life = z >= 34 && !this.motion.matches ? ambience(state, cam, vp, tiles, layers) : null;
+    const life = z >= 22 && !this.motion.matches ? ambience(state, cam, vp, tiles, layers) : null;
     const pixel = z >= 60 ? 2 : 1;
     this.paintTerrain = ms => {
-      for (const { x, y, seed, kind } of sites) {
+      for (const { x, y, seed, kind, heavy, thick } of sites) {
         if (kind === 'rain' || kind === 'snow') {
           const snow = kind === 'snow';
-          const count = snow ? 6 : 8;
+          // Angmar's snow comes down thick and slanting before the wind.
+          const count = heavy ? 22 : snow ? (thick ? 10 : 6) : 8;
           ctx.fillStyle = snow ? '#f5fbff' : '#bce6ff';
           for (let i = 0; i < count; i++) {
             const phase = seed + i * .38197;
-            const t = (ms / (snow ? 2700 + 800 * seed : 710) + phase) % 1;
-            const drift = snow ? .12 * Math.sin(phase * 37 + t * 5) : -.32 * (t - .5);
+            const t = (ms / (heavy ? 1300 + 500 * seed : snow ? 2700 + 800 * seed : 710) + phase) % 1;
+            const drift = heavy ? .55 * (t - .5) + .06 * Math.sin(phase * 37 + t * 9) : snow ? .12 * Math.sin(phase * 37 + t * 5) : -.32 * (t - .5);
             const dx = Math.round(x + z * (((phase * 13.3) % 1 - .5) * 1.05 + drift));
             const dy = Math.round(y + z * 1.23 * (t - .5));
             ctx.globalAlpha = Math.sin(Math.PI * t) * (snow ? .88 : .62);
             if (snow) {
-              const size = pixel + i % 2;
+              const size = pixel + i % 2 + (heavy ? 1 : 0);
               ctx.fillRect(dx, dy, size, size);
               if (i === 0) {
                 ctx.fillRect(dx - pixel, dy, 3 * pixel, pixel);
@@ -135,7 +139,27 @@ export class MapEffects {
         }
       }
       ctx.globalAlpha = 1;
-      if (this.orders.draw(ctx, cam, vp, ms) || sites.length || this.bursts.length) this.schedule();
+      // Teleprompter: long settlement names hold, glide left and come round again.
+      for (const m of marquees) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(m.left, m.top, m.width, m.height);
+        ctx.clip();
+        ctx.font = m.font;
+        ctx.fillStyle = m.color;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const w = ctx.measureText(m.text).width, gap = 24, hold = 1400, speed = .028;
+        const cycle = hold + (w + gap) / speed;
+        const s = (ms + m.left * 7) % cycle;
+        const offset = Math.round(s < hold ? 0 : (s - hold) * speed);
+        ctx.fillText(m.text, m.left - offset, m.y);
+        if (offset > w + gap - m.width) ctx.fillText(m.text, m.left - offset + w + gap, m.y);
+        ctx.restore();
+      }
+      if (this.orders.draw(ctx, cam, vp, ms) || sites.length || this.bursts.length || marquees.length) this.schedule();
+      // Keep the underlying stack badges legible through every animation frame.
+      for (const b of countBounds) ctx.clearRect(b.x - 1, b.y - 1, b.width + 2, b.height + 2);
     };
     this.refresh();
   }
@@ -150,7 +174,7 @@ export class MapEffects {
     if (this.frame) return;
     this.frame = requestAnimationFrame(now => {
       this.frame = 0;
-      if (now - this.last >= (this.bursts.length ? 30 : 60)) this.refresh();
+      if (now - this.last >= (this.bursts.length || this.orders.active ? 30 : 60)) this.refresh();
       else this.schedule();
     });
   }

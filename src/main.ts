@@ -1,9 +1,4 @@
-// Bundled OFL fonts (no CDN): decorative headings, pixel UI, old-print body text.
-import '@fontsource/medievalsharp/400.css';
-import '@fontsource/pixelify-sans/400.css';
-import '@fontsource/pixelify-sans/600.css';
-import '@fontsource/im-fell-english/400.css';
-import '@fontsource/im-fell-english/400-italic.css';
+// Fonts: monogram (CC0) is bundled from src/ui/fonts via style.css.
 import './style.css';
 import './ui/game.css';
 import './ui/command.css';

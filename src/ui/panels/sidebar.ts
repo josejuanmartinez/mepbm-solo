@@ -86,7 +86,7 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
     .filter((p) => p.nationId === id)
     .sort((a, b) => Number(b.capital) - Number(a.capital) || a.name.localeCompare(b.name));
   const pcRows = pcs.map((p) => [
-    h('span', '', settlement(p), p.name, p.capital ? h('span', 'badge capital', 'Cap') : null, p.hidden ? h('span', 'badge', 'Hid') : null),
+    h('span', '', settlement(state,p), p.name, p.capital ? h('span', 'badge capital', 'Cap') : null, p.hidden ? h('span', 'badge', 'Hid') : null),
     hexLink(hexLabel(p.hex), () => ui.showHex(p.hex, true)),
     PC_SIZE_LABELS[p.size],
     p.fortification === 'none' ? '—' : FORT_LABELS[p.fortification],
@@ -223,7 +223,7 @@ export function renderCharactersTab(el: HTMLElement, ui: GameUi): void {
     const card = h(
       'div',
       `char-card${c.id === sel ? ' selected' : ''}${c.status !== 'active' ? ` status-${c.status}` : ''}`,
-      portrait(c, false),
+      portrait(c, state.scenarioId, false),
       h(
         'div',
         'char-head',

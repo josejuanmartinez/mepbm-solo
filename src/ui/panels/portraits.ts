@@ -1,7 +1,9 @@
+import { livingPlace } from '../pixelArt/livingPlace';
 import { campScene } from './scenery';
 import type { Army, Character, GameState, HexId } from '../../engine/types';
 import type { KnownPc } from '../map';
-import { artUrl, characterArt, hostArt, siteArt } from '../art';
+import { portraitImage } from './speaking';
+import { artUrl, hostArt, siteArt } from '../art';
 import { openModal } from '../modal';
 import { button, h } from './dom';
 
@@ -12,15 +14,15 @@ export function setCharacterView(fn: ((c: Character) => Node) | null): void {
 }
 
 /** Content shown when a settlement picture is clicked (set by the game screen): the artwork plus all its details. */
-let pcView: ((hex: HexId, art: string) => Node) | null = null;
-export function setPcView(fn: ((hex: HexId, art: string) => Node) | null): void {
+let pcView: ((hex: HexId) => Node) | null = null;
+export function setPcView(fn: ((hex: HexId) => Node) | null): void {
   pcView = fn;
 }
 
-function frame(cls: string, url: string, name: string, inspect = true, content?: () => Node | null) {
-  const img = h('img');
+function frame(cls: string, source: string | HTMLImageElement, name: string, inspect = true, content?: () => Node | null) {
+  const img = typeof source === 'string' ? h('img') : source;
   img.alt = '';
-  img.src = url;
+  if (typeof source === 'string') img.src = source;
   if (!inspect) return h('span', cls, img);
   const title = 'View artwork for ' + name;
   const el = button(img, cls, e => {
@@ -28,7 +30,7 @@ function frame(cls: string, url: string, name: string, inspect = true, content?:
     const view = content?.();
     if (view) return void openModal(name, view, [{ label: 'Close' }], { wide: true });
     const full = h('img', 'full-art');
-    full.src = url;
+    full.src = img.src;
     full.alt = name;
     openModal(name, full);
   }, title);
@@ -36,13 +38,15 @@ function frame(cls: string, url: string, name: string, inspect = true, content?:
   return el;
 }
 
-export function portrait(c: Character, inspect = true) {
-  return frame('portrait', artUrl('faces', characterArt(c)), c.name, inspect, () => characterView?.(c) ?? null);
+export function portrait(c: Character, scenario: string, inspect = true) {
+  return frame('portrait', portraitImage(c, scenario), c.name, inspect, () => characterView?.(c) ?? null);
 }
 
-export function settlement(pc: Pick<KnownPc, 'size' | 'name' | 'nationId'> & { hex?: HexId }, hex: HexId | undefined = pc.hex) {
-  const url = artUrl('places', siteArt(pc));
-  return frame('settlement', url, pc.name, true, () => (hex && pcView ? pcView(hex, url) : null));
+export function settlement(state: GameState, pc: Pick<KnownPc, 'size' | 'name' | 'nationId'> & { hex?: HexId }, hex: HexId | undefined = pc.hex) {
+  const id = siteArt(pc,state.scenarioId,hex ? state.hexes[hex]?.terrain : undefined);
+  const el = frame('settlement', artUrl('places', id), pc.name, true, () => (hex && pcView ? pcView(hex) : null));
+  el.append(livingPlace(id));
+  return el;
 }
 
 export function armyPortrait(state: GameState, a: Army) {
