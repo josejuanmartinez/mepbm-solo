@@ -3,15 +3,20 @@
  * scouting or magic. Stored in GameState.intel[nationId][hexId]; the map renders
  * them as faded last-known information (see ui/map/renderer.ts knownPcAt).
  */
+import { rememberCharacter, settlementSightings } from './detection';
+import { pcProduction } from './economy';
 import { hexesInRange, hexId, inBounds, parseHexId } from './hex';
-import { armyTroopCount, pcAt } from './state';
-import type { GameState, HexId, IntelSnapshot, NationId, RulesConfig } from './types';
+import type { EngineModule, TurnContext } from './orders/registry';
+import { mapOwnerName, armyTroopCount, pcAt, visibleHexes, type HexSet } from './state';
+import { nationSide } from './odds';
+import type { Army, Character, GameState, HexId, IntelSnapshot, NationId, RulesConfig } from './types';
 
 export interface SnapshotOptions {
   /** Include hidden PCs and hidden characters. */
   includeHidden: boolean;
   /** Include PC loyalty/docks/capital details. */
   details: boolean;
+  production?: boolean;
   source: NonNullable<IntelSnapshot['source']>;
 }
 
@@ -30,7 +35,11 @@ export function snapshotHex(state: GameState, hex: HexId, viewer: NationId, rule
   if (pc && (!pc.hidden || opts.includeHidden || pc.nationId === viewer)) {
     snap.pc = { id: pc.id, name: pc.name, nationId: pc.nationId, size: pc.size, fortification: pc.fortification };
     if (pc.hidden) snap.pc.hidden = true;
-    if (opts.details) {
+    if (opts.source !== 'sight' && (opts.production || opts.details)) {
+      snap.pc.output = { turn: state.turn, resources: pcProduction(state, pc, 0, rules).resources };
+    }
+    if (opts.source !== 'sight' && opts.details) {
+      snap.pc.surveyedTurn = state.turn;
       snap.pc.loyalty = pc.loyalty;
       snap.pc.capital = pc.capital;
       snap.pc.docks = pc.docks;
@@ -39,9 +48,19 @@ export function snapshotHex(state: GameState, hex: HexId, viewer: NationId, rule
   const armies = Object.values(state.armies)
     .filter((a) => a.hex === hex)
     .sort((a, b) => (a.id < b.id ? -1 : 1))
-    .map((a) => ({ id: a.id, nationId: a.nationId, approxTroops: a.nationId === viewer ? armyTroopCount(a) : approxTroops(armyTroopCount(a), rules) }));
+    .map((a) => {
+      const entry: { id: string; nationId: NationId; approxTroops?: number } = { id: a.id, nationId: a.nationId };
+      // Passive sight does not tell the size of another alignment's army.
+      if (a.nationId === viewer) entry.approxTroops = armyTroopCount(a);
+      else if (opts.source !== 'sight' || sameSide(state, viewer, a.nationId)) entry.approxTroops = approxTroops(armyTroopCount(a), rules);
+      return entry;
+    });
   if (armies.length > 0) snap.armies = armies;
+  // Terrain, area and PC surveys cannot bypass the character scouting contest.
+  if (opts.source === 'scout') return snap;
   const chars = Object.values(state.characters)
+    // Sighting an army does not reveal who leads it: foreign characters (commanders too) must be scouted.
+    .filter(c => opts.source !== 'sight' || c.nationId === viewer || sameSide(state, viewer, c.nationId))
     .filter((c) => c.hex === hex && (c.status === 'active' || (c.status === 'hidden' && (opts.includeHidden || c.nationId === viewer))))
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .map((c) => ({ id: c.id, nationId: c.nationId, name: c.name, ...(c.status === 'hidden' ? { hidden: true } : {}) }));
@@ -56,10 +75,25 @@ export function snapshotHex(state: GameState, hex: HexId, viewer: NationId, rule
  */
 export function recordIntel(state: GameState, nationId: NationId, snap: IntelSnapshot): void {
   const map = (state.intel[nationId] ??= {});
+  for (const a of snap.armies ?? []) {
+    if (a.nationId !== nationId && a.approxTroops !== undefined) ((state.armySizes ??= {})[nationId] ??= {})[a.id] = { troops: a.approxTroops, turn: snap.turn };
+  }
+  if (snap.source === 'magic') {
+    for (const c of snap.characters ?? []) {
+      if (c.nationId !== nationId) rememberCharacter(state, nationId, { ...c, hex: snap.hex }, 'magic');
+    }
+  }
   const old = map[snap.hex];
   if (!snap.pc && old?.pc && pcAt(state, snap.hex)?.id === old.pc.id) snap.pc = old.pc;
-  // a coarser look in the same turn keeps details learned earlier that turn
-  else if (snap.pc && old?.pc?.id === snap.pc.id && old.turn === snap.turn) snap.pc = { ...old.pc, ...snap.pc };
+  // Each observation has its own date. Passive sight can update ownership,
+  // but must never copy current private figures into a prior survey.
+  else if (snap.pc && old?.pc?.id === snap.pc.id && old.pc.nationId === snap.pc.nationId) {
+    if (!snap.pc.output && old.pc.output) snap.pc.output = old.pc.output;
+    if (!snap.pc.surveyedTurn && old.pc.surveyedTurn) {
+      const { surveyedTurn, loyalty, docks, capital } = old.pc;
+      Object.assign(snap.pc, { surveyedTurn, loyalty, docks, capital });
+    }
+  }
   map[snap.hex] = snap;
 }
 
@@ -77,12 +111,121 @@ export function recordArea(state: GameState, nationId: NationId, center: HexId, 
   return out;
 }
 
+/**
+ * Record what a nation currently sees as 'sight' snapshots: every visible hex with
+ * a foreign or independent PC, or a foreign army. A
+ * visible hex whose older snapshot shows things that are gone is refreshed (or the
+ * entry dropped when nothing foreign is left). Snapshots made this turn by scouting
+ * or magic are kept (they hold more detail). Returns the number of hexes recorded.
+ */
+export function recordSightings(state: GameState, nationId: NationId, rules: RulesConfig, visible: HexSet = visibleHexes(state, nationId, rules)): number {
+  const map = (state.intel[nationId] ??= {});
+  const foreign = new Set<HexId>();
+  for (const pc of Object.values(state.pcs)) if (pc.nationId !== nationId && !pc.hidden && visible[pc.hex]) foreign.add(pc.hex);
+  for (const a of Object.values(state.armies)) if (a.nationId !== nationId && visible[a.hex]) foreign.add(a.hex);
+
+  let n = 0;
+  const opts: SnapshotOptions = { includeHidden: false, details: false, source: 'sight' };
+  for (const hex of [...foreign].sort()) {
+    const old = map[hex];
+    if (old && old.turn === state.turn && old.source !== 'sight') continue;
+    recordIntel(state, nationId, snapshotHex(state, hex, nationId, rules, opts));
+    n++;
+  }
+  // stale entries in visible hexes where nothing foreign is left
+  for (const hex of Object.keys(map)) {
+    if (!visible[hex] || foreign.has(hex)) continue;
+    const old = map[hex]!;
+    if (old.turn === state.turn && old.source !== 'sight') continue;
+    const fresh = snapshotHex(state, hex, nationId, rules, opts);
+    recordIntel(state, nationId, fresh);
+    const kept = map[hex]!;
+    const foreignPc = kept.pc && kept.pc.nationId !== nationId;
+    if (!foreignPc && !(kept.armies ?? []).some((a) => a.nationId !== nationId) && !(kept.characters ?? []).some((c) => c.nationId !== nationId)) delete map[hex];
+  }
+  return n;
+}
+
+/**
+ * Handler "intel.sight" (ranks, after, 90): end-of-turn sightings for the player's
+ * nation, and for every surviving nation when rules.ai.omniscient is false (bots
+ * then plan from them).
+ */
+export function recordTurnSightings(ctx: TurnContext): void {
+  settlementSightings(ctx);
+  const { state, rules } = ctx;
+  for (const id of Object.keys(state.nations).sort()) {
+    const n = state.nations[id]!;
+    if (n.eliminated) continue;
+    if (id !== state.playerNationId && rules.ai.omniscient) continue;
+    recordSightings(state, id, rules);
+  }
+}
+
+export const intelModule: EngineModule = {
+  id: 'intel',
+  phaseHandlers: [{ id: 'intel.sight', phase: 'ranks', stage: 'after', priority: 90, run: recordTurnSightings }],
+};
+
+/**
+ * Map knowledge at setup (rules.ai.scouting.knownSites): nations of the listed
+ * alliances know the hexes of foreign capitals and PCs of the listed sizes, hidden
+ * ones included. Only the location is known; the PC's state comes from looking.
+ */
+export function assignKnownSites(state: GameState, rules: RulesConfig): void {
+  const k = rules.ai.scouting.knownSites;
+  for (const id of Object.keys(state.nations).sort()) {
+    const n = state.nations[id]!;
+    if (!k.alliances.includes(n.alliance)) continue;
+    n.knownSites = Object.values(state.pcs)
+      .filter((pc) => pc.nationId !== id && ((k.capitals && pc.capital) || k.sizes.includes(pc.size)))
+      .map((pc) => pc.hex)
+      .sort();
+  }
+}
+
+function sameSide(state: GameState, a: NationId, b: NationId): boolean {
+  const sa = nationSide(state, a);
+  return sa !== null && sa === nationSide(state, b);
+}
+
+/** A nation learns an army's size (battle, scouting): kept as an approximate count with the turn. */
+/**
+ * The commander of an army as `viewer` knows it: own and same-side armies always; others only if
+ * our intel of that hex (a scouting report) names the commander there.
+ */
+export function knownCommander(state: GameState, viewer: NationId, army: Army): Character | undefined {
+  const c = state.characters[army.commanderId];
+  if (!c) return undefined;
+  if (army.nationId === viewer || sameSide(state, viewer, army.nationId)) return c;
+  const snap = state.intel[viewer]?.[army.hex];
+  return snap?.characters?.some((x) => x.id === c.id) ? c : undefined;
+}
+
+export function noteArmySize(state: GameState, viewer: NationId, army: Army, rules: RulesConfig): void {
+  if (army.nationId === viewer) return;
+  ((state.armySizes ??= {})[viewer] ??= {})[army.id] = { troops: approxTroops(armyTroopCount(army), rules), turn: state.turn };
+}
+
+/**
+ * What `viewer` knows of an army's size: exact for its own, approximate and current for
+ * its own alignment, else the last learned size (with its turn) or null = unknown.
+ */
+export function knownArmySize(state: GameState, viewer: NationId, army: Army, rules: RulesConfig): { troops: number; turn: number; exact: boolean } | null {
+  if (army.nationId === viewer) return { troops: armyTroopCount(army), turn: state.turn, exact: true };
+  if (sameSide(state, viewer, army.nationId)) return { troops: approxTroops(armyTroopCount(army), rules), turn: state.turn, exact: false };
+  const k = state.armySizes?.[viewer]?.[army.id];
+  return k ? { ...k, exact: false } : null;
+}
+
 /** Short text summary of a snapshot for reports. */
 export function describeSnapshot(state: GameState, snap: IntelSnapshot): string {
   const parts: string[] = [];
   if (snap.pc) {
-    const owner = snap.pc.nationId ? (state.nations[snap.pc.nationId]?.name ?? snap.pc.nationId) : 'Independent';
-    const extra = snap.pc.loyalty !== undefined ? `, loyalty ${snap.pc.loyalty}` : '';
+    const owner = mapOwnerName(state, snap.pc);
+    const extra = snap.pc.surveyedTurn ? `, loyalty ${snap.pc.loyalty} on turn ${snap.pc.surveyedTurn}` : '';
+    if (snap.pc.output) parts.push('Production on turn ' + snap.pc.output.turn + ' (' +
+      Object.entries(snap.pc.output.resources).map(([k,v]) => k + ' ' + v).join(', ') + ')');
     parts.push(`${snap.pc.name} (${snap.pc.size}, ${snap.pc.fortification}, ${owner}${extra}${snap.pc.hidden ? ', hidden' : ''})`);
   }
   for (const a of snap.armies ?? []) parts.push(`army of ${state.nations[a.nationId]?.name ?? a.nationId} (~${a.approxTroops} troops)`);

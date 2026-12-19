@@ -1,0 +1,5 @@
+Character acknowledgements
+Original dialogue synthesized offline with Kokoro-82M v1.0 via kokoro-onnx.
+https://huggingface.co/hexgrad/Kokoro-82M
+Voices used: bm_george, bm_lewis, bf_emma, bm_fable, bf_isabella, am_michael, am_fenrir, bm_daniel.
+The game only plays the rendered audio clips.

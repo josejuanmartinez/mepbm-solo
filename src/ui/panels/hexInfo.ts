@@ -1,23 +1,41 @@
+import { climateAt } from '../../engine/calendar';
+import { pcProduction } from '../../engine/economy';
+import { knownArmySize, knownCommander } from '../../engine/intel';
+import { RULES } from '../../engine/rules';
+import { RESOURCE_KINDS } from '../../engine/types';
+import { ALLIANCE_ICON, FORT_ICONS, PC_SIZE_ICONS, RESOURCE_ICONS, TERRAIN_ICONS, icon } from '../icons';
+import { ALLIANCE_LABELS, armySide, showMapCharacter, storesByPc } from '../logic/nation';
+import { nationLogo, nationShield } from '../heraldry';
+import { armyPortrait, portrait, settlement } from './portraits';
 /** Side panel describing the selected hex (only what the viewer can see). */
 import { EDGE_NAMES, hexLabel } from '../../engine/hex';
 import {
-  armyTroopCount,
   isArmyVisible,
-  isCharacterVisible,
   isPcVisible,
   nationName,
   type HexSet,
 } from '../../engine/state';
-import type { EdgeFeature, GameState, HexEdge, HexId, NationId } from '../../engine/types';
-import { FORT_LABELS, knownPcAt, PC_SIZE_LABELS, TERRAIN_COLORS, TERRAIN_LABELS } from '../map';
+import type { Hex, EdgeFeature, GameState, HexEdge, HexId, NationId } from '../../engine/types';
+import { type KnownPc, FORT_LABELS, knownPcAt, PC_SIZE_LABELS, TERRAIN_LABELS } from '../map';
 import { h, swatch } from './dom';
-import { healthBar, rankChips } from './widgets';
+import { healthBar, rankChips, rankSymbol, statChips, troopChips } from './widgets';
+import type { AllyMark } from '../logic/allyPlans';
 
-const FEATURE_LABELS: Record<EdgeFeature, string> = { river: 'River', road: 'Road', bridge: 'Bridge', ford: 'Ford' };
+const FEATURE_LABELS: Record<EdgeFeature, string> = { river: 'River', major_river: 'Major river', road: 'Road', bridge: 'Bridge', ford: 'Ford' };
+
+export function pcOwnerTag(state: GameState, nationId: NationId | null): HTMLElement {
+  const logo = nationId && nationLogo(nationId, state.scenarioId);
+  if (!logo) return h('span', 'nation-tag', nationName(state, nationId));
+  const img = h('img', 'pc-logo');
+  img.alt = '';
+  img.src = logo.url;
+  img.style.objectPosition = '50% ' + logo.position * 100 + '%';
+  return h('span', 'nation-tag', img, nationName(state, nationId));
+}
 
 function nationTag(state: GameState, nationId: NationId | null): HTMLElement {
   const color = nationId ? (state.nations[nationId]?.color ?? '#999') : '#9a9a9a';
-  return h('span', 'nation-tag', swatch(color), nationName(state, nationId));
+  return h('span', 'nation-tag', nationId ? nationShield(color, nationId, state.scenarioId) : swatch(color), nationName(state, nationId));
 }
 
 function row(label: string, value: Node | string): HTMLElement {
@@ -29,6 +47,33 @@ export interface HexInfoOptions {
   viewer: NationId;
   visible: HexSet;
   hex: HexId | null;
+  /** Allied plans touching this hex (letters drawn on the map). */
+  allyMarks?: readonly AllyMark[];
+}
+
+export function appendFeatures(container: HTMLElement, hex: Hex): void {
+  const edges = (Object.entries(hex.edges) as [string, EdgeFeature[] | undefined][])
+    .filter(([, f]) => f && f.length)
+    .map(([k, f]) => `${EDGE_NAMES[Number(k) as HexEdge]}: ${(f ?? []).filter(x => x !== 'river' || !f?.includes('major_river')).map((x) => FEATURE_LABELS[x]).join(', ')}`);
+  if (edges.length || hex.flags.length) {
+    const sec = h('section', 'info-sec', h('h3', '', 'Features'));
+    sec.append(h('div', 'edge-list', ...edges.map(e => h('div', 'feat', e))));
+    if (hex.flags.length) sec.append(h('div', 'feat', `Hex: ${hex.flags.map((f) => f.replace('_', ' ')).join(', ')}`));
+    sec.classList.add('hex-features');
+    container.append(sec);
+  }
+}
+
+export function settlementHeading(known: KnownPc, hex?: HexId): HTMLElement {
+  const fortIcon = FORT_ICONS[known.fortification];
+  const tags = h('span', 'pc-tags',
+    h('span', 'pc-tag', icon(PC_SIZE_ICONS[known.size]), PC_SIZE_LABELS[known.size]),
+    ...(fortIcon ? [h('span', 'pc-tag', icon(fortIcon), FORT_LABELS[known.fortification])] : []));
+  const title = h('div', 'pc-name', settlement(known, hex), h('span', 'pc-caption', known.name), tags);
+  if (known.capital) title.append(h('span', 'badge capital', 'Capital'));
+  if (known.hidden) title.append(h('span', 'badge', 'Hidden'));
+  if (!known.live) title.append(h('span', 'badge', 'Last known'));
+  return title;
 }
 
 export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
@@ -46,40 +91,58 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
       'div',
       'hex-head',
       h('span', 'hex-label', hexLabel(hex.id)),
-      h('span', 'terrain-tag', swatch(TERRAIN_COLORS[hex.terrain]), TERRAIN_LABELS[hex.terrain]),
+      h('span', 'terrain-tag', icon(TERRAIN_ICONS[hex.terrain]), TERRAIN_LABELS[hex.terrain]),
+      h('span', 'terrain-tag climate-tag', 'Climate: ', h('b', '', climateAt(state, hex).name)),
     ),
   );
   if (hex.label) container.append(h('div', 'hex-region', hex.label));
-  if (!seen) container.append(h('div', 'fog-note', 'Not currently observed — showing last known information.'));
+  if (!seen) {
+    const snap = state.intel[viewer]?.[hex.id];
+    container.append(h('div', 'fog-note', snap ? 'Last seen on turn ' + snap.turn + ' via ' + snap.source : 'Outside your sight'));
+    for (const a of snap?.armies ?? []) if (a.nationId !== viewer)
+      container.append(row(nationName(state, a.nationId), a.approxTroops === undefined ? 'size unknown' : '~' + a.approxTroops + ' troops then'));
+  }
 
   // Edge features
-  const edges = (Object.entries(hex.edges) as [string, EdgeFeature[] | undefined][])
-    .filter(([, f]) => f && f.length)
-    .map(([k, f]) => `${EDGE_NAMES[Number(k) as HexEdge]}: ${(f ?? []).map((x) => FEATURE_LABELS[x]).join(', ')}`);
-  if (edges.length || hex.flags.length) {
-    const sec = h('section', 'info-sec', h('h3', '', 'Features'));
-    for (const e of edges) sec.append(h('div', 'feat', e));
-    if (hex.flags.length) sec.append(h('div', 'feat', `Hex: ${hex.flags.map((f) => f.replace('_', ' ')).join(', ')}`));
-    container.append(sec);
-  }
+  appendFeatures(container, hex);
 
   // Population centre
   const known = knownPcAt({ state, viewer, visible }, hex);
   if (known) {
     const live = hex.pcId ? state.pcs[hex.pcId] : undefined;
-    const own = known.nationId === viewer;
+    const own = live?.nationId === viewer;
     const sec = h('section', 'info-sec', h('h3', '', 'Population centre'));
-    const title = h('div', 'pc-name', known.name);
-    if (known.capital) title.append(h('span', 'badge capital', 'Capital'));
-    if (known.hidden) title.append(h('span', 'badge', 'Hidden'));
-    if (!known.live) title.append(h('span', 'badge', 'Last known'));
-    sec.append(title, row('Owner', nationTag(state, known.nationId)), row('Size', PC_SIZE_LABELS[known.size]));
-    sec.append(row('Fortification', FORT_LABELS[known.fortification]));
-    if (live && known.live && isPcVisible(live, viewer, visible)) {
-      if (own || seen) sec.append(row('Loyalty', `${live.loyalty}`));
-      if (live.docks !== 'none') sec.append(row('Docks', live.docks === 'port' ? 'Port' : 'Harbor'));
+    const title = settlementHeading(known, hex.id);
+    sec.append(title, row('Owner', known.ownerKnown ? pcOwnerTag(state, known.nationId) : 'Unknown owner'));
+    const home = own && live && known.live && isPcVisible(live, viewer, visible) ? live : undefined;
+    const saved = state.intel[viewer]?.[hex.id]?.pc;
+    const intel = saved && (!known.live || (saved.id === live?.id && saved.nationId === live.nationId)) ? saved : undefined;
+    const income = home ? pcProduction(state, home, state.nations[viewer]!.taxRate, RULES) : undefined;
+    const resources = income?.resources ?? intel?.output?.resources;
+    if (home) sec.append(row('Loyalty', String(home.loyalty)));
+    else if (intel?.surveyedTurn) sec.append(row('Loyalty, turn ' + intel.surveyedTurn, String(intel.loyalty)));
+    if (resources) {
+      const grid = h('div', 'pc-yields');
+      for (const k of RESOURCE_KINDS) grid.append(h('span', '', icon(RESOURCE_ICONS[k]), k, h('b', '', '+' + resources[k])));
+      sec.append(h('h3', '', home ? 'Production this turn' : 'Production, turn ' + intel?.output?.turn), grid);
     }
-    container.append(sec);
+    if (income) sec.append(row('Tax income', '+' + income.gold + ' gold'));
+    if (home) {
+      // Resources are kept at each population centre.
+      const store = storesByPc(state, viewer, RULES).find((r) => r.pc.id === home.id);
+      if (store) {
+        const grid = h('div', 'pc-yields pc-stores');
+        for (const k of RESOURCE_KINDS) {
+          const d = store.change[k];
+          grid.append(h('span', '', icon(RESOURCE_ICONS[k]), k, h('b', '', String(store.stores[k])), h('small', d < 0 ? 'neg' : 'pos', (d < 0 ? '\u2212' : '+') + Math.abs(d))));
+        }
+        sec.append(h('h3', '', 'Stores here (next turn)'), grid);
+      }
+    }
+    const docks = home?.docks ?? (intel?.surveyedTurn ? intel.docks : undefined);
+    if (docks && docks !== 'none') sec.append(row('Docks', docks === 'port' ? 'Port' : 'Harbor'));
+    if (!home && !intel?.surveyedTurn) sec.append(h('div','fog-note','Scout Population Center for a detailed report.'));
+    container.insertBefore(sec, container.querySelector('.hex-features'));
   }
 
   // Armies
@@ -88,11 +151,15 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
     const sec = h('section', 'info-sec', h('h3', '', `Armies (${armies.length})`));
     for (const a of armies) {
       const own = a.nationId === viewer;
-      const total = armyTroopCount(a);
-      const troops = own ? `${total} troops · morale ${a.morale}` : `~${Math.max(100, Math.round(total / 100) * 100)} troops`;
-      const cmd = state.characters[a.commanderId];
-      const item = h('div', 'unit', h('div', 'unit-name', a.name), h('div', 'unit-sub', nationTag(state, a.nationId), ` · ${troops}`));
-      if (cmd && isCharacterVisible(cmd, viewer, visible)) item.append(h('div', 'unit-sub', `Commander: ${cmd.name}`));
+      const size = knownArmySize(state, viewer, a, RULES);
+      const troops = own ? `${size!.troops} troops · morale ${a.morale}` : !size ? 'size unknown' :
+        `~${size.troops} troops${size.turn < state.turn ? ` (turn ${size.turn})` : ''}`;
+      const cmd = knownCommander(state, viewer, a);
+      const side = armySide(state, a.nationId);
+      const item = h('div', 'unit', h('div', 'unit-name', armyPortrait(state, a), icon(ALLIANCE_ICON[side], '', ALLIANCE_LABELS[side]), a.name), h('div', 'unit-sub', nationTag(state, a.nationId), ` · ${troops}`));
+      if (own) item.append(h('div', 'unit-sub', troopChips(a)));
+      if (cmd) item.append(h('div', 'unit-sub', icon('command', 'sm'), `Commander: ${cmd.name}`));
+      if (a.dragon) item.append(h('div', 'unit-sub', 'Dragon: ' + a.dragon.name + (own ? ' through turn ' + a.dragon.throughTurn : '')));
       if (own && a.navy) item.append(h('div', 'unit-sub', `Fleet: ${a.navy.warships} warships, ${a.navy.transports} transports`));
       sec.append(item);
     }
@@ -100,20 +167,52 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
   }
 
   // Characters
-  const chars = Object.values(state.characters).filter((c) => c.hex === hex.id && isCharacterVisible(c, viewer, visible));
+  const chars = Object.values(state.characters).filter((c) => c.hex === hex.id && showMapCharacter(c, viewer));
   if (chars.length) {
     const sec = h('section', 'info-sec', h('h3', '', `Characters (${chars.length})`));
     for (const c of chars) {
-      const own = c.nationId === viewer;
-      const item = h('div', 'unit', h('div', 'unit-name', c.name, c.champion ? h('span', 'badge', 'Champion') : null));
+      const item = h('div', 'unit', h('div', 'unit-name', portrait(c), c.name, c.champion ? h('span', 'badge', 'Champion') : null));
       item.append(h('div', 'unit-sub', nationTag(state, c.nationId), c.status !== 'active' ? ` · ${c.status}` : ''));
-      if (own) {
-        item.append(h('div', 'unit-sub', rankChips(c), healthBar(c.health)));
-      }
+      item.append(h('div', 'unit-sub', rankChips(c), c.nationId === viewer ? statChips(c) : null, healthBar(c.health)));
       sec.append(item);
     }
     container.append(sec);
   }
 
-  if (!known && !armies.length && !chars.length) container.append(h('p', 'muted', seen ? 'Nothing of note here.' : 'No information.'));
+  const sightings = Object.values(state.characterSightings?.[viewer] ?? {})
+    .filter(c => c.hex === hex.id).sort((a,b) => b.turn - a.turn || a.name.localeCompare(b.name));
+  if (sightings.length) {
+    const sec = h('section', 'info-sec', h('h3', '', 'Last seen here'));
+    for (const c of sightings) {
+      sec.append(h('div', 'unit', h('div', 'unit-name', c.name),
+        h('div', 'unit-sub', nationTag(state, c.nationId), 'Turn ' + c.turn + ' via ' + c.source)));
+    }
+    container.append(sec);
+  }
+
+  if (o.allyMarks?.length) {
+    const grid = h('div', 'ally-plan-grid');
+    const sec = h('section', 'info-sec ally-plans', h('h3', '', 'Allied plans this turn'), grid);
+    for (const m of o.allyMarks) {
+      const c = m.characterId ? state.characters[m.characterId] : undefined;
+      const army = m.armyId ? state.armies[m.armyId] : undefined;
+      const glyph = m.mover === 'army' ? 'army' : m.letter === 'S' ? 'agent' : m.letter === 'E' ? 'emissary' : m.letter === 'W' ? 'mage'
+        : c ? (['command', 'agent', 'emissary', 'mage'] as const).reduce((b, k) => (c.ranks[k] > c.ranks[b] ? k : b), 'command') : null;
+      const seal = h('span', 'ally-seal' + (m.arrives === false ? ' short' : ''), glyph === 'army' ? icon('army') : glyph ? rankSymbol(glyph, 'ally-rank') : m.letter);
+      seal.style.background = m.letter === 'H' ? '#2f7d32' : m.color;
+      const card = h('div', 'ally-plan', seal, h('div', 'ally-plan-body', h('div', 'ally-plan-text', m.text)));
+      const body = card.lastElementChild as HTMLElement;
+      // One compact row: the host (small art, troop chips) beside its leader (portrait, health, ranks).
+      const row = h('div', 'ally-plan-row');
+      if (army) row.append(h('div', 'ally-host', armyPortrait(state, army),
+        h('div', 'ally-who-info', h('span', 'muted small', `${Object.values(army.troops).reduce((t, x) => t + (x?.count ?? 0), 0)} troops`), troopChips(army))));
+      if (c) row.append(h('div', 'ally-who', portrait(c), h('div', 'ally-who-info', h('div', 'ally-who-line', h('span', 'unit-name', c.name), healthBar(c.health)), rankChips(c, state))));
+      if (row.childElementCount) body.append(row);
+      if (m.destination) body.append(h('div', 'unit-sub muted', `Ordered to ${hexLabel(m.destination)}: arrives a later turn`));
+      grid.append(card);
+    }
+    container.append(sec);
+  }
+
+  if (!known && !armies.length && !chars.length && !sightings.length && !o.allyMarks?.length) container.append(h('p', 'muted', seen ? 'Nothing of note here.' : 'No information.'));
 }

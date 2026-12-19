@@ -1,7 +1,7 @@
 /** Map legend drawn with the same pixel sprites the map uses. */
 import { PC_SIZES, TERRAINS } from '../../engine/types';
 import { PC_SIZE_LABELS, TERRAIN_LABELS } from '../map';
-import { armySprite, characterSprite, fogTile, pcSprite, terrainTile, type Sprite } from '../map/sprites';
+import { shipSprite, armySprite, characterSprite, fogTile, pcSprite, terrainTile, type Sprite } from '../map/sprites';
 import { h } from './dom';
 
 const SAMPLE_COLOR = '#3d6fb6';
@@ -36,9 +36,23 @@ export function renderLegend(container: HTMLElement): void {
     pcs.append(
       item(pcThumb(pcSprite('town', 'castle', SAMPLE_COLOR, false, 24)), 'Fortified'),
       item(thumb(pcSprite('village', 'none', SAMPLE_COLOR, true, 24), 30), 'Capital'),
-      item(thumb(armySprite(SAMPLE_COLOR, 24), 26), 'Army'),
-      item(thumb(characterSprite(SAMPLE_COLOR, 24), 22), 'Character'),
+      item(thumb(armySprite(SAMPLE_COLOR, 'free', 'guard'), 34), 'Free People army'),
+      item(thumb(armySprite('#a9241a', 'dark'), 34), 'Dark Servants army'),
+      item(thumb(armySprite('#967342', 'neutral', 'corsair'), 34), 'Neutral army'),
+      item(thumb(characterSprite('#a9241a', 'shade'), 29), 'Ringwraith'),
+      item(thumb(characterSprite(SAMPLE_COLOR, 'hero:Beorn'), 29), 'Personal heraldry'),
+      item(thumb(characterSprite(SAMPLE_COLOR), 29), 'Your characters'),
+      item(thumb(shipSprite(SAMPLE_COLOR, false, false), 32), 'Character at sea'),
+      item(thumb(shipSprite(SAMPLE_COLOR, false, true), 36), 'Army transport'),
+      item(thumb(shipSprite(SAMPLE_COLOR, true, true), 36), 'Warship'),
     );
+    const buildings = h('div', 'legend-grid');
+    for (const [label, style] of [
+      ['Dwarves','dwarven'], ['Sinda / Silvan','woodland'], ['Noldo','elven'], ['Dark Servants','mordor'], ['Haradrim','harad'],
+      ['Easterlings','eastern'], ['Rohan / Eothraim','rohan'], ['Isengard','isengard'], ['Gondor / Corsairs','gondor'], ['Woodmen','woodmen'],
+    ] as const) {
+      buildings.append(item(pcThumb(pcSprite('major_town', 'none', SAMPLE_COLOR, false, 24, style)), label));
+    }
     const lines = h(
       'div',
       'legend-grid',
@@ -47,7 +61,20 @@ export function renderLegend(container: HTMLElement): void {
       item(h('span', 'lg-sym lg-coast'), 'Coastline'),
       item(thumb(fogTile(12), 24), 'Not observed'),
     );
-    container.append(terr, pcs, lines);
+    const regions = h('div', 'legend-grid');
+    for (const [label, terrain, style] of [
+      ['Lothl\u00f3rien', 'forest', 'lorien'], ['Mirkwood', 'forest', 'mirkwood'],
+      ['Fangorn', 'forest', 'fangorn'], ['Shire fields', 'plains', 'shire'],
+      ['Rohan grasslands', 'plains', 'rohan'], ['Dead Marshes', 'swamp', 'marshes'],
+      ['Lonely Mountain', 'mountains', 'lonePeak'], ['Ash peaks', 'mountains', 'ash'],
+      ['Volcanic cone', 'wasteland', 'volcano'],
+    ] as const) {
+      regions.append(item(thumb(terrainTile(terrain, 5, 24, style), 38), label));
+    }
+    container.append(terr, pcs, h('p', 'small', 'Figures represent nations. A banner marks an army. A number counts your characters in the hex. An A after a number counts armies sharing a banner.'), lines,
+      h('h3', '', 'Settlement architecture'),
+      h('p', 'small', 'Look for tents, then cottages, one roofed tower for a town, twin towers for a major town and a broad central keep for a city. Fortifications stand in front. Unknown owners use the common style.'), buildings,
+      h('h3', '', 'Regional scenery'), h('p', 'small', 'These landmarks are decorative. Hover over a hex to see its terrain for movement.'), regions);
   } catch {
     container.append(h('p', 'muted', 'Legend unavailable.'));
   }

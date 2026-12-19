@@ -1,0 +1,38 @@
+{
+  "id": "1650",
+  "description": "Commanders and individual starting positions are inferred.",
+  "startTurn": 1,
+  "artifactPlacements": {},
+  "victory": [
+    {"kind":"eliminate_alliance","alliance":"dark"},
+    {"kind":"eliminate_alliance","alliance":"free"},
+    {"kind":"turn_limit","turn":60}
+  ],
+  "nations": [
+    {"id":"n01","short":"Woo","color":"#3b6fd4","alliance":"free","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":24,"y1":5,"x2":32,"y2":17}},
+    {"id":"n02","short":"Nor","color":"#4fa3e0","alliance":"free","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":34,"y1":5,"x2":42,"y2":17}},
+    {"id":"n03","short":"Eot","color":"#2e9e6a","alliance":"free","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":30,"y1":9,"x2":38,"y2":21}},
+    {"id":"n04","short":"Art","color":"#7cc35a","alliance":"free","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":8,"y1":3,"x2":16,"y2":15}},
+    {"id":"n05","short":"Car","color":"#d9b43a","alliance":"free","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":10,"y1":7,"x2":18,"y2":19}},
+    {"id":"n06","short":"NGo","color":"#f0d878","alliance":"free","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":23,"y1":19,"x2":31,"y2":31}},
+    {"id":"n07","short":"SGo","color":"#5fc9b8","alliance":"free","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":20,"y1":23,"x2":28,"y2":35}},
+    {"id":"n08","short":"Dwa","color":"#8a9ef0","alliance":"free","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":19,"y1":3,"x2":27,"y2":15}},
+    {"id":"n09","short":"Sin","color":"#b7d7f5","alliance":"free","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":24,"y1":5,"x2":32,"y2":17}},
+    {"id":"n10","short":"Nol","color":"#e8e8e0","alliance":"free","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":2,"y1":3,"x2":10,"y2":15}},
+    {"id":"n11","short":"WiK","color":"#b3261e","alliance":"dark","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":14,"y1":1,"x2":22,"y2":13}},
+    {"id":"n12","short":"DrL","color":"#e0533a","alliance":"dark","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":26,"y1":5,"x2":34,"y2":17}},
+    {"id":"n13","short":"DoL","color":"#7a1f4f","alliance":"dark","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":30,"y1":15,"x2":38,"y2":27}},
+    {"id":"n14","short":"ClL","color":"#a645b5","alliance":"dark","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":33,"y1":23,"x2":41,"y2":35}},
+    {"id":"n15","short":"BlS","color":"#5a2a82","alliance":"dark","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":35,"y1":23,"x2":43,"y2":35}},
+    {"id":"n16","short":"IcK","color":"#3a3a3a","alliance":"dark","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":27,"y1":17,"x2":35,"y2":29}},
+    {"id":"n17","short":"QAv","color":"#8c5a2b","alliance":"dark","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":26,"y1":27,"x2":34,"y2":39}},
+    {"id":"n18","short":"FiK","color":"#d1408a","alliance":"dark","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":31,"y1":19,"x2":39,"y2":31}},
+    {"id":"n19","short":"LoR","color":"#6e0e0e","alliance":"dark","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":36,"y1":15,"x2":44,"y2":27}},
+    {"id":"n20","short":"DkL","color":"#c97a2b","alliance":"dark","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":30,"y1":17,"x2":38,"y2":29}},
+    {"id":"n21","short":"Cor","color":"#9c8f6e","alliance":"neutral","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":20,"y1":27,"x2":28,"y2":39}},
+    {"id":"n22","short":"Har","color":"#6f7f6a","alliance":"neutral","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":23,"y1":27,"x2":31,"y2":39}},
+    {"id":"n23","short":"Dun","color":"#b0a090","alliance":"neutral","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":13,"y1":13,"x2":21,"y2":25}},
+    {"id":"n24","short":"Rhu","color":"#5f8f9f","alliance":"neutral","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":14,"y1":3,"x2":22,"y2":15}},
+    {"id":"n25","short":"Eas","color":"#a8784f","alliance":"neutral","playable":true,"gold":10000,"resources":{"food":2000,"timber":500,"ore":400,"mounts":200,"leather":300,"rare":0},"mapRange":{"x1":36,"y1":23,"x2":44,"y2":35}}
+  ]
+}

@@ -3,7 +3,7 @@
  * shipped scenario's nations (relations set explicitly by the tests), no PCs,
  * characters or armies.
  */
-import { newGame } from '../../src/engine/data';
+import { newGame } from '../helpers/fixtureData';
 import { edgeBetween, hexId, parseHexId } from '../../src/engine/hex';
 import type {
   Army,
@@ -15,6 +15,7 @@ import type {
   PcSize,
   PopulationCenter,
   Relation,
+  ResourceKind,
   Terrain,
   Troops,
 } from '../../src/engine/types';
@@ -88,7 +89,19 @@ export function addPc(
 ): PopulationCenter {
   const id = `pc-${hex}`;
   const pc: PopulationCenter = { id, name: `Town ${hex}`, hex, nationId, size, fortification, loyalty: 60, docks, hidden: false, capital: false };
+  // The nation's first PC holds its whole stock (resources are stored per PC).
+  const owner = nationId ? s.nations[nationId] : undefined;
+  if (owner && !Object.values(s.pcs).some((p) => p.nationId === nationId && p.stores)) pc.stores = { ...owner.resources };
   s.pcs[id] = pc;
   s.hexes[hex]!.pcId = id;
   return pc;
+}
+
+/** Set a nation's stock of one resource, stored at its first PC (which must exist). */
+export function setStock(s: GameState, nationId: string, k: ResourceKind, v: number): void {
+  const pc = Object.values(s.pcs).find((p) => p.nationId === nationId && p.stores) ?? Object.values(s.pcs).find((p) => p.nationId === nationId);
+  if (!pc) throw new Error(`${nationId} has no PC to store ${k}`);
+  const n = s.nations[nationId]!;
+  n.resources[k] += v - (pc.stores?.[k] ?? 0);
+  pc.stores = { ...pc.stores, [k]: v };
 }

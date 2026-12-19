@@ -1,0 +1,66 @@
+.game .bottom-panel :is(.order-editor,.hex-info) {
+  display:flex; flex-wrap:wrap; overflow:clip; align-content:stretch;
+}
+.game .bottom-panel :is(.order-editor,.hex-info) > :is(section,.hex-summary) {
+  display:flex; flex-direction:column; flex:1 1 0; min-height:0; min-width:0; padding:0; overflow:clip;
+}
+.game .bottom-panel .deck-away { display:none !important; }
+.game .bottom-panel .hex-info > * > h3:first-child {
+  position:static; margin:0; padding-inline:8px; gap:4px; font-size:clamp(13px,1vw,16px);
+}
+.game .bottom-panel :is(.profile-body,.location-body,.local-forces,.deck-body) {
+  overflow:clip; min-height:0; flex:1 1 0; min-width:0;
+}
+.deck-body { padding:5px 8px; overflow-wrap:anywhere; }
+.game .deck-body .pc-name { margin:0 0 3px; min-height:58px; padding:5px 8px; }
+.game .deck-body .pc-caption { font-size:19px; }
+.game .deck-body .kv { padding:1px 0; font-size:13px; }
+.game .deck-body .pc-yields { gap:2px; font-size:12px; }
+.game .deck-body .pc-yields span { padding:2px; gap:3px; flex-wrap:wrap; }
+.game .deck-body h3 { margin:2px 0; font-size:14px; }
+.game .deck-body .unit { position:relative; padding:4px 5px 4px 52px; min-height:56px; margin:0 0 3px; }
+.game .deck-body .unit-name { font-size:14px; line-height:1.1; flex-wrap:wrap; }
+.game .deck-body .unit-sub { margin-top:1px; gap:3px; }
+.game .deck-body .unit :is(.portrait,.host-art) { position:absolute; top:4px; left:4px; width:39px; height:45px; margin:0; }
+.game .deck-body .unit .shield { width:14px; height:16px; }
+.game .bottom-panel .deck-pages {
+  margin-left:auto; display:inline-flex; align-items:center; gap:4px; white-space:nowrap;
+  font:600 13px var(--font-ui); color:#ffdf92;
+}
+.game .bottom-panel .deck-pages button,.game .deck-tab {
+  cursor:pointer; padding:0; color:#ffe4a0; border:1px solid #947043; background:#332319;
+  font:bold 21px/20px Georgia; min-width:24px; height:24px;
+}
+.game .bottom-panel .deck-pages button:hover,.game .deck-tab[aria-pressed=true] { color:#23190b; background:#efc674; }
+.game .bottom-panel .deck-tabs { flex-direction:row; overflow:clip; display:flex; flex:0 0 100%; padding:0; margin:0; height:26px; background:#24180f; }
+.game .deck-tab { font:600 13px var(--font-ui); flex:1; white-space:nowrap; }
+.game .bottom-panel :is(.hex-info,.order-editor):has(> .deck-tabs) > :is(section,.hex-summary) { flex:0 0 100%; height:calc(100% - 26px); }
+.game .bottom-panel .deck-more { display:block; margin:8px auto; }
+.game .cycle-bar { overflow:clip; flex-wrap:wrap; gap:3px 12px; }
+.game .cycle-bar .cycle-status { flex-wrap:wrap; gap:4px 10px; max-width:100%; }
+@media(max-width:750px) {
+  .game .cycle-bar { padding:2px 5px; }
+  .game .cycle-bar .ready-meter { display:none; }
+  .game .cycle-bar .cycle-status { font-size:12px; }
+  .game .cycle-bar .cycle-status .link-btn { font-size:12px; }
+  .game .bottom-panel { height:clamp(235px,36dvh,310px); }
+}
+
+.game .bottom-panel .profile-body .oe-head { min-height:0; flex:1 1 0; }
+.game .bottom-panel .profile-body .oe-sub { gap:4px; }
+.game .deck-body .unit:has(.portrait) { min-height:51px; padding-left:45px; }
+.game .deck-body .unit .portrait { width:33px; height:37px; top:5px; }
+.game .deck-body .unit:has(.portrait) .unit-name { display:inline-flex; margin-right:6px; }
+.game .deck-body .unit:has(.portrait) .unit-sub:nth-child(2) { display:inline-flex; }
+.game .deck-body .unit .ranks { gap:4px; }
+.game .deck-body .unit .rank { gap:1px; }
+.game .bottom-panel .deck-body:has(.portrait) { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); grid-auto-rows:max-content; align-content:start; gap:0 4px; }
+.game .bottom-panel .deck-body .unit { min-width:0; }
+.deck-details .nearby-host { display:block; width:100%; }
+
+.game .bottom-panel .deck-body .unit-name { align-items:center; vertical-align:middle; }
+.game .bottom-panel .deck-body .unit-sub:nth-child(2) { vertical-align:middle; }
+.game .bottom-panel .deck-body .unit:has(.host-art) .unit-name { flex-wrap:nowrap; }
+.game .deck-body .unit .hbar-seg { width:3px; }
+.game .bottom-panel .deck-tabs ~ .character-profile .cycle-portrait { max-width:175px; }
+.game .bottom-panel .deck-tabs ~ .character-profile .oe-head { padding-left:min(41%,155px); }

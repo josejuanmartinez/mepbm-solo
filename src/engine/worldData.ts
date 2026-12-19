@@ -3,10 +3,21 @@
  * No JSON imports here (see data.ts for the static scenario registry), so this
  * module can also be used by scripts that generate data in memory.
  */
+import { isWater } from './types';
 import { hexId, inBounds, neighborOffset, oppositeEdge } from './hex';
 import { initialMarket } from './market';
-import { seedFrom } from './rng';
+import { createRng, seedFrom } from './rng';
+import { pickStartingSpells } from './effects';
+import { ensureSpellRanks, normalizeArtifactEffects, placeStartingArtifacts } from './arcana';
+import { ensurePcStores } from './stores';
+import { assignIndividualConditions } from './ivc';
+import { assignAbilities } from './abilities';
+import { assignLeaders } from './leaders';
+import { recordMapOwners } from './state';
+import { assignKnownSites } from './intel';
+import { armyFoodCapacity, armyFoodNeed, refreshArmyNames } from './army';
 import { characterLimitForTurn } from './rules';
+import { refreshVictoryPoints } from './victory';
 import {
   ALLIANCES,
   EFFECT_TYPES,
@@ -36,6 +47,9 @@ import {
   type PopulationCenter,
   type Relation,
   type RulesConfig,
+  type SpellCategory,
+  type SpellReference,
+  type SpellDifficulty,
   type ScenarioBundle,
   type Spell,
   type Terrain,
@@ -47,6 +61,7 @@ export const SAVE_VERSION = 1;
 /** Default one-character terrain legend for map.json `terrain` rows. */
 export const DEFAULT_TERRAIN_LEGEND: Readonly<Record<string, Terrain>> = {
   '~': 'sea',
+  '=': 'coastalWaters',
   c: 'coast',
   '.': 'plains',
   f: 'forest',
@@ -57,7 +72,7 @@ export const DEFAULT_TERRAIN_LEGEND: Readonly<Record<string, Terrain>> = {
   w: 'wasteland',
 };
 
-const EDGE_FEATURES: readonly EdgeFeature[] = ['river', 'road', 'bridge', 'ford'];
+const EDGE_FEATURES: readonly EdgeFeature[] = ['river', 'major_river', 'road', 'bridge', 'ford'];
 const HEX_FLAGS: readonly HexFlag[] = ['road', 'ruins', 'lair', 'ford', 'major_river'];
 const ALLIANCE_LIST = ALLIANCES.join('|');
 const DOCKS = ['none', 'port', 'harbor'] as const;
@@ -158,6 +173,7 @@ const EFFECT_PARAMS: Record<EffectType, string[]> = {
   challengeBonus: ['amount'],
   heal: ['amount'],
   scry: ['range'],
+  revealProduction: ['range'],
   revealHidden: ['range'],
   teleport: ['range'],
   curse: ['damage'],
@@ -166,6 +182,13 @@ const EFFECT_PARAMS: Record<EffectType, string[]> = {
   protection: ['amount'],
   grantSpell: [],
   locateArtifact: [],
+  combatPoints: ['min', 'max'],
+  battleMorale: ['min', 'max'],
+  battleTactic: [],
+  conjure: ['perRank'],
+  lore: [],
+  spellAccess: [],
+  scrying: ['radius'],
 };
 
 function validateRankRequirement(r: Loose, where: string, p: string[], required: boolean): void {
@@ -186,7 +209,7 @@ export function validateEffects(effects: Loose, where: string, spellIds: Readonl
       return;
     }
     for (const k of EFFECT_PARAMS[e.type]) if (!isNum(e[k])) p.push(`${w}: ${e.type}.${k} must be a number`);
-    if ((e.type === 'scry' || e.type === 'revealHidden' || e.type === 'teleport') && isNum(e.range) && (!isInt(e.range) || e.range < 0)) {
+    if ((e.type === 'scry' || e.type === 'revealHidden' || e.type === 'revealProduction' || e.type === 'teleport') && isNum(e.range) && (!isInt(e.range) || e.range < 0)) {
       p.push(`${w}: ${e.type}.range must be an integer >= 0`);
     }
     if ((e.type === 'heal' || e.type === 'protection') && isNum(e.amount) && e.amount < 0) p.push(`${w}: ${e.type}.amount must be >= 0`);
@@ -206,6 +229,11 @@ export function validateEffects(effects: Loose, where: string, spellIds: Readonl
  * `artifacts.json` (appended; ids must not clash with shared artifact ids).
  */
 export function scenarioCatalogs(bundle: ScenarioBundle, catalogs: Catalogs): Catalogs {
+  // Imported campaigns bring their own artifacts and spell names; spell mechanics always
+  // come from the shared rulebook catalog (data/spells.json, keyed by spell number).
+  if (bundle.magic) {
+    return { names: { spells: { ...catalogs.names?.spells } }, spells: catalogs.spells, artifacts: bundle.artifacts ?? { artifacts: [] } };
+  }
   const extra = (bundle as Loose)?.artifacts?.artifacts;
   if (!Array.isArray(extra) || extra.length === 0) return catalogs;
   return { ...catalogs, artifacts: { artifacts: [...catalogs.artifacts.artifacts, ...(extra as ArtifactDef[])] } };
@@ -320,9 +348,10 @@ export function validateScenarioBundle(bundle: ScenarioBundle, sharedCatalogs: C
   };
   const isLand = (id: unknown): boolean => {
     const t = terrainAt(id);
-    return t !== undefined && t !== 'sea';
+    return t !== undefined && !isWater(t);
   };
 
+  const banks = new Set<HexId>();
   if (grid && isObj(map)) {
     const edges: Loose[] = Array.isArray(map.edges) ? map.edges : [];
     if (!Array.isArray(map.edges)) p.push(`${M}: "edges" must be an array (may be empty)`);
@@ -334,6 +363,10 @@ export function validateScenarioBundle(bundle: ScenarioBundle, sharedCatalogs: C
       const nb = neighborOffset(parseId(e.hex)!, e.edge as HexEdge);
       if (!inBounds(nb, grid.width, grid.height)) p.push(`${where}: edge ${e.edge} of ${e.hex} leads off the map`);
       if (!Array.isArray(e.features) || e.features.length === 0) { p.push(`${where}: features must be a non-empty array`); return; }
+      if (e.features.includes('river')) {
+        banks.add(e.hex);
+        banks.add(hexId(nb.col, nb.row));
+      }
       for (const f of e.features) if (!oneOf(EDGE_FEATURES, f)) p.push(`${where}: unknown edge feature "${String(f)}"`);
       if ((e.features.includes('bridge') || e.features.includes('ford')) && !e.features.includes('river')) {
         p.push(`${where}: bridge/ford requires "river" on the same edge`);
@@ -375,9 +408,9 @@ export function validateScenarioBundle(bundle: ScenarioBundle, sharedCatalogs: C
       const o = parseId(pc.hex)!;
       const coastal = ([0, 1, 2, 3, 4, 5] as HexEdge[]).some((e) => {
         const n = neighborOffset(o, e);
-        return terrainAt(hexId(n.col, n.row)) === 'sea';
+        return isWater(terrainAt(hexId(n.col, n.row)));
       });
-      if (!coastal) p.push(`${where}: has docks but no adjacent sea hex`);
+      if (!coastal && !banks.has(pc.hex)) p.push(`${where}: has docks but no adjacent sea hex`);
     }
     if (pc.capital === true) {
       if (pc.nationId === null) p.push(`${where}: an independent pc cannot be a capital`);
@@ -533,6 +566,32 @@ export function validateScenarioBundle(bundle: ScenarioBundle, sharedCatalogs: C
     }
   });
 
+  // --- individual nation goals (optional) ---------------------------------
+  for (const n of nations) {
+    if (n?.goals === undefined) continue;
+    const where = `${S} nation "${String(n.id)}" goals`;
+    if (!Array.isArray(n.goals)) { p.push(`${where}: must be an array`); continue; }
+    (n.goals as Loose[]).forEach((g, i) => {
+      const w = `${where}[${i}]`;
+      if (!isNum(g?.points) || g.points <= 0) p.push(`${w}: points must be > 0`);
+      switch (g?.kind) {
+        case 'hold_pcs':
+          if (!Array.isArray(g.pcIds) || g.pcIds.length === 0) p.push(`${w}: pcIds must be a non-empty array`);
+          else for (const id of g.pcIds) if (!pcIds.has(id)) p.push(`${w}: unknown pc "${String(id)}"`);
+          if (g.perTurn !== undefined && typeof g.perTurn !== 'boolean') p.push(`${w}: perTurn must be true/false`);
+          break;
+        case 'eliminate_nation':
+          if (!nationById.has(g.nationId) || g.nationId === n.id) p.push(`${w}: nationId must name another nation`);
+          break;
+        case 'own_pcs':
+          if (!isInt(g.count) || g.count <= 0) p.push(`${w}: count must be a positive integer`);
+          break;
+        default:
+          p.push(`${w}: unknown kind "${String(g?.kind)}" (hold_pcs|eliminate_nation|own_pcs)`);
+      }
+    });
+  }
+
   // --- names (display names only; unknown keys are errors, missing names are warnings) ---
   const idSets: Record<string, Set<string>> = {
     nations: new Set(nationById.keys()),
@@ -542,12 +601,29 @@ export function validateScenarioBundle(bundle: ScenarioBundle, sharedCatalogs: C
     artifacts: artifactIds,
     spells: spellIds,
   };
-  const checkNames = (file: string, names: Loose, sections: string[]): void => {
+  const checkNames = (file: string, names: Loose, sections: string[], allowGame = false): void => {
     if (names === undefined) return;
     if (!isObj(names)) { p.push(`${file}: not an object`); return; }
     if (names.scenario !== undefined && typeof names.scenario !== 'string') p.push(`${file}: "scenario" must be a string`);
     for (const [section, entries] of Object.entries(names)) {
       if (section === 'scenario') continue;
+      if (section === 'troops') {
+        if (!isObj(entries)) { p.push(`${file}: "troops" must be {nationId: {troopType: name}}`); continue; }
+        for (const [nid, t] of Object.entries(entries)) {
+          if (!idSets.nations?.has(nid)) p.push(`${file} troops: "${nid}" does not match any nation id`);
+          if (!isObj(t)) { p.push(`${file} troops["${nid}"]: must be {troopType: name}`); continue; }
+          for (const [tt, nm] of Object.entries(t)) {
+            if (!(TROOP_TYPES as readonly string[]).includes(tt)) p.push(`${file} troops["${nid}"]: unknown troop type "${tt}"`);
+            if (typeof nm !== 'string') p.push(`${file} troops["${nid}"].${tt}: name must be a string`);
+          }
+        }
+        continue;
+      }
+      if (section === 'game') {
+        if (!allowGame) p.push(`${file}: "game" is only allowed in data/names.json`);
+        else if (!isObj(entries) || (entries.title !== undefined && typeof entries.title !== 'string')) p.push(`${file}: "game" must be {"title": string}`);
+        continue;
+      }
       if (section !== 'hexes' && !sections.includes(section)) { p.push(`${file}: unknown section "${section}"`); continue; }
       if (!isObj(entries)) { p.push(`${file}: "${section}" must be an object {id: name}`); continue; }
       for (const [id, name] of Object.entries(entries)) {
@@ -559,7 +635,7 @@ export function validateScenarioBundle(bundle: ScenarioBundle, sharedCatalogs: C
       }
     }
   };
-  checkNames('data/names.json', (catalogs as Loose)?.names, ['artifacts', 'spells']);
+  checkNames('data/names.json', (catalogs as Loose)?.names, ['artifacts', 'spells'], true);
   checkNames(`names.json(${sid})`, b.names, Object.keys(idSets));
 
   return p;
@@ -574,14 +650,14 @@ export function missingNameWarnings(bundle: ScenarioBundle, sharedCatalogs: Cata
   const n = mergedNames(bundle, catalogs);
   const w: string[] = [];
   const sid = bundle.scenario.id;
-  const check = (section: keyof Omit<NamesFile, 'scenario' | 'hexes'>, ids: string[]): void => {
+  const check = (section: keyof Omit<NamesFile, 'scenario' | 'hexes' | 'game' | 'troops'>, ids: string[]): void => {
     for (const id of ids) if (!n[section]?.[id]) w.push(`names.json(${sid}): no ${section} name for "${id}" (showing the id)`);
   };
   if (!n.scenario) w.push(`names.json(${sid}): no scenario title`);
   check('nations', bundle.scenario.nations.map((x) => x.id));
   check('characters', bundle.characters.characters.map((x) => x.id));
   check('pcs', bundle.map.pcs.map((x) => x.id));
-  check('armies', bundle.armies.armies.map((x) => x.id));
+  check('armies', bundle.armies.armies.filter((x) => !n.troops?.[x.nationId]).map((x) => x.id));
   check('artifacts', catalogs.artifacts.artifacts.map((x) => x.id));
   check('spells', catalogs.spells.spells.map((x) => x.id));
   return w;
@@ -597,8 +673,9 @@ export function mergedNames(bundle: ScenarioBundle, catalogs: Catalogs): NamesFi
     pcs: { ...c.pcs, ...s.pcs },
     armies: { ...c.armies, ...s.armies },
     artifacts: { ...c.artifacts, ...s.artifacts },
-    spells: { ...c.spells, ...s.spells },
+    spells: { ...c.spells, ...Object.fromEntries((bundle.magic?.reference ?? []).map((r) => [r.id, r.name])), ...s.spells },
     hexes: { ...c.hexes, ...s.hexes },
+    troops: { ...c.troops, ...s.troops },
   };
   const title = s.scenario ?? c.scenario;
   if (title !== undefined) merged.scenario = title;
@@ -678,7 +755,7 @@ export function buildGameState(
   const setup = rules.setup;
   const hexes = buildHexes(bundle);
   const names = mergedNames(bundle, catalogs);
-  const nameOf = (section: keyof Omit<NamesFile, 'scenario'>, id: string): string => names[section]?.[id] || id;
+  const nameOf = (section: keyof Omit<NamesFile, 'scenario' | 'game' | 'troops'>, id: string): string => names[section]?.[id] || id;
 
   const pcs: Record<string, PopulationCenter> = {};
   for (const d of bundle.map.pcs) {
@@ -720,6 +797,10 @@ export function buildGameState(
     };
     if (d.committedAlliance) n.committedAlliance = d.committedAlliance;
     if (d.ai) n.ai = { ...d.ai };
+    if (d.goals?.length) n.goals = JSON.parse(JSON.stringify(d.goals)) as NonNullable<Nation['goals']>;
+    if (d.mapRange) n.mapRange = JSON.parse(JSON.stringify(d.mapRange)) as NonNullable<Nation['mapRange']>;
+    const troopNames = names.troops?.[d.id];
+    if (troopNames && Object.keys(troopNames).length) n.troopNames = { ...troopNames };
     nations[d.id] = n;
   }
 
@@ -759,6 +840,8 @@ export function buildGameState(
       food: d.food ?? setup.armyFood,
     };
     if (d.navy) a.navy = { ...d.navy };
+    // rations for the first turns, sized to the starting troops
+    if (d.food === undefined) a.food = Math.max(a.food, Math.min(armyFoodNeed(a, rules) * setup.armyFoodTurns, armyFoodCapacity(a, rules)));
     armies[d.id] = a;
     const cmd = characters[d.commanderId];
     if (cmd) cmd.armyId = d.id;
@@ -776,6 +859,18 @@ export function buildGameState(
       learnable: s.learnable ?? true,
       effects: JSON.parse(JSON.stringify(s.effects)) as Spell['effects'],
     };
+    if (s.category) spells[s.id]!.category = s.category;
+    if (s.list) spells[s.id]!.list = s.list;
+    if (s.difficulty) spells[s.id]!.difficulty = s.difficulty;
+    if (s.number !== undefined) spells[s.id]!.number = s.number;
+    if (s.lost) spells[s.id]!.lost = true;
+    if (s.alignment) spells[s.id]!.alignment = s.alignment;
+  }
+  applySpellReference(spells, bundle.magic?.reference ?? []);
+  // Mages without a listed spell book start with random easy spells (one per rank step, distinct categories).
+  const spellRng = createRng(seedFrom(seed ^ 0x5bd1e995));
+  for (const c of Object.values(characters)) {
+    if (c.ranks.mage > 0 && c.spells.length === 0) c.spells = pickStartingSpells(spells, c.ranks.mage, spellRng, rules);
   }
   const artifacts: Record<string, Artifact> = {};
   for (const a of catalogs.artifacts.artifacts) {
@@ -783,16 +878,50 @@ export function buildGameState(
       id: a.id,
       name: nameOf('artifacts', a.id),
       alignment: a.alignment,
-      effects: JSON.parse(JSON.stringify(a.effects)) as Artifact['effects'],
+      effects: normalizeArtifactEffects(a, spells),
       location: { kind: 'unknown' },
     };
     if (a.usableBy) art.usableBy = [...a.usableBy];
     if (a.requiredRank) art.requiredRank = { ...a.requiredRank };
+    if (typeof a.locatePercentPerMageRank === 'number') art.locatePercentPerMageRank = a.locatePercentPerMageRank;
     artifacts[a.id] = art;
   }
   for (const [aid, hex] of Object.entries(scen.artifactPlacements ?? {})) {
     const art = artifacts[aid];
     if (art) art.location = { kind: 'hex', hex };
+  }
+  // Starting artifacts go to a character of the nation who can use them when their bearer cannot:
+  // a skill bonus needs that skill above 0, spell lists need a mage, and only one weapon is used at a time.
+  type Eff = Artifact['effects'][number];
+  const weapon = (aid: string): number => Math.max(0, ...(artifacts[aid]?.effects ?? []).map((e) => (e.type === 'combatBonus' ? e.amount : 0)));
+  const usesEffect = (t: Character, e: Eff, aid: string, held: readonly string[]): boolean => {
+    if (e.type === 'rankBonus') return t.ranks[e.rank] > 0;
+    if (e.type === 'spellAccess' || e.type === 'grantSpell') return t.ranks.mage > 0;
+    if (e.type === 'combatBonus') return !held.some((x) => x !== aid && weapon(x) >= e.amount);
+    return true;
+  };
+  const idle = (t: Character, aid: string, held: readonly string[]): boolean => {
+    const effects = artifacts[aid]?.effects ?? [];
+    return effects.length > 0 && !effects.some((e) => usesEffect(t, e, aid, held));
+  };
+  const chars = Object.values(characters).sort((x, y) => (x.id < y.id ? -1 : 1));
+  // repeat: a handed-over weapon can make the receiver's old one the spare
+  for (let pass = 0, moved = true; moved && pass < 6; pass++) {
+  moved = false;
+  for (const c of chars) {
+    // weakest first, so a bearer of two weapons keeps the stronger one
+    for (const aid of [...c.artifacts].sort((x, y) => weapon(x) - weapon(y))) {
+      if (!idle(c, aid, c.artifacts)) continue;
+      const fit = (t: Character): number => (artifacts[aid]!.effects).reduce((n, e) =>
+        n + (usesEffect(t, e, aid, [...t.artifacts, aid]) ? (e.type === 'rankBonus' ? t.ranks[e.rank] : e.type === 'combatBonus' ? t.ranks.command + 1 : t.ranks.mage) : 0), 0);
+      const to = chars.filter((t) => t.id !== c.id && t.nationId === c.nationId && t.artifacts.length < rules.magic.maxArtifactsPerCharacter && !idle(t, aid, [...t.artifacts, aid]))
+        .sort((x, y) => Number(y.hex === c.hex) - Number(x.hex === c.hex) || fit(y) - fit(x) || (x.id < y.id ? -1 : 1))[0];
+      if (!to) continue;
+      c.artifacts = c.artifacts.filter((x) => x !== aid);
+      to.artifacts.push(aid);
+      moved = true;
+    }
+  }
   }
   for (const c of Object.values(characters)) {
     for (const aid of c.artifacts) {
@@ -805,7 +934,7 @@ export function buildGameState(
   for (const id of Object.keys(nations)) intel[id] = {};
 
   const rngState = seedFrom(seed);
-  return {
+  const state: GameState = {
     version: SAVE_VERSION,
     scenarioId: scen.id,
     scenario: {
@@ -834,4 +963,32 @@ export function buildGameState(
     nextId: 1,
     market: initialMarket(rules),
   };
+  ensurePcStores(state, rules);
+  placeStartingArtifacts(state, createRng(seedFrom(seed ^ 0x1b873593)), rules);
+  ensureSpellRanks(state, createRng(seedFrom(seed ^ 0x27d4eb2f)), rules);
+  refreshArmyNames(state);
+  assignAbilities(state);
+  assignLeaders(state);
+  assignKnownSites(state, rules);
+  recordMapOwners(state, rules);
+  assignIndividualConditions(state, createRng(seedFrom(seed ^ 0x2c1b3c6d)), rules);
+  refreshVictoryPoints(state, rules);
+  return state;
 }
+
+/** Fill missing spell category/list/difficulty from a scenario's spell reference table. */
+export function applySpellReference(spells: Record<string, Spell>, reference: readonly SpellReference[]): void {
+  for (const ref of reference) {
+    const s = spells[ref.id];
+    if (!s) continue;
+    const category = SPELL_ORDER_CATEGORY[ref.order];
+    if (!s.category && category) s.category = category;
+    if (!s.list && ref.list) s.list = ref.list;
+    const difficulty = DIFFICULTY_CODES[ref.difficulty];
+    if (!s.difficulty && difficulty) s.difficulty = difficulty;
+  }
+}
+
+/** Spell reference order number -> casting category. */
+const SPELL_ORDER_CATEGORY: Record<string, SpellCategory> = { '120': 'healing', '225': 'combat', '330': 'conjuring', '825': 'movement', '940': 'lore' };
+const DIFFICULTY_CODES: Record<string, SpellDifficulty> = { E: 'easy', A: 'average', H: 'hard' };

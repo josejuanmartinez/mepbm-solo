@@ -1,3 +1,4 @@
+import { PALETTE } from '../../src/engine/livery';
 /**
  * Convert parsed Joverseer game metadata into one of our scenario bundles.
  * Pure: text in, JSON-ready objects + human-readable reports out (the CLI in
@@ -21,6 +22,7 @@ import type {
   HexFlag,
   HexId,
   MapFile,
+  MapRange,
   NamesFile,
   NationDef,
   PcDef,
@@ -68,6 +70,8 @@ export interface JoverseerFiles {
   arties?: string;
   armies?: string;
   startarmies?: string;
+  /** `<type>.maps.csv`: each nation's turn-map rectangle (nation;x1;y1;x2;y2[;x;y...]). */
+  maps?: string;
   /** Joverseer's NationReader.java (nation names are hard-coded there), if available. */
   nationReaderJava?: string;
 }
@@ -104,15 +108,15 @@ export const TERRAIN_MAP: Readonly<Record<number, string>> = {
   5: 'h', // hillsNrough -> hills
   6: 'M', // mountains
   7: 'd', // desert
-  8: '~', // sea
-  9: '~', // ocean -> sea
+  8: '=', // coastal waters
+  9: '~', // open seas
 };
 
 /** Joverseer HexSideElementEnum value -> our edge features (+ whole-hex flag). */
 export const SIDE_ELEMENT_MAP: Readonly<Record<number, { features: EdgeFeature[]; flag?: HexFlag }>> = {
   1: { features: ['river', 'ford'] }, // Ford
   2: { features: ['river', 'bridge'] }, // Bridge
-  3: { features: ['river'], flag: 'major_river' }, // MajorRiver
+  3: { features: ['river', 'major_river'], flag: 'major_river' }, // MajorRiver
   4: { features: ['river'] }, // MinorRiver
   5: { features: ['road'] }, // Road
 };
@@ -149,11 +153,7 @@ export function defaultAllegiance(gameType: string, no: number): Alliance {
   }
 }
 
-const PALETTE: Record<Alliance, string[]> = {
-  free: ['#3b6fd4', '#4fa3e0', '#2e9e6a', '#7cc35a', '#d9b43a', '#f0d878', '#5fc9b8', '#8a9ef0', '#b7d7f5', '#e8e8e0'],
-  dark: ['#b3261e', '#e0533a', '#7a1f4f', '#a645b5', '#5a2a82', '#3a3a3a', '#8c5a2b', '#d1408a', '#6e0e0e', '#c97a2b'],
-  neutral: ['#9c8f6e', '#6f7f6a', '#b0a090', '#5f8f9f', '#a8784f', '#8f8f5a', '#7d6b8f', '#c0b080'],
-};
+
 
 /** Defaults for data the Joverseer metadata does not contain. */
 export const DEFAULTS = {
@@ -181,7 +181,18 @@ const POWER_PATTERNS: { re: RegExp; make: (n: number) => Effect }[] = [
   { re: /challenge/i, make: (n) => ({ type: 'challengeBonus', amount: n }) },
 ];
 
+/** Joverseer's "Access to <list>" names for lost spell lists, mapped to our list names. */
+const ACCESS_LISTS: Record<string, string> = {
+  teleport: 'Teleport Mastery', 'teleport mastery': 'Teleport Mastery', 'dark summons': 'Dark Summons',
+  'spirit mastery': 'Spirit Mastery', 'conjuring ways': 'Conjuring Ways',
+};
+
 export function powerToEffect(power: string): Effect | null {
+  const access = /^\s*access to (.+?)\s*$/i.exec(power);
+  if (access) {
+    const list = ACCESS_LISTS[access[1]!.toLowerCase()];
+    return list ? { type: 'spellAccess', list } : null;
+  }
   const num = /(\d+)/.exec(power);
   if (!num) return null;
   const n = Number(num[1]);
@@ -243,7 +254,8 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
     const { col, row } = parseHexId(id);
     return grid[row]?.[col];
   };
-  const isLand = (id: HexId | null): id is HexId => id !== null && terrainAt(id) !== undefined && terrainAt(id) !== '~';
+  const waterAt = (id: HexId): boolean => terrainAt(id) === '~' || terrainAt(id) === '=';
+  const isLand = (id: HexId | null): id is HexId => id !== null && terrainAt(id) !== undefined && !waterAt(id);
   const inMap = (o: { col: number; row: number }): boolean => inBounds(o, tf.width, tf.height);
   const hexNoLabel = (no: number): string => pad(no, 4);
 
@@ -279,13 +291,20 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
       }
     }
   } else needsInput.push('map: no traffic file found; the map has no rivers, roads, bridges or fords');
-  const FEATURE_ORDER: EdgeFeature[] = ['river', 'road', 'bridge', 'ford'];
+  const banks = new Set<HexId>();
+  const FEATURE_ORDER: EdgeFeature[] = ['river', 'major_river', 'road', 'bridge', 'ford'];
   const edges: EdgeDef[] = [...edgeFeatures.entries()]
     .map(([key, set]) => {
       const [hex, e] = key.split('|') as [string, string];
       return { hex, edge: Number(e) as HexEdge, features: FEATURE_ORDER.filter((f) => set.has(f)) };
     })
     .sort(compareEdges);
+  for (const edge of edges) {
+    if (!edge.features.includes('river')) continue;
+    const n = neighborOffset(parseHexId(edge.hex), edge.edge);
+    banks.add(edge.hex);
+    banks.add(`${n.col},${n.row}`);
+  }
   stats.edges = edges.length;
 
   // --- population centers ----------------------------------------------------
@@ -313,7 +332,7 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
         fortification: FORT_MAP[r.fortCode] ?? 'none',
       };
       let docks = docksFor(gameType, r.harborCode);
-      if (docks !== 'none' && !hasSeaNeighbour(id)) {
+      if (docks !== 'none' && !banks.has(id) && !hasSeaNeighbour(id)) {
         problems.push(`pcs: "${r.name}" at ${label} has docks but no adjacent sea hex in the converted map; docks removed`);
         docks = 'none';
       }
@@ -333,7 +352,7 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
     const o = parseHexId(id);
     return ([0, 1, 2, 3, 4, 5] as HexEdge[]).some((e) => {
       const n = neighborOffset(o, e);
-      return inMap(n) && terrainAt(`${n.col},${n.row}`) === '~';
+      return inMap(n) && waterAt(`${n.col},${n.row}`);
     });
   }
 
@@ -344,6 +363,7 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
     if (nationNames.size === 0) needsInput.push(`nations: NationReader.java has no "nations_${gameType}" table; nation names and short codes are placeholders`);
   } else needsInput.push('nations: NationReader.java not found under --source (nation names are hard-coded in Joverseer\'s Java source); nation names and short codes are placeholders');
 
+  const mapRanges = files.maps !== undefined ? parseMapRanges(files.maps) : new Map<number, MapRange>();
   const nationNos = [...pcsByNation.keys()].sort((a, b) => a - b);
   const nationSet = new Set(nationNos);
   const allianceCount: Record<Alliance, number> = { free: 0, dark: 0, neutral: 0 };
@@ -352,7 +372,10 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
     const color = PALETTE[alliance][allianceCount[alliance]++ % PALETTE[alliance].length] as string;
     const nn = nationNames.get(no);
     const short = (nn?.short || `N${pad(no)}`).slice(0, 4);
-    return { id: nationIdOf(no), short, color, alliance, playable: true, gold: DEFAULTS.gold, resources: { ...DEFAULTS.resources } };
+    const def: NationDef = { id: nationIdOf(no), short, color, alliance, playable: true, gold: DEFAULTS.gold, resources: { ...DEFAULTS.resources } };
+    const range = mapRanges.get(no);
+    if (range) def.mapRange = range;
+    return def;
   });
   if (nations.length > 0) {
     needsInput.push(`nations: gold, resources, map colours, AI settings and relations are not in Joverseer metadata; defaults used for all ${nations.length} nations (scenario.json)`);
@@ -375,11 +398,13 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
   const capitalOf = (no: number): HexId | undefined => (pcsByNation.get(no) ?? []).find((p) => p.capital)?.hex;
 
   // --- characters ----------------------------------------------------------------
+  const roster: CharRecord[] = [];
   const charInfo = new Map<string, CharRecord>();
   if (files.chars !== undefined) {
     const cp = parseChars(files.chars);
     problems.push(...cp.problems);
-    for (const r of cp.records) if (!charInfo.has(keyOf(r.name))) charInfo.set(keyOf(r.name), r);
+    roster.push(...cp.records);
+    for (const r of roster) charInfo.set(`${r.nationNo}|${keyOf(r.name)}`, r);
   } else needsInput.push('characters: no chars.csv found; all character ranks are defaults');
 
   const armyParsed: ArmyRecord[] = [];
@@ -419,7 +444,7 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
       if (hexNo !== null) problems.push(`characters: "${name}" starts off-map or at sea (${hexNoLabel(hexNo)}); placed at the capital`);
     }
     if (!hex) return null;
-    const info = charInfo.get(keyOf(name));
+    const info = charInfo.get(k);
     let ranks: Ranks;
     const c: CharacterDef = { id: `c${pad(nationNo)}${pad(count + 1)}`, nationId: nationIdOf(nationNo), hex, ranks: { ...DEFAULTS.ranks } };
     if (info) {
@@ -437,7 +462,30 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
     return c;
   };
 
-  if (files.startchars !== undefined) {
+  // Public 1650 files have anonymous slots (Woo1 etc.), 2950 has none.
+  // Reserve a distinct commander per army, consuming matching slots first.
+  const anonymous = roster.length > 0 && armyParsed.some(a => a.commander === 'Unknown (Map Icon)')
+    && (!files.startchars || files.startchars.includes(';Woo1;'));
+  if (anonymous) {
+    const slots = parseStartChars((files.startchars ?? '').replace('4014lKh3;', '4014;Kh3;')).records;
+    const assigned = new Map<CharRecord, number>();
+    for (const a of armyParsed) {
+      if (a.commander !== 'Unknown (Map Icon)') continue;
+      const leader = roster.filter(c => c.nationNo === a.nationNo && !assigned.has(c))
+        .sort((x, y) => y.command - x.command)[0];
+      if (!leader) continue;
+      a.commander = leader.name;
+      assigned.set(leader, a.hexNo);
+      const ix = slots.findIndex(r => r.nationNo === a.nationNo && r.hexNo === a.hexNo);
+      if (ix >= 0) slots.splice(ix, 1);
+    }
+    for (const c of roster) {
+      const slot = assigned.get(c) ?? slots.find(r => r.nationNo === c.nationNo)?.hexNo;
+      if (!assigned.has(c) && slot) slots.splice(slots.findIndex(r => r.nationNo === c.nationNo), 1);
+      addCharacter(c.nationNo, c.name, slot ?? null);
+    }
+    needsInput.push('Anonymous starting positions inferred by command rank, then available nation slots or capital.');
+  } else if (files.startchars !== undefined) {
     const sp = parseStartChars(files.startchars);
     problems.push(...sp.problems);
     for (const r of sp.records) addCharacter(r.nationNo, r.name, r.hexNo);
@@ -492,7 +540,7 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
       navy.transports = 1;
       needsInput.push(`${where} is a navy without ship counts; set 1 transport`);
     }
-    const isSea = terrainAt(hex) === '~';
+    const isSea = waterAt(hex);
     if (isSea && navy.transports === 0) { problems.push(`${where} is at sea without transports; skipped`); continue; }
     const cmd = addCharacter(a.nationNo, a.commander || '', a.hexNo);
     if (!cmd) { problems.push(`${where}: commander "${a.commander}" could not be added; skipped`); continue; }
@@ -519,6 +567,7 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
   const artifactNames: Record<string, string> = {};
   const shared = new Set(opts.sharedArtifactIds ?? []);
   let unmappedPowers = 0;
+  const artifactPlacements: Record<string, HexId> = {};
   let unplaced = 0;
   if (files.arties !== undefined) {
     const ap = parseArtifacts(files.arties);
@@ -541,8 +590,18 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
       artifacts.push(def);
       if (r.name) artifactNames[id] = r.name;
       const holder = r.owner ? charsByName.get(keyOf(r.owner)) : undefined;
+      if (anonymous && r.owner && !holder) {
+        const aliases: Record<string, number> = {
+          Eothraim: 3, Rohan: 3, Rangers: 4, Silvan: 5, 'N.Gondor': 6, 'S.Gondor': 7,
+          Sinda: 9, Noldo: 10, DrLd: 12, 'Blind S.': 15, 'Blind Sorc': 15, 'B.Sorcerer': 15,
+          'B Sorcerer': 15, 'Dark Lts.': 20, RhEas: 22, Khand: 25,
+        };
+        const nation = aliases[r.owner] ?? [...nationSet].find(no => keyOf(nationNames.get(no)?.name ?? '') === keyOf(r.owner));
+        const capital = nation && capitalOf(nation);
+        if (capital) artifactPlacements[id] = capital;
+      }
       if (holder) holder.artifacts = [...(holder.artifacts ?? []), id];
-      else unplaced++;
+      else if (!artifactPlacements[id]) unplaced++;
     }
     if (unmappedPowers > 0) needsInput.push(`artifacts: ${unmappedPowers} artifact(s) have powers that could not be mapped to effects; given a no-op effect (edit artifacts.json)`);
     if (unplaced > 0) needsInput.push(`artifacts: ${unplaced} artifact(s) are not held by a starting character; their location is unknown (use scenario.json artifactPlacements to place them)`);
@@ -572,17 +631,22 @@ export function convertJoverseer(files: JoverseerFiles, opts: ImportOptions): Im
     id: scenarioId,
     description: `Imported from Joverseer game type ${gameType}.`,
     startTurn: DEFAULTS.startTurn,
+    ...(anonymous ? { artifactPlacements } : {}),
     victory: DEFAULTS.victory,
     nations,
   };
   needsInput.push('scenario: description, startTurn and victory conditions are defaults');
-  const names: NamesFile = { scenario: `Joverseer ${gameType}` };
+  const names: NamesFile = { scenario: gameType };
   const nationNameMap: Record<string, string> = {};
   for (const no of nationNos) {
     const nn = nationNames.get(no);
     if (nn?.name) nationNameMap[nationIdOf(no)] = nn.name;
   }
   if (Object.keys(nationNameMap).length > 0) names.nations = nationNameMap;
+  if (anonymous) {
+    names.armies = Object.fromEntries(armies.map(a => [a.id, `Army of ${charNames[a.commanderId]}`]));
+    scenario.description = 'Commanders and individual starting positions are inferred.';
+  }
   if (Object.keys(charNames).length > 0) names.characters = charNames;
   if (Object.keys(pcNames).length > 0) names.pcs = pcNames;
   if (Object.keys(artifactNames).length > 0) names.artifacts = artifactNames;
@@ -610,4 +674,20 @@ function compareHex(a: HexId, b: HexId): number {
 
 function compareEdges(a: EdgeDef, b: EdgeDef): number {
   return compareHex(a.hex, b.hex) || a.edge - b.edge;
+}
+
+/** Parse `<type>.maps.csv` (Joverseer NationMapRangeReader): nation;x1;y1;x2;y2[;x;y...] in hex-label numbers. */
+export function parseMapRanges(text: string): Map<number, MapRange> {
+  const out = new Map<number, MapRange>();
+  for (const line of text.split(/\r?\n/)) {
+    const parts = line.trim().split(';').filter((x) => x !== '').map(Number);
+    if (parts.length < 5 || parts.some((n) => !Number.isFinite(n))) continue;
+    const [no, x1, y1, x2, y2, ...rest] = parts as [number, number, number, number, number, ...number[]];
+    const range: MapRange = { x1, y1, x2, y2 };
+    const extra: [number, number][] = [];
+    for (let i = 0; i + 1 < rest.length; i += 2) extra.push([rest[i]!, rest[i + 1]!]);
+    if (extra.length) range.extra = extra;
+    out.set(no, range);
+  }
+  return out;
 }

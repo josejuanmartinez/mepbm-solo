@@ -3,8 +3,10 @@
  * (which hosts the turn report viewer). `startApp(root, {scenarioId, nationId, seed})`
  * with explicit options skips the title screen (handy for debugging).
  */
+import { balanceDarkServants } from '../engine/balance';
 import { newGame } from '../engine/data';
 import type { GameState, NationId, ScenarioId } from '../engine/types';
+import { briefing } from './screens/briefing';
 import { GameScreen } from './game';
 import { toast } from './modal';
 import { renderTitleScreen, type Difficulty, type NewGameChoice } from './screens/title';
@@ -16,7 +18,7 @@ export interface AppOptions {
   seed?: number;
 }
 
-export const DEFAULT_APP_OPTIONS: Required<AppOptions> = { scenarioId: 'scenario-a', nationId: 'n01', seed: 20261217 };
+export const DEFAULT_APP_OPTIONS: Required<AppOptions> = { scenarioId: '1650', nationId: 'n01', seed: 20261217 };
 
 export interface App {
   /** Current game screen (null on the title screen). */
@@ -47,7 +49,7 @@ export function startApp(root: HTMLElement, opts?: AppOptions): App {
 
   const loadSave = (f: SaveFile): void => {
     try {
-      startGame(f.state, f.meta.difficulty, f.state.history.length > 0);
+      startGame(f.state, f.meta.difficulty);
       toast(`Loaded ${f.meta.nationName}, turn ${f.state.turn}`, 'ok');
     } catch (e) {
       console.error(e);
@@ -59,8 +61,11 @@ export function startApp(root: HTMLElement, opts?: AppOptions): App {
   const newFromChoice = (c: NewGameChoice): void => {
     try {
       const state = newGame(c.scenarioId, c.nationId, c.seed);
+      if (c.balancedDarkServants) balanceDarkServants(state);
       applyDifficulty(state, c.difficulty);
+      state.armyEconomy = { simplified: c.simplifiedArmyEconomy ?? true, difficulty: c.difficulty };
       startGame(state, c.difficulty);
+      if (!opts?.scenarioId && !opts?.nationId && opts?.seed === undefined) briefing(state);
     } catch (e) {
       console.error(e);
       toast(`Cannot start game: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);

@@ -1,16 +1,20 @@
+import { allianceText } from './nation';
 /**
  * Pure order-editor helpers (no DOM): which orders a character may pick, the
  * candidate values for entity parameters, route previews for movement orders,
  * pending-order bookkeeping and the turn-sheet summary. Unit-tested in
  * tests/ui/orders.test.ts.
  */
-import { commandedArmy } from '../../engine/army';
-import { artifactLocation, knownSpells } from '../../engine/effects';
+import { commandedArmy, prospectiveArmy } from '../../engine/army';
+import { artifactLocation, knownSpells, spellDifficulty, spellPrerequisite } from '../../engine/effects';
+import { researchBlocks } from '../../engine/arcana';
 import { distanceIds, hexLabel } from '../../engine/hex';
-import { armyStepCost, characterStepCost, findRoute, planArmyMove, planRoute, type StepCost } from '../../engine/movement';
-import { validateOrder, type OrderRegistry } from '../../engine/orders';
-import { ordersAllowed } from '../../engine/rules';
-import { isArmyVisible, isCharacterVisible, isPcVisible, nationName, type HexSet } from '../../engine/state';
+import { armyStepCost, relationToward, characterRoute, characterStepCost, findRoute, planArmyMove, planRoute, type StepCost } from '../../engine/movement';
+import { validateOrders } from '../../engine/orders/validate';
+import { type OrderRegistry } from '../../engine/orders';
+import { ordersAllowed, RULES } from '../../engine/rules';
+import { inControl } from '../../engine/hostages';
+import { armyTroopCount, mapOwnerName, isArmyVisible, isCharacterVisible, isPcVisible, nationName, type HexSet } from '../../engine/state';
 import type {
   Character,
   CharacterId,
@@ -23,6 +27,7 @@ import type {
   OrderParamValue,
   Phase,
   RulesConfig,
+  Spell,
 } from '../../engine/types';
 
 // ---------------------------------------------------------------------------
@@ -63,6 +68,7 @@ export function canAct(c: Character): boolean {
 export function orderAvailability(c: Character, info: OrderInfo, registry: OrderRegistry): string | undefined {
   if (!canAct(c)) return `${c.name} cannot act (${c.status})`;
   const def = registry.get(info.code);
+  if (info.code === 'use_hiding_artifact' && !c.artifacts.includes('ja041')) return 'requires the Mantle of Doriath';
   if (def?.championOnly && !c.champion) return 'champions only';
   const rr = info.requiredRank;
   if (rr && (c.ranks[rr.kind] ?? 0) < rr.min) return `needs ${rr.kind} ${rr.min}`;
@@ -78,17 +84,45 @@ export function ordersForCharacter(
   registry: OrderRegistry,
   rules: RulesConfig,
   includeUnavailable = false,
+  state?: GameState,
 ): OrderGroup[] {
   const groups = new Map<Phase, OrderGroup>();
+
   for (const info of registry.list(rules)) {
-    const unavailable = orderAvailability(c, info, registry);
+    let unavailable = orderAvailability(c, info, registry);
+    if (!unavailable && state) {
+      const pc = state.pcs[state.hexes[c.hex]?.pcId ?? ''];
+      const commands = !!commandedArmy(state, c);
+      // Command taken over or hired this turn (army administration runs before movement).
+      const willCommand = !!prospectiveArmy(state, c);
+      if (['upgrade_relations', 'downgrade_relations', 'set_tax', 'name_character'].includes(info.code) &&
+          (!pc?.capital || pc.nationId !== c.nationId)) unavailable = 'requires your capital';
+      if (['market_buy', 'market_sell'].includes(info.code) && pc?.nationId !== c.nationId) unavailable = 'requires your settlement';
+      if (info.code === 'nation_sell' && !(pc?.nationId === c.nationId && pc.capital)) unavailable = 'requires your capital';
+      if (['join_army', 'leave_army', 'create_army'].includes(info.code) && commands) unavailable = 'already commands an army';
+      // A commander may always move alone (leaving the army); one about to take command marches with the army instead.
+      if (info.code === 'move_character' && willCommand && !commands) unavailable = 'takes command of an army this turn: use Move Army';
+      if (isArmyMove(info.code) && !willCommand) unavailable = commands ? 'hands over command this turn' : 'requires an army commander';
+      if (['attack_army', 'attack_pc', 'destroy_pc', 'defend', 'transfer_command'].includes(info.code) && !commands) unavailable = 'requires an army commander';
+      const company = c.companyLeaderId === c.id || state.pendingOrders.some(o => o.characterId === c.id && o.code === 'create_company');
+      if (info.code === 'move_company' && !company) unavailable = 'requires a company commander';
+      if (info.code === 'move_character' && company) unavailable = 'use Move Company';
+      if (info.code === 'leave_army' && !c.armyId) unavailable = 'not travelling with an army';
+      if (info.code === 'guard' && (!pc || (pc.hidden && pc.nationId !== c.nationId))) unavailable = 'requires a visible population centre';
+      if (info.code === 'cast_spell' && !knownSpells(state, c).length) unavailable = 'no known spells';
+    }
     if (unavailable && !includeUnavailable) continue;
     const g = groups.get(info.phase) ?? { phase: info.phase, label: PHASE_CATEGORY[info.phase], orders: [] };
     groups.set(info.phase, g);
     g.orders.push(unavailable ? { info, unavailable } : { info });
   }
   const phaseOrder = Object.keys(PHASE_CATEGORY) as Phase[];
-  return [...groups.values()].sort((a, b) => phaseOrder.indexOf(a.phase) - phaseOrder.indexOf(b.phase));
+  const result = [...groups.values()].sort((a, b) => phaseOrder.indexOf(a.phase) - phaseOrder.indexOf(b.phase));
+  for (const group of result) {
+    const number = ({ info }: OrderChoice) => info.numericCode ?? (Number.parseInt(info.name, 10) || Infinity);
+    group.orders.sort((a, b) => number(a) - number(b));
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -98,6 +132,14 @@ export function ordersForCharacter(
 export interface Candidate {
   value: string;
   label: string;
+  /** Why this choice cannot be used now (shown greyed out under "Show all"). */
+  unavailable?: string;
+  /** Nesting under a prerequisite (spell lists: easy 0, average 1, hard 2). */
+  depth?: number;
+  /** Tree group (spell list) the depth nests within. */
+  group?: string;
+  /** Shown for structure only (e.g. an already known parent spell); never pickable. */
+  context?: string;
   /** Hex to centre on when previewing this candidate. */
   hex?: HexId;
 }
@@ -109,6 +151,8 @@ export interface CandidateContext {
   /** Hexes the nation currently sees (fog of war). */
   visible: HexSet;
   orderCode: string;
+  /** Rules in play (defaults to the standard set). */
+  rules?: RulesConfig;
 }
 
 const dist = (a: HexId, b: HexId): number => {
@@ -127,8 +171,10 @@ const byDistanceThenLabel =
 const humanize = (s: string): string => s.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (x) => x.toUpperCase());
 
 /** Display label for an enum value. */
+const EDGE_ARROWS: Record<string, string> = { NE: '\u2197', E: '\u2192', SE: '\u2198', SW: '\u2199', W: '\u2190', NW: '\u2196' };
+
 export function enumLabel(value: string): string {
-  return humanize(value);
+  return EDGE_ARROWS[value.toUpperCase()] ?? (value === 'rare' ? 'Mithril' : humanize(value));
 }
 
 const STATUS_NOTE: Record<Character['status'], string> = { active: '', hidden: ', hidden', captive: ', captive', dead: ', dead' };
@@ -148,15 +194,44 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
       return (spec.values ?? []).map((v) => ({ value: v, label: enumLabel(v) }));
     case 'characterId': {
       const out: Candidate[] = [];
+      // Hostage orders: the captives we control here (transfer: only those this character holds).
+      if (HOSTAGE_ORDERS.has(ctx.orderCode) && spec.label === 'Hostage') {
+        for (const c of Object.values(state.characters)) {
+          if (c.status !== 'captive' || !inControl(state, nationId, c, me.hex)) continue;
+          if (ctx.orderCode === 'transfer_hostages' && c.heldById !== me.id) continue;
+          out.push({ value: c.id, label: `${c.name} — ${nationName(state, c.nationId)} (${c.heldById ? 'held by ' + (state.characters[c.heldById]?.name ?? '?') : 'imprisoned'})`, hex: c.hex });
+        }
+        return out;
+      }
+      if (ctx.orderCode === 'offer_ransom') {
+        for (const [id, d] of Object.entries(state.ransoms ?? {})) {
+          const c = state.characters[id];
+          if (!c || d.nationId === nationId) continue;
+          out.push({ value: id, label: `${c.name} — ${nationName(state, c.nationId)} (ransom ${d.amount} gold, asked by ${nationName(state, d.nationId)})` });
+        }
+        return out;
+      }
+      const local = isLocalTarget(ctx.orderCode, spec);
       for (const c of Object.values(state.characters)) {
+        if (local && c.hex !== me.hex) continue;
+        if (ctx.orderCode === 'join_company' && (c.hex !== me.hex || (c.companyLeaderId !== c.id &&
+          !state.pendingOrders.some(o => o.characterId === c.id && o.code === 'create_company')))) continue;
         if (c.id === me.id || c.status === 'dead' || !okOwner(c.nationId)) continue;
         const own = c.nationId === nationId;
-        if (!own && !isCharacterVisible(c, nationId, visible)) continue;
+        if (!own && !isCharacterVisible(c, nationId, visible, state)) continue;
         const who = own ? '' : ` — ${nationName(state, c.nationId)}`;
         out.push({ value: c.id, label: `${c.name} (${hexLabel(c.hex)}${STATUS_NOTE[c.status]})${who}`, hex: c.hex });
       }
-      // Intel-only sightings (not currently visible).
+      // Use the reported location, never the character's current hidden position.
       if (owner !== 'own') {
+        for (const k of Object.values(state.characterSightings?.[nationId] ?? {})) {
+          if (!okOwner(k.nationId) || out.some(x => x.value === k.id)) continue;
+          if (local && (k.hex !== me.hex || k.turn < state.turn - 1)) continue;
+          out.push({ value: k.id, label: `${k.name} (last seen ${hexLabel(k.hex)}, turn ${k.turn}) — ${nationName(state, k.nationId)}`, hex: k.hex });
+        }
+      }
+      // Intel-only sightings (not currently visible).
+      if (owner !== 'own' && !local) {
         for (const snap of Object.values(state.intel[nationId] ?? {})) {
           for (const k of snap.characters ?? []) {
             if (k.id === me.id || k.nationId === nationId || out.some((x) => x.value === k.id) || !state.characters[k.id]) continue;
@@ -168,12 +243,15 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
     }
     case 'pcId': {
       const out: Candidate[] = [];
+      const local = isLocalTarget(ctx.orderCode, spec);
       for (const pc of Object.values(state.pcs)) {
         if (!okOwner(pc.nationId)) continue;
+        if (local && pc.hex !== me.hex) continue;
+        if (ctx.orderCode === 'name_character' && !pc.capital) continue;
         const own = pc.nationId === nationId;
         const snap = state.intel[nationId]?.[pc.hex]?.pc;
         if (!own && !isPcVisible(pc, nationId, visible) && snap?.id !== pc.id) continue;
-        const who = own ? '' : ` — ${nationName(state, pc.nationId)}`;
+        const who = own ? '' : ` — ${mapOwnerName(state, pc)}`;
         out.push({ value: pc.id, label: `${pc.name} (${hexLabel(pc.hex)})${who}`, hex: pc.hex });
       }
       return out.sort(byDistanceThenLabel(me.hex));
@@ -181,8 +259,10 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
     case 'armyId': {
       const out: Candidate[] = [];
       const mine = commandedArmy(state, me);
+      const local = isLocalTarget(ctx.orderCode, spec);
       for (const a of Object.values(state.armies)) {
         if (!okOwner(a.nationId)) continue;
+        if (local && a.hex !== me.hex) continue;
         if (ctx.orderCode === 'transfer_troops' && a.id === mine?.id) continue;
         const own = a.nationId === nationId;
         if (!own && !isArmyVisible(a, nationId, visible)) continue;
@@ -192,11 +272,26 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
       return out.sort(byDistanceThenLabel(me.hex));
     }
     case 'nationId': {
+      // Attack Army: the foreign armies at this hex, one choice per nation, the strongest first.
+      if (ctx.orderCode === 'attack_army') {
+        const here = Object.values(state.armies)
+          .filter((a) => a.hex === me.hex && a.nationId !== ctx.nationId && armyTroopCount(a) > 0 && isArmyVisible(a, ctx.nationId, ctx.visible))
+          .sort((a, b) => armyTroopCount(b) - armyTroopCount(a));
+        const seen = new Set<string>();
+        const out: Candidate[] = [];
+        for (const a of here) {
+          if (seen.has(a.nationId)) continue;
+          seen.add(a.nationId);
+          // Allies and friends cannot be attacked: leave them out of the list.
+          if (relationToward(state, ctx.nationId, a.nationId) > RULES.combat.attackMaxRelation) continue;
+          out.push({ value: a.nationId, label: `${a.name} (${nationName(state, a.nationId)})`, hex: a.hex });
+        }
+        return out;
+      }
       const out: Candidate[] = [];
       for (const n of Object.values(state.nations)) {
         if (n.eliminated || !okOwner(n.id)) continue;
-        if (ctx.orderCode === 'diplomacy' && (n.alliance !== 'neutral' || n.committedAlliance)) continue;
-        const side = n.alliance === 'neutral' && n.committedAlliance ? `neutral → ${n.committedAlliance}` : n.alliance;
+        const side = allianceText(n);
         out.push({ value: n.id, label: `${n.name} (${side})` });
       }
       return out.sort((a, b) => a.value.localeCompare(b.value));
@@ -217,25 +312,89 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
           rank = 1;
           where = 'lying here';
         }
-        if (ctx.orderCode === 'pick_up_artifact' && rank !== 1) continue;
+        if (ctx.orderCode === 'use_hiding_artifact' && (rank !== 0 || a.id !== 'ja041')) continue;
+        if (ctx.orderCode === 'pick_up_artifact' && (loc.kind !== 'hex' || loc.hex !== me.hex)) continue;
         if ((ctx.orderCode === 'drop_artifact' || ctx.orderCode === 'transfer_artifact') && rank !== 0) continue;
-        if (ctx.orderCode === 'locate_artifact' && rank === 0) continue;
         out.push({ c: { value: a.id, label: where ? `${a.name} (${where})` : a.name }, rank });
       }
       return out.sort((x, y) => x.rank - y.rank || x.c.label.localeCompare(y.c.label)).map((x) => x.c);
     }
     case 'spellId': {
       const known = new Set(knownSpells(state, me));
-      let spells = Object.values(state.spells);
-      if (ctx.orderCode === 'cast_spell') spells = spells.filter((s) => known.has(s.id));
-      else if (ctx.orderCode === 'research_spell') spells = spells.filter((s) => s.learnable && !known.has(s.id));
-      return spells
-        .map((s) => ({ value: s.id, label: `${s.name} (${s.school}, ${s.requiredRank.kind} ${s.requiredRank.min}${s.cost.gold ? `, ${s.cost.gold} gold` : ''})` }))
-        .sort((a, b) => a.label.localeCompare(b.label));
+      if (ctx.orderCode === 'cast_spell') {
+        return Object.values(state.spells).filter((s) => known.has(s.id))
+          .map((s) => ({ value: s.id, label: `${s.name} (${s.school}${s.cost.gold ? `, ${s.cost.gold} gold` : ''})` }))
+          .sort((a, b) => a.label.localeCompare(b.label));
+      }
+      // Research: a tree per spell list (easy, then average, then hard). Known spells stay in as greyed
+      // parents so every indented spell sits under its own list; others carry why they are locked.
+      const order = ['easy', 'average', 'hard'];
+      const listOf = (s: Spell): string => s.list ?? s.school;
+      const learnable = Object.values(state.spells).filter((s) => s.learnable || s.lost || known.has(s.id));
+      const minDepth: Record<string, number> = {};
+      for (const s of learnable) {
+        const d = order.indexOf(spellDifficulty(s));
+        minDepth[listOf(s)] = Math.min(minDepth[listOf(s)] ?? 9, d);
+      }
+      const lists = new Set(learnable.filter((s) => !known.has(s.id)).map(listOf));
+      return learnable.filter((s) => lists.has(listOf(s)))
+        .map((s) => {
+          const depth = order.indexOf(spellDifficulty(s)) - (minDepth[listOf(s)] ?? 0);
+          if (known.has(s.id)) {
+            return { s, depth, c: { value: s.id, label: `${s.name} (${spellDifficulty(s)}) \u2014 known`, depth, group: listOf(s), context: 'Already known' } };
+          }
+          const rank = me.ranks[s.requiredRank.kind] ?? 0;
+          const why = [
+            ...(rank < s.requiredRank.min ? [`needs ${s.requiredRank.kind} rank ${s.requiredRank.min} (has ${rank})`] : []),
+            ...researchBlocks(state, me, s, ctx.rules ?? RULES),
+            ...[spellPrerequisite(state, [...known], s)].filter((x): x is string => !!x),
+          ];
+          return { s, depth, c: { value: s.id, label: `${s.name} (${spellDifficulty(s)}, ${s.requiredRank.kind} ${s.requiredRank.min})`, depth, group: listOf(s), ...(why.length ? { unavailable: why.join('; ') } : {}) } };
+        })
+        .sort((a, b) => (a.s.list ?? a.s.school).localeCompare(b.s.list ?? b.s.school) || a.depth - b.depth || a.s.name.localeCompare(b.s.name))
+        .map((x) => x.c);
     }
     default:
       return null;
   }
+}
+
+/** Orders whose character/army target must stand in the ordering character's hex. */
+const HOSTAGE_ORDERS = new Set(['transfer_hostages', 'release_hostage', 'interrogate_hostage', 'take_custody', 'imprison_hostage', 'execute_hostage', 'demand_ransom']);
+
+const LOCAL_TARGET_ORDERS = new Set(['transfer_hostages', ...HOSTAGE_ORDERS,
+  'assassinate', 'kidnap', 'rescue', 'challenge', 'recruit_character', 'transfer_artifact', 'transfer_command',
+  'join_company', 'join_army', 'transfer_troops',
+]);
+
+/**
+ * Is this parameter a target in the character's own hex? Every population-centre
+ * order acts on the PC where the character stands (only spells reach farther),
+ * and person/army orders like Transfer Command or Assassinate need the target present.
+ * The editor fills a local PC automatically instead of offering a list.
+ */
+/** Orders whose PC parameters may name a population centre anywhere. */
+const DISTANT_PC_ORDERS = new Set(['cast_spell', 'propose_allegiance', 'nation_transport', 'caravan_transport']);
+
+export function isLocalTarget(code: string, spec: Pick<OrderParamSpec, 'type'>): boolean {
+  if (spec.type === 'pcId') return !DISTANT_PC_ORDERS.has(code);
+  if (spec.type === 'characterId' || spec.type === 'armyId') return LOCAL_TARGET_ORDERS.has(code);
+  return false;
+}
+
+/** Order number of a pending order (lower numbers run first and are listed first). */
+export function orderSequence(registry: OrderRegistry, code: string): number {
+  const def = registry.get(code);
+  return def ? registry.sequence(def) : Infinity;
+}
+
+/** A character's pending orders re-sorted by order number (stable); other characters untouched. */
+export function sortCharacterOrders(pending: readonly Order[], characterId: CharacterId, registry: OrderRegistry): Order[] {
+  const mine = characterOrders(pending, characterId)
+    .map((o, i) => ({ o, i }))
+    .sort((a, b) => orderSequence(registry, a.o.code) - orderSequence(registry, b.o.code) || a.i - b.i)
+    .map((x) => x.o);
+  return [...pending.filter((o) => o.characterId !== characterId), ...mine];
 }
 
 /** Short where-is text for an artifact the nation holds (for lists). */
@@ -253,6 +412,8 @@ export interface RoutePreview {
   route: HexId[];
   /** Hexes reachable this turn (start excluded). */
   reachable: HexId[];
+  /** Cumulative MP for each reachable hex. */
+  costs: number[];
   /** Movement points of the whole route and of the part that fits. */
   fullCost: number;
   usedCost: number;
@@ -266,7 +427,11 @@ const strList = (v: OrderParamValue | undefined): string[] | undefined =>
 
 /** Is this order a route-type movement order this preview understands? */
 export function isMovementOrder(code: string): boolean {
-  return code === 'move_character' || code === 'move_army';
+  return code === 'move_character' || code === 'move_company' || isArmyMove(code);
+}
+
+export function isArmyMove(code: string): boolean {
+  return code === 'move_army' || code === 'force_march';
 }
 
 /**
@@ -278,14 +443,15 @@ export function previewRoute(state: GameState, c: Character, order: Order, rules
   const path = strList(order.params.path);
   const dest = typeof order.params.destination === 'string' && order.params.destination ? order.params.destination : undefined;
   if (!path?.length && !dest) return null;
-  if (order.code === 'move_army') {
-    const army = commandedArmy(state, c);
-    if (!army) return { route: [c.hex], reachable: [], fullCost: 0, usedCost: 0, allowance: 0, outOfPoints: false, error: `${c.name} does not command an army` };
-    const plan = planArmyMove(state, army, { ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), forced: order.params.forcedMarch === true }, rules);
-    if (typeof plan === 'string') return { route: [army.hex, ...(path ?? (dest ? [dest] : []))], reachable: [], fullCost: 0, usedCost: 0, allowance: 0, outOfPoints: false, error: plan };
+  if (isArmyMove(order.code)) {
+    const army = prospectiveArmy(state, c);
+    if (!army) return { route: [c.hex], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance: 0, outOfPoints: false, error: `${c.name} does not command an army` };
+    const plan = planArmyMove(state, army, { ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), forced: order.code === 'force_march' || order.params.forcedMarch === true }, rules);
+    if (typeof plan === 'string') return { route: [army.hex, ...(path ?? (dest ? [dest] : []))], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance: 0, outOfPoints: false, error: plan };
     return {
       route: [army.hex, ...plan.route],
       reachable: plan.steps.map((s) => s.hex),
+      costs: plan.steps.map((s) => s.cost),
       fullCost: plan.fullCost,
       usedCost: plan.steps[plan.steps.length - 1]?.cost ?? 0,
       allowance: plan.allowance,
@@ -298,16 +464,17 @@ export function previewRoute(state: GameState, c: Character, order: Order, rules
   if (path?.length) {
     route = path[0] === c.hex ? path.slice(1) : path;
   } else {
-    if (dest === c.hex) return { route: [c.hex], reachable: [], fullCost: 0, usedCost: 0, allowance, outOfPoints: false, error: 'already there' };
-    const found = findRoute(state, c.hex, dest!, cost);
-    if (!found) return { route: [c.hex, dest!], reachable: [], fullCost: 0, usedCost: 0, allowance, outOfPoints: false, error: `no route to ${hexLabel(dest!)}` };
-    route = found.hexes;
+    if (dest === c.hex) return { route: [c.hex], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance, outOfPoints: false, error: 'already there' };
+    const found = characterRoute(state, c.hex, dest!);
+    if (!found) return { route: [c.hex, dest!], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance, outOfPoints: false, error: `no route to ${hexLabel(dest!)}` };
+    route = found;
   }
-  const plan = planRoute(c.hex, route, cost, allowance);
-  if (typeof plan === 'string') return { route: [c.hex, ...route], reachable: [], fullCost: 0, usedCost: 0, allowance, outOfPoints: false, error: plan };
+  const plan = planRoute(c.hex, route, path?.length ? cost : () => 1, allowance);
+  if (typeof plan === 'string') return { route: [c.hex, ...route], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance, outOfPoints: false, error: plan };
   return {
     route: [c.hex, ...route],
     reachable: plan.steps.map((s) => s.hex),
+    costs: plan.steps.map((s) => s.cost),
     fullCost: plan.fullCost,
     usedCost: plan.steps[plan.steps.length - 1]?.cost ?? 0,
     allowance,
@@ -322,7 +489,7 @@ export function previewRoute(state: GameState, c: Character, order: Order, rules
 export function extendPath(state: GameState, c: Character, code: string, path: HexId[], hex: HexId, rules: RulesConfig): HexId[] {
   const start = path[path.length - 1] ?? c.hex;
   if (hex === start) return path;
-  const army = code === 'move_army' ? commandedArmy(state, c) : undefined;
+  const army = isArmyMove(code) ? prospectiveArmy(state, c) : undefined;
   const cost: StepCost = army ? (a, b) => armyStepCost(state, army, a, b, rules) : (a, b) => characterStepCost(state, a, b, rules);
   if (dist(start, hex) === 1) return [...path, hex];
   const found = findRoute(state, start, hex, cost);
@@ -432,21 +599,33 @@ export function ordersSummary(state: GameState, registry: OrderRegistry, rules: 
   for (const c of chars) {
     const slots = orderSlots(rules, c);
     const mine = characterOrders(state.pendingOrders, c.id);
-    const orders: SummaryOrder[] = mine.map((o) => {
+    const orders: SummaryOrder[] = validateOrders(state, nationId, mine, { rules, registry }).map(({ order: o, errors }) => {
       const info = registry.info(o.code, rules);
-      return { order: o, name: info?.name ?? o.code, details: describeParams(state, info, o.params), errors: validateOrder(state, nationId, o, { rules, registry }) };
+      return { order: o, name: info?.name ?? o.code, details: describeParams(state, info, o.params), errors };
     });
     const warnings: string[] = [];
     if (!canAct(c)) warnings.push(`${c.status} — cannot act`);
     else if (mine.length === 0) warnings.push('no orders');
     else if (mine.length < slots) warnings.push(`${slots - mine.length} unused order slot${slots - mine.length > 1 ? 's' : ''}`);
     if (mine.length > slots) warnings.push(`too many orders (${mine.length}/${slots})`);
-    const codes = mine.map((o) => o.code);
+    const codes = mine.map((o) => isArmyMove(o.code) ? 'move_army' : o.code);
     const dup = codes.find((x, i) => codes.indexOf(x) !== i);
     if (dup && !registry.get(dup)?.allowDuplicate) warnings.push(`order "${dup}" given twice`);
     rows.push({ character: c, slots, orders, warnings });
   }
   return rows;
+}
+
+export function orderProgress(rows: SummaryRow[]) {
+  const active = rows.filter(r => canAct(r.character));
+  const missing = active.reduce((sum, r) => sum + Math.max(0, r.slots - r.orders.length), 0);
+  const invalid = rows.reduce((sum, r) => sum + r.orders.filter(o => o.errors.length).length, 0);
+  const unfinished = active.filter(r => r.orders.length !== r.slots || r.orders.some(o => o.errors.length));
+  return {
+    missing, invalid, unfinished: unfinished.map(r => r.character.id),
+    total: active.length, ready: active.length - unfinished.length,
+    complete: active.length > 0 && !missing && !invalid,
+  };
 }
 
 /** Characters (ids) that can act but have no orders, in id order. */

@@ -1,16 +1,30 @@
 /**
  * Pure view-model helpers for the Nation / Characters / Armies tabs.
  */
+import { darkBenefits } from '../../engine/balance';
 import { armyFoodNeed } from '../../engine/army';
-import { nationIncome, nationUpkeep, taxLoyaltyDelta } from '../../engine/economy';
+import { nationIncome, nationUpkeep, pcProduction, taxLoyaltyDelta } from '../../engine/economy';
 import { hexLabel } from '../../engine/hex';
 import { characterLimitForTurn } from '../../engine/rules';
 import { armyTroopCount } from '../../engine/state';
-import { TROOP_TYPES, type Alliance, type Army, type Character, type GameState, type NationId, type RulesConfig } from '../../engine/types';
+import { RESOURCE_KINDS, TROOP_TYPES, type Alliance, type Army, type Character, type GameState, type NationId, type PopulationCenter, type ResourceKind, type RulesConfig } from '../../engine/types';
 
-export const ALLIANCE_LABELS: Record<Alliance, string> = { free: 'Free', dark: 'Dark', neutral: 'Neutral' };
+export const ALLIANCE_LABELS: Record<Alliance, string> = { free: 'Free People', dark: 'Dark Servants', neutral: 'Neutral' };
 
-export const RELATION_LABELS: Record<number, string> = { [-2]: 'Hated', [-1]: 'Disliked', 0: 'Neutral', 1: 'Friendly', 2: 'Allied' };
+export function showMapCharacter(c: Character, viewer: NationId): boolean {
+  return c.nationId === viewer && c.status !== 'dead';
+}
+
+export function hasWarships(army?: Pick<Army, 'navy'>): boolean {
+  return (army?.navy?.warships ?? 0) > 0;
+}
+
+export function armySide(state: GameState, nationId: NationId): Alliance {
+  const n = state.nations[nationId];
+  return n?.committedAlliance ?? n?.alliance ?? 'neutral';
+}
+
+export const RELATION_LABELS: Record<number, string> = { [-2]: 'Hated', [-1]: 'Disliked', 0: 'Neutral', 1: 'Tolerant', 2: 'Friendly' };
 
 export function allianceText(n: { alliance: Alliance; committedAlliance?: Alliance }): string {
   if (n.alliance === 'neutral' && n.committedAlliance) return `Neutral → ${ALLIANCE_LABELS[n.committedAlliance]}`;
@@ -48,6 +62,8 @@ export function relationRows(state: GameState, nationId: NationId): RelationRow[
 export interface EconomyForecast {
   income: number;
   upkeep: number;
+  /** Upkeep by item (rulebook H-2). */
+  upkeepParts: Record<'characters' | 'troops' | 'ships' | 'fortifications' | 'docks', number>;
   net: number;
   resourcesIncome: Record<string, number>;
   loyaltyDelta: number;
@@ -66,9 +82,13 @@ export function economyForecast(state: GameState, nationId: NationId, rules: Rul
   return {
     income: inc.gold,
     upkeep: up.gold,
+    upkeepParts: { characters: up.characters, troops: up.armies, ships: up.navy, fortifications: up.fortifications, docks: up.docks },
     net: inc.gold - up.gold,
     resourcesIncome: { ...inc.resources },
-    loyaltyDelta: n ? taxLoyaltyDelta(n.taxRate, rules) : 0,
+    loyaltyDelta: n ? (() => {
+      const d = taxLoyaltyDelta(n.taxRate, rules);
+      return d < 0 && darkBenefits(state, nationId) ? Math.round((d * rules.economy.balancedDarkTaxLoyaltyFactorPercent) / 100) : d;
+    })() : 0,
     armyFoodNeed: food,
     characterCount: chars,
     characterLimit: characterLimitForTurn(rules, state.turn),
@@ -125,4 +145,31 @@ export function armyLine(state: GameState, a: Army, rules: RulesConfig): { total
     where: hexLabel(a.hex),
     foodTurns: need > 0 ? Math.floor(a.food / need) : null,
   };
+}
+
+/** One own PC's stores and expected change next turn (production minus food eaten by armies there). */
+export interface PcStoreRow {
+  pc: PopulationCenter;
+  stores: Record<ResourceKind, number>;
+  /** Expected change per resource next turn (+production, -army rations eaten there). */
+  change: Record<ResourceKind, number>;
+}
+
+/** Stores of every own PC (capital first, then by name). */
+export function storesByPc(state: GameState, nationId: NationId, rules: RulesConfig): PcStoreRow[] {
+  const nation = state.nations[nationId];
+  const rows: PcStoreRow[] = [];
+  for (const pc of Object.values(state.pcs)) {
+    if (pc.nationId !== nationId) continue;
+    const prod = pcProduction(state, pc, nation?.taxRate ?? 0, rules).resources;
+    const stores = {} as Record<ResourceKind, number>;
+    const change = {} as Record<ResourceKind, number>;
+    for (const k of RESOURCE_KINDS) {
+      stores[k] = pc.stores?.[k] ?? 0;
+      change[k] = prod[k];
+    }
+    for (const a of Object.values(state.armies)) if (a.nationId === nationId && a.hex === pc.hex) change.food -= armyFoodNeed(a, rules);
+    rows.push({ pc, stores, change });
+  }
+  return rows.sort((a, b) => Number(b.pc.capital) - Number(a.pc.capital) || a.pc.name.localeCompare(b.pc.name));
 }

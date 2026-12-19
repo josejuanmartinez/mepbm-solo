@@ -10,6 +10,7 @@ const ITEMS: { key: keyof LayerFlags; label: string }[] = [
   { key: 'pcs', label: 'Population centres' },
   { key: 'units', label: 'Armies & characters' },
   { key: 'fog', label: 'Fog of war' },
+  { key: 'allyPlans', label: 'Allied plans (routes, letters)' },
 ];
 
 export function renderLayersPanel(container: HTMLElement, map: MapView): void {

@@ -1,0 +1,57 @@
+﻿import { describe, expect, it } from 'vitest';
+import { newGame } from '../../src/engine/data';
+import { applyPcFall } from '../../src/engine/combat';
+import { RULES } from '../../src/engine/rules';
+import { mapOwnerName, visibleHexes } from '../../src/engine/state';
+import { knownPcAt } from '../../src/ui/map/renderer';
+import { parseSave, serializeSave } from '../../src/ui/logic/save';
+
+describe('population centre heraldry', () => {
+  const viewer = 'n11';
+  for (const year of [1650, 2950]) {
+    it('knows the owners of every starting population centre that is not hidden in ' + year, () => {
+      const state = newGame(String(year), viewer, 42);
+      const visible = visibleHexes(state, viewer);
+      const site = Object.values(state.pcs).find(pc => !visible[pc.hex] && !pc.hidden && pc.nationId)!;
+      const hex = state.hexes[site.hex]!;
+      expect(knownPcAt({ state, viewer, visible }, hex)).toBeNull();
+      visible[site.hex] = true;
+      expect(knownPcAt({ state, viewer, visible }, hex)).toMatchObject({ ownerKnown: true, nationId: site.nationId });
+      expect(mapOwnerName(state, site)).not.toBe('Unknown owner');
+    });
+  }
+
+  it('knows who took a PC from us or that we retook; forgets owners of PCs changing hands between others', () => {
+    const state = newGame('2950', viewer, 42);
+    const pc = Object.values(state.pcs).find(p => !p.capital && !p.hidden && p.nationId === viewer)!;
+    const hex = state.hexes[pc.hex]!;
+    const scene = { state, viewer, visible: visibleHexes(state, viewer) };
+    expect(knownPcAt(scene, hex)).toMatchObject({ ownerKnown: true, nationId: viewer });
+    // Our PC falls to an enemy: we know who holds it now; we retake it: ours again.
+    for (const nationId of ['n01', viewer]) {
+      applyPcFall(state, { pcId: pc.id, armyId: 'test', nationId, mode: 'capture' }, RULES);
+      expect(pc.nationId).toBe(nationId);
+      expect(knownPcAt(scene, hex)).toMatchObject({ ownerKnown: true, nationId });
+    }
+    // A PC changing hands between two nations that are not ours nor our allies: owner forgotten.
+    const neutral = Object.values(state.nations).find(n => n.alliance === 'neutral' && !n.committedAlliance)!;
+    const other = Object.values(state.pcs).find(p => !p.hidden && p.nationId === 'n01' && scene.visible[p.hex])
+      ?? Object.values(state.pcs).find(p => !p.hidden && p.nationId === 'n01')!;
+    scene.visible[other.hex] = true;
+    state.mapOwners![other.id] = 'n01';
+    neutral.relations.n01 = -2;
+    applyPcFall(state, { pcId: other.id, armyId: 'test', nationId: neutral.id, mode: 'capture' }, RULES);
+    expect(knownPcAt(scene, state.hexes[other.hex]!)).toMatchObject({ ownerKnown: false, nationId: null });
+    const loaded = parseSave(serializeSave(state)).state;
+    expect(mapOwnerName(loaded, loaded.pcs[other.id]!)).toBe('Unknown owner');
+  });
+
+  it('does not disclose the owner of a new settlement', () => {
+    const state = newGame('1650', viewer, 42);
+    const original = Object.values(state.pcs).find(p => p.nationId && state.nations[p.nationId]!.alliance === 'free')!;
+    const hex = state.hexes[original.hex]!;
+    hex.pcId = 'rebuilt';
+    state.pcs.rebuilt = { ...original, id: 'rebuilt' };
+    expect(knownPcAt({ state, viewer, visible: { [hex.id]: true } }, hex)).toMatchObject({ ownerKnown: false, nationId: null });
+  });
+});

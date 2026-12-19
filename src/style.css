@@ -1,3 +1,6 @@
+/* Digits (and + - % . , / ×) come from a plain face: the pixel and medieval faces blur 1/2/5/7/8. */
+@font-face { font-family: 'Clear Digits'; font-weight: 100 599; src: local('Verdana'), local('Tahoma'), local('Arial'), local('DejaVu Sans'); unicode-range: U+0030-0039, U+0025, U+002B-002F, U+00D7, U+2212, U+2192; }
+@font-face { font-family: 'Clear Digits'; font-weight: 600 900; src: local('Verdana Bold'), local('Verdana-Bold'), local('Tahoma Bold'), local('Arial Bold'), local('DejaVu Sans Bold'); unicode-range: U+0030-0039, U+0025, U+002B-002F, U+00D7, U+2212, U+2192; }
 /*
  * Retro fantasy-strategy theme (F11). Base variables, shell, map chrome and the
  * hex-info/legend panels. Textures (--tex-*) and pixel frames (--frame-*) are
@@ -34,9 +37,9 @@
   --accent: var(--gold);
   --accent-2: #2f6e9e;
   /* fonts (bundled via @fontsource) */
-  --font-display: 'MedievalSharp', 'Palatino Linotype', Georgia, serif;
-  --font-ui: 'Pixelify Sans', 'Trebuchet MS', ui-monospace, monospace;
-  --font-body: 'IM Fell English', 'Palatino Linotype', Georgia, serif;
+  --font-display: 'Clear Digits', 'MedievalSharp', 'Palatino Linotype', Georgia, serif;
+  --font-ui: 'Clear Digits', 'Pixelify Sans', 'Trebuchet MS', ui-monospace, monospace;
+  --font-body: 'Clear Digits', 'IM Fell English', 'Palatino Linotype', Georgia, serif;
   --px: 2px; /* one "art pixel" of the chrome */
   font-family: var(--font-ui);
   font-size: 14px;

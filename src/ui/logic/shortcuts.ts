@@ -1,10 +1,11 @@
 /**
- * Game-screen keyboard shortcuts (pure table + matcher). Map keys (WASD/arrows
+ * Game-screen keyboard shortcuts (pure table + matcher). Map keys (WASD
  * pan, +/- zoom, C capital, F fit, Esc cancel pick) are handled by MapView.
  */
 export type ShortcutAction =
   | 'help'
   | 'endTurn'
+  | 'encounter'
   | 'nextIdle'
   | 'prevCharacter'
   | 'nextCharacter'
@@ -40,13 +41,14 @@ const plain = (k: string) => (e: KeyLike): boolean => !e.ctrlKey && !e.metaKey &
 export const SHORTCUTS: readonly Shortcut[] = [
   { action: 'help', keys: '?', description: 'Show / hide this help', match: (e) => !e.ctrlKey && !e.metaKey && e.key === '?' },
   { action: 'endTurn', keys: 'Ctrl+Enter', description: 'End turn (asks for confirmation)', match: (e) => !!(e.ctrlKey || e.metaKey) && e.key === 'Enter' },
-  { action: 'nextIdle', keys: 'N', description: 'Next character without orders', match: plain('n') },
-  { action: 'nextCharacter', keys: ']', description: 'Next character', match: plain(']') },
-  { action: 'prevCharacter', keys: '[', description: 'Previous character', match: plain('[') },
+  { action: 'encounter', keys: 'J', description: 'Respond to a pending encounter', match: plain('j') },
+  { action: 'nextIdle', keys: 'N', description: 'Next character with missing or invalid orders', match: plain('n') },
+  { action: 'nextCharacter', keys: 'Tab / Right / ]', description: 'Next character', match: e => plain(']')(e) || plain('ArrowRight')(e) || (plain('Tab')(e) && !e.shiftKey) },
+  { action: 'prevCharacter', keys: 'Shift+Tab / Left / [', description: 'Previous character', match: e => plain('[')(e) || plain('ArrowLeft')(e) || (plain('Tab')(e) && !!e.shiftKey) },
   { action: 'ordersSummary', keys: 'O', description: 'Orders summary (turn sheet)', match: plain('o') },
   { action: 'report', keys: 'R', description: 'Latest turn report', match: plain('r') },
   { action: 'toggleLeft', keys: 'Q', description: 'Toggle left panel', match: plain('q') },
-  { action: 'toggleRight', keys: 'E', description: 'Toggle right panel', match: plain('e') },
+  { action: 'toggleRight', keys: 'E', description: 'Toggle bottom panel', match: plain('e') },
   { action: 'tabNation', keys: '1', description: 'Nation tab', match: plain('1') },
   { action: 'tabCharacters', keys: '2', description: 'Characters tab', match: plain('2') },
   { action: 'tabArmies', keys: '3', description: 'Armies tab', match: plain('3') },
@@ -56,7 +58,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
 ];
 
 export const MAP_SHORTCUTS: readonly { keys: string; description: string }[] = [
-  { keys: 'W A S D / arrows', description: 'Pan the map' },
+  { keys: 'Right-drag', description: 'Hold on a destination or drag from a unit to preview the best route. Release to order, Esc to cancel.' },
+  { keys: 'W A S D', description: 'Pan the map' },
   { keys: '+ / −, wheel', description: 'Zoom' },
   { keys: 'C / Home', description: 'Centre on capital' },
   { keys: 'F', description: 'Fit whole map' },

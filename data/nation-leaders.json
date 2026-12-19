@@ -1,0 +1,5 @@
+{
+  "_comment": "Nation leader overrides by campaign year (character ids). Without an entry the leader is the champion, or else the character with the highest ranks + challenge (see src/engine/leaders.ts).",
+  "1650": { "n02": "c0202" },
+  "2950": { "n15": "c1501" }
+}

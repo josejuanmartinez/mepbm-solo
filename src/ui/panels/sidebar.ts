@@ -1,25 +1,36 @@
+import { nationShield } from '../heraldry';
+import { armyPortrait, portrait, settlement } from './portraits';
 /** Left sidebar tabs: Nation, Characters, Armies, Intel. */
+import { SCENARIOS } from '../../engine/data';
 import { hexLabel } from '../../engine/hex';
 import { describeSnapshot } from '../../engine/intel';
-import { nationName } from '../../engine/state';
+import { mapOwner, nationName } from '../../engine/state';
 import { RESOURCE_KINDS, type Character } from '../../engine/types';
+import { courtScene } from './scenery';
 import type { GameUi } from '../context';
-import { characterOrders, orderSlots } from '../logic/orders';
+import { canAct, ordersSummary } from '../logic/orders';
 import {
   ALLIANCE_LABELS,
   allianceText,
   armyLine,
+  armySide,
   economyForecast,
   RELATION_LABELS,
   relationRows,
   victoryByAlliance,
 } from '../logic/nation';
-import { icon } from '../icons';
+import { nationRankings } from '../../engine/victory';
+import { ivcStatus, ivcText } from '../../engine/ivc';
+import { abilityText } from '../../engine/abilities';
+import { offerView, visibleOffers } from './offers';
+import { victoryConditionTexts, victoryRows } from '../logic/endgame';
+import { ALLIANCE_ICON, icon, abilityIcon } from '../icons';
 import { FORT_LABELS, PC_SIZE_LABELS } from '../map';
-import { h, hexLink, swatch } from './dom';
-import { healthBar, rankChips, resourceLabel } from './widgets';
+import { h, hexLink } from './dom';
+import { healthBar, rankChips, resourceLabel, statChips, troopChips } from './widgets';
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
+const SOURCE_LABELS: Record<'scout' | 'magic' | 'sight', string> = { scout: 'scouted', magic: 'divined', sight: 'sighted' };
 
 function kv(k: string, v: Node | string, cls = ''): HTMLElement {
   return h('div', `kv ${cls}`, h('span', 'k', k), h('span', 'v', v));
@@ -49,8 +60,10 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
   el.replaceChildren();
   if (!n) return;
   const f = economyForecast(state, id, rules);
+  el.append(courtScene(state,id));
+  if (state.balancedDarkServants) el.append(h('div','badge','Balanced Dark Servants'));
   el.append(
-    h('div', 'nation-title', swatch(n.color), h('span', '', n.name), h('span', `badge alliance-${n.committedAlliance ?? n.alliance}`, allianceText(n))),
+    h('div', 'nation-title', nationShield(n.color, n.id, state.scenarioId), h('span', '', n.name), h('span', `badge alliance-${n.committedAlliance ?? n.alliance}`, icon(ALLIANCE_ICON[n.committedAlliance ?? n.alliance], 'sm'), allianceText(n))),
     h(
       'section',
       'info-sec',
@@ -58,6 +71,7 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
       kv('Gold', h('span', '', String(n.gold), icon('gold')), 'big'),
       kv('Income (forecast)', `+${f.income}`),
       kv('Upkeep (forecast)', `−${f.upkeep}`),
+      ...Object.entries(f.upkeepParts).filter(([, v]) => v > 0).map(([k, v]) => kv('\u00a0\u00a0' + k[0]!.toUpperCase() + k.slice(1), `−${v}`, 'sub')),
       kv('Net per turn', signed(f.net), f.net < 0 ? 'neg' : 'pos'),
       kv('Tax rate', `${n.taxRate}%  (loyalty ${signed(f.loyaltyDelta)}/turn)`),
       kv('Characters', `${f.characterCount} / ${f.characterLimit}`),
@@ -72,7 +86,7 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
     .filter((p) => p.nationId === id)
     .sort((a, b) => Number(b.capital) - Number(a.capital) || a.name.localeCompare(b.name));
   const pcRows = pcs.map((p) => [
-    h('span', '', p.name, p.capital ? h('span', 'badge capital', 'Cap') : null, p.hidden ? h('span', 'badge', 'Hid') : null),
+    h('span', '', settlement(p), p.name, p.capital ? h('span', 'badge capital', 'Cap') : null, p.hidden ? h('span', 'badge', 'Hid') : null),
     hexLink(hexLabel(p.hex), () => ui.showHex(p.hex, true)),
     PC_SIZE_LABELS[p.size],
     p.fortification === 'none' ? '—' : FORT_LABELS[p.fortification],
@@ -81,8 +95,26 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
   el.append(h('section', 'info-sec', h('h3', '', `Population centres (${pcs.length})`), table(['Name', 'Hex', 'Size', 'Fort', 'Loy'], pcRows)));
 
   // Relations
+  const bundle = SCENARIOS[state.scenario.id];
+  if (bundle?.magic) {
+    const { reference } = bundle.magic;
+    const spells = h('details', 'info-sec', h('summary', '', `Spellbook (${reference.length})`));
+    for (const spell of reference) {
+      spells.append(h('div', 'intel-item',
+        h('b', '', `${spell.name} ? #${spell.id.slice(2)}`),
+        h('div', 'small muted', [spell.list, spell.difficulty, spell.target, spell.range].filter(Boolean).join(' ? ')),
+        h('div', 'small', spell.description),
+        state.spells[spell.id] ? null : h('span', 'badge', 'Reference only')));
+    }
+    const relics = h('details', 'info-sec', h('summary', '', `Artifacts (${Object.keys(state.artifacts).length})`));
+    for (const a of bundle.artifacts?.artifacts ?? []) {
+      relics.append(h('div', 'intel-item', h('b', '', state.artifacts[a.id]?.name ?? a.id),
+        h('div', 'small', a.description)));
+    }
+    el.append(spells, relics);
+  }
   const rel = relationRows(state, id).map((r) => [
-    h('span', `rel-nation${r.eliminated ? ' eliminated' : ''}`, swatch(r.color), r.name),
+    h('span', `rel-nation${r.eliminated ? ' eliminated' : ''}`, nationShield(r.color, r.nationId, state.scenarioId), r.name),
     r.alliance,
     h('span', `rel rel-${r.ours}`, RELATION_LABELS[r.ours] ?? String(r.ours)),
     h('span', `rel rel-${r.theirs}`, RELATION_LABELS[r.theirs] ?? String(r.theirs)),
@@ -91,15 +123,77 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
 
   // Victory points
   const vp = victoryByAlliance(state);
+  const standing = nationRankings(state);
+  const pos = standing.findIndex((r) => r.nationId === id) + 1;
+  const vpRows = victoryRows(state, id, rules).map((r) => [
+    r.label,
+    r.rank !== undefined ? `#${r.rank}` : '—',
+    r.last ? `+${r.last}` : '0',
+    String(r.total),
+  ]);
+  const leader = standing[0];
+  el.append(
+    h(
+      'section',
+      'info-sec vp-sec',
+      h('h3', '', 'Victory points'),
+      kv(n.name, h('span', '', String(n.victoryPoints), icon('crown')), 'big'),
+      kv('Standing', pos > 0 ? `${pos} of ${standing.length}${leader && leader.nationId !== id ? ` · leader ${nationName(state, leader.nationId)} (${leader.victoryPoints})` : ''}` : '—'),
+      table(['Category', 'Rank', 'Last turn', 'Total'], vpRows, 'num vp-table'),
+      h('div', 'muted small', `Recalculated every turn: in every area the nations are ranked; 1st earns ${rules.victory.rankPoints[0]}, 2nd ${rules.victory.rankPoints[1]}, 3rd ${rules.victory.rankPoints[2]} VP, down to ${rules.victory.rankPoints[rules.victory.rankPoints.length - 1]}.`),
+      kv(`${ALLIANCE_LABELS.free} alliance`, String(vp.free)),
+      kv(`${ALLIANCE_LABELS.dark} alliance`, String(vp.dark)),
+      kv(`${ALLIANCE_LABELS.neutral} (uncommitted)`, String(vp.neutral)),
+    ),
+  );
+  const goals = (n.goals ?? []).map((g, i) => {
+    const done = n.goalsDone?.includes(i);
+    const text =
+      g.kind === 'hold_pcs'
+        ? `Hold ${g.pcIds.map((p) => state.pcs[p]?.name ?? p).join(', ')}${g.perTurn ? ' (every turn)' : ''}`
+        : g.kind === 'eliminate_nation'
+          ? `Eliminate ${nationName(state, g.nationId)}`
+          : `Hold ${g.count} population centres`;
+    return h('li', done ? 'done' : '', `${text} — ${g.points} VP${done ? ' ✓' : ''}`);
+  });
+  if (n.abilities?.length) {
+    el.append(h('details', 'info-sec', h('summary', '', `Nation abilities (${n.abilities.length})`), h('ul', 'ability-list glyph-list', ...n.abilities.map((a) => h('li', '', icon(abilityIcon(a)), h('span', '', abilityText(a, state.scenarioId)))))));
+  }
+  const offers = visibleOffers(state);
+  if (offers.length) {
+    el.append(h('section', 'info-sec', h('h3', '', `Allegiance offers (${offers.length})`), ...offers.map((o) => offerView(state, o, rules, () => ui.setPendingOrders(ui.state.pendingOrders)))));
+  }
+  const ivcs = n.ivcs ?? [];
+  if (ivcs.length) {
+    const statuses = ivcs.map((c) => ({ c, s: ivcStatus(state, id, c) }));
+    const metCount = statuses.filter((x) => x.s.met).length;
+    const pts = rules.victory.individual.points;
+    const scored = n.vp?.total.ivc;
+    el.append(
+      h(
+        'section',
+        'info-sec ivc-sec',
+        h('h3', '', 'Individual victory conditions'),
+        kv('Currently met', h('span', '', `${metCount} / ${ivcs.length}`, ' · ', h('b', '', `${scored ?? metCount * pts} VP`), scored === undefined ? ' at game end' : ' scored'), 'big'),
+        h(
+          'ul',
+          'ivc-list',
+          ...statuses.map(({ c, s }) =>
+            h('li', `ivc ${s.met ? 'met' : 'unmet'}`, h('span', 'ivc-mark', s.met ? '✓' : '·'), h('span', 'ivc-text', ivcText(c)), h('span', 'ivc-progress', s.progress), h('span', 'ivc-pts', `${pts} VP`)),
+          ),
+        ),
+        h('div', 'muted small', `Each condition still met when the war ends adds ${pts} VP. They are not counted in the running total until then.`),
+      ),
+    );
+  }
   el.append(
     h(
       'section',
       'info-sec',
-      h('h3', '', 'Victory points'),
-      kv(n.name, String(n.victoryPoints)),
-      kv(`${ALLIANCE_LABELS.free} alliance`, String(vp.free)),
-      kv(`${ALLIANCE_LABELS.dark} alliance`, String(vp.dark)),
-      kv(`${ALLIANCE_LABELS.neutral} (uncommitted)`, String(vp.neutral)),
+      h('h3', '', 'How the war is won'),
+      h('ul', 'cond-list', ...victoryConditionTexts(state).map((t) => h('li', '', t))),
+      goals.length ? h('div', 'small', h('b', '', 'Our goals')) : null,
+      goals.length ? h('ul', 'cond-list', ...goals) : null,
     ),
   );
 }
@@ -115,17 +209,21 @@ export function ownCharacters(ui: GameUi): Character[] {
 export function renderCharactersTab(el: HTMLElement, ui: GameUi): void {
   const { state, rules } = ui;
   el.replaceChildren();
-  const chars = ownCharacters(ui);
+  const rows = ordersSummary(state, ui.registry, rules);
   const sel = ui.selectedCharacterId();
-  el.append(h('div', 'muted small tab-hint', `${chars.length} characters · click to select and write orders`));
-  for (const c of chars) {
-    const slots = orderSlots(rules, c);
-    const nOrders = characterOrders(state.pendingOrders, c.id).length;
+  el.append(h('div', 'muted small tab-hint', 'Tab or arrows to cycle characters'));
+  for (const { character: c, orders, slots } of rows) {
+    const nOrders = orders.length;
+    const invalid = orders.some(o => o.errors.length);
+    const status = invalid ? 'invalid' : nOrders === 0 ? 'none' : nOrders < slots ? 'partial' : 'full';
+    const counter = h('span', 'order-count ' + status, icon(status === 'full' ? 'check' : 'quill', 'sm'), (invalid ? '! ' : '') + nOrders + '/' + slots);
+    counter.title = orders.flatMap(o => o.errors).join('\n') || (status === 'full' ? 'All orders set' : (slots - nOrders) + ' open');
     const army = c.armyId ? state.armies[c.armyId] : undefined;
     const commands = army?.commanderId === c.id;
     const card = h(
       'div',
       `char-card${c.id === sel ? ' selected' : ''}${c.status !== 'active' ? ` status-${c.status}` : ''}`,
+      portrait(c, false),
       h(
         'div',
         'char-head',
@@ -133,12 +231,12 @@ export function renderCharactersTab(el: HTMLElement, ui: GameUi): void {
         c.champion ? h('span', 'badge champion', 'Champion') : null,
         c.status !== 'active' ? h('span', 'badge', c.status) : null,
         h('span', 'spacer'),
-        h('span', `order-count${nOrders === 0 ? ' none' : nOrders < slots ? ' partial' : ' full'}`, icon('quill', 'sm'), `${nOrders}/${slots}`),
+        canAct(c) ? counter : null,
       ),
-      h('div', 'char-line', rankChips(c), h('span', 'spacer'), healthBar(c.health), hexLink(hexLabel(c.hex), () => ui.showHex(c.hex, true))),
+      h('div', 'char-line', rankChips(c, ui.state), statChips(c), h('span', 'spacer'), healthBar(c.health), hexLink(hexLabel(c.hex), () => ui.showHex(c.hex, true))),
     );
     card.style.setProperty('--nation-color', state.nations[c.nationId]?.color ?? '#999');
-    if (army) card.append(h('div', 'char-line muted small', icon('banner', 'sm'), `${commands ? 'Commands' : 'With'} ${army.name}`));
+    if (army) card.append(h('div', 'char-line muted small', icon(ALLIANCE_ICON[armySide(state, army.nationId)], 'sm'), `${commands ? 'Commands' : 'With'} ${army.name}`));
     if (c.artifacts.length) card.append(h('div', 'char-line small', icon('rare', 'sm'), c.artifacts.map((a) => state.artifacts[a]?.name ?? a).join(', ')));
     if (c.spells.length) card.append(h('div', 'char-line small muted', icon('mage', 'sm'), c.spells.map((s) => state.spells[s]?.name ?? s).join(', ')));
     card.addEventListener('click', () => ui.selectCharacter(c.id, true));
@@ -163,16 +261,18 @@ export function renderArmiesTab(el: HTMLElement, ui: GameUi): void {
     const card = h(
       'div',
       'army-card',
-      h('div', 'char-head', icon('banner'), h('span', 'char-name', a.name), h('span', 'spacer'), hexLink(l.where, () => ui.showHex(a.hex, true))),
-      h('div', 'char-line', icon('helmet', 'sm'), h('b', '', `${l.total}`), ' troops · ', l.troops),
+      armyPortrait(state, a),
+      h('div', 'char-head', icon(ALLIANCE_ICON[armySide(state, a.nationId)]), h('span', 'char-name', a.name), h('span', 'spacer'), hexLink(l.where, () => ui.showHex(a.hex, true))),
+      h('div', 'char-line', icon('army', 'sm'), h('b', '', `${l.total}`), ' troops · ', troopChips(a)),
       h('div', 'char-line small', `Morale ${a.morale} · `, icon('food', 'sm'), `${a.food}${l.foodTurns !== null ? ` (${l.foodTurns} turns)` : ''}${a.tactic ? ` · ${a.tactic.replace(/_/g, ' ')}` : ''}`),
       h('div', 'char-line small muted', icon('command', 'sm'), `Commander: ${l.commander}`),
     );
     card.style.setProperty('--nation-color', state.nations[a.nationId]?.color ?? '#999');
+    if (a.dragon) card.append(h('div', 'char-line', icon('burningEye', 'sm'), a.dragon.name + ' through turn ' + a.dragon.throughTurn));
     if (a.navy && (a.navy.warships || a.navy.transports)) card.append(h('div', 'char-line small muted', `Fleet: ${a.navy.warships} warships, ${a.navy.transports} transports`));
     card.addEventListener('click', () => {
-      if (state.characters[a.commanderId]) ui.selectCharacter(a.commanderId, false);
-      ui.showHex(a.hex, true);
+      if (state.characters[a.commanderId]) ui.selectCharacter(a.commanderId, true);
+      else ui.showHex(a.hex, true);
     });
     el.append(card);
   }
@@ -194,13 +294,13 @@ export function renderIntelTab(el: HTMLElement, ui: GameUi, filter = ''): void {
       .map((s) => ({ s, text: describeSnapshot(state, s) }))
       .filter(({ s, text }) => !q || text.toLowerCase().includes(q) || hexLabel(s.hex).includes(q))
       .sort((a, b) => b.s.turn - a.s.turn || a.s.hex.localeCompare(b.s.hex));
-    if (!snaps.length) list.append(h('p', 'muted', q ? 'No matching intel.' : 'No intelligence gathered yet. Scouting orders and spells add entries here.'));
+    if (!snaps.length) list.append(h('p', 'muted', q ? 'No matching intel.' : 'No intelligence gathered yet. Foreign units and towns your nation sees at the end of each turn, scouting orders and spells add entries here.'));
     for (const { s, text } of snaps.slice(0, 300)) {
       list.append(
         h(
           'div',
           'intel-item',
-          h('div', 'intel-head', hexLink(hexLabel(s.hex), () => ui.showHex(s.hex, true)), h('span', 'muted small', `turn ${s.turn}${s.source ? ` · ${s.source}` : ''}`)),
+          h('div', 'intel-head', hexLink(hexLabel(s.hex), () => ui.showHex(s.hex, true)), h('span', 'muted small', `${SOURCE_LABELS[s.source ?? 'scout']} turn ${s.turn}${s.turn < state.turn - 1 ? ` (${state.turn - 1 - s.turn} turns ago)` : ''}`)),
           h('div', 'small', text || 'Nothing of note.'),
         ),
       );
@@ -212,7 +312,7 @@ export function renderIntelTab(el: HTMLElement, ui: GameUi, filter = ''): void {
   // Known foreign nations summary
   const seen = new Map<string, number>();
   for (const s of Object.values(state.intel[state.playerNationId] ?? {})) {
-    if (s.pc?.nationId && s.pc.nationId !== state.playerNationId) seen.set(s.pc.nationId, (seen.get(s.pc.nationId) ?? 0) + 1);
+    if (s.pc?.nationId && mapOwner(state, s.pc) && s.pc.nationId !== state.playerNationId) seen.set(s.pc.nationId, (seen.get(s.pc.nationId) ?? 0) + 1);
   }
   el.append(input, list);
   if (seen.size) {

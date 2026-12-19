@@ -10,8 +10,8 @@
  *      order limit, duplicate codes). Rejected orders are reported and dropped.
  *   1. For each phase in PHASES order:
  *        - 'before' phase handlers (by priority, then id)
- *        - the phase's orders: canonical order (nation id, then submission order),
- *          RNG-shuffled, then stably sorted by definition priority. Each order is
+ *        - the phase's orders, sorted by definition priority, then order number
+ *          (lowest first), then nation number, then submission order. Each order is
  *          fully re-validated right before it executes (earlier orders/phases may
  *          have changed things); its gold cost is charged on success.
  *        - 'after' phase handlers
@@ -21,8 +21,11 @@
  * Phases without orders or handlers are no-ops; later features plug in via
  * EngineModules (see orders/registry.ts, orders/index.ts).
  */
+import { calendar } from './calendar';
+import { pcProduction } from './economy';
+import { RESOURCE_KINDS } from './types';
 import { getDefaultRegistry } from './orders';
-import { SCRATCH_ACTORS, SCRATCH_XP, type OrderRegistry, type ReportInput, type TurnContext } from './orders/registry';
+import { SCRATCH_ACTORS, SCRATCH_ORDERS, SCRATCH_XP, type OrderRegistry, type ReportInput, type TurnContext } from './orders/registry';
 import { checkOrderSet, validateOrder } from './orders/validate';
 import { createRng } from './rng';
 import { RULES } from './rules';
@@ -81,7 +84,7 @@ export function resolveTurn(input: GameState, ordersByNation: OrdersByNation, op
   for (const nationId of Object.keys(orders).sort()) {
     const nation = state.nations[nationId];
     const list = orders[nationId];
-    if (!nation || nation.eliminated || !Array.isArray(list)) continue;
+    if (!nation || nation.eliminated || nation.collapsedTurn !== undefined || !Array.isArray(list)) continue;
     const checks = checkOrderSet(state, nationId, list, { rules, registry });
     for (const c of checks) {
       if (c.errors.length === 0 && c.def) {
@@ -102,17 +105,22 @@ export function resolveTurn(input: GameState, ordersByNation: OrdersByNation, op
   const actors: Record<string, number> = {};
   for (const q of accepted) actors[q.order.characterId] = (actors[q.order.characterId] ?? 0) + 1;
   ctx.scratch[SCRATCH_ACTORS] = actors;
+  const byCharacter: Record<string, string[]> = {};
+  for (const q of accepted) (byCharacter[q.order.characterId] ??= []).push(q.order.code);
+  ctx.scratch[SCRATCH_ORDERS] = byCharacter;
   ctx.scratch[SCRATCH_XP] = {};
+  ctx.scratch['turn.reports'] = reports;
 
   // 1. phases
   for (const phase of PHASES) {
     ctx.phase = phase;
     for (const h of registry.phaseHandlers(phase, 'before')) h.run(ctx);
+    // `accepted` is already in nation-number then submission order; the sort is stable.
     const queue = accepted.filter((q) => registry.get(q.order.code)!.phase === phase);
-    const shuffled = rng.shuffle(queue);
     const prio = (q: Queued): number => registry.get(q.order.code)!.priority ?? 0;
-    shuffled.sort((a, b) => prio(a) - prio(b)); // Array.prototype.sort is stable
-    for (const q of shuffled) executeOrder(ctx, q);
+    const seq = (q: Queued): number => registry.sequence(registry.get(q.order.code)!);
+    queue.sort((a, b) => prio(a) - prio(b) || seq(a) - seq(b));
+    for (const q of queue) executeOrder(ctx, q);
     for (const h of registry.phaseHandlers(phase, 'after')) h.run(ctx);
   }
 
@@ -121,6 +129,22 @@ export function resolveTurn(input: GameState, ordersByNation: OrdersByNation, op
   state.turn = turn + 1;
   state.pendingOrders = [];
   const playerReport = reports[state.playerNationId];
+  if (playerReport && calendar(state).season !== calendar({ ...state, turn }).season) {
+    // Compare the same holdings without siege interruptions, isolating climate alone.
+    const prior = { ...state, turn };
+    const differences = new Map(RESOURCE_KINDS.map(k => [k, 0]));
+    for (const pc of Object.values(state.pcs)) {
+      if (pc.nationId !== state.playerNationId) continue;
+      const site = { ...pc, siegedTurn: 0 };
+      const a = pcProduction(prior, site, 0, rules).resources;
+      const b = pcProduction(state, site, 0, rules).resources;
+      for (const k of RESOURCE_KINDS) differences.set(k, differences.get(k)! + b[k] - a[k]);
+    }
+    const change = [...differences].filter(([,n]) => n).map(([k,n]) => (n>0?'+':'')+n+' '+k);
+    const { season, year } = calendar(state);
+    playerReport.entries.push({ category: 'economy', phase: 'ranks', data: { newSeason: season, year },
+      text: season + ' ' + year + '. Seasonal change in production per turn across your current settlements, excluding sieges: ' + (change.join(', ') || 'no change') + '.' });
+  }
   if (playerReport) state.history.push(structuredClone(playerReport));
   for (const id of Object.keys(reports)) {
     if (state.nations[id]?.eliminated && reports[id]!.entries.length === 0) delete reports[id];
@@ -145,6 +169,7 @@ function executeOrder(ctx: TurnContext, q: Queued): void {
     return;
   }
   const costGold = registry.costGold(def, rules);
+  ctx.scratch['acted.' + ch.id] = true;
   const result = def.execute({ ...ctx, nationId: q.nationId, character: ch, costGold }, q.order);
   if (result.success && result.charge !== false && costGold > 0) {
     const nation = state.nations[q.nationId]!;
@@ -155,7 +180,7 @@ function executeOrder(ctx: TurnContext, q: Queued): void {
     if (kind) {
       const xp = ctx.scratch[SCRATCH_XP] as Record<string, Partial<Record<RankKind, number>>>;
       const e = (xp[ch.id] ??= {});
-      e[kind] = (e[kind] ?? 0) + 1;
+      e[kind] = (e[kind] ?? 0) + Math.max(0, result.experienceUnits ?? 1);
     }
   }
   const entry: ReportInput = {
@@ -167,6 +192,7 @@ function executeOrder(ctx: TurnContext, q: Queued): void {
   if (result.pcId) entry.pcId = result.pcId;
   if (result.armyId) entry.armyId = result.armyId;
   if (result.data) entry.data = result.data;
+  if (result.combat) entry.combat = result.combat;
   ctx.report(q.nationId, entry);
 }
 

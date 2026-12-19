@@ -2,5 +2,5 @@ node_modules/
 dist/
 *.log
 .DS_Store
-# Scenarios imported from a local Joverseer copy (licensed content; keep out of git)
-data/scenarios/joverseer-*/
+# The rulebook stays local (licensed; never committed)
+rulebook-1-93.pdf

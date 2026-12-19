@@ -1,9 +1,51 @@
+import { newGame } from '../../src/engine/data';
+import { hasWarships, armySide, showMapCharacter } from '../../src/ui/logic/nation';
+import { smallWorld, addArmy } from '../helpers/world';
 import { describe, expect, it } from 'vitest';
-import { ART_BUCKETS, artBucket, hexMetric, luminance, shade } from '../../src/ui/map/sprites';
+import { ART_BUCKETS, artBucket, hexMetric, idlePose, luminance, shade, unitLook, pcArchitecture } from '../../src/ui/map/sprites';
 import { iconScale } from '../../src/ui/map/renderer';
 import { fractalNoise, prng, tileNoise } from '../../src/ui/theme/textures';
 
 describe('map sprite helpers', () => {
+  it('uses known owners and campaign-era architecture', () => {
+    const early = '1650', late = '2950';
+    for (const scenario of [early, late]) {
+      expect(pcArchitecture(scenario, 'n01')).toBe('woodmen');
+      expect(pcArchitecture(scenario, 'n09')).toBe('woodland');
+      expect(pcArchitecture(scenario, 'n10')).toBe('elven');
+      expect(pcArchitecture(scenario, 'n21')).toBe('gondor');
+      expect(pcArchitecture(scenario, 'n25')).toBe('eastern');
+    }
+    expect(pcArchitecture(early, 'n22')).toBe('harad');
+    expect(pcArchitecture(late, 'n22')).toBe('eastern');
+    expect(pcArchitecture(early, 'n24')).toBe('common');
+    expect(pcArchitecture(late, 'n24')).toBe('isengard');
+    expect(pcArchitecture(early, 'n05')).toBe('common');
+    expect(pcArchitecture(late, 'n05')).toBe('woodland');
+    expect(pcArchitecture(late, null)).toBe('common');
+    expect(pcArchitecture('other', 'n08')).toBe('common');
+  });
+
+  it('uses the right national figures for both campaigns', () => {
+    expect(unitLook('n05','1650')).toBe('guard');
+    expect(unitLook('n05','2950')).toBe('elf');
+    expect(unitLook('n24','1650')).toBe('ranger');
+    expect(unitLook('n24','2950')).toBe('wizard');
+    expect(unitLook('n01','2950')).toBe('woodsman');
+    expect(unitLook('n08','1650')).toBe('dwarf');
+    for (let i = 11; i <= 20; i++) expect(unitLook('n' + i,'2950')).toBe('orc');
+  });
+
+  it('reserves the hood for the nine starting wraiths in each campaign', () => {
+    for (const scenario of ['1650', '2950'] as const) {
+      const roster = Object.values(newGame(scenario, 'n11', 42).characters);
+      const names = roster.filter(c => unitLook(c.nationId, scenario, c) === 'shade').map(c => c.name);
+      expect(names.sort()).toEqual(['Murazor','Khamul','Dendra Dwar','Ji Indur','Akhorahil','Hoarmurath','Adunaphel','Ren the Unclean','Uvatha'].sort());
+      expect(unitLook('n12', scenario, { id: 'recruit', name: 'Khamul' })).toBe('orc');
+      expect(unitLook('n10', scenario, roster.find(c => c.name === 'Elrond'))).toBe('hero:Elrond');
+    }
+  });
+
   it('picks the smallest art bucket covering the device radius, capped at the largest', () => {
     expect(artBucket(1)).toBe(ART_BUCKETS[0]);
     expect(artBucket(ART_BUCKETS[2]!)).toBe(ART_BUCKETS[2]);
@@ -50,5 +92,42 @@ describe('procedural textures', () => {
     const f = fractalNoise(16, 16, [[2, 1], [8, 1]], 3);
     expect(f.length).toBe(256);
     expect(Math.max(...f)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('campaign tokens', () => {
+  it('uses a warship only for an army with at least one warship', () => {
+    expect(hasWarships()).toBe(false);
+    expect(hasWarships({})).toBe(false);
+    expect(hasWarships({ navy: { transports: 5, warships: 0 } })).toBe(false);
+    expect(hasWarships({ navy: { transports: 5, warships: 1 } })).toBe(true);
+    expect(hasWarships({ navy: { transports: 0, warships: 2 } })).toBe(true);
+  });
+
+  it('staggered idle cycles stop at the neutral pose with motion disabled', () => {
+    const cycle = (id: string) => Array.from({ length: 46 }, (_, i) => idlePose(i+1, id));
+    expect(idlePose(0, 'c0103')).toBe('rest');
+    expect(new Set(cycle('c0103'))).toEqual(new Set(['rest','inhale','blink']));
+    expect(cycle('c0103')).not.toEqual(cycle('c0104'));
+  });
+
+  it('omits foreign character tokens even when their army is visible', () => {
+    const s = smallWorld();
+    const a = addArmy(s, 'army', 'n11', '1,1', {}, { name: 'Host of Test' });
+    const c = s.characters[a.commanderId]!;
+    expect(showMapCharacter(c, 'n01')).toBe(false);
+    expect(showMapCharacter(c, 'n11')).toBe(true);
+    expect(showMapCharacter({ ...c, status: 'dead' }, 'n11')).toBe(false);
+  });
+
+  it('uses the allegiance a neutral nation committed to', () => {
+    const s = smallWorld();
+    const n = s.nations.n01!;
+    n.alliance = 'neutral';
+    expect(armySide(s, n.id)).toBe('neutral');
+    n.committedAlliance = 'free';
+    expect(armySide(s, n.id)).toBe('free');
+    n.committedAlliance = 'dark';
+    expect(armySide(s, n.id)).toBe('dark');
   });
 });

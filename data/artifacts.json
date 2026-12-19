@@ -6,6 +6,6 @@
     { "id": "a04", "alignment": "dark", "usableBy": ["dark"], "effects": [{ "type": "stealthBonus", "amount": 20 }], "description": "Template: +20 stealth, only for dark nations." },
     { "id": "a05", "alignment": "free", "effects": [{ "type": "challengeBonus", "amount": 25 }], "description": "Template: +25 challenge." },
     { "id": "a06", "alignment": "neutral", "effects": [{ "type": "protection", "amount": 30 }], "description": "Template: hostile actions against the holder are 30% less likely to succeed." },
-    { "id": "a07", "alignment": "neutral", "requiredRank": { "kind": "mage", "min": 20 }, "effects": [{ "type": "rankBonus", "rank": "mage", "amount": 10 }, { "type": "grantSpell", "spellId": "s01" }], "description": "Template: needs mage 20; +10 mage and grants spell s01." }
+    { "id": "a07", "alignment": "neutral", "requiredRank": { "kind": "mage", "min": 20 }, "effects": [{ "type": "rankBonus", "rank": "mage", "amount": 10 }, { "type": "grantSpell", "spellId": "js414" }], "description": "Template: needs mage 20; +10 mage and grants spell js414 (scry a hex)." }
   ]
 }

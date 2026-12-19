@@ -73,6 +73,30 @@ export function commandedArmy(state: GameState, c: Character): Army | undefined 
   return a && a.commanderId === c.id ? a : undefined;
 }
 
+/**
+ * The army a character will command when the movement phase comes, judging by
+ * the player's pending orders (army administration runs before movement):
+ * their current army unless they transfer command away; an army whose
+ * commander transfers command to them in the same hex; or, if they hire an
+ * army this turn, a provisional empty army at their hex (id "new").
+ * Only meaningful for planning (UI validation); resolution uses commandedArmy.
+ */
+export function prospectiveArmy(state: GameState, c: Character): Army | undefined {
+  const mine = state.pendingOrders.filter((o) => o.characterId === c.id);
+  const own = commandedArmy(state, c);
+  if (own) return mine.some((o) => o.code === 'transfer_command') ? undefined : own;
+  for (const o of state.pendingOrders) {
+    if (o.code !== 'transfer_command' || o.params.characterId !== c.id) continue;
+    const giver = state.characters[o.characterId];
+    const army = giver ? commandedArmy(state, giver) : undefined;
+    if (army && army.hex === c.hex) return army;
+  }
+  if (mine.some((o) => o.code === 'create_army')) {
+    return { id: 'new', name: 'New army', nationId: c.nationId, commanderId: c.id, hex: c.hex, troops: {}, morale: 0, food: 0 };
+  }
+  return undefined;
+}
+
 /** Characters attached to an army (commander included), sorted by id. */
 export function armyCharacters(state: GameState, armyId: string): Character[] {
   return Object.keys(state.characters)
@@ -99,4 +123,37 @@ export function nextArmyIdentity(state: GameState, nationId: NationId): { id: st
 export function estimateTroops(army: Army, rules: RulesConfig): number {
   const r = rules.visibility.armyEstimateRounding;
   return Math.max(r, Math.round(armyTroopCount(army) / r) * r);
+}
+
+const TROOP_SHORT: Record<TroopType, string> = { heavyCav: 'heavy cavalry', lightCav: 'light cavalry', heavyInf: 'heavy infantry', lightInf: 'light infantry', archers: 'archers', levies: 'levies' };
+
+/**
+ * The army's name from its make-up: the nation's name for its largest troop type (ties: heavier
+ * type first), then the other types present by the nation's troop names, largest first
+ * ("Woodman horsemen with maces, plus Woodman archers with long bows & ...").
+ * Null when the nation has no troop names.
+ */
+export function troopArmyName(state: GameState, army: Army): string | null {
+  const names = state.nations[army.nationId]?.troopNames;
+  if (!names) return null;
+  const present = TROOP_TYPES.map((t, i) => ({ t, i, n: army.troops[t]?.count ?? 0 }))
+    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n || a.i - b.i);
+  const best = present[0];
+  if (!best) return null;
+  const clean = (t: TroopType): string | undefined => names[t]?.replace(/\bw\//g, 'with ').replace(/\s+/g, ' ').trim();
+  const main = clean(best.t);
+  if (!main) return null;
+  // The other types by the nation's own troop names (Joverseer troop descriptions); generic only if it has none.
+  const rest = present.slice(1).map((x) => clean(x.t) ?? TROOP_SHORT[x.t]);
+  if (!rest.length) return main;
+  const tail = rest.length === 1 ? rest[0] : rest.length === 2 ? `${rest[0]} & ${rest[1]}` : `${rest[0]}, ${rest[1]} & more`;
+  return `${main}, plus ${tail}`;
+}
+
+/** Name every army of a nation with troop names after its largest troop type. */
+export function refreshArmyNames(state: GameState): void {
+  for (const a of Object.values(state.armies)) {
+    const n = troopArmyName(state, a);
+    if (n) a.name = n;
+  }
 }

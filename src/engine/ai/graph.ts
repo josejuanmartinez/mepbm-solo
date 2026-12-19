@@ -8,7 +8,7 @@
  * Armies are planned over land only (naval moves are left to the player).
  */
 import { neighborIds } from '../hex';
-import { landStepCost } from '../movement';
+import { characterStepCost, landStepCost } from '../movement';
 import type { GameState, HexId, RulesConfig } from '../types';
 
 export interface MoveGraph {
@@ -43,7 +43,7 @@ export function moveGraph(state: GameState, rules: RulesConfig): MoveGraph {
       const j = index[to];
       if (j === undefined) continue;
       nbr[i * 6 + k] = j;
-      const c = landStepCost(state, from, to, rules.movement.characterCost, rules);
+      const c = characterStepCost(state, from, to, rules);
       const a = landStepCost(state, from, to, rules.movement.armyCost, rules);
       if (c !== null) charCost[i * 6 + k] = c;
       if (a !== null) armyCost[i * 6 + k] = a;

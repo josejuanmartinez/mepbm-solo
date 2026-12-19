@@ -1,12 +1,14 @@
-/**
+﻿/**
  * MapView: interactive Canvas 2D hex map (pan/zoom/select/hover/minimap/fog).
  * Redraws on demand only (requestAnimationFrame, coalesced). Reusable by later
  * UI features (order entry uses `pickHex()`).
  */
 import { hexLabel, hexToPixel, type Point } from '../../engine/hex';
-import { armiesByHex, capitalOf, charactersByHex, visibleHexes, type HexSet } from '../../engine/state';
-import type { GameState, HexId, NationId } from '../../engine/types';
+import { RULES } from '../../engine/rules';
+import { nationName, armiesByHex, capitalOf, charactersByHex, isArmyVisible, visibleHexes, type HexSet } from '../../engine/state';
+import { FORTIFICATIONS, PC_SIZES, isWater, type GameState, type HexId, type NationId } from '../../engine/types';
 import {
+  worldToScreen,
   clampCamera,
   fitCamera,
   HEX_SIZE,
@@ -20,15 +22,35 @@ import {
 } from './camera';
 import { buildMinimapImage, drawMinimap } from './minimap';
 import { minimapToWorld, minimapTransform, type MinimapTransform } from './minimapMath';
+import { hasWarships, armySide } from '../logic/nation';
+import { shipSprite, armySprite, characterSprite, drawSprite, unitLook } from './sprites';
+import { routePoint } from './route';
+import { MapEffects } from './MapEffects';
 import { pickHex } from './picking';
 import { DEFAULT_LAYERS, knownPcAt, renderMap, type LayerFlags, type Scene } from './renderer';
-import { icon, type IconName } from '../icons';
+import { FORT_ICONS, PC_SIZE_ICONS, TERRAIN_ICONS, icon, type IconName } from '../icons';
 import { MAP_FONTS, TERRAIN_LABELS } from './theme';
+import { shieldSvg } from '../heraldry';
+import { rankSymbol } from '../panels/widgets';
+import { allyHintGroups, groupHintText, type AllyMark, type AllyPlans, type AllyRoute } from '../logic/allyPlans';
+
+/** Ghost hints of allied plans: first delay, time shown, pause between hints (ms). */
+
+export interface DestinationPreview {
+  message: string;
+  path?: HexId[];
+  costs?: number[];
+  /** Steps from this index on are only reachable by forced march (drawn orange). */
+  forcedFrom?: number;
+  commit?: () => void;
+}
 
 export type HexCallback = (hex: HexId) => void;
+/** Right-click on a hex; `move` is set when the click would also move the selected unit there. */
+export type HexContextCallback = (hex: HexId, move?: DestinationPreview) => void;
 
-const MINIMAP_W = 200;
-const MINIMAP_H = 156; // pointy-top 44x39 map is ~1.33:1
+const MINIMAP_W = 160;
+const MINIMAP_H = 124; // pointy-top 44x39 map is ~1.33:1
 const PAN_SPEED = 700; // CSS px per second for keyboard panning
 const DRAG_THRESHOLD = 4;
 
@@ -41,6 +63,18 @@ export class MapView {
   private readonly tooltip: HTMLDivElement;
   private readonly pickBanner: HTMLDivElement;
 
+  private readonly images = new Map<string, HTMLImageElement>();
+  private illustration(url: string) {
+    let img = this.images.get(url);
+    if (!img) {
+      img = new Image();
+      this.images.set(url, img);
+      img.onload = () => this.requestRedraw();
+      img.src = url;
+    }
+    return img.complete && img.naturalWidth ? img : undefined;
+  }
+
   private scene: Scene | null = null;
   private cam: Camera = { cx: 0, cy: 0, zoom: 10 };
   private vp: Viewport = { width: 1, height: 1 };
@@ -50,11 +84,37 @@ export class MapView {
   private miniImage: HTMLCanvasElement | null = null;
   private fitted = false;
   private frame = 0;
+  private readonly effects = new MapEffects();
+  private terrainTimer?: number;
+  private flight = 0;
+  private flightZoom = 0;
+  private marchFrame = 0;
+  private readonly pulse = el('canvas', 'unit-pulse');
+  private readonly marcher = el('canvas', 'marcher');
+  /** Rising text labels anchored to hexes (turn results). */
+  private readonly floatLayer = el('div', 'map-floaters');
+  private floaters: { hex: HexId; el: HTMLElement; slot: number }[] = [];
+  private ghostGroups: AllyRoute[][] = [];
+  private readonly shownHints = new Set<number>();
+  /** Called when the hint list changes (new plans). */
+  onHintsChange?: () => void;
+  private ghostKey = '';
 
   private readonly clickCbs = new Set<HexCallback>();
+  private readonly contextCbs = new Set<HexContextCallback>();
+  /** Right press that has not become a unit move (a plain right-click opens the hex's context widget). */
+  private ctxPress: { x: number; y: number } | null = null;
+  /** A widget pinned beside a hex (follows pan and zoom). */
+  private readonly anchorLayer = el('div', 'map-anchors');
+  private anchored: { hex: HexId; el: HTMLElement } | null = null;
+  private anchorOff: (() => void) | null = null;
+  private readonly visibilityCbs = new Set<() => void>();
   private readonly hoverCbs = new Set<(hex: HexId | null) => void>();
   private pickResolve: ((hex: HexId | null) => void) | null = null;
 
+  private banners: ReturnType<typeof renderMap>['banners'] = [];
+  destinationPreview?: (from: HexId, to: HexId, banner: boolean) => DestinationPreview | null;
+  private moveDrag: { id: number; from: HexId; start: Point | null; press?: Point; banner: boolean; to?: HexId | null; preview?: DestinationPreview | null } | null = null;
   private drag: { id: number; x: number; y: number; moved: boolean } | null = null;
   private miniDrag = false;
   /** Last pointer position over the map canvas (null when outside). */
@@ -65,6 +125,9 @@ export class MapView {
   private readonly cleanups: (() => void)[] = [];
 
   constructor(container: HTMLElement) {
+    const refreshMotion = () => this.requestRedraw();
+    this.effects.motion.addEventListener('change', refreshMotion);
+    this.cleanups.push(() => this.effects.motion.removeEventListener('change', refreshMotion));
     this.root = container;
     container.classList.add('mapview');
     this.canvas = el('canvas', 'map-canvas');
@@ -75,11 +138,29 @@ export class MapView {
     const controls = el('div', 'map-controls');
     controls.append(
       button('plus', 'Zoom in (+)', () => this.zoomBy(1.4)),
-      button('minus', 'Zoom out (−)', () => this.zoomBy(1 / 1.4)),
+      button('minus', 'Zoom out (âˆ’)', () => this.zoomBy(1 / 1.4)),
       button('fit', 'Fit map (F)', () => this.fitToMap()),
       button('crown', 'Centre on capital (C)', () => this.centerOnCapital()),
     );
-    container.append(this.canvas, this.mini, this.tooltip, this.pickBanner, controls);
+    const compass = el('div', 'map-compass');
+    compass.setAttribute('aria-hidden', 'true');
+    compass.innerHTML = `<svg viewBox="0 0 80 90">
+      <circle cx="40" cy="50" r="29" fill="#241808bb" stroke="#382010" stroke-width="4"/>
+      <circle cx="40" cy="50" r="29" fill="none" stroke="#f4cf77" stroke-width="2"/>
+      <circle cx="40" cy="50" r="25" fill="none" stroke="#f4cf77" stroke-dasharray="1 3"/>
+      <g transform="translate(40 50)" stroke="#2d180c" stroke-width="1.3">
+        ${Array.from({ length: 8 }, (_, i) => {
+          const length = i % 2 ? 23 : 37;
+          return `<g transform="rotate(${i * 45})"><path d="M-6 0L0 -${length}L6 0Z" fill="${i ? '#ffe4a0' : '#f25f34'}"/><path d="M0 0V-${length}L6 0Z" fill="${i ? '#996322' : '#922b15'}"/></g>`;
+        }).join('')}
+        <circle r="6" fill="#ffd46c"/><circle r="3" fill="#7e3017"/>
+      </g>
+      <text x="40" y="13" text-anchor="middle" fill="#ffefae" stroke="#2d180c" stroke-width="3" paint-order="stroke" font-family="Georgia" font-size="16" font-weight="bold">N</text>
+    </svg>`;
+    this.pulse.hidden = true;
+    this.pulse.setAttribute('aria-hidden', 'true');
+    this.floatLayer.setAttribute('aria-hidden', 'true');
+    container.append(compass, this.canvas, this.effects.canvas, this.pulse, this.marcher, this.floatLayer, this.anchorLayer, this.mini, this.tooltip, this.pickBanner, controls);
     const ctx = this.canvas.getContext('2d');
     const miniCtx = this.mini.getContext('2d');
     if (!ctx || !miniCtx) throw new Error('Canvas 2D not supported');
@@ -101,19 +182,27 @@ export class MapView {
   // ---------------------------------------------------------------- public API
 
   /** Show a game state from `viewer`'s perspective (defaults to the player nation). */
+  syncOrders(rules = RULES): void {
+    if (!this.scene) return;
+    this.effects.orders.sync(this.scene.state, rules);
+    this.requestRedraw();
+  }
+
   setState(state: GameState, viewer: NationId = state.playerNationId): void {
+    this.effects.orders.sync(state, RULES);
     const prev = this.scene;
     this.scene = {
+      illustration: url => this.illustration(url),
       state,
       viewer,
-      visible: visibleHexes(state, viewer),
+      visible: visibleHexes(state, viewer, RULES),
       charsByHex: charactersByHex(state),
       armiesByHex: armiesByHex(state),
       layers: prev?.layers ?? { ...DEFAULT_LAYERS },
       hover: null,
       selected: prev && state.hexes[prev.selected ?? ''] ? prev.selected : null,
-      highlight: prev?.highlight ?? {},
-      highlightPath: prev?.highlightPath ?? [],
+      highlightPath: prev?.state.turn === state.turn ? prev.highlightPath : [],
+      ...(prev?.allyMarks ? { allyMarks: prev.allyMarks } : {}),
     };
     this.bounds = mapBounds(state.scenario.width, state.scenario.height);
     this.miniT = minimapTransform(this.bounds, MINIMAP_W, MINIMAP_H);
@@ -130,6 +219,107 @@ export class MapView {
     return this.scene?.state ?? null;
   }
 
+  /**
+   * Allied plans: a seal on every hex an ally acts on. Each move (or coordinated
+   * group) is a hint the player opens from the hint tray (toggleHint); open hints draw
+   * their routes and a speech bubble from the nation's leader. null clears them.
+   */
+  setAllyPlans(plans: AllyPlans | null): void {
+    if (!this.scene) return;
+    if (plans) {
+      // Every hex an ally acts on or travels to gets its seal (the hex panel lists the details).
+      const marks: Record<HexId, AllyMark[]> = {};
+      for (const [hex, list] of Object.entries(plans.marks)) if (list.length) marks[hex] = list;
+      this.scene.allyMarks = marks;
+      const key = JSON.stringify(plans.routes.map((r) => [r.nationId, r.path, r.text]));
+      if (key !== this.ghostKey) {
+        this.ghostKey = key;
+        this.ghostGroups = allyHintGroups(plans.routes);
+        this.shownHints.clear();
+        this.renderHints();
+        this.onHintsChange?.();
+      }
+    } else {
+      delete this.scene.allyMarks;
+      this.ghostGroups = [];
+      this.ghostKey = '';
+      this.shownHints.clear();
+      this.renderHints();
+      this.onHintsChange?.();
+    }
+    this.requestRedraw();
+  }
+
+  /** The allies' hints (one move or coordinated group each), for the hint tray. */
+  hintGroups(): readonly AllyRoute[][] {
+    return this.ghostGroups;
+  }
+
+  isHintShown(i: number): boolean {
+    return this.shownHints.has(i);
+  }
+
+  /** Open or close one hint; returns whether it is now shown. */
+  toggleHint(i: number): boolean {
+    if (this.shownHints.has(i)) this.shownHints.delete(i);
+    else if (this.ghostGroups[i]) this.shownHints.add(i);
+    this.renderHints();
+    return this.shownHints.has(i);
+  }
+
+  /** Speech text of a hint group, per nation. */
+  hintText(group: readonly AllyRoute[], r: AllyRoute): string {
+    const state = this.scene?.state;
+    const partners = [...new Set(group.map((x) => x.nationId))].filter((id) => id !== r.nationId).map((id) => state?.nations[id]?.name ?? id);
+    const together = partners.length ? `${partners.join(', ').replace(/, ([^,]*)$/, ' and $1')} and I move together. ` : '';
+    return together + r.text;
+  }
+
+  private renderHints(): void {
+    this.hideGhost();
+    if (!this.scene) return;
+    const shown = [...this.shownHints].sort((a, b) => a - b).map((i) => this.ghostGroups[i]!).filter(Boolean);
+    if (!shown.length) return;
+    this.scene.allyRoutes = shown.flat();
+    const { state } = this.scene;
+    // One bubble per hint: the lead nation speaks for the group; every nation's shield is shown.
+    for (const group of shown) {
+      const lead = group[0]!;
+      const nations = [...new Set(group.map((r) => r.nationId))];
+      const bubble = el('div', 'speech-bubble group-hint');
+      bubble.style.setProperty('--livery', lead.color);
+      const shields = el('div', 'speech-shields');
+      for (const id of nations) {
+        const s = el('span', 'speech-shield');
+        s.innerHTML = shieldSvg(state.nations[id]?.color ?? '#999', id, state.scenarioId);
+        s.title = state.nations[id]?.name ?? id;
+        shields.append(s);
+      }
+      const text = el('div', 'speech-text');
+      text.textContent = groupHintText(state, group);
+      bubble.append(shields, text);
+      const outer = el('div', 'map-floater ghost-hint pinned');
+      outer.append(bubble);
+      this.floatLayer.append(outer);
+      this.floaters.push({ hex: lead.path[lead.path.length - 1]!, el: outer, slot: 0 });
+    }
+    this.placeFloaters();
+    this.requestRedraw();
+  }
+
+  private hideGhost(): void {
+    if (this.scene) delete this.scene.allyRoutes;
+    for (const f of this.floaters.filter((x) => x.el.classList.contains('ghost-hint'))) f.el.remove();
+    this.floaters = this.floaters.filter((x) => !x.el.classList.contains('ghost-hint'));
+    this.requestRedraw();
+  }
+
+  /** Called when the visible hex set changes because of a map filter. */
+  onVisibilityChange(cb: () => void): () => void {
+    this.visibilityCbs.add(cb);
+    return () => this.visibilityCbs.delete(cb);
+  }
+
   /** Hexes visible to the current viewer. */
   getVisible(): HexSet {
     return this.scene?.visible ?? {};
@@ -141,15 +331,52 @@ export class MapView {
     return () => this.clickCbs.delete(cb);
   }
 
+  /** Register a right-click listener (a right-click that did not move a unit). */
+  onHexContext(cb: HexContextCallback): () => void {
+    this.contextCbs.add(cb);
+    return () => this.contextCbs.delete(cb);
+  }
+
+  /** Pin a widget beside a hex; it follows the map. Replaces any pinned widget. Returns a remover. */
+  anchorAt(hex: HexId, widget: HTMLElement): () => void {
+    this.unanchor();
+    const box = el('div', 'map-anchor');
+    box.append(widget);
+    this.anchorLayer.append(box);
+    this.anchored = { hex, el: box };
+    // Esc closes the pinned widget wherever the focus is.
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || this.anchored?.el !== box) return;
+      e.stopPropagation();
+      e.preventDefault();
+      this.unanchor();
+    };
+    window.addEventListener('keydown', onKey, true);
+    this.anchorOff = () => window.removeEventListener('keydown', onKey, true);
+    this.placeFloaters();
+    const mine = this.anchored;
+    return () => { if (this.anchored === mine) this.unanchor(); };
+  }
+
+  unanchor(): void {
+    this.anchorOff?.();
+    this.anchorOff = null;
+    this.anchored?.el.remove();
+    this.anchored = null;
+  }
+
   /** Register a hover listener (null = left the map). */
   onHexHover(cb: (hex: HexId | null) => void): () => void {
     this.hoverCbs.add(cb);
     return () => this.hoverCbs.delete(cb);
   }
 
-  select(hex: HexId | null): void {
+  select(hex: HexId | null, character: string | null = null): void {
     if (!this.scene) return;
+    const target = hex && this.scene.state.hexes[hex];
+    if (target && hex !== this.scene.selected) this.effects.burst(hexToPixel(target, HEX_SIZE), 'gold');
     this.scene.selected = hex;
+    this.scene.focusedCharacter = character;
     this.requestRedraw();
   }
 
@@ -157,14 +384,133 @@ export class MapView {
     return this.scene?.selected ?? null;
   }
 
-  /** Highlight a set of hexes (e.g. a movement path). Pass [] to clear. */
-  setHighlight(hexes: HexId[]): void {
+  /** Show (or clear with null) the hex sides an army guards with Stand and Defend. */
+  setGuardSides(guard: { hex: HexId; sides: number[] } | null): void {
     if (!this.scene) return;
-    const h: HexSet = {};
-    for (const id of hexes) h[id] = true;
-    this.scene.highlight = h;
-    this.scene.highlightPath = [...hexes];
+    if (JSON.stringify(this.scene.guardSides ?? null) === JSON.stringify(guard)) return;
+    this.scene.guardSides = guard;
     this.requestRedraw();
+  }
+
+  /** Highlight a set of hexes (e.g. a movement path). Pass [] to clear. */
+  setHighlight(hexes: HexId[], costs: number[] = [], army = false): void {
+    if (!this.scene) return;
+    this.scene.highlightPath = [...hexes];
+    this.scene.marchCosts = costs;
+    // Queued marches run on the effects canvas. Replay owns the dedicated marcher.
+    if (!hexes.length) this.animateMarch([], army);
+    this.requestRedraw();
+  }
+
+  // Move only a tiny sprite canvas between map redraws.
+  /** opts.speed > 1 plays faster (sighted foreign armies); opts.anonymous hides the nation (grey standard, allegiance emblem only). */
+  animateMarch(hexes: HexId[], army: boolean, owner?: string, follow = false, moverId?: string, opts: { speed?: number; anonymous?: boolean; warship?: boolean | undefined } = {}): void {
+    cancelAnimationFrame(this.marchFrame);
+    const canvas = this.marcher;
+    canvas.hidden = true;
+    const scene = this.scene;
+    if (scene?.marching) {
+      scene.marching = null;
+      this.requestRedraw();
+    }
+    if (!scene || hexes.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // One standard per army: hide the static banner on the route while the sprite marches.
+    const done = (): void => {
+      canvas.hidden = true;
+      if (scene.marching) {
+        scene.marching = null;
+        this.requestRedraw();
+      }
+    };
+    if (army) {
+      scene.marching = { nationId: owner ?? scene.viewer, hexes: [hexes[0]!, hexes[hexes.length - 1]!] };
+      this.requestRedraw();
+    }
+    const points = hexes.map(id => hexToPixel(scene.state.hexes[id]!, HEX_SIZE));
+    const color = opts.anonymous ? '#77736b' : scene.state.nations[owner ?? scene.viewer]?.color ?? '#893523';
+    const speed = Math.max(0.1, opts.speed ?? 1);
+    canvas.width = canvas.height = 96;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    ctx.shadowColor = '#ffe798';
+    const nation = owner ?? scene.viewer;
+    const actor = follow ? moverId : scene.focusedCharacter;
+    const look = opts.anonymous ? undefined : unitLook(nation, scene.state.scenarioId, actor ? scene.state.characters[actor] : undefined);
+    const start = performance.now() + (this.flight ? 260 : 0);
+    const end = points.length - 1;
+    let arrived = false;
+    const warship = army && (opts.warship ?? hasWarships(Object.values(scene.state.armies).find(a => a.commanderId === actor)));
+    const frames = (['left', 'pass', 'right', 'rest'] as const).map(pose => {
+      const mover = army ? armySprite(color, armySide(scene.state, nation), look, pose) : characterSprite(color, look, pose);
+      const sprite = document.createElement('canvas');
+      sprite.width = sprite.height = 96;
+      const foot = sprite.getContext('2d')!;
+      foot.imageSmoothingEnabled = false;
+      foot.fillStyle = '#211507cb';
+      foot.strokeStyle = '#ffdb72';
+      foot.lineWidth = 2;
+      foot.beginPath();
+      foot.ellipse(48, 77, 20, 7, 0, 0, 2 * Math.PI);
+      foot.fill();
+      foot.stroke();
+      drawSprite(foot, mover, 48, 77, 58);
+      return sprite;
+    });
+    const tick = (now: number): void => {
+      if (this.effects.motion.matches) { done(); return; }
+      const step = Math.max(0, now - start) / ((follow ? 390 : 510) / speed);
+      const t = Math.min(end, step);
+      const i = Math.min(end - 1, Math.floor(t));
+      const a = points[i]!, b = points[i + 1]!;
+      const position = routePoint(points, t);
+      const { x, y } = worldToScreen(this.cam, this.vp, position);
+      // Let the unit travel across the map before tracking it near the edge.
+      if (follow && !arrived && !this.flight && (Math.abs(x - this.vp.width / 2) > this.vp.width * .29 ||
+          Math.abs(y - this.vp.height / 2) > this.vp.height * .25)) {
+        this.centerOn(hexes[Math.min(end, i + 2)]!);
+      }
+      if (!arrived && step >= end) {
+        this.effects.burst(points[end]!, 'gold');
+        arrived = true;
+      }
+      if (step > end + (follow ? 1.8 : .9)) { done(); return; }
+      // Leave a short wake on water or dust on land. Stop emitting at arrival.
+      const water = isWater(scene.state.hexes[hexes[i + (t - i < .5 ? 0 : 1)]!]!.terrain);
+      ctx.clearRect(0, 0, 96, 96);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = water ? '#c1f6ff' : '#f4d296';
+      for (let j = 0; j < 9; j++) {
+        const age = (step * 2.8 + j / 9) % 1;
+        if (step - age / 2.8 >= end) continue;
+        const spread = Math.sin(j * 17) * age * 10;
+        const dx = -(b.x - a.x) * age * 22;
+        const dy = -(b.y - a.y) * age * 22;
+        ctx.globalAlpha = .85 * (1 - age);
+        ctx.fillRect(Math.round(48 + dx + spread), Math.round(77 + dy - (water ? 0 : age * 11)), water ? 8 : 5, water ? 2 : 5);
+      }
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 6;
+      const phase = Math.floor(t * 4) % 4;
+      const frame = arrived || step === 0 || water ? 3 : phase === 3 ? 1 : phase;
+      if (water) {
+        const vessel = shipSprite(color, warship, army, Math.floor(now / 170) % 4);
+        if (b.x < a.x) {
+          ctx.translate(96,0);
+          ctx.scale(-1,1);
+        }
+        drawSprite(ctx, vessel, 48, 77, 58);
+        ctx.resetTransform();
+      } else {
+        ctx.drawImage(frames[frame]!, 0, 0);
+      }
+      canvas.style.opacity = String(Math.min(1, step * 6, ((follow ? 1.8 : .9) + end - step) * 3));
+      const size = Math.min(106, Math.max(36, this.cam.zoom * 1.8));
+      canvas.hidden = x < 0 || y < 0 || x > this.vp.width || y > this.vp.height;
+      canvas.style.width = `${size}px`;
+      canvas.style.transform = `translate(${Math.round(x - size / 2)}px,${Math.round(y - size * .8)}px)`;
+      this.marchFrame = requestAnimationFrame(tick);
+    };
+    this.marchFrame = requestAnimationFrame(tick);
   }
 
   getLayers(): LayerFlags {
@@ -175,16 +521,104 @@ export class MapView {
     if (!this.scene) return;
     const before = this.scene.layers;
     this.scene.layers = { ...before, ...patch };
+    if (before.allegiance !== this.scene.layers.allegiance) {
+      const { state, viewer } = this.scene;
+      this.scene.visible = visibleHexes(state, viewer, RULES);
+      this.rebuildMinimap();
+      for (const cb of this.visibilityCbs) cb();
+    }
     if (before.fog !== this.scene.layers.fog || before.pcs !== this.scene.layers.pcs) this.rebuildMinimap();
     this.requestRedraw();
   }
 
+  /**
+   * Float a short label up from a hex (bottom to top, then fade). Labels on the same
+   * hex stack and start one after another; `delay` (ms) staggers across hexes.
+   */
+  floatText(hex: HexId, text: string, tone: 'good' | 'bad' | 'info' | 'gold' = 'info', delay = 0): void {
+    if (!this.scene?.state.hexes[hex]) return;
+    const slot = this.floaters.filter((f) => f.hex === hex).length;
+    const outer = el('div', 'map-floater');
+    const inner = el('span', `floater-text tone-${tone}`);
+    this.effects.burst(hexToPixel(this.scene.state.hexes[hex], HEX_SIZE), tone, delay + slot * 650);
+    inner.textContent = text;
+    inner.style.animationDelay = `${delay + slot * 650}ms`;
+    outer.append(inner);
+    const entry = { hex, el: outer, slot };
+    this.floaters.push(entry);
+    inner.addEventListener('animationend', () => {
+      outer.remove();
+      this.floaters = this.floaters.filter((f) => f !== entry);
+    });
+    this.floatLayer.append(outer);
+    this.placeFloaters();
+  }
+
+  clearFloaters(): void {
+    this.floatLayer.replaceChildren();
+    this.floaters = [];
+  }
+
+  private placeFloaters(): void {
+    if (!this.scene) return;
+    if (this.anchored) {
+      const h = this.scene.state.hexes[this.anchored.hex];
+      if (h) {
+        const { x, y } = worldToScreen(this.cam, this.vp, hexToPixel(h, HEX_SIZE));
+        const w = this.anchored.el.offsetWidth, ht = this.anchored.el.offsetHeight;
+        const gap = HEX_SIZE * this.cam.zoom * 0.9;
+        // Right of the hex when there is room, else left; kept inside the map.
+        let left = x + gap;
+        if (left + w > this.vp.width - 8) left = x - gap - w;
+        const top = Math.min(Math.max(8, y - ht / 2), Math.max(8, this.vp.height - ht - 8));
+        this.anchored.el.style.transform = `translate(${Math.round(Math.max(8, left))}px,${Math.round(top)}px)`;
+      }
+    }
+    for (const f of this.floaters) {
+      const h = this.scene.state.hexes[f.hex];
+      if (!h) continue;
+      const { x, y } = worldToScreen(this.cam, this.vp, hexToPixel(h, HEX_SIZE));
+      f.el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+    }
+    this.unstackGhosts();
+  }
+
+  /** Lift ghost-hint bubbles that would overlap each other (lowest bubble keeps its place). */
+  private unstackGhosts(): void {
+    if (!this.scene) return;
+    const placed: { l: number; r: number; t: number; b: number }[] = [];
+    const ghosts = this.floaters
+      .filter((f) => f.el.classList.contains('ghost-hint'))
+      .map((f) => {
+        const h = this.scene!.state.hexes[f.hex]!;
+        const p = worldToScreen(this.cam, this.vp, hexToPixel(h, HEX_SIZE));
+        const bubble = f.el.firstElementChild as HTMLElement | null;
+        return { f, x: p.x, y: p.y, w: bubble?.offsetWidth ?? 0, ht: bubble?.offsetHeight ?? 0 };
+      })
+      .sort((a, b) => b.y - a.y);
+    const GAP = 6;
+    for (const g of ghosts) {
+      let y = g.y;
+      for (let guard = 0; guard < 20; guard++) {
+        const box = { l: g.x - g.w / 2, r: g.x + g.w / 2, t: y - g.ht - 12, b: y - 12 };
+        const hit = placed.find((p) => box.l < p.r && box.r > p.l && box.t < p.b && box.b > p.t);
+        if (!hit) {
+          placed.push(box);
+          break;
+        }
+        y = hit.t - GAP + 12;
+      }
+      g.f.el.style.transform = `translate(${Math.round(g.x)}px,${Math.round(y)}px)`;
+    }
+  }
+
   /** Centre the camera on a hex (optionally also setting zoom). */
-  centerOn(hex: HexId, zoom?: number): void {
+  /** durationMs: a slower, cinematic glide (default: a quick hop). */
+  centerOn(hex: HexId, zoom?: number, durationMs?: number): void {
     const h = this.scene?.state.hexes[hex];
     if (!h) return;
     const p = hexToPixel(h, HEX_SIZE);
-    this.setCamera({ cx: p.x, cy: p.y, zoom: zoom ?? this.cam.zoom });
+    this.flyTo({ cx: p.x, cy: p.y, zoom: zoom ?? (this.flight ? this.flightZoom : this.cam.zoom) }, durationMs);
   }
 
   /** Centre on the viewer's capital (zooming in if far out) and select it. */
@@ -192,18 +626,27 @@ export class MapView {
     if (!this.scene) return;
     const cap = capitalOf(this.scene.state, this.scene.viewer);
     if (!cap) return;
-    this.centerOn(cap.hex, Math.max(this.cam.zoom, 40));
+    this.centerOn(cap.hex, Math.max(this.cam.zoom, 49));
     this.select(cap.hex);
     this.emitClick(cap.hex);
   }
 
   fitToMap(): void {
-    this.setCamera(fitCamera(this.bounds, this.vp));
+    this.flyTo(fitCamera(this.bounds, this.vp));
   }
 
   zoomBy(factor: number, at?: Point): void {
     const p = at ?? { x: this.vp.width / 2, y: this.vp.height / 2 };
     this.setCamera(zoomAt(this.cam, this.vp, p, factor, zoomLimits(this.bounds, this.vp)));
+  }
+
+  /** Where a hex's centre is on screen (client px) and its on-screen radius; null if unknown. */
+  hexClientPoint(hex: HexId): { x: number; y: number; r: number; radius: number; rect: DOMRect } | null {
+    const h = this.scene?.state.hexes[hex];
+    if (!h) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const p = worldToScreen(this.cam, this.vp, hexToPixel(h, HEX_SIZE));
+    return { x: rect.left + p.x, y: rect.top + p.y, r: this.cam.zoom, radius: HEX_SIZE * this.cam.zoom, rect };
   }
 
   getCamera(): Camera {
@@ -223,11 +666,14 @@ export class MapView {
     });
   }
 
+  isMovingUnit(): boolean { return !!this.moveDrag; }
+
   isPicking(): boolean {
-    return this.pickResolve !== null;
+    return this.pickResolve !== null || !!this.moveDrag;
   }
 
   cancelPick(): void {
+    this.endMoveDrag();
     this.finishPick(null);
   }
 
@@ -241,6 +687,13 @@ export class MapView {
   }
 
   destroy(): void {
+    this.endMoveDrag();
+    clearTimeout(this.terrainTimer);
+    this.effects.destroy();
+    cancelAnimationFrame(this.flight);
+    for (const img of this.images.values()) img.onload = null;
+    this.images.clear();
+    cancelAnimationFrame(this.marchFrame);
     for (const c of this.cleanups) c();
     if (this.frame) cancelAnimationFrame(this.frame);
     if (this.keyLoop) cancelAnimationFrame(this.keyLoop);
@@ -260,9 +713,38 @@ export class MapView {
     for (const cb of this.clickCbs) cb(hex);
   }
 
+  private flyTo(destination: Camera, durationMs?: number): void {
+    const from = this.cam;
+    const to = clampCamera(destination, this.vp, this.bounds, zoomLimits(this.bounds, this.vp));
+    const distance = Math.hypot(to.cx - from.cx, to.cy - from.cy) * from.zoom;
+    if (!this.fitted || this.effects.motion.matches || (distance < 1 && from.zoom === to.zoom)) {
+      this.setCamera(to);
+      return;
+    }
+    cancelAnimationFrame(this.flight);
+    const start = performance.now();
+    this.flightZoom = to.zoom;
+    const duration = durationMs ?? Math.min(350, 190 + distance * .25);
+    const step = (now: number) => {
+      this.flight = 0;
+      const t = Math.max(0, Math.min(1, (now - start) / duration));
+      const u = t * t * (3 - 2 * t);
+      this.setCamera({
+        cx: from.cx + (to.cx - from.cx) * u,
+        cy: from.cy + (to.cy - from.cy) * u,
+        zoom: from.zoom * (to.zoom / from.zoom) ** u,
+      });
+      if (t < 1) this.flight = requestAnimationFrame(step);
+    };
+    this.flight = requestAnimationFrame(step);
+  }
+
   private setCamera(c: Camera): void {
+    cancelAnimationFrame(this.flight);
+    this.flight = 0;
     this.cam = clampCamera(c, this.vp, this.bounds, zoomLimits(this.bounds, this.vp));
     // Keep hover/tooltip in sync with what is now under a resting pointer.
+    if (this.pointer && this.moveDrag) this.previewMove(this.pointer);
     if (this.pointer && !this.drag?.moved) this.setHover(this.hexAt(this.pointer), this.pointer);
     this.requestRedraw();
   }
@@ -292,7 +774,9 @@ export class MapView {
       this.fitted = true;
       this.fitToMap();
     } else {
-      this.setCamera(this.cam);
+      // Opening the command bar resizes the map mid-flight. Keep its destination.
+      if (this.flight) this.requestRedraw();
+      else this.setCamera(this.cam);
     }
   }
 
@@ -302,7 +786,27 @@ export class MapView {
       this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       return;
     }
-    renderMap(this.ctx, this.scene, this.cam, this.vp, this.dpr);
+    const preview = this.moveDrag?.preview;
+    const scene = preview ? { ...this.scene, liveRoute: true, highlightPath: preview.path ?? [], marchCosts: preview.costs ?? [], forcedFrom: preview.forcedFrom } : this.scene;
+    clearTimeout(this.terrainTimer);
+    const tick = this.cam.zoom >= 34 && !this.effects.motion.matches ? 1 + Math.floor(performance.now() / 250) : 0;
+    const { token, terrain, banners, animated } = renderMap(this.ctx, scene, this.cam, this.vp, this.dpr, tick);
+    if (animated) this.terrainTimer = window.setTimeout(() => this.requestRedraw(), Math.max(16, tick * 250 - performance.now()));
+    this.banners = banners;
+    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers);
+    // Animate only a transparent copy of the focused sprite, never the whole map.
+    this.pulse.hidden = !token;
+    if (token) {
+      const { sprite, point, size } = token;
+      const scale = size / sprite.r;
+      this.pulse.width = sprite.canvas.width;
+      this.pulse.height = sprite.canvas.height;
+      this.pulse.getContext('2d')!.drawImage(sprite.canvas, 0, 0);
+      this.pulse.style.width = sprite.canvas.width * scale + 'px';
+      this.pulse.style.height = sprite.canvas.height * scale + 'px';
+      this.pulse.style.transform = `translate(${point.x - sprite.ox * scale}px, ${point.y - sprite.oy * scale}px)`;
+    }
+    this.placeFloaters();
     if (this.miniT) drawMinimap(this.miniCtx, this.miniImage, this.miniT, this.cam, this.vp, MINIMAP_W, MINIMAP_H, this.dpr);
   }
 
@@ -335,18 +839,84 @@ export class MapView {
       return;
     }
     const pc = knownPcAt(s, h);
+    const st = s.state;
     this.tooltip.replaceChildren();
+    const shield = (nationId: NationId, title: string): HTMLElement => {
+      const n = st.nations[nationId];
+      const sh = el('span', 'tt-shield');
+      sh.innerHTML = shieldSvg(n?.color ?? '#8a7650', nationId, st.scenarioId);
+      sh.title = title;
+      return sh;
+    };
+    const chip = (name: IconName, text: string, title: string): HTMLElement => {
+      const c = el('span', 'tt-chip');
+      c.title = title;
+      c.append(icon(name), el('span', 'tt-chip-num'));
+      c.lastElementChild!.textContent = text;
+      return c;
+    };
     const title = el('div', 'tt-title');
-    title.textContent = `${hexLabel(h.id)} · ${TERRAIN_LABELS[h.terrain]}`;
+    title.append(icon(TERRAIN_ICONS[h.terrain], 'tt-terrain'), el('b', 'hex-num'), el('span', 'tt-terrain-name'));
+    title.children[1]!.textContent = hexLabel(h.id);
+    title.children[2]!.textContent = TERRAIN_LABELS[h.terrain];
     this.tooltip.append(title);
     if (pc) {
       const line = el('div', 'tt-pc');
-      line.textContent = pc.name;
-      this.tooltip.append(line);
+      if (pc.ownerKnown && pc.nationId) line.append(shield(pc.nationId, nationName(st, pc.nationId)));
+      else line.append(el('span', 'tt-shield unknown'));
+      if (!(pc.ownerKnown && pc.nationId)) line.lastElementChild!.textContent = '?';
+      const name = el('div', 'tt-pc-name');
+      name.append(el('b', ''), el('span', 'tt-owner'));
+      name.firstElementChild!.textContent = pc.name + (pc.capital ? ' \u2605' : '');
+      name.lastElementChild!.textContent = pc.ownerKnown ? (pc.nationId ? nationName(st, pc.nationId) : 'Independent') : 'Unknown owner';
+      line.append(name);
+      const chips = el('div', 'tt-chips');
+      const sizes = PC_SIZES;
+      chips.append(chip(PC_SIZE_ICONS[pc.size], String(sizes.indexOf(pc.size) + 1), `${pc.size.replace('_', ' ')} (level ${sizes.indexOf(pc.size) + 1} of 5)`));
+      const forts = FORTIFICATIONS;
+      const fi = FORT_ICONS[pc.fortification];
+      if (fi) chips.append(chip(fi, String(forts.indexOf(pc.fortification)), `${pc.fortification} (level ${forts.indexOf(pc.fortification)} of 5)`));
+      if (pc.docks) chips.append(chip('anchor', pc.docks === 'port' ? '2' : '1', pc.docks));
+      if (!pc.live) chips.append(chip('hourglass', '', 'Last known'));
+      this.tooltip.append(line, chips);
+    }
+    // Shields of the nations with armies seen here.
+    const armies = (s.armiesByHex[h.id] ?? []).filter((a) => isArmyVisible(a, s.viewer, s.visible));
+    if (armies.length) {
+      const row = el('div', 'tt-armies');
+      row.append(icon('army', 'tt-army-glyph'));
+      const by = new Map<NationId, number>();
+      for (const a of armies) by.set(a.nationId, (by.get(a.nationId) ?? 0) + 1);
+      for (const [id, count] of by) {
+        const sh = shield(id, `${nationName(st, id)}: ${count} arm${count > 1 ? 'ies' : 'y'}`);
+        if (count > 1) { const n = el('span', 'tt-count'); n.textContent = '\u00d7' + count; sh.append(n); }
+        row.append(sh);
+      }
+      this.tooltip.append(row);
+    }
+    // Allied plans for this hex (the faint seals on the map).
+    const plans = s.allyMarks?.[h.id] ?? [];
+    if (plans.length) {
+      const sec = el('div', 'tt-plans');
+      for (const m of plans.slice(0, 4)) {
+        const c = m.characterId ? st.characters[m.characterId] : undefined;
+        const rank = m.mover === 'army' ? null : m.letter === 'S' ? 'agent' : m.letter === 'E' ? 'emissary' : m.letter === 'W' ? 'mage'
+          : c ? (['command', 'agent', 'emissary', 'mage'] as const).reduce((b, k) => (c.ranks[k] > c.ranks[b] ? k : b), 'command') : null;
+        const seal = el('span', 'ally-seal' + (m.arrives === false ? ' short' : ''));
+        seal.style.background = m.letter === 'H' ? '#2f7d32' : m.color;
+        seal.append(rank ? rankSymbol(rank, 'ally-rank') : icon('army'));
+        const line = el('div', 'tt-plan');
+        const text = el('span', '');
+        text.textContent = m.text;
+        line.append(seal, text);
+        sec.append(line);
+      }
+      if (plans.length > 4) { const more = el('div', 'tt-more'); more.textContent = `+${plans.length - 4} more (click the hex)`; sec.append(more); }
+      this.tooltip.append(sec);
     }
     if (!s.visible[h.id]) {
       const fog = el('div', 'tt-fog');
-      fog.textContent = 'Not observed';
+      fog.append(icon('eye'), document.createTextNode(' Not observed'));
       this.tooltip.append(fog);
     }
     this.tooltip.style.display = 'block';
@@ -376,6 +946,30 @@ export class MapView {
     this.cleanups.push(() => target.removeEventListener(type, f, opts));
   }
 
+  private previewMove(p: Point): void {
+    const drag = this.moveDrag;
+    if (!drag) return;
+    const inside = p.x >= 0 && p.y >= 0 && p.x < this.vp.width && p.y < this.vp.height;
+    const moved = !drag.start || Math.hypot(p.x - drag.start.x, p.y - drag.start.y) >= DRAG_THRESHOLD;
+    const to = !moved ? drag.from : inside ? this.hexAt(p) : null;
+    if (to === drag.to) return;
+    drag.to = to;
+    drag.preview = to ? this.destinationPreview?.(drag.from, to, drag.banner) : null;
+    this.pickBanner.textContent = drag.preview?.message ?? 'Release to cancel';
+    this.root.classList.toggle('valid-drop', !!drag.preview?.commit);
+    this.requestRedraw();
+  }
+
+  private endMoveDrag(drop = false): void {
+    const drag = this.moveDrag;
+    if (!drag) return;
+    this.moveDrag = null;
+    this.root.classList.remove('picking', 'moving-unit', 'valid-drop');
+    if (this.canvas.hasPointerCapture(drag.id)) this.canvas.releasePointerCapture(drag.id);
+    this.requestRedraw();
+    if (drop) drag.preview?.commit?.();
+  }
+
   private bindEvents(): void {
     const cv = this.canvas;
     const ro = new ResizeObserver(() => this.resize());
@@ -383,7 +977,34 @@ export class MapView {
     this.cleanups.push(() => ro.disconnect());
     this.listen(window, 'resize', () => this.resize());
 
+    this.listen(cv, 'contextmenu', e => e.preventDefault());
     this.listen(cv, 'pointerdown', (e) => {
+      if (this.drag || this.moveDrag) return;
+      if (e.button === 2) {
+        this.ctxPress = this.pickResolve ? null : { x: e.clientX, y: e.clientY };
+        if (this.pickResolve || !this.scene?.layers.units || this.scene.layers.owners) return;
+        const p = this.localPoint(e, cv);
+        const banner = this.banners.find(b => p.x >= b.left && p.x < b.left + b.width && p.y >= b.top && p.y < b.top + b.height);
+        const pressed = this.hexAt(p);
+        if (!pressed || !this.destinationPreview) return;
+        const source = banner?.own ? banner.hex : pressed;
+        const onUnit = !banner || banner.own ? this.destinationPreview(source, source, !!banner) : null;
+        // A press on terrain previews a destination for the selected mover immediately.
+        const from = onUnit ? source : this.scene.focusedCharacter && this.scene.selected;
+        if (!from || (!onUnit && !this.destinationPreview(from, from, false))) return;
+        e.preventDefault();
+        cancelAnimationFrame(this.flight);
+        this.flight = 0;
+        cv.focus({ preventScroll: true });
+        cv.setPointerCapture(e.pointerId);
+        this.ctxPress = null;
+        this.moveDrag = { id: e.pointerId, from, start: onUnit ? p : null, press: p, banner: !!banner?.own };
+        this.root.classList.add('picking', 'moving-unit');
+        this.previewMove(p);
+        return;
+      }
+      cancelAnimationFrame(this.flight);
+      this.flight = 0;
       if (e.button !== 0) return;
       cv.focus({ preventScroll: true });
       cv.setPointerCapture(e.pointerId);
@@ -392,6 +1013,11 @@ export class MapView {
     this.listen(cv, 'pointermove', (e) => {
       const p = this.localPoint(e, cv);
       this.pointer = p;
+      if (this.moveDrag?.id === e.pointerId) {
+        this.setHover(this.hexAt(p), p);
+        this.previewMove(p);
+        return;
+      }
       const d = this.drag;
       if (d && d.id === e.pointerId) {
         const dx = e.clientX - d.x;
@@ -410,6 +1036,22 @@ export class MapView {
       this.setHover(this.hexAt(p), p);
     });
     const endDrag = (e: PointerEvent, click: boolean): void => {
+      if (this.moveDrag?.id === e.pointerId) {
+        const drop = click && e.button === 2 && document.elementFromPoint(e.clientX, e.clientY) === cv;
+        const at = this.localPoint(e, cv);
+        if (drop) this.previewMove(at);
+        // A quick right-click on open ground: offer the move and the hex's other actions instead of moving at once.
+        const md = this.moveDrag;
+        if (drop && !md.start && md.press && Math.hypot(at.x - md.press.x, at.y - md.press.y) < DRAG_THRESHOLD && this.contextCbs.size) {
+          const hex = this.hexAt(at);
+          const move = md.preview?.commit ? md.preview : undefined;
+          this.endMoveDrag(false);
+          if (hex) for (const cb of this.contextCbs) cb(hex, move);
+          return;
+        }
+        this.endMoveDrag(drop);
+        return;
+      }
       const d = this.drag;
       if (!d || d.id !== e.pointerId) return;
       this.drag = null;
@@ -426,6 +1068,14 @@ export class MapView {
       this.emitClick(hex);
     };
     this.listen(cv, 'pointerup', (e) => endDrag(e, true));
+    this.listen(cv, 'pointerup', (e) => {
+      const press = this.ctxPress;
+      this.ctxPress = null;
+      if (e.button !== 2 || !press || this.moveDrag || Math.hypot(e.clientX - press.x, e.clientY - press.y) > DRAG_THRESHOLD) return;
+      const hex = this.hexAt(this.localPoint(e, cv));
+      if (hex) for (const cb of this.contextCbs) cb(hex);
+    });
+    this.listen(cv, 'lostpointercapture', e => { if (this.moveDrag?.id === e.pointerId) this.endMoveDrag(); });
     this.listen(cv, 'pointercancel', (e) => endDrag(e, false));
     this.listen(cv, 'pointerleave', () => {
       this.pointer = null;
@@ -466,7 +1116,7 @@ export class MapView {
     this.listen(window, 'keydown', (e) => {
       if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (k === 'Escape' && this.pickResolve) {
+      if (k === 'Escape' && this.isPicking()) {
         this.cancelPick();
         e.preventDefault();
         return;
@@ -488,7 +1138,7 @@ export class MapView {
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       this.keys.delete(k);
     });
-    this.listen(window, 'blur', () => this.keys.clear());
+    this.listen(window, 'blur', () => { this.keys.clear(); this.endMoveDrag(); });
   }
 
   private startKeyLoop(): void {
@@ -519,8 +1169,6 @@ export class MapView {
 }
 
 const PAN_KEYS: Record<string, [number, number] | undefined> = {
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0],
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
   a: [-1, 0],

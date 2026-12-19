@@ -12,8 +12,9 @@
  *   sea -> sea costs movement.navalPoints, disembark (sea -> land) onto a usable
  *   dock PC or, if movement.coastLanding, any `coast` hex (cost = land terrain cost).
  */
-import { armyLandPoints, isNavalCapable } from './army';
-import { edgeBetween, findPath, hexId, parseHexId } from './hex';
+import { isWater } from './types';
+import { armyLandPoints, isNavalCapable, troopTypesPresent } from './army';
+import { edgeBetween, findPath, hexId, line, parseHexId } from './hex';
 import { pcAt } from './state';
 import type { Army, EdgeFeature, GameState, Hex, HexEdge, HexId, NationId, RulesConfig, TerrainCostTable } from './types';
 
@@ -28,6 +29,26 @@ export function areHostile(state: GameState, a: NationId, b: NationId, rules: Ru
   if (a === b) return false;
   const max = rules.movement.hostileRelationMax;
   return relationToward(state, a, b) <= max || relationToward(state, b, a) <= max;
+}
+
+/** Rulebook E: armies of nations not tolerant/friendly (either way) stop a moving army. */
+export function blocksMovement(state: GameState, a: NationId, b: NationId, rules: RulesConfig): boolean {
+  if (a === b) return false;
+  const max = rules.movement.blockRelationMax;
+  return relationToward(state, a, b) <= max || relationToward(state, b, a) <= max;
+}
+
+/**
+ * Hostile armies (with troops) sharing this army's hex. An army that starts the turn
+ * engaged cannot march off: in the rulebook combat (orders 2xx) resolves before
+ * movement (8xx), so it must stand and fight first.
+ */
+export function engagingArmies(state: GameState, army: Pick<Army, 'id' | 'nationId' | 'hex'>, rules: RulesConfig): string[] {
+  return Object.values(state.armies)
+    .filter((o) => o.id !== army.id && o.hex === army.hex && areHostile(state, army.nationId, o.nationId, rules) &&
+      Object.values(o.troops).some((t) => (t?.count ?? 0) > 0))
+    .map((o) => o.id)
+    .sort();
 }
 
 /** Can `nationId` use the docks in this hex (own PC, or owner relation toward it >= dockAccessMinRelation)? */
@@ -61,32 +82,71 @@ export function landStepCost(state: GameState, from: HexId, to: HexId, table: Te
   if (base === null || base === undefined) return null;
   const f = edgeFeatures(a, edge);
   let cost = base;
+  if (f.includes('major_river') && !f.includes('bridge') && !f.includes('ford')) return null;
+  if (a.terrain === 'mountains' && b.terrain === 'mountains' && !f.includes('road') && !f.includes('ford')) return null;
   if (f.includes('road')) cost *= rules.movement.roadMultiplier;
   if (f.includes('river') && !f.includes('bridge') && !f.includes('ford')) cost += rules.movement.riverCrossingCost;
   return cost;
 }
 
 export function characterStepCost(state: GameState, from: HexId, to: HexId, rules: RulesConfig): number | null {
-  return landStepCost(state, from, to, rules.movement.characterCost, rules);
+  if (!state.hexes[from] || !state.hexes[to] || edgeBetween(parseHexId(from), parseHexId(to)) === null) return null;
+  return rules.movement.characterCost[state.hexes[to]!.terrain] ?? null;
 }
 
-const isSea = (state: GameState, h: HexId): boolean => state.hexes[h]?.terrain === 'sea';
+/** Order 810 measures hex distance between land endpoints. Intermediate terrain is irrelevant. */
+export function characterRoute(state: GameState, start: HexId, goal: HexId): HexId[] | null {
+  if (!state.hexes[start] || !state.hexes[goal] || isSea(state, start) || isSea(state, goal)) return null;
+  return line(parseHexId(start), parseHexId(goal)).slice(1).map(h => hexId(h.col, h.row));
+}
+
+const isSea = (state: GameState, h: HexId): boolean => isWater(state.hexes[h]?.terrain);
+
+// Rulebook E-11, pp. 74-75. Columns are infantry on roads, mounted off road,
+// and mounted on roads. Mixed armies use the infantry column.
+const travel: Record<string, [number, number, number]> = {
+  coast: [2, 2, 1], plains: [2, 2, 1], hills: [3, 3, 1], forest: [3, 5, 2],
+  desert: [2, 2, 1], swamp: [3, 5, 2], mountains: [6, 12, 3],
+};
+
+function armyLandCost(state: GameState, army: Army, from: HexId, to: HexId, rules: RulesConfig): number | null {
+  const a = state.hexes[from], b = state.hexes[to];
+  if (!a || !b) return null;
+  const side = edgeBetween(a, b);
+  if (side === null) return null;
+  const f = edgeFeatures(a, side);
+  const road = f.includes('road');
+  const crossing = f.includes('bridge') || f.includes('ford');
+  if (f.includes('major_river') && !crossing) return null;
+  if (a.terrain === 'mountains' && b.terrain === 'mountains' && !road && !f.includes('ford')) return null;
+  if (b.terrain === 'mountains' && crossing && !road) return null;
+  const types = troopTypesPresent(army);
+  const mounted = types.length > 0 && types.every(t => rules.movement.cavalryTroopTypes.includes(t));
+  const row = travel[b.terrain];
+  let cost = rules.movement.armyCost[b.terrain];
+  if (cost == null) return null;
+  if (row && (road || mounted)) cost = row[mounted ? (road ? 2 : 1) : 0];
+  if (crossing) cost += mounted && !road && b.terrain === 'forest' ? 2 : 1;
+  else if (f.includes('river')) cost += mounted && road && (b.terrain === 'forest' || b.terrain === 'swamp') ? 3 : rules.movement.riverCrossingCost;
+  return army.food > 0 ? cost : Math.ceil(cost * 4 / 3);
+}
 
 /** Army step cost including sea movement for armies with enough transports. */
 export function armyStepCost(state: GameState, army: Army, from: HexId, to: HexId, rules: RulesConfig): number | null {
   const fromSea = isSea(state, from);
   const toSea = isSea(state, to);
-  if (!fromSea && !toSea) return landStepCost(state, from, to, rules.movement.armyCost, rules);
+  if (!fromSea && !toSea) return armyLandCost(state, army, from, to, rules);
   if (!state.hexes[to] || edgeBetween(parseHexId(from), parseHexId(to)) === null) return null;
   if (!isNavalCapable(army, rules)) return null;
-  if (fromSea && toSea) return rules.movement.navalPoints;
-  if (!fromSea && toSea) return canUseDocks(state, from, army.nationId, rules) ? rules.movement.navalPoints : null;
+  const sailing = rules.movement.navalPoints * (army.food > 0 ? 1 : 2);
+  if (fromSea && toSea) return sailing;
+  if (!fromSea && toSea) return canUseDocks(state, from, army.nationId, rules) ? sailing : null;
   // disembark
   const terrain = state.hexes[to]!.terrain;
   const landCost = rules.movement.armyCost[terrain];
   if (landCost === null || landCost === undefined) return null;
-  if (canUseDocks(state, to, army.nationId, rules)) return landCost;
-  if (rules.movement.coastLanding && terrain === 'coast') return landCost;
+  if (canUseDocks(state, to, army.nationId, rules)) return sailing;
+  if (rules.movement.coastLanding && terrain === 'coast') return sailing;
   return null;
 }
 
@@ -145,12 +205,12 @@ export function findRoute(state: GameState, start: HexId, goal: HexId, stepCost:
 
 /**
  * Movement points of an army for a route: navyPoints if it starts at sea or the
- * route enters sea, otherwise its land points; forced march adds forcedMarchPercent.
+ * route enters sea, otherwise its land points; forced land marches use forcedMarchPoints.
  */
 export function armyAllowance(state: GameState, army: Army, route: readonly HexId[], forced: boolean, rules: RulesConfig): number {
   const naval = isSea(state, army.hex) || route.some((h) => isSea(state, h));
   const base = naval ? rules.movement.navyPoints : armyLandPoints(army, rules);
-  return forced ? base * (1 + rules.movement.forcedMarchPercent / 100) : base;
+  return forced && !naval ? rules.movement.forcedMarchPoints : base;
 }
 
 export interface ArmyMoveRequest {
@@ -180,6 +240,7 @@ export function planArmyMove(state: GameState, army: Army, req: ArmyMoveRequest,
     return 'give a destination or a path';
   }
   const allowance = armyAllowance(state, army, route, req.forced, rules);
+  if (req.forced && (isSea(state, army.hex) || route.some(h => isSea(state, h)))) return 'Force March Army requires a land route.';
   const plan = planRoute(army.hex, route, cost, allowance);
   if (typeof plan === 'string') return plan;
   return { ...plan, allowance, route };

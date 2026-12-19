@@ -1,9 +1,9 @@
 /**
- * Deterministic generator for the shipped placeholder world (both scenarios).
+ * Deterministic generator for the test fixture world (both scenarios).
  *
  *   npx tsx scripts/generate-world.ts        (or: npm run generate-world)
  *
- * Writes data/scenarios/scenario-{a,b}/{scenario,map,characters,armies,names}.json.
+ * Writes tests/fixtures/scenarios/scenario-{a,b}/{scenario,map,characters,armies,names}.json.
  * The output is committed; the game never runs this script. Re-running it with
  * the same constants reproduces the files byte-for-byte. All names are neutral
  * placeholders ("Nation 01", "Town 2213"); the owner replaces them in names.json.
@@ -226,6 +226,7 @@ function generateTerrain(): Terrain[][] {
 
 const TERRAIN_CHAR: Record<Terrain, string> = {
   sea: '~',
+  coastalWaters: '=',
   coast: 'c',
   plains: '.',
   forest: 'f',
@@ -298,7 +299,7 @@ function generateRivers(grid: Terrain[][], edges: EdgeSet, rng: Rng): void {
       }
     }
   }
-  const penalty: Record<Terrain, number> = { sea: 99, coast: 0, plains: 0, forest: 0.3, hills: 1.5, mountains: 6, swamp: 0, desert: 0.5, wasteland: 0.5 };
+  const penalty: Record<Terrain, number> = { sea: 99, coastalWaters: 99, coast: 0, plains: 0, forest: 0.3, hills: 1.5, mountains: 6, swamp: 0, desert: 0.5, wasteland: 0.5 };
 
   // sources: hills next to mountains, spread apart
   const sources: Offset[] = [];
@@ -691,7 +692,7 @@ function buildScenario(spec: ScenarioSpec, grid: Terrain[][], baseEdges: EdgeSet
   // roads: capital MST + capital -> own towns
   const edges = new EdgeSet();
   for (const e of baseEdges.list()) for (const f of e.features) edges.add(parseHexId(e.hex), e.edge, f);
-  const roadCost: Record<Terrain, number | null> = { sea: null, coast: 1, plains: 1, forest: 2, hills: 2.5, mountains: 7, swamp: 4, desert: 2.5, wasteland: 2.5 };
+  const roadCost: Record<Terrain, number | null> = { sea: null, coastalWaters: null, coast: 1, plains: 1, forest: 2, hills: 2.5, mountains: 7, swamp: 4, desert: 2.5, wasteland: 2.5 };
   const buildRoad = (a: Offset, b: Offset): void => {
     const res = findPath(a, b, {
       bounds: { width: WIDTH, height: HEIGHT },
@@ -754,7 +755,7 @@ function buildScenario(spec: ScenarioSpec, grid: Terrain[][], baseEdges: EdgeSet
     victory: [
       { kind: 'eliminate_alliance', alliance: 'dark' },
       { kind: 'eliminate_alliance', alliance: 'free' },
-      { kind: 'victory_points', points: spec.id === 'scenario-a' ? 600 : 800 },
+      { kind: 'victory_points', points: spec.id === 'scenario-a' ? 1900 : 2000 },
       { kind: 'turn_limit', turn: 60 },
     ],
     nations,
@@ -802,7 +803,7 @@ function main(): void {
     buildGameState(bundle, CATALOGS, RULES, 'n01', 1);
     const warnings = missingNameWarnings(bundle, CATALOGS);
     if (warnings.length > 0) console.warn(`${spec.id}: ${warnings.length} name warnings`);
-    const dir = join(ROOT, 'data', 'scenarios', spec.id);
+    const dir = join(ROOT, 'tests', 'fixtures', 'scenarios', spec.id);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'scenario.json'), fmt(bundle.scenario as unknown as Record<string, unknown>));
     writeFileSync(join(dir, 'map.json'), fmt(bundle.map as unknown as Record<string, unknown>));

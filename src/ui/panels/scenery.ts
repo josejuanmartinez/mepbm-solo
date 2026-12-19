@@ -1,0 +1,438 @@
+import { calendar, climateAt } from '../../engine/calendar';
+import { isWater, TROOP_TYPES, type Army, type Character, type GameState, type Terrain } from '../../engine/types';
+import { armySide } from '../logic/nation';
+import { armySprite, characterSprite, drawSprite, idlePose, pcArchitecture, pcSprite, shipSprite, unitLook } from '../map/sprites';
+import { terrainArtFor } from '../map/theme';
+import type { KnownPc } from '../map/renderer';
+import { h } from './dom';
+import { box, landscape, surface } from './landscape';
+import './scenery.css';
+
+type Brush = CanvasRenderingContext2D;
+export type Painter = (ctx: Brush, seconds: number) => void;
+export const clamp = (x: number) => Math.min(1, Math.max(0, x));
+const gold = '#ffdb76', ink = '#231828';
+const walk = ['left','pass','right','rest'] as const;
+
+// Keep each scene on its own clock and stop when its panel is removed.
+export function panorama(label: string, draw: Painter, still = 2.8) {
+  const ctx = surface(), canvas = ctx.canvas;
+  canvas.className = 'story-canvas';
+  canvas.setAttribute('role','img');
+  canvas.setAttribute('aria-label',label);
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let last = 0, elapsed = 0, playing = true;
+  function paint(t: number) {
+    ctx.save();
+    draw(ctx,t);
+    ctx.restore();
+  }
+  function tick(now: number) {
+    if (!canvas.isConnected) return;
+    if (motion.matches) { paint(still); return; }
+    if (now-last >= 50) {
+      if (playing && !document.hidden && canvas.getClientRects().length) {
+        elapsed += Math.min(100,now-last);
+        paint(elapsed/1000);
+      }
+      last = now;
+    }
+    requestAnimationFrame(tick);
+  }
+  paint(motion.matches ? still : 0);
+  requestAnimationFrame(tick);
+  const controlled = Object.assign(canvas, {
+    pauseStory: (value: boolean) => { playing = !value; },
+    replayStory: () => { elapsed = 0; playing = true; paint(motion.matches ? still : 0); },
+  });
+  return { canvas: controlled };
+}
+
+export function setting(state: GameState, hex?: string, fallback: Terrain = 'plains') {
+  const tile = hex ? state.hexes[hex] : undefined;
+  return landscape(tile ? terrainArtFor(state.scenarioId,tile) : fallback, hex ?? 'court');
+}
+
+export function actor(ctx: Brush, state: GameState, id: string, x: number, y: number, t: number,
+  opts: { person?: Character | undefined; walk?: boolean; left?: boolean; size?: number; banner?: boolean; hood?: boolean } = {}) {
+  const color = state.nations[id]?.color ?? '#956139';
+  const look = opts.hood ? 'shade' : unitLook(id,state.scenarioId,opts.person);
+  const pose = opts.walk ? walk[Math.floor(t*8)%4]! : idlePose(Math.floor(t*5),opts.person?.id ?? String(y));
+  const sprite = opts.banner ? armySprite(color,armySide(state,id),look,pose) : characterSprite(color,look,pose);
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  if (opts.left) ctx.scale(-1,1);
+  drawSprite(ctx,sprite,0,0,opts.size ?? 69);
+  ctx.restore();
+}
+
+export function sparks(ctx: Brush, x:number, y:number, t:number, color = gold, range = 28) {
+  for (let i=0;i<13;i++) {
+    const age = (t*1.35+i*.389)%1;
+    const dx = x+Math.sin(i*17+t)*range*age;
+    const dy = y+Math.cos(i*17+t)*range*age-age*13;
+    box(ctx,color,dx-2,dy,5,1);
+    box(ctx,color,dx,dy-2,1,5);
+    box(ctx,'#fffada',dx,dy,1,1);
+  }
+}
+
+function smoke(ctx: Brush,x:number,y:number,t:number) {
+  ctx.save();
+  for(let i=0;i<9;i++) {
+    const f = (t*.35+i/9)%1;
+    ctx.globalAlpha = .65*(1-f);
+    box(ctx,'#efe6cb',x+f*21+Math.sin(7*f)*3,y-f*35,3+6*f,3+6*f);
+  }
+  ctx.restore();
+}
+
+export function flame(ctx: Brush,x:number,y:number,t:number,scale=1) {
+  for(let j=0;j<7;j++) {
+    const height = scale*(3+Math.sin(t*13+j*3)*2+6-Math.abs(j-3)*2);
+    box(ctx,'#f05a20',x+(j-3)*scale,y-height,scale,height);
+    box(ctx,'#ffcb46',x+(j-3)*scale,y-height*.56,scale,height*.56);
+  }
+}
+
+export function standard(ctx: Brush,x:number,y:number,t:number,color:string) {
+  box(ctx,ink,x-1,y-40,4,42);
+  box(ctx,gold,x,y-42,2,43);
+  for(let i=0;i<29;i++) {
+    const top = y-40+Math.sin(i*.22-t*4)*2;
+    const h = 16-Math.max(0,i-20);
+    box(ctx,ink,x+2+i,top,1,h+2);
+    box(ctx,color,x+2+i,top+1,1,h);
+    box(ctx,gold,x+2+i,top+2,1,1);
+  }
+}
+
+// A long tail, jointed wings and a fire-lit jaw, also used over known dragon sites.
+export function dragon(ctx: Brush,x:number,y:number,t:number,scale=1) {
+  ctx.save();
+  ctx.translate(Math.round(x),Math.round(y));
+  ctx.scale(scale,scale);
+  const flap = Math.sin(t*4);
+  for(let i=0;i<52;i++) box(ctx,'#511b27',i,-10+i*.18+Math.sin(i*.13+t*3)*3,2,Math.max(1,10-i*.2));
+  for (const dir of [-1,1]) {
+    for(let i=0;i<34;i++) {
+      const top = -14-Math.sin(i*.063)*24+flap*i*.44;
+      const bottom = -7-i*.3+Math.sin(i*.49)*4+flap*i*.32;
+      box(ctx,'#36172a',dir*i,top,2,bottom-top);
+      if (i%10>1) box(ctx,dir>0?'#ab3136':'#702335',dir*i,top+2,1,bottom-top-4);
+    }
+  }
+  for(let i=-19;i<=19;i++) {
+    const h=Math.round(Math.sqrt(361-i*i)*.56);
+    box(ctx,'#391324',i,-9-h,1,2*h+1);
+    box(ctx,'#a3312c',i,-8-h,1,Math.max(1,2*h-3));
+    if(i%4===0) box(ctx,'#591928',i,-11-h,2,4);
+    if(h>4) box(ctx,'#f29643',i,-11+h,1,2);
+  }
+  for(let i=0;i<18;i++) {
+    const x=-14-i+Math.sin(i*.22)*3;
+    box(ctx,'#52142a',x-5,-9-i,12,2);
+    box(ctx,'#bb392a',x-4,-9-i,8,2);
+    box(ctx,'#f19953',x-4,-9-i,2,1);
+  }
+  for(let i=0;i<9;i++) {
+    box(ctx,'#ffb457',-27+i,-28-i*.65,2,2);
+    box(ctx,'#57182b',-38+i,-26,2,9);
+  }
+  box(ctx,'#9b2729',-39,-25,15,7);
+  box(ctx,'#641b29',-44,-22,13,6);
+  box(ctx,'#ffc347',-35,-25,5,2);
+  box(ctx,'#22101b',-34,-25,1,2);
+  box(ctx,'#180b18',-42,-21,2,1);
+  box(ctx,'#f9dfa2',-41,-16,2,3);
+  for(const dx of [-13,6]) {
+    box(ctx,'#401627',dx,-5,6,9);
+    box(ctx,'#501728',dx-4,2,9,3);
+    box(ctx,'#ffd77c',dx-5,4,3,1);
+  }
+  if (t%4>2.9) {
+    for(let i=0;i<30;i++) {
+      const y=-15+Math.sin(t*24+i*.23)*2+i*.34;
+      box(ctx,'#fe6a20',-42-i,y,2,2+i*.16);
+      box(ctx,'#ffe16a',-42-i,y+1,1,2);
+    }
+  }
+  ctx.restore();
+}
+
+export function seasonalAir(ctx: Brush,season:string,t:number) {
+  if (season==='Summer') {
+    ctx.save();
+    ctx.globalAlpha=.08+.035*Math.sin(t);
+    box(ctx,'#ffbf35',0,0,560,158);
+    ctx.restore();
+    for(let j=0;j<5;j++) {
+      const x=(t*24+j*16)%620-30, y=27+Math.sin(j)*8;
+      box(ctx,ink,x,y,3,1);
+      box(ctx,ink,x+3,y+Math.sin(t*5+j)*2,3,1);
+    }
+    return;
+  }
+  const winter=season==='Winter', spring=season==='Spring';
+  for(let i=0;i<(winter?86:34);i++) {
+    const x=(i*127+14*t+8*Math.sin(i+3*t))%560;
+    const y=(i*53+t*(winter?25:16))%158;
+    box(ctx,winter?'#f8feff':spring?'#ffced2':i%2?'#e96e2a':'#ffb235',x,y,i%3+1,2);
+  }
+}
+
+export function settlementScene(state:GameState, pc:KnownPc, hex:string) {
+  const base=setting(state,hex);
+  const owner=pc.ownerKnown ? pc.nationId : null;
+  const color=state.nations[owner ?? '']?.color ?? '#92773b';
+  const style=pcArchitecture(state.scenarioId,owner);
+  const site=pcSprite(pc.size,pc.fortification,color,pc.capital,80,style);
+  const building=owner===state.playerNationId && state.pendingOrders.some(o =>
+    ['improve_pc','fortify_pc','build_ships'].includes(o.code) && state.characters[o.characterId]?.hex===hex);
+  const season=calendar(state).season;
+  const rank=['camp','village','town','major_town','city'].indexOf(pc.size);
+  const snow=season==='Winter' && ['Polar','Severe','Cold','Cool'].includes(climateAt(state,state.hexes[hex]!).name);
+  return panorama(pc.name+' settlement', (ctx,t)=>{
+    ctx.drawImage(base,0,0);
+    if (snow) box(ctx,'#d7e1df',0,92,560,66);
+    if (pc.docks) {
+      box(ctx,'#377d97',0,83,166,75);
+      for(let j=0;j<25;j++) box(ctx,'#a4e7e1',(j*37+t*12)%156,86+j*13%70,9,1);
+      drawSprite(ctx,shipSprite(color,false,true,Math.floor(t*5)%4),75+Math.sin(t*.6)*48,117,65);
+      box(ctx,'#77462a',114,125,62,7);
+    }
+    for(let i=0;i<rank;i++) {
+      const x=i%2 ? (pc.docks ? 213 : 168)-i*9 : 385+i*33;
+      drawSprite(ctx,pcSprite('camp','none',color,false,40,style),x,82+(i%2)*8,43);
+    }
+    drawSprite(ctx,site,278,75,79);
+    smoke(ctx,268,67-rank*9,t);
+    standard(ctx,366,97,t,color);
+    if (building) {
+      for(let i=0;i<4;i++) box(ctx,'#5e3a22',404+i*16,50,3,65);
+      for(let i=0;i<4;i++) box(ctx,'#d29d58',400,53+i*17,60,3);
+      if(t%1<.35) sparks(ctx,430,77,t,gold,10);
+    }
+    for(let i=0;i<=rank+2;i++) {
+      const wave=Math.sin(t*(.37+i*.035)+i*4.2);
+      actor(ctx,state,owner ?? '',287+wave*(pc.docks?97:185),122+i%3*12,t+i,{size:31+i%3*6,left:Math.cos(t*(.37+i*.035)+i*4.2)<0,walk:true});
+    }
+    if (pc.fortification!=='none') for(const x of [198,358]) {
+      actor(ctx,state,owner ?? '',x,127,t,{size:44,left:x>300});
+      flame(ctx,x+13,113,t);
+    }
+    if (season!=='Winter'||snow) seasonalAir(ctx,season,t);
+  }).canvas;
+}
+
+function tent(ctx:Brush,x:number,y:number,color:string) {
+  for(let i=0;i<30;i++) {
+    box(ctx,ink,x-i,y-30+i,2*i+1,1);
+    box(ctx,'#d9b677',x-i+2,y-30+i,Math.max(1,i-2),1);
+    box(ctx,color,x,y-30+i,Math.max(1,i-1),1);
+    if(i>11) box(ctx,ink,x-(i-11)*.4,y-30+i,(i-11)*.8,1);
+  }
+}
+
+function mount(ctx:Brush,x:number,y:number,t:number) {
+  const coat='#863c22';
+  for (const d of [-14,-8,8,14]) box(ctx,'#452126',x+d,y-15,4,15);
+  box(ctx,coat,x-18,y-25,37,15);
+  box(ctx,'#352025',x-6,y-26,15,12);
+  box(ctx,coat,x+12,y-33,9,18);
+  const nod=Math.round(Math.sin(t*3)*3);
+  box(ctx,coat,x+15,y-37+nod,17,11);
+  box(ctx,ink,x+20,y-35+nod,2,2);
+  box(ctx,ink,x+11,y-36,4,13);
+}
+
+export function campScene(state:GameState,a:Army) {
+  const base=setting(state,a.hex), color=state.nations[a.nationId]!.color;
+  const troops=TROOP_TYPES.filter(k=>a.troops[k]?.count);
+  const total=troops.reduce((s,k)=>s+a.troops[k]!.count,0);
+  const campSize=Math.min(8,Math.ceil(Math.sqrt(total)/7));
+  const crew=Object.values(state.characters).filter(c=>c.armyId===a.id && c.status!=='dead');
+  const sea=isWater(state.hexes[a.hex]?.terrain);
+  const tired=a.food<=0 || a.morale<35;
+  const scene=panorama(a.name+' encampment',(ctx,t)=>{
+    ctx.drawImage(base,0,0);
+    for(let i=0;i<campSize;i++) {
+      const x=52+i*64;
+      if(sea) drawSprite(ctx,shipSprite(color,!!a.navy?.warships,true,Math.floor(t*4+i)%4),x,89,55);
+      else tent(ctx,x,88+i%2*4,color);
+    }
+    if (sea) box(ctx,'#754124',0,117,560,41);
+    if(a.dragon) dragon(ctx,400+Math.sin(t*.6)*100,43+Math.cos(t*2)*6,t,.86);
+    if(!sea && (a.troops.heavyCav?.count || a.troops.lightCav?.count)) mount(ctx,465,109,t);
+    if(!sea) { smoke(ctx,278,120,t); flame(ctx,280,132,t,2); }
+    standard(ctx,305,102,t,color);
+    troops.forEach((type,i)=>{
+      const x=35+i*84, y=115;
+      if(tired && i%2===0) {
+        actor(ctx,state,a.nationId,x,y,t+i,{size:35});
+        box(ctx,'#775638',x-11,y-6,23,7);
+        return;
+      }
+      actor(ctx,state,a.nationId,x,y,t+i,{size:43});
+      if(type==='archers') {
+        box(ctx,ink,x+12,91,2,19);
+        box(ctx,gold,x+14+(t*80)%46,99,9,1);
+        box(ctx,'#ecdfba',x+62,92,11,16);
+        box(ctx,'#ad3223',x+65,97,5,6);
+      } else {
+        ctx.save();ctx.translate(x+8,y-14);ctx.rotate(.8+.8*Math.sin(t*5+i));
+        box(ctx,'#e1e3df',0,-20,3,19);box(ctx,gold,-3,-3,9,2);ctx.restore();
+      }
+    });
+    crew.forEach((c,i)=>{
+      const lead=c.id===a.commanderId;
+      const x=lead?245:40+(i*91)%475+12*Math.sin(t+i);
+      actor(ctx,state,c.nationId,x,146,t+i,{person:c,banner:lead,walk:!lead&&c.health>=60&&!tired,size:lead?64:49});
+      if(c.health<60) {box(ctx,'#fff1da',x-6,124,13,5);box(ctx,'#c73627',x-1,123,3,7);}
+    });
+    if(tired) {ctx.globalAlpha=.27;box(ctx,'#2d2047',0,0,560,158);}
+  });
+  return h('div','living-inspection',scene.canvas,
+    h('p','',total.toLocaleString()+' troops · Morale '+a.morale+' · '+a.food+' food'+(tired?' · Resting in camp':'')),
+    h('div','scene-roster',...crew.map(c=>h('span','',c.name+(c.id===a.commanderId?' · Commander':'')+' · '+c.health+' HP'))));
+}
+
+export function chest(ctx:Brush,x:number,y:number,open:boolean) {
+  box(ctx,ink,x-16,y-18,32,19);
+  box(ctx,'#9b532b',x-14,y-16,28,15);
+  for (const i of [-11,8]) box(ctx,gold,x+i,y-16,3,16);
+  box(ctx,ink,x-15,y-11,30,2);
+  box(ctx,gold,x-3,y-13,6,6);
+  if(open) {
+    box(ctx,'#542a1e',x-16,y-28,32,12);
+    box(ctx,gold,x-16,y-18,32,6);
+    box(ctx,'#fff6b8',x-8,y-20,13,3);
+  }
+}
+
+export function hall(state:GameState,nation:string,prison=false) {
+  const style=pcArchitecture(state.scenarioId,nation);
+  const elven=style==='elven'||style==='woodland', dark=style==='mordor'||style==='isengard';
+  const dwarven=style==='dwarven', timber=style==='woodmen'||style==='rohan';
+  const cloth=state.nations[nation]?.color ?? '#893232';
+  const wall=prison?'#333546':dark?'#4b2940':elven?'#265458':dwarven?'#414459':timber?'#714328':'#775457';
+  const ctx=surface();
+  box(ctx,wall,0,0,560,158);
+  for(let j=0;j<10;j++) for(let i=0;i<15;i++) {
+    const x=i*41-j%2*20, y=j*12;
+    box(ctx,'#100d2738',x,y,40,11);
+    box(ctx,'#ffffff11',x,y,40,1);
+  }
+  for(const x of [38,139,260,381,482]) {
+    box(ctx,ink,x,6,40,87);
+    for(let i=0;i<20;i++) box(ctx,ink,x+i,6-i*.65,40-2*i,2);
+    if(!prison) {
+      box(ctx,cloth,x+6,0,28,66);
+      for(let j=0;j<14;j++) box(ctx,cloth,x+6+j,66+j,28-2*j,1);
+      box(ctx,gold,x+8,0,1,63);
+      box(ctx,gold,x+31,0,1,63);
+      for(let j=-10;j<=10;j++) box(ctx,gold,x+10+Math.abs(j),31+j,21-2*Math.abs(j),1);
+      box(ctx,wall,x+17,25,7,13);
+    } else for(let j=0;j<5;j++) box(ctx,'#697078',x+j*9,0,3,94);
+  }
+  for(let x=0;x<560;x+=110) {
+    box(ctx,ink,x,0,24,107);
+    box(ctx,wall,x+3,0,17,103);
+    box(ctx,'#ffffff40',x+5,0,3,100);
+    for(const y of [5,86,96]) box(ctx,prison?'#595767':gold,x-3,y,30,4);
+    if(elven) for(let j=0;j<24;j++) box(ctx,'#95c977',x+10+9*Math.sin(j),j*4,5,3);
+    if(dark) for(const d of [-1,1]) for(let j=0;j<25;j++) box(ctx,ink,x+12+d*j,j*2,4,8);
+    if(dwarven) for(let j=0;j<6;j++) box(ctx,gold,x+10,17+j*10,5,5);
+  }
+  for(let j=0;j<6;j++) {
+    box(ctx,ink,0,104+j*9,560,10);
+    box(ctx,wall,0,105+j*9,560,8);
+    if(!prison) box(ctx,cloth,100-j*13,104+j*9,360+j*26,9);
+  }
+  if(!prison) {
+    box(ctx,ink,344,37,59,76);
+    box(ctx,gold,348,41,51,69);
+    box(ctx,'#711f35',352,45,43,60);
+    for(let j=0;j<3;j++) box(ctx,'#c39659',334-j*11,106+j*5,80+j*22,5);
+  }
+  return ctx.canvas;
+}
+
+export function courtScene(state:GameState,nation:string,guest?:string,accepted?:boolean) {
+  const backdrop=hall(state,nation), n=state.nations[nation]!;
+  const own=nation===state.playerNationId;
+  const hosts=own?Object.values(state.armies).filter(a=>a.nationId===nation).length:0;
+  return panorama(n.name+' court',(ctx,t)=>{
+    ctx.drawImage(backdrop,0,0);
+    for(const x of [120,448]) flame(ctx,x,68,t,2);
+    actor(ctx,state,nation,374,105,t,{left:true,size:85});
+    if (guest) {
+      const progress=clamp(t/2);
+      const x=accepted===undefined ? 181+Math.sin(t)*6 : accepted ? 135+191*progress : 225-176*progress;
+      actor(ctx,state,guest,x,132,t,{banner:true,size:79,walk:accepted!==undefined && progress<1,left:accepted===false});
+      if(accepted!==false) chest(ctx,264,135,accepted===true && progress>.72);
+      if(accepted && progress===1) {
+        box(ctx,'#edc39a',340,86,20,5);
+        sparks(ctx,350,83,t,gold,12);
+      }
+    } else if(own) {
+      for(let j=0;j<Math.min(5,Math.floor(n.gold/2000));j++) chest(ctx,56+j*35,137,j===0);
+      for(let j=0;j<Math.min(5,hosts);j++) actor(ctx,state,nation,495-j*29,145,t+j,{size:56,left:true});
+      for(let j=0;j<Math.min(10,Math.floor(n.victoryPoints/100));j++) box(ctx,gold,350+j*5,36,3,4);
+      if(n.victoryPoints>0) sparks(ctx,373,44,t);
+    }
+  }).canvas;
+}
+
+export function characterScene(state:GameState,c:Character) {
+  const role=c.status==='captive'?'prison':c.champion?'champion':
+    (['command','mage','agent','emissary'] as const).reduce((a,b)=>c.ranks[a]>=c.ranks[b]?a:b);
+  const indoor=role==='prison'||role==='mage'||role==='emissary'||role==='agent';
+  const base=indoor?hall(state,c.nationId,role==='prison'||role==='agent'):setting(state,c.hex);
+  return panorama(c.name+' · '+role,(ctx,t)=>{
+    ctx.drawImage(base,0,0);
+    if(indoor) for(const x of [120,448]) flame(ctx,x,68,t,2);
+    if(role==='command') for(let i=0;i<7;i++) {
+      tent(ctx,50+76*i,96,state.nations[c.nationId]!.color);
+      actor(ctx,state,c.nationId,50+76*i,116,t+i,{size:44});
+    }
+    if(role==='agent') {
+      box(ctx,'#10173b77',0,0,560,158);
+      for(let y=-13;y<=13;y++) {
+        const w=Math.sqrt(169-y*y);
+        box(ctx,'#fff9c1',378-w,26+y,w*2,1);
+      }
+    }
+    const sneaking=role==='agent', training=role==='champion';
+    const x=role==='prison'?265:sneaking?270+116*Math.sin(t*.7):245;
+    actor(ctx,state,c.nationId,x,139,t,{person:c,size:role==='command'?100:125,banner:role==='command',walk:sneaking||training,left:sneaking&&Math.cos(t*.7)<0});
+    if(role==='mage') {
+      // The bookcase sits in front of the throne, turning the hall into a study.
+      box(ctx,ink,323,17,99,89);
+      for(let shelf=0;shelf<4;shelf++) {
+        const y=36+shelf*21;
+        box(ctx,'#905426',324,y,97,3);
+        for(let i=0;i<14;i++) {
+          const height=11+(i*17+shelf*5)%8;
+          box(ctx,['#ac4e3b','#536e80','#34725c','#83526a'][(shelf+i)%4]!,327+i*6,y-height,5,height);
+          box(ctx,gold,327+i*6,y-5,5,1);
+        }
+      }
+      box(ctx,ink,280,112,92,27);
+      for(let i=0;i<26;i++) for(const d of [-1,1]) box(ctx,'#ffeebb',326+i*d,97-i*.23,2,17);
+      sparks(ctx,326,77,t,'#74f6ff',44);
+    }
+    if(role==='emissary') actor(ctx,state,c.nationId,373,105,t,{left:true,size:79});
+    if(role==='prison') actor(ctx,state,'',376+Math.sin(t)*32,139,t,{size:79,walk:true,left:Math.cos(t)<0});
+    if(role==='prison') for(let i=0;i<6;i++) box(ctx,'#121423',208+i*22,17,5,133);
+    if(training) {
+      box(ctx,'#69401d',337,69,11,69);box(ctx,'#a97b40',313,81,57,12);
+      ctx.save();ctx.translate(267,99);ctx.rotate(1.05+Math.sin(t*5)*.8);
+      box(ctx,'#fffde6',0,-73,6,73);box(ctx,gold,-10,-6,26,6);ctx.restore();
+      if(Math.sin(t*5)>.65) sparks(ctx,334,92,t);
+    }
+    if(c.artifacts.length && role!=='prison') {
+      chest(ctx,457,142,true); sparks(ctx,457,108,t,gold,16);
+    }
+  }).canvas;
+}

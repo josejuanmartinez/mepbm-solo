@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CATALOGS,
   getScenarioBundle,
-  listScenarios,
   newGame,
-  playableNations,
   ScenarioDataError,
   scenarioNameWarnings,
   validateScenario,
-} from '../src/engine/data';
+} from './helpers/fixtureData';
 import { hexLabel, neighborOffset, oppositeEdge } from '../src/engine/hex';
 import { characterLimitForTurn, ordersAllowed, RULES } from '../src/engine/rules';
 import type { HexEdge, ScenarioBundle } from '../src/engine/types';
@@ -19,22 +17,6 @@ const clone = (b: ScenarioBundle): ScenarioBundle => JSON.parse(JSON.stringify(b
 const problemsOf = (b: ScenarioBundle): string[] => validateScenarioBundle(b, CATALOGS, RULES);
 
 describe('scenario registry', () => {
-  it('lists both scenarios with 25 playable nations each (10 free, 10 dark, 5 neutral)', () => {
-    // Locally imported scenarios (e.g. data/scenarios/joverseer-*) are auto-registered after the shipped ones.
-    const list = listScenarios().filter((s) => IDS.includes(s.id));
-    expect(list.map((s) => s.id)).toEqual(IDS);
-    expect(listScenarios().slice(0, 2).map((s) => s.id)).toEqual(IDS);
-    expect(list.map((s) => s.name)).toEqual(['Scenario A', 'Scenario B']);
-    for (const s of list) {
-      expect(s.nations).toHaveLength(25);
-      expect(s.nations.map((n) => n.id)).toEqual(Array.from({ length: 25 }, (_, i) => `n${String(i + 1).padStart(2, '0')}`));
-      s.nations.forEach((n, i) => expect(n.alliance).toBe(i < 10 ? 'free' : i < 20 ? 'dark' : 'neutral'));
-      expect(playableNations(s.id)).toHaveLength(25);
-      expect(s.width).toBe(44);
-      expect(s.height).toBe(39);
-    }
-  });
-
   it('throws on unknown scenario / nation', () => {
     expect(() => newGame('nope', 'n01', 1)).toThrow(ScenarioDataError);
     expect(() => newGame('scenario-a', 'n99', 1)).toThrow(/n99/);
@@ -211,15 +193,18 @@ describe('validation catches injected errors', () => {
   it('catalogs demonstrate every effect type', async () => {
     const { EFFECT_TYPES } = await import('../src/engine/types');
     const used = new Set([...CATALOGS.spells.spells, ...CATALOGS.artifacts.artifacts].flatMap((x) => x.effects.map((e) => e.type)));
-    expect([...EFFECT_TYPES].filter((t) => !used.has(t))).toEqual([]);
+    // spellAccess / scrying come from imported artifact power texts (arcana.normalizeArtifactEffects);
+    // revealHidden / loyaltyChange / moraleChange stay available to modded catalogs.
+    const engineOnly = new Set(['spellAccess', 'scrying', 'revealHidden', 'loyaltyChange', 'moraleChange']);
+    expect([...EFFECT_TYPES].filter((t) => !used.has(t) && !engineOnly.has(t))).toEqual([]);
   });
 
   it('spell defaults are filled from rules.setup', () => {
     const s = newGame('scenario-a', 'n01', 1);
-    expect(s.spells.s05!.successBase).toBe(60);
-    expect(s.spells.s05!.learnable).toBe(true);
-    expect(s.spells.s05!.cost).toEqual({ gold: 0, health: 0 });
-    expect(s.spells.s07!.learnable).toBe(false);
+    expect(s.spells.js420!.successBase).toBe(RULES.setup.spellSuccessBase);
+    expect(s.spells.js420!.learnable).toBe(true);
+    expect(s.spells.js420!.cost).toEqual({ gold: 0, health: 0 });
+    expect(s.spells.js502!.lost).toBe(true);
   });
 
   it('missing names only warn, and fall back to ids', () => {

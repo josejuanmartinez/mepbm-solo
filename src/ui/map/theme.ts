@@ -1,22 +1,67 @@
 /** Map colours and display labels (UI only). */
-import type { Fortification, PcSize, Terrain } from '../../engine/types';
+import type { Fortification, Hex, PcSize, Terrain } from '../../engine/types';
+
+/** Both imported maps encode Mordor's volcanic plain (3323 to 3726) as desert.
+ * Choose its art independently of movement rules and terrain labels. */
+export function terrainArtFor(scenario: string, hex: Pick<Hex, 'col' | 'row' | 'terrain'>): Terrain {
+  if (hex.terrain === 'desert' && (scenario === '1650' || scenario === '2950')
+      && hex.col >= 32 && hex.col <= 36 && hex.row >= 22 && hex.row <= 25) return 'wasteland';
+  return hex.terrain;
+}
+
+/** Geographic accents are purely visual and independent of intel and ownership.
+ * Map files use zero-based offsets. Use the displayed coordinates here. */
+export function terrainStyle(scenario: string, hex: Pick<Hex, 'col' | 'row' | 'terrain'>) {
+  if (scenario !== '1650' && scenario !== '2950') return 'plain';
+  const x = hex.col + 1, y = hex.row + 1;
+  switch (hex.terrain) {
+    case 'forest':
+      if (x >= 23 && x <= 25 && y >= 13 && y <= 14) return 'lorien';
+      if (x >= 22 && x <= 24 && y >= 16 && y <= 18) return 'fangorn';
+      if (x >= 25 && x <= 31 && y >= 6 && y <= 15) return 'mirkwood';
+      break;
+    case 'plains':
+      if (x >= 21 && x <= 27 && y >= 18 && y <= 21) return 'rohan';
+      if (x >= 10 && x <= 13 && y >= 8 && y <= 11) return 'shire';
+      break;
+    case 'mountains':
+      if (x === 31 && y === 7) return 'lonePeak';
+      if (x >= 31 && x <= 42 && y >= 21 && y <= 27) return 'ash';
+      break;
+    case 'desert':
+      if (x === 34 && y === 24) return 'volcano';
+      break;
+    case 'swamp':
+      if (x >= 28 && x <= 29 && y >= 20 && y <= 22) return 'marshes';
+      break;
+  }
+  return 'plain';
+}
+export type TerrainStyle = ReturnType<typeof terrainStyle>;
+
+export const REGION_COLORS: Partial<Record<TerrainStyle, string>> = {
+  lorien: '#e5b533', fangorn: '#37522b', mirkwood: '#234b42', rohan: '#c4ae53',
+  shire: '#89b453', lonePeak: '#d3e2e8', ash: '#51474d', volcano: '#ff7223', marshes: '#365759',
+};
 
 /** Flat terrain colours (minimap, legend swatches); the map itself uses the pixel tiles in sprites.ts. */
 export const TERRAIN_COLORS: Record<Terrain, string> = {
   sea: '#36616d',
-  coast: '#558889',
+  coastalWaters: '#558889',
+  coast: '#d2bc7d',
   plains: '#adb069',
   forest: '#4a6a33',
   hills: '#ae9765',
   mountains: '#8f8475',
   swamp: '#67734e',
-  desert: '#ddc68c',
-  wasteland: '#887761',
+  desert: '#e8a45e',
+  wasteland: '#733b2c',
 };
 
 export const TERRAIN_LABELS: Record<Terrain, string> = {
-  sea: 'Sea',
-  coast: 'Coastal waters',
+  sea: 'Open seas',
+  coastalWaters: 'Coastal waters',
+  coast: 'Shore',
   plains: 'Plains',
   forest: 'Forest',
   hills: 'Hills',
@@ -53,7 +98,7 @@ export const PC_RADIUS: Record<PcSize, number> = {
 };
 
 export const COLORS = {
-  grid: 'rgba(48,30,14,0.28)',
+  grid: 'rgba(40,25,11,0.48)',
   ink: '#2a1a0c',
   river: '#4d8fae',
   riverCasing: 'rgba(36,26,14,0.85)',
@@ -63,7 +108,7 @@ export const COLORS = {
   shoreSand: 'rgba(228,208,152,0.95)',
   shoreInk: 'rgba(48,32,16,0.8)',
   ripple: 'rgba(222,236,226,0.55)',
-  fog: 'rgba(214,194,150,0.7)',
+  fog: 'rgba(65,49,29,0.4)',
   hover: 'rgba(255,246,214,0.95)',
   selected: '#f4c542',
   highlight: 'rgba(244,197,66,0.95)',
@@ -75,6 +120,8 @@ export const COLORS = {
 
 /** Canvas font stacks (fonts bundled via @fontsource, see main.ts). */
 export const MAP_FONTS = {
-  label: "'Pixelify Sans', ui-monospace, monospace",
-  name: "'MedievalSharp', Georgia, serif",
+  label: "'Clear Digits', 'Pixelify Sans', ui-monospace, monospace",
+  /** Digits stay unambiguous in a plain sans (the pixel face blurs 1/2/5/7 at map sizes). */
+  number: "Verdana, Tahoma, 'Segoe UI', sans-serif",
+  name: "'Clear Digits', 'MedievalSharp', Georgia, serif",
 };

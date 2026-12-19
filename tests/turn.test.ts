@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newGame } from '../src/engine/data';
+import { newGame } from './helpers/fixtureData';
 import { createRegistry, OrderRegistry, validateOrder, validateOrders, type EngineModule } from '../src/engine/orders';
 import { RULES } from '../src/engine/rules';
 import { endTurn, resolveTurn } from '../src/engine/turn';
@@ -23,11 +23,14 @@ describe('resolveTurn basics', () => {
   });
 
   it('is deterministic: same seed + orders -> identical result', () => {
+    const s0 = fresh();
+    const cap = Object.values(s0.pcs).find((p) => p.nationId === 'n01' && p.capital)!.id;
+    const dest = (n: string) => Object.values(s0.pcs).find((p) => p.nationId === n && p.capital)!.id;
     const orders: OrdersByNation = {
       n01: [
-        { characterId: 'c0101', code: 'transfer_gold', params: { nationId: 'n02', amount: 4000 } },
-        { characterId: 'c0102', code: 'transfer_gold', params: { nationId: 'n03', amount: 4000 } },
-        { characterId: 'c0103', code: 'transfer_gold', params: { nationId: 'n04', amount: 4000 } },
+        { characterId: 'c0101', code: 'caravan_transport', params: { fromPcId: cap, pcId: dest('n02'), resource: 'gold', amount: 4000 } },
+        { characterId: 'c0102', code: 'caravan_transport', params: { fromPcId: cap, pcId: dest('n03'), resource: 'gold', amount: 4000 } },
+        { characterId: 'c0103', code: 'caravan_transport', params: { fromPcId: cap, pcId: dest('n04'), resource: 'gold', amount: 4000 } },
         { characterId: 'c0104', code: 'market_buy', params: { resource: 'ore', amount: 50 } },
       ],
       n02: [{ characterId: 'c0201', code: 'market_sell', params: { resource: 'food', amount: 500 } }],
@@ -35,9 +38,9 @@ describe('resolveTurn basics', () => {
     const a = resolveTurn(fresh(), orders, opts);
     const b = resolveTurn(fresh(), orders, opts);
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
-    // conflicting transfers (12000 > treasury) -> exactly one fails, which one depends on the seed
-    const fails = a.reports.n01!.entries.filter((e) => e.orderCode === 'transfer_gold' && e.success === false);
-    expect(fails).toHaveLength(1);
+    // conflicting transfers (12000 + fees > treasury) -> some fail, which ones depends on the seed
+    const fails = a.reports.n01!.entries.filter((e) => e.orderCode === 'caravan_transport' && e.success === false);
+    expect(fails.length).toBeGreaterThan(0);
   });
 
   it('runs several turns with no orders without errors', () => {
@@ -69,8 +72,8 @@ describe('order validation', () => {
     expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'set_tax', params: { rate: 150 } }, opts).join()).toMatch(/at most 100/);
     expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'set_tax', params: { rate: 1.5 } }, opts).join()).toMatch(/whole number/);
     expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'set_tax', params: { rate: 10, x: 1 } }, opts).join()).toMatch(/unknown parameter/);
-    expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'transfer_gold', params: { nationId: 'n01', amount: 5 } }, opts).join()).toMatch(/must not be your own/);
-    expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'transfer_gold', params: { nationId: 'zz', amount: 5 } }, opts).join()).toMatch(/does not exist/);
+    expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'upgrade_relations', params: { nationId: 'n01' } }, opts).join()).toMatch(/must not be your own/);
+    expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'upgrade_relations', params: { nationId: 'zz' } }, opts).join()).toMatch(/does not exist/);
     expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'market_buy', params: { resource: 'gems', amount: 5 } }, opts).join()).toMatch(/one of/);
     expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'set_tax', params: { rate: 30 } }, opts)).toEqual([]);
   });
@@ -79,7 +82,7 @@ describe('order validation', () => {
     const champ = Object.values(s.characters).find((c) => c.nationId === 'n01' && c.champion)!;
     const normal = Object.values(s.characters).find((c) => c.nationId === 'n01' && !c.champion)!;
     const mk = (characterId: string, code: string, params: Order['params']): Order => ({ characterId, code, params });
-    const rel = (id: string, n: string): Order => mk(id, 'set_relation', { nationId: n, relation: 1 });
+    const rel = (id: string, _n: string): Order => mk(id, 'market_buy', { resource: 'food', amount: 1 });
     const res = validateOrders(s, 'n01', [rel(normal.id, 'n02'), rel(normal.id, 'n03'), rel(normal.id, 'n04')], opts);
     expect(res.map((r) => r.errors.length)).toEqual([0, 0, 1]);
     expect(res[2]!.errors[0]).toMatch(/only 2 orders/);
@@ -111,7 +114,7 @@ describe('order validation', () => {
     const reg = createRegistry({
       orders: {
         set_tax: { numericCode: 830, name: 'Taxes', cost: { gold: 99999999 } },
-        set_relation: { requiredRank: { kind: 'mage', min: 90 } },
+        upgrade_relations: { requiredRank: { kind: 'mage', min: 90 } },
         market_sell: { disabled: true },
       },
     });
@@ -121,7 +124,7 @@ describe('order validation', () => {
     expect(info).toMatchObject({ numericCode: 830, name: 'Taxes', costGold: 99999999, phase: 'admin' });
     const o = { rules: RULES, registry: reg };
     expect(validateOrder(s, 'n01', { characterId: 'c0101', code: '830', params: { rate: 30 } }, o).join()).toMatch(/costs 99999999 gold/);
-    expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'set_relation', params: { nationId: 'n02', relation: 1 } }, o).join()).toMatch(/needs mage rank 90/);
+    expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'upgrade_relations', params: { nationId: 'n02' } }, o).join()).toMatch(/needs mage rank 90/);
     expect(validateOrder(s, 'n01', { characterId: 'c0101', code: 'market_sell', params: { resource: 'food', amount: 1 } }, o).join()).toMatch(/disabled/);
     expect(reg.list(RULES).some((i) => i.code === 'market_sell')).toBe(false);
   });

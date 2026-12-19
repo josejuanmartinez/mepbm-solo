@@ -20,9 +20,9 @@ data/
   scenarios/<id>/artifacts.json    optional: extra artifacts only this scenario has (same format as data/artifacts.json)
 ```
 
-Scenario folders are **auto-discovered**: every `data/scenarios/<id>/` holding the five
-required files is registered under `<id>` (`import.meta.glob` in `src/engine/data.ts`).
-Shipped `scenario-*` folders are listed first, then the rest alphabetically.
+Only `1650` and `2950` are registered in the Vite glob.
+Use `npm run import-campaigns` first. The historical scenario-a and scenario-b worlds are test fixtures.
+The encounter catalog and seasonal production model are described in [the README](../README.md).
 
 Validation runs on every `newGame()` and in `npm test`. Errors are listed all
 together, each naming its file and entity, for example
@@ -118,6 +118,7 @@ Used by `buildGameState` (nations, relations, victory, artifacts) and `listScena
 | `taxRate` | Percent | no | Default: `rules.production.defaultTaxRate`. | economy |
 | `relations` | `{ nationId: -2..2 }` | no | Overrides of the default relations (-2 hated, -1 disliked, 0 neutral, 1 friendly, 2 allied). Defaults come from `rules.setup.relations`, by alliance pairing. | diplomacy, AI |
 | `ai` | `{personality, difficulty}` | no | Bot hints. `personality`: aggressive, balanced or economic. `difficulty`: easy, normal or hard. Ignored for the player. | AI (F9) |
+| `mapRange` | `{x1, y1, x2, y2, extra?: [[xx, yy], ...]}` (XX/YY labels) | no | Turn-map area always visible to the nation (Joverseer `maps.csv`; the last column only on odd rows). Imported by `scripts/import-joverseer.ts`. | visibility |
 
 Validation: unique ids, every nation has **exactly one capital** and **at least one
 character**, relation keys name real nations, and `committedAlliance` appears only on neutral nations.
@@ -142,7 +143,8 @@ Used by `buildHexes` (hex grid) and `buildGameState` (PCs). The validator checks
 ### Default terrain legend
 | Char | Terrain | Notes |
 |---|---|---|
-| `~` | sea | Impassable on land. Navies move here. |
+| `~` | sea | Open seas (water). |
+| `=` | coastalWaters | Coastal waters (water). |
 | `c` | coast | Land hex next to the sea (plains-like). |
 | `.` | plains | |
 | `f` | forest | |
@@ -307,6 +309,7 @@ out-of-range values.
 | `challengeBonus` | `amount`: number | Adds to the character's challenge (duel) value. | `{"type":"challengeBonus","amount":25}` |
 | `heal` | `amount`: number >= 0 | Restores `amount` health to a character. | `{"type":"heal","amount":25}` |
 | `scry` | `target`: hex, character, pc or nation; `range`: integer >= 0 (hexes) | Reveals information about a target within range. | `{"type":"scry","target":"hex","range":3}` |
+| `revealProduction` | `range` in hexes | Reports up to five local sources of the chosen material. | `{"type":"revealProduction","range":3}` |
 | `revealHidden` | `range`: integer >= 0 | Reveals hidden PCs and characters within range. | `{"type":"revealHidden","range":2}` |
 | `teleport` | `range`: integer >= 0 | Moves the caster up to `range` hexes, ignoring terrain. | `{"type":"teleport","range":8}` |
 | `curse` | `damage`: number >= 0 | Deals `damage` health to a target character. | `{"type":"curse","damage":30}` |
@@ -346,7 +349,7 @@ A bad or missing key throws an error naming the key.
 | `riverCrossingCost` | Extra points to cross a river edge without a bridge or ford. |
 | `navalPoints` | Points per sea hex for armies at sea (also the cost of embarking). |
 | `cavalryTroopTypes`, `slowTroopTypes`, `slowArmyPoints` | An army of only cavalry types moves `cavalryArmyPoints`; any slow type (e.g. levies) caps it at `slowArmyPoints`; otherwise `armyPoints`. |
-| `forcedMarchPercent`, `forcedMarchMoraleLoss`, `forcedMarchFoodPercent` | Forced march (`move_army forcedMarch`): +percent points, morale loss, extra food = percent of one turn's ration (taken from carried food). |
+| `forcedMarchPoints`, `forcedMarchMoraleLoss`, `forcedMarchFoodPercent` | Forced march (`force_march`) uses a fixed allowance, maximum fed morale loss, extra food = percent of one turn's ration (taken from carried food). |
 | `hostileRelationMax` | Two nations are hostile when either one's relation toward the other is <= this (-1 = disliked or hated). A moving army halts on entering a hex with a hostile army; a moving hostile army already standing in that hex is pinned too. |
 | `fortPassageMinRelation` | A foreign fortified PC (fortification other than none) lets an army pass only if its owner's relation toward the mover is >= this; otherwise the army halts in that hex. Independent PCs never stop armies. |
 | `dockAccessMinRelation` | Foreign docks can be used to embark/disembark if the owner's relation toward the mover is >= this (own docks always). |
@@ -354,8 +357,9 @@ A bad or missing key throws an error naming the key.
 | `transportCapacity` | Troops per transport ship. An army can go to sea only if `transports * transportCapacity >= troops`. |
 | `coastLanding` | true = armies may also disembark onto any `coast` terrain hex, not only at usable docks. |
 
-Step cost into a land hex = `armyCost`/`characterCost` of its terrain, times `roadMultiplier` if the
-crossed edge has a road, plus `riverCrossingCost` if the edge has a river without bridge or ford.
+Order 810 measures distance between land endpoints. Explicit character paths cost one point per step.
+Army travel uses the infantry and mounted costs from E-11, including road and crossing costs.
+Unfed armies pay one third extra, rounded up per hex. Major river edges require a bridge or ford.
 See `src/engine/movement.ts`.
 
 ### production
@@ -372,7 +376,8 @@ See `src/engine/movement.ts`.
 |---|---|
 | `cost` | `{ troopType: { gold, ...resources } }`, recruitment cost per unit. |
 | `upkeep` | `{ troopType: { gold, food } }` per unit per turn. |
-| `maxRecruitBySize` | Maximum recruits per PC per turn (all `recruit` orders there together), by PC size. |
+| `recruitPointsBySize` | Recruitment points a PC supplies per turn (all `recruit` orders there together), by PC size (camp 600 ... city 3000). |
+| `recruitPoints` | Points one troop uses, by troop type (heavy 6, light 4, archers/levies 3). |
 
 ### command (army administration, `src/engine/orders/command.ts`)
 | Key | Meaning |
@@ -416,9 +421,11 @@ artifact `combatBonus` (attackers) / `defenseBonus` (defenders) of the army's ch
 | `tactics.default`, `tactics.matrix`, `tactics.casualtyModifier`, `tactics.terrain` | Tactics `charge, standard, hold, ambush, surround, hit_and_run`: default tactic; `matrix[own][enemy]` percent strength modifier (enemy = tactic of the other side's largest army); percent change to the user's own casualties; tactics restricted to terrains (else the default is used). |
 | `loserCasualties`, `winnerCasualties`, `minCasualties`, `maxCasualties` | Loser loses `loserCasualties * ratio` percent, winner `winnerCasualties / ratio` (ratio = winner/loser strength), clamped. |
 | `annihilationRatio` | Ratio at which the losers are wiped out. |
-| `moraleLossLoser`, `moraleGainWinner`, `routMorale` | Morale changes after a battle; losers below `routMorale` rout to an adjacent hex without hostile armies (own PC, then allied armies preferred) or are destroyed if there is none. |
-| `commanderRisk`, `winnerCharacterRisk`, `destroyedCharacterRisk` | Percent chance each character with a losing / winning / destroyed army is hit. |
-| `characterKillPercent`, `characterCapturePercent`, `woundMin`, `woundMax` | When hit: killed, captured (losers only, by the winning side's strongest nation), else wounded by woundMin..woundMax health (0 health = dead). |
+| `moraleLossLoser`, `moraleGainWinner` | Morale changes after a battle. Beaten armies never rout: they stay in the hex. |
+| `minArmyTroops` | A beaten army left with fewer troops disbands; its characters stay in the hex (a PC defended by a surviving garrison is not taken). |
+| `lossKillFactor`, `lossWoundFactor`, `woundMin`, `woundMax` | Characters with a beaten army (loss = its casualty percent): killed with chance loss * lossKillFactor, else wounded max(woundMin, loss * lossWoundFactor) health. Never captured in battle. |
+| `winnerCharacterRisk` | Percent chance a character with a winning army is wounded (woundMin..woundMax). |
+| `shieldFloorPercent` | Defensive spells/artifacts absorb damage points, but at least this percent of the attack always lands. |
 | `attackMaxRelation` | The attacker's relation toward the target nation must be <= this (attack_army with a nation, attack_pc, challenge). `attack_army` without a nation attacks every hostile (movement.hostileRelationMax) army in the hex. |
 | `allyMinRelation` | Nations that rate each other >= this fight on the same side if hostile to the other side. |
 | `pcCaptureRatio` | An assault that beats the PC defence (+ garrison) by this ratio, with no garrison left, takes the PC in phase 8. |
@@ -444,9 +451,7 @@ Armies may carry a runtime `tactic` field (set by `set_tactic`); it is not read 
 |---|---|
 | `xpPerSuccess` | `{ rank: points }` gained per successful order (applied in phase "ranks"; the rank is the order's `experience`, default its required rank kind; spells/research train the spell's rank kind; attack/recruit/train orders train `command`). |
 | `maxRank` | Rank cap (also for experience gains). |
-| `healPerTurn` | Health regained per turn by a free character that issued no orders. |
-| `healPerTurnActive` | Health regained per turn by a character that issued orders. |
-| `healAtOwnPcBonus` | Extra health per turn when at a PC of its own nation. Captives and the dead do not heal. |
+| `healRange` | [min, max]: every free, injured character regains a random amount of health in this range each turn. |
 | `nameCost` | Gold to name a new character. |
 | `newCharacterRank` | Starting rank in the chosen class for a newly named character. |
 | `nameMinPcSize` | Smallest own PC size where a character can be named (e.g. `town`). |
@@ -481,6 +486,7 @@ is added, and upkeep is paid.
 | `characterUpkeep` | Gold per active/hidden character per turn. Troop gold upkeep is `troops.upkeep.gold`; troop food is eaten by each army (see "command" above), not charged here. |
 | `fortificationUpkeep` | Gold per owned PC by fortification. |
 | `navyUpkeep` | `{warships, transports}` gold per ship. |
+| `localStores` | Resources are kept per PC (`PopulationCenter.stores`; `Nation.resources` is their cached sum). true: an order spends only the stores of the PC where it is issued; false: other own PCs (nearest first) cover a shortfall. |
 | `insolvencyLoyaltyLoss`, `insolvencyDesertionPercent`, `insolvencyMoraleLoss` | When gold goes below 0 (treasury set to 0): loyalty loss on every own PC, percent of each troop stack that deserts, army morale loss. |
 | `starvationLoyaltyLoss`, `starvationDesertionPercent`, `starvationMoraleLoss` | Starvation of an army that cannot get its ration: percent of each stack deserts, morale loss (`starvationLoyaltyLoss` is currently unused). |
 
@@ -529,27 +535,69 @@ Each action sub-section has `minRank` (base rank needed to issue the order; the 
 | `maxTargetRelation` | Hostile actions (steal, sabotage, assassinate, kidnap) need our relation toward the victim <= this. |
 | `targetAgentFactor` | Difficulty per agent rank point of a target character (+ its PC's `fortificationDifficulty` if it stands in an own PC). Protection then reduces the chance by its percent. |
 | `pcLoyaltyFactor`, `fortificationDifficulty` | PC difficulty = `loyalty*pcLoyaltyFactor + fortificationDifficulty[fort]`. |
-| `guardFactor`, `guardCaughtBonus` | Each opposing `guard` in the target hex adds `its agent rank * guardFactor` difficulty; any guard adds `guardCaughtBonus` to the caught chance (and guard nations get the caught report). |
+| `guard` | 605 Guard Location: `minRank`; agent rank +`xpMin`..`xpMax` when ordered and per thwarted attempt. Theft/sabotage at the guarded PC (or its bridges) is contested first: thwart = 100*m*g/(m*g+t) + `thwartBonus` (g guard rank, t thief rank, m `rankMultiplier`), clamped to min/maxChance. Thwarted thief: killed `thiefKillPercent`, else captured `thiefCapturePercent`, else loses `injury` health. Failed guard: killed `guardKillPercent`, else wounded `guardInjurePercent`. |
 | `caughtKillPercent` | A caught agent is executed with this chance, else taken captive (executed if there is no captor nation). |
 | `detectPercent` | Chance an uncaught failure is noticed by the victim. |
 | `captivesToCapital` | Kidnapped / captured agents are moved to the captor's capital (rescue happens there). |
-| `scoutHex`, `scoutArea`, `scoutCharacter`, `scoutPc` | `{minRank, base, caughtPercent, range}`. scout_hex sees hidden PCs/characters; scout_area does not. |
-| `steal` | `{minRank, base, caughtPercent, goldPercent, maxGoldBySize}`: steals `goldPercent` of the owner's treasury, capped by PC size. |
-| `sabotageFortification`, `sabotageBridge`, `assassinate`, `kidnap`, `rescue`, `hide` | `{minRank, base, caughtPercent}`. |
-| `guard` | `{minRank}`. |
+| `scoutHex`, `scoutArea`, `scoutCharacter`, `scoutPc` | `{minRank, base, caughtPercent, range}`. Only Scout Area uses range. The other scouting orders inspect the current hex. |
+| `steal` | `{minRank, base, caughtPercent, goldPercent, maxGoldBySize, alliedCaughtPercent, xpUnits {foreign, allied}}`: steals `goldPercent` of the owner's treasury, capped by PC size. From a nation of our own side the agent risks only `alliedCaughtPercent`; experience = xpUnits * xpPerSuccess.agent (enemy theft teaches more). |
+| `stealArtifact` | 685: `{minRank, base, caughtPercent, xpUnits}` steal a carried artifact from a foreign character in the hex (difficulty as assassinate). |
+| `sabotageFortification`, `sabotageBridge`, `assassinate`, `kidnap`, `rescue` | `{minRank, base, caughtPercent}`. |
 Hostages (captives) keep counting toward their own nation's character limit (`limits`).
 
 ### magic (phase 4, `src/engine/orders/magic.ts`)
 | Key | Meaning |
 |---|---|
-| `rankFactor` | Cast chance = spell `successBase + (effective rank - required) * rankFactor`. |
+| `castEase` | Cast chance = the spell's casting proficiency (`Character.spellRanks`, set to mage rank +/- `learnSpread` when learned, + `castGain` [min,max] per successful cast, + `castGainFailure` per failed one; shown as level floor(proficiency / `levelStep`) + 1) + artifact mage bonus + `castEase[difficulty]`. |
+| `secondSpellHealth` | Two spells a turn at most (different categories); the second costs a random [min, max] health (1-5). |
+| `challengeDivisor` | A combat artifact adds combat/challengeDivisor to its holder's challenge value. |
+| `conjuredTroops` | Conjure Hordes (512): troop type and quality. |
+| `researchArtifact` | Research Artifact lore (412): artifacts described per cast = mage / perRank in [min, max]. |
+| `find` | `find_artifact` (900): chance = base + mage * rankFactor + namedBonus (artifact named) + droppedBonus (our own drop) - terrainPenalty[terrain] - artifact power / powerDivisor. A riddle- or spirit-guarded artifact opens its encounter (answer the riddle / face the spirit next turn). |
+| `hide` | Setup: artifacts no nation owns are secreted in land hexes weighted by `terrainWeight`; `riddlePercent` / `spiritPercent` of them are guarded. |
+| `scrying` | `use_scrying_artifact` (935): radius around the target hex. |
 | `minChance`, `maxChance` | Clamp for casting, research and locating. |
 | `targetRange` | Max hexes to a spell's character/PC/army target. |
 | `buffDuration` | Turns a buff spell lasts (counting the casting turn). |
-| `research` | `research_spell`: `{minRank, base, rankFactor (per rank above the spell's requirement), sameSchoolBonus (knows a spell of the same school = research category), costGold (on success)}`. |
+| `research` | `research_spell` (705) at an own PC: chance = base + (effective mage - difficultyRank[difficulty]) * rankFactor; `costGold` is paid even on failure. Lost lists (Spirit Mastery curses, Conjuring Ways, Teleport, Dark Summons) need a nation `lostSpell` ability or a carried artifact with `spellAccess` (holder must have mage rank); Dark Summons and Conjure Hordes are Dark only. |
 | `locate` | `locate_artifact`: `{minRank, base, rankFactor}`. |
 | `maxArtifactsPerCharacter` | Carry limit for pick_up/transfer. |
 | `revealExposes` | revealHidden strips the hidden status of revealed foreign characters. |
+| `startingSpellRankStep` | New mages know one easy, learnable spell per this many mage ranks, each from a different category (healing, combat, conjuring, lore, movement, misc). |
+| `maxKnownSpells` | Research limit per character. Average spells need a known easy/average spell of the same list, hard ones an average/hard one. |
+
+### victory.individual (individual victory conditions, `src/engine/ivc.ts`)
+Each nation gets `count` randomised conditions at setup (seeded), weighted by its original alliance.
+Every condition still met when the game ends adds `points` VP (not counted in the running total before then).
+
+| Key | Meaning |
+|---|---|
+| `count`, `points` | Conditions per nation (0 disables) and VP each. |
+| `kills` | kill_characters: foreign characters killed by challenge or assassination. |
+| `artifactGain` | gain_artifacts: artifacts held beyond the starting count. |
+| `pcCandidates`, `characterCandidates` | hold_pc picks among the nearest rival PCs of town size or larger; character_dead among the highest-ranked rival characters. |
+| `repeatable` | Kinds that may appear more than once (different targets). |
+| `weights.<free\|dark\|neutral>` | Relative odds per kind: kill_characters, gain_artifacts, hold_pc, hoard_rare, hoard_artifacts, hold_artifact, character_dead. |
+
+### abilities (nation abilities, `src/engine/abilities.ts`)
+`data/nation-abilities.json` lists each nation's starting abilities by campaign year (`"1650"`/`"2950"` -> nation id -> `[{kind, ...}]`; kinds in `NationAbility`, types.ts). Magnitudes:
+
+| Key | Meaning |
+|---|---|
+| `scoutOrders`, `strikeOrders` | Orders the scouting abilities and agentStrikeBonus affect. |
+| `stealthChance`/`stealthBonus`, `challengeChance`/`challengeBonus` | newStealth / newChallenge: chance and bonus for named characters. |
+| `hardyLoss` | `{supplied:[min,max], unsupplied:[min,max]}` force-march morale loss for hardy armies. |
+
+`data/nation-leaders.json`: optional leader overrides by year (`nationId -> characterId`); otherwise champions, then highest ranks + challenge (`src/engine/leaders.ts`). Leaders speak in hint and offer bubbles.
+
+### allegiance (neutral allegiance offers, `src/engine/allegiance.ts`)
+| Key | Meaning |
+|---|---|
+| `offerChance`, `minTurns`, `cooldown` | Per-turn chance an uncommitted AI neutral asks a side; not before startTurn + minTurns; one per cooldown. |
+| `pcSizes`, `quietTurns`, `threatRadius` | Demanded PC: non-capital of these sizes, owner holds another, no hostile army within threatRadius for quietTurns. |
+| `extraChance`, `maxExtras` | Odds and cap of extra demands (gold, resource, artifact). |
+| `gold`, `resource` | Demand size as a percent range of the payer's holdings; gold never leaves less than `reserve`; minimums. |
+| `ai` | Bot approval chance = base + powerWeight * min(1, neutral/approver power) - costWeight * share, clamped to min/maxChance; `artifactShare` = cost share of an artifact. |
 
 ### ai (bot nations, `src/engine/ai/`)
 Bots read the full state (no fog of war) and plan with these knobs. Difficulty comes from `Nation.ai.difficulty`
@@ -568,37 +616,41 @@ Bots read the full state (no fog of war) and plan with these knobs. Difficulty c
 | `resourceKeep` | Units of each non-food resource kept; surplus is sold when gold is short, shortfalls are bought when rich. |
 | `lowLoyalty` | Emissaries raise own PCs below this loyalty. |
 | `agentMinChance`, `emissaryMinChance`, `spellMinChance` | Minimum estimated success chance for agent/emissary actions and spells. |
+| `safetyRatio` | Floor for every attack ratio (covers the battle dice): bots never attack armies or PCs unless stronger by this much; else they recruit, train or hold. |
+| `unseenGarrisonPercent` | Unseen enemy PC without army intel: assume this percent of `unknownArmyTroops` defends it (by size), behind its fortifications. |
+| `bridgeThreatRadius` | A PC of ours tears down a bridge when stronger enemy armies stand within this many hexes beyond it; torn-down bridges (`GameState.bridgeRuins`) are rebuilt to push on to an enemy PC across. |
+| `influenceRankBySize` | Smallest emissary rank to work on a foreign PC of each size (small emissaries level up on small, unfortified PCs; an opponent's army in the PC blocks influence and sends agents after its commander). |
+| `emissaryCompany`, `curseCompany` | Emissaries sent together to wear down one PC; mages with curses sent together after one character. |
+| `artifactLeadTurns` | Artifacts located by our spells (`Nation.artifactLeads`) are followed up (Find Artifact) for this many turns. |
 | `roleMix` | Wanted character mix (percent per class) when naming new characters. |
+| `scouting` | Bot fog-of-war scouting: `maxScouts` per turn; plain goals `minRange`..`maxRange` hexes from a PC; `borderWeight` for unseen hexes next to seen ones, `enemyBorderWeight` more near known enemies; `siteWeight` for known sites not seen for `siteStaleTurns` within `siteRangeTurns` of movement; `knownSites {alliances, capitals, sizes}` = which nations know the hexes of foreign capitals / PCs of those sizes at setup (stored as `Nation.knownSites`). |
 
 ## orders.json (optional order metadata overrides)
-`data/orders.json` = `{ "orders": { "<code>": { numericCode?, name?, description?, cost?: {gold?}, requiredRank?: {kind, min} | null, disabled? } } }`.
+`data/orders.json` = `{ "orders": { "<code>": { numericCode?, name?, description?, cost?: {gold?}, requiredRank?: {kind, min} | null, disabled?, type? } } }`.
+`type` (command, agent, emissary, mage, movement, healing, combat, conjuring, lore or misc): a character may issue only one order of each type per turn except misc (cast_spell takes the spell's category). Orders resolve within each phase by `numericCode`, nations by id.
 Overrides the built-in order definitions (`src/engine/orders/`). `numericCode` lets you map your
 own order numbers (orders can then be issued with that number as `code`). Codes shipped so far:
-`set_tax`, `transfer_gold`, `name_character`, `retire_character`, `set_relation`, `market_buy`, `market_sell`,
+`upgrade_relations`, `downgrade_relations`, `set_tax`, `transfer_gold`, `name_character`, `retire_character`, `set_relation`, `market_buy`, `market_sell`,
 `create_army`, `transfer_command`, `recruit`, `train_troops`, `equip_troops`, `build_ships`, `transfer_troops`,
 `disband_troops`, `pick_up_food`, `drop_food` (phase recruitment), `join_army`, `leave_army`, `move_character`,
-`move_army` (phase movement), `set_tactic`, `defend`, `attack_army`, `attack_pc`, `challenge` (phase combat),
+`move_army`, `force_march` (phase movement), `set_tactic`, `defend`, `attack_army`, `attack_pc`, `challenge` (phase combat),
 `influence_pc`, `take_pc`, `create_camp`, `improve_pc`, `fortify_pc`, `dismantle_fortification`, `recruit_character`,
-`diplomacy` (phase emissary), `guard`, `hide`, `scout_hex`, `scout_area`, `scout_character`, `scout_pc`, `steal_gold`,
-`sabotage_fortification`, `sabotage_bridge`, `assassinate`, `kidnap`, `rescue` (phase agent), `reveal_character` (admin),
-`cast_spell`, `research_spell`, `locate_artifact`, `pick_up_artifact`, `transfer_artifact`, `drop_artifact` (phase mage).
+`diplomacy` (phase emissary), `guard`, `steal_gold`,
+`sabotage_fortification`, `sabotage_bridge`, `assassinate`, `steal_artifact`, `kidnap`, `rescue` (phase agent),
+`destroy_bridge`, `build_bridge` (phase recruitment, rules.command.bridges),
+`scout_hex`, `scout_area`, `scout_character`, `scout_pc`, `use_hiding_artifact` (postCombat),
+`cast_spell`, `research_spell`, `find_artifact`, `use_scrying_artifact`, `pick_up_artifact`, `transfer_artifact`, `drop_artifact` (hides it; Find Artifact recovers it) (phase mage).
 
 ---
 
-## How to add a scenario
+## Customise a campaign
 
-1. Create `data/scenarios/<your-id>/` with `scenario.json`, `map.json`,
-   `characters.json`, `armies.json` and `names.json`. The easiest start is a copy of `scenario-a`.
-2. Set `"id": "<your-id>"` in scenario.json.
-3. Draw the map. Set `width` and `height`, then write `height` terrain strings of `width`
-   characters each, using the legend. Add rivers and roads in `edges` and PCs in `pcs`.
-   Give each nation exactly one PC with `"capital": true`.
-   (Or let the Joverseer importer write the whole folder, see below.)
-4. Add nations to `scenario.json`, and characters and armies referencing them.
-5. Put every display name in `names.json`.
-6. No registration code is needed: the folder is picked up automatically
-   (restart `npm run dev`). The folder name is the scenario id.
-7. Run `npm test`, or call `validateScenario('<your-id>')`, to list every problem found.
+Back up an imported folder before editing. Keep its folder name and scenario id.
+Edit terrain and population centres in map.json, nations and victory in scenario.json,
+then update characters, armies and names together. Each nation needs one capital.
+Restart Vite and start a new campaign to validate changes. Run `npm run smoke` with
+both imported campaigns present. Additional ids require changes in src/engine/data.ts,
+the title picker and the encounter campaign mapping.
 
 ## Importing from Joverseer
 
@@ -608,14 +660,14 @@ into a complete scenario folder. No Joverseer data is shipped with this project.
 Imported folders named `joverseer-*` are git-ignored.
 
 ```
-npm run import-joverseer -- --source <path to Joverseer> --game-type 2950 [--out data/scenarios/joverseer-2950]
+npm run import-joverseer -- --source <path to Joverseer> --game-type 2950 [--out data/scenarios/2950]
 npx tsx scripts/import-joverseer.ts --source C:/src/joverseer --game-type 1650
 ```
 
 - `--game-type`: `1650`, `2950`, `BOFA`, `1000` (alias `FA`), `UW`, `KS`, `CME`, `CMF`, `OOE`
   (also accepts `game2950` and so on). It is the prefix of the metadata files.
 - `--out`: default `data/scenarios/joverseer-<type>`. The folder name becomes the scenario id.
-  A folder directly under `data/scenarios/` is registered automatically.
+  Only the two registered campaign folders appear in the game.
 - The CLI searches below `--source` for `<type>.terrain`, reads the sibling files, and looks
   for `NationReader.java` anywhere below `--source` (nation names are hard-coded in that Java file).
   For `CMF`, missing files fall back to `CME.*`, as Joverseer does.
@@ -706,3 +758,22 @@ shipped scenarios deterministically from the parameters at the top of
 nation home positions and strength settings per scenario. It validates its output
 before writing. **It overwrites the scenario folders**, including names.json, so
 do not run it after you have hand-edited those files.
+
+
+## rules.json: companies, hostages, rumours, siege, threaten, letters
+
+| Key | Meaning |
+|---|---|
+| `companies.minRelation` / `maxMembers` | Characters of another nation join a company only if both nations share an allegiance and are at least this friendly toward each other (2 = friendly); at most `maxMembers` characters, commander included. |
+| `hostages.maxPerCharacter` / `maxTotal` | Hostages one character can hold; hostages in the whole game (kidnapping fails beyond). |
+| `hostages.escape` | Every turn: base + agent rank x rankFactor + stealth x stealthFactor - holder agent rank x holderFactor, clamped to min/maxChance. |
+| `hostages.interrogate` | Interrogate Hostage (635): base + agent rank x rankFactor - hostage agent rank x targetFactor. |
+| `hostages.ai` | Bots demand demandBase + sum of the hostage's ranks x demandPerRank, and pay a ransom when payReserve gold remains. |
+| `rumours.publicChance` / `publicMax` | Chance a nation hears public rumours of the turn's events, and how many at most. |
+| `rumours.uncover` | Uncover Secrets (585): chance base + emissary x rankFactor; 1 + rank / secretsPerRank secrets; focus on the owner of the PC there with focusBase + rank x focusRankFactor. |
+| `rumours.secretPcSizes` | PC sizes whose locations are secrets (they become known sites). |
+| `rumours.falsePercent` / `falseShift` | Rumours about a nation that issued Spread Rumours (580) this turn are false with this chance: location moved up to falseShift hexes, settlement name swapped. |
+| `siege` | Siege (260): chance base + command x rankFactor + troopFactor x min(troopCap, troops / threaten.force[size]) - fortification[fort] - defenderFactor x defenders / troops; xp [min,max] command for every commander with the army; a sieged PC eats food[size] from its stores, else loses starvationLoyaltyLoss loyalty; no production while sieged. |
+| `threaten` | Threaten (498): force[size] = approximate force needed; chance base + command x rankFactor + troopFactor x (troops / force - 1) - loyalty x loyaltyFactor - fortification[fort]; xp [min,max] command on success. |
+| `letters` | Player letters to allies: perAllyPerTurn letters; armies go only where their strength >= enemy x safetyRatio; envoys travel up to maxTravelTurns; willingness - busyPenalty per busy level. |
+| `ai.threatenMinChance` | Bot armies threaten instead of assaulting when the chance is at least this. |

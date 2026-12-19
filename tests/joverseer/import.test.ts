@@ -169,7 +169,7 @@ describe('convertJoverseer (synthetic fixture)', () => {
   it('converts terrain 1:1 (row YY = terrain line, column XX = char)', () => {
     expect(bundle.map.width).toBe(5);
     expect(bundle.map.height).toBe(4);
-    expect(bundle.map.terrain).toEqual(['~c.f~', '~.hM~', 'c.sdc', '~f..~']);
+    expect(bundle.map.terrain).toEqual(['=c.f~', '=.hM=', 'c.sdc', '=f..=']);
     expect(bundle.map.source).toEqual({ format: 'joverseer', gameType: '1650' });
   });
 
@@ -179,7 +179,7 @@ describe('convertJoverseer (synthetic fixture)', () => {
       { hex: '1,1', edge: 1, features: ['road'] }, // 0202 Right / 0302 Left: one road listed from both sides
       { hex: '2,1', edge: 1, features: ['river'] }, // 0302 Right -> 0402: minor river
       { hex: '1,2', edge: 0, features: ['river', 'bridge'] }, // 0203 TopRight -> 0202: bridge (implies river)
-      { hex: '2,2', edge: 2, features: ['river'] }, // 0303 BottomRight -> 0304: major river
+      { hex: '2,2', edge: 2, features: ['river', 'major_river'] }, // 0303 BottomRight -> 0304: major river
       { hex: '3,2', edge: 2, features: ['river', 'ford'] }, // 0404 TopLeft = 0403 BottomRight: ford
     ]);
     expect(bundle.map.flags).toEqual([
@@ -245,7 +245,7 @@ describe('convertJoverseer (synthetic fixture)', () => {
 });
 
 describe('scenario registry auto-discovery', () => {
-  it('groups files by folder, skips incomplete folders and orders shipped scenarios first', () => {
+  it('groups files by folder, skips incomplete folders and sorts by folder name', () => {
     const files: Record<string, unknown> = {};
     for (const id of ['zeta', 'scenario-b', 'alpha', 'scenario-a', 'broken']) {
       for (const f of ['scenario', 'map', 'characters', 'armies', 'names']) {
@@ -255,7 +255,7 @@ describe('scenario registry auto-discovery', () => {
     }
     files['../../data/scenarios/alpha/artifacts.json'] = { artifacts: [] };
     const b = bundlesFromFiles(files);
-    expect(Object.keys(b)).toEqual(['scenario-a', 'scenario-b', 'alpha', 'zeta']);
+    expect(Object.keys(b)).toEqual(['alpha', 'scenario-a', 'scenario-b', 'zeta']);
     expect(b.alpha!.artifacts).toEqual({ artifacts: [] });
     expect((b.zeta as ScenarioBundle).artifacts).toBeUndefined();
   });

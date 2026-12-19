@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generateBotOrders, generateNationOrders } from '../src/engine/ai';
 import { cutRoute, flood, moveGraph, routeTo } from '../src/engine/ai/graph';
 import { checkInvariants } from '../src/engine/ai/simulation';
-import { newGame } from '../src/engine/data';
+import { newGame } from './helpers/fixtureData';
 import { botIncomeBonus } from '../src/engine/economy';
 import { findRoute, characterStepCost } from '../src/engine/movement';
 import { getDefaultRegistry } from '../src/engine/orders';
@@ -78,7 +78,7 @@ describe('bot behaviour in small worlds', () => {
     expect(o2.some((x) => x.characterId === 'cmd-a1' && (x.code === 'move_army' || x.code === 'defend'))).toBe(true);
   });
 
-  it('marches on a weak enemy PC in range and attacks on arrival', () => {
+  it('marches on a weak enemy PC in range and attacks it the next turn', () => {
     const s = smallWorld();
     addPc(s, '1,1', 'n01', 'town');
     addPc(s, '3,1', 'n11', 'camp');
@@ -87,8 +87,11 @@ describe('bot behaviour in small worlds', () => {
     const o = generateNationOrders(s, 'n01');
     const moves = o.filter((x) => x.code === 'move_army');
     expect(moves.length).toBeGreaterThan(0);
-    expect(o.some((x) => x.code === 'attack_pc')).toBe(true);
-    const { state } = resolveTurn(s, { n01: o });
+    // Combat precedes movement (rulebook X-10): march this turn, assault the next.
+    let state = resolveTurn(s, { n01: o }).state;
+    const o2 = generateNationOrders(state, 'n01');
+    expect(o2.some((x) => ['attack_pc', 'threaten_pc', 'siege_pc'].includes(x.code))).toBe(true);
+    for (let t = 0; t < 3 && state.pcs['pc-3,1']!.nationId !== 'n01'; t++) state = resolveTurn(state, { n01: generateNationOrders(state, 'n01') }).state;
     expect(state.pcs['pc-3,1']!.nationId).toBe('n01');
   });
 
@@ -127,7 +130,7 @@ describe('bot behaviour in small worlds', () => {
     const c = addCharacter(s, 'e1', 'n01', '1,1', 0);
     c.ranks.emissary = 40;
     const o = generateNationOrders(s, 'n01');
-    expect(o).toContainEqual({ characterId: 'e1', code: 'influence_pc', params: { pcId: pc.id } });
+    expect(o).toContainEqual({ characterId: 'e1', code: 'influence_up', params: { pcId: pc.id } });
   });
 });
 
@@ -159,5 +162,32 @@ describe('AI movement graph', () => {
     expect(f.dist[g.index[goal]!]).toBeCloseTo(engine!.cost, 6);
     const cut = cutRoute(g, f, route!, RULES.movement.characterPoints);
     expect(cut.every((h) => f.dist[g.index[h]!]! <= RULES.movement.characterPoints)).toBe(true);
+  });
+});
+
+describe('strategic play',()=>{
+  it('coordinates two armies that cannot individually capture a city',()=>{
+    const s=smallWorld();
+    addPc(s,'3,3','n11','city');
+    for (const id of ['one','two']) addArmy(s,id,'n01','3,2',{heavyInf:stack(900)});
+    const orders=generateNationOrders(s,'n01');
+    expect(orders.filter(o=>o.code==='move_army')).toHaveLength(2);
+    // combat precedes movement: the joint assault comes once both stand at the city
+    const next=generateNationOrders(resolveTurn(s,{n01:orders}).state,'n01');
+    expect(next.filter(o=>['attack_pc','threaten_pc','siege_pc'].includes(o.code)).length).toBeGreaterThanOrEqual(1);
+  });
+  it('does not redirect a force toward a settlement outside its sight',()=>{
+    const s=smallWorld();
+    addPc(s,'1,1','n01','town');
+    addArmy(s,'one','n01','1,1',{heavyInf:stack(1500)});
+    const before=generateNationOrders(s,'n01');
+    addPc(s,'6,1','n11','town').capital=true;
+    expect(generateNationOrders(s,'n01')).toEqual(before);
+  });
+  it('uses spare mage orders for training at home on Normal',()=>{
+    const s=smallWorld();
+    addPc(s,'2,2','n01','town');
+    addCharacter(s,'student','n01','2,2',0).ranks.mage=20;
+    expect(generateNationOrders(s,'n01').some(o=>o.code==='prentice_magery')).toBe(true);
   });
 });

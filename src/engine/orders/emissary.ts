@@ -4,35 +4,41 @@
  * Odds: chance = base + effective emissary rank * rankFactor (+ bonus) - difficulty,
  * clamped to [minChance, maxChance] (see ../odds.ts).
  *
- *   influence_pc {pcId}            at the PC. Own: +ownBonus, loyalty rises. Foreign/independent:
- *                                  difficulty loyalty*loyaltyFactor + size + fortification, loyalty falls.
- *                                  Change = gainBase + rank * gainPerRank.
- *   take_pc {pcId}                 at a foreign/independent PC with loyalty <= take.maxLoyalty (no capital
- *                                  unless allowCapital; the owner's armies there block if garrisonBlocks).
+ *   influence_pc {pcId}            520 own PC (automatic): loyalty +ownLoyalty, emissary rank +ownXp.
+ *                                  525 other's PC (average): difficulty loyalty*loyaltyFactor + size + fort
+ *                                  - owner's relation toward us * relationFactor; fails while armies whose
+ *                                  nation dislikes/hates us are present. Success: loyalty -otherLoyalty,
+ *                                  emissary rank +otherXp; at loyalty <= takeoverLoyalty the PC may change
+ *                                  hands (takeoverPercent; never a capital).
  *   create_camp {}                 found a camp on an empty land hex (cost camp.cost, charged on success).
  *   improve_pc {pcId}              own PC grows one size (cost improve.cost[size], paid on success).
  *   fortify_pc {pcId}              own PC fortification +1 up to fortify.maxBySize (cost fortify.cost[level]).
  *   dismantle_fortification {pcId} own PC fortification -1.
  *   recruit_character {characterId} a foreign character in the same hex changes sides (hard; protection
  *                                  reduces the chance; the character limit applies).
- *   diplomacy {nationId}           at a PC of an uncommitted neutral nation: pushes its commitment toward
- *                                  the emissary's side (gainBase + rank * gainPerRank). The commitment itself
- *                                  is checked in phase "ranks" (orders/ranks.ts).
  * Owners/victims are told about failed attempts with rules.emissary.detectPercent chance.
  */
+import { fortResources } from '../balance';
+import { goldShort } from '../economy';
+import { missingStores, takeStores } from '../stores';
 import { detachCharacter } from '../combat';
+import { relationToward } from '../movement';
+import { costPercent } from '../abilities';
 import { effectiveRank, protectionOf } from '../effects';
 import { distanceIds, hexLabel } from '../hex';
-import { actionChance, applyProtection, nationSide } from '../odds';
+import { actionChance, applyProtection } from '../odds';
 import { characterLimitForTurn, RULES } from '../rules';
-import { armyTroopCount, nationName, pcAt } from '../state';
+import { changePcOwner, armyTroopCount, nationName } from '../state';
 import {
   FORTIFICATIONS,
   PC_SIZES,
   RANK_KINDS,
   type ActionOdds,
   type Character,
+  type GameState,
+  type NationId,
   type PopulationCenter,
+  resourceName,
 } from '../types';
 import { countedCharacters } from './admin';
 import type { EngineModule, OrderDefinition, OrderExecContext, OrderResult, OrderValidationContext } from './registry';
@@ -70,71 +76,103 @@ function maybeDetect(ctx: OrderExecContext, victim: string | null, text: string,
 
 const pcParam = (owner?: 'own') => ({ name: 'pcId', type: 'pcId' as const, label: 'Population center', ...(owner ? { owner } : {}) });
 
+const span = (ctx: OrderExecContext, r: readonly [number, number]): number => ctx.rng.int(r[0], r[1]);
+
+function gainEmissaryRank(ctx: OrderExecContext, r: readonly [number, number]): number {
+  const c = ctx.character;
+  const before = c.ranks.emissary;
+  c.ranks.emissary = Math.min(ctx.rules.characters.maxRank, before + span(ctx, r));
+  return c.ranks.emissary - before;
+}
+
+/** Armies (or navies) here whose nation dislikes or hates `nationId` (they stop 525). */
+function hostileArmiesHere(ctx: OrderExecContext, hex: string): boolean {
+  return Object.values(ctx.state.armies).some((a) => a.hex === hex && a.nationId !== ctx.nationId &&
+    (armyTroopCount(a) > 0 || !!a.navy) && relationToward(ctx.state, a.nationId, ctx.nationId) <= -1);
+}
+
 const influencePc: OrderDefinition = {
   code: 'influence_pc',
   phase: 'emissary',
   name: 'Influence Population Center',
-  description: 'At a population center: raise the loyalty of an own PC, or lower the loyalty of a foreign/independent one (harder against loyal, large, fortified PCs).',
+  description: 'Own PC (520, automatic): loyalty +1-10, emissary rank +1-5. Other PC (525): loyalty -5-15 and emissary rank +1-10 on success; at loyalty 15 or less the PC may come over to us. Fails while armies of a nation that dislikes or hates us are present.',
   requiredRank: rank(E.influence.minRank),
+  experience: null,
   params: [pcParam()],
   validate(ctx, order) {
     return atPc(ctx, str(order.params.pcId)).errors;
   },
   execute(ctx, order): OrderResult {
     const pc = ctx.state.pcs[str(order.params.pcId)]!;
-    const e = ctx.rules.emissary;
-    const own = pc.nationId === ctx.nationId;
-    const p = own ? chance(ctx, e.influence, 0, e.influence.ownBonus) : chance(ctx, e.influence, pc.loyalty * e.influence.loyaltyFactor + pcDifficulty(ctx, pc));
-    const amount = Math.round(e.influence.gainBase + effectiveRank(ctx.state, ctx.character, 'emissary') * e.influence.gainPerRank);
+    const e = ctx.rules.emissary.influence;
     const before = pc.loyalty;
+    if (pc.nationId === ctx.nationId) {
+      pc.loyalty = Math.min(e.maxLoyalty, pc.loyalty + span(ctx, e.ownLoyalty));
+      const xp = gainEmissaryRank(ctx, e.ownXp);
+      return { success: true, text: `loyalty of ${pc.name} ${before} -> ${pc.loyalty}; emissary rank +${xp}.`, pcId: pc.id, hexes: [pc.hex], data: { from: before, to: pc.loyalty, emissaryXp: xp } };
+    }
+    if (hostileArmiesHere(ctx, pc.hex)) return { success: false, text: `hostile armies at ${pc.name} prevent any approach to its people.`, pcId: pc.id, hexes: [pc.hex] };
+    // A fallen nation's PC at loyalty 0 belongs to whoever courts it, allies included, capital too.
+    if (pc.nationId && ctx.state.nations[pc.nationId]?.collapsedTurn !== undefined && pc.loyalty <= 0) {
+      const prev = pc.nationId;
+      pc.capital = false;
+      changePcOwner(ctx.state, pc, ctx.nationId);
+      pc.hidden = false;
+      const xp = gainEmissaryRank(ctx, e.otherXp);
+      ctx.report(prev, { category: 'diplomacy', text: `${pc.name} (${hexLabel(pc.hex)}) has gone over to ${nationName(ctx.state, ctx.nationId)}.`, hexes: [pc.hex], pcId: pc.id, data: { pcLost: true } });
+      return { success: true, text: `${pc.name} has no master left to obey and comes over to us. Emissary rank +${xp}.`, pcId: pc.id, hexes: [pc.hex], data: { previousOwner: prev, emissaryXp: xp, takeover: true } };
+    }
+    const relation = pc.nationId ? relationToward(ctx.state, pc.nationId, ctx.nationId) : 0;
+    const p = chance(ctx, e, pc.loyalty * e.loyaltyFactor + pcDifficulty(ctx, pc) - relation * e.relationFactor);
     if (!ctx.rng.chance(p)) {
-      if (!own) maybeDetect(ctx, pc.nationId, `An emissary of ${nationName(ctx.state, ctx.nationId)} was seen stirring unrest in ${pc.name} (${hexLabel(pc.hex)}).`, pc.hex);
+      maybeDetect(ctx, pc.nationId, `An emissary of ${nationName(ctx.state, ctx.nationId)} was seen stirring unrest in ${pc.name} (${hexLabel(pc.hex)}).`, pc.hex);
       return { success: false, text: `failed to sway the people of ${pc.name} (chance ${p}%).`, pcId: pc.id, hexes: [pc.hex], data: { chance: p } };
     }
-    pc.loyalty = own ? Math.min(e.influence.maxLoyalty, pc.loyalty + amount) : Math.max(0, pc.loyalty - amount);
-    if (!own && pc.nationId) {
-      ctx.report(pc.nationId, { category: 'diplomacy', text: `Unrest in ${pc.name} (${hexLabel(pc.hex)}): loyalty fell from ${before} to ${pc.loyalty}.`, hexes: [pc.hex], pcId: pc.id });
+    pc.loyalty = Math.max(0, pc.loyalty - span(ctx, e.otherLoyalty));
+    const xp = gainEmissaryRank(ctx, e.otherXp);
+    const prev = pc.nationId;
+    if (prev) ctx.report(prev, { category: 'diplomacy', text: `Unrest in ${pc.name} (${hexLabel(pc.hex)}): loyalty fell from ${before} to ${pc.loyalty}.`, hexes: [pc.hex], pcId: pc.id });
+    if (pc.loyalty <= e.takeoverLoyalty && !pc.capital && ctx.rng.chance(e.takeoverPercent)) {
+      changePcOwner(ctx.state, pc, ctx.nationId);
+      pc.hidden = false;
+      if (prev) ctx.report(prev, { category: 'diplomacy', text: `${pc.name} (${hexLabel(pc.hex)}) has gone over to ${nationName(ctx.state, ctx.nationId)}.`, hexes: [pc.hex], pcId: pc.id, data: { pcLost: true } });
+      return { success: true, text: `loyalty of ${pc.name} ${before} -> ${pc.loyalty}; the population centre comes over to us! Emissary rank +${xp} (chance ${p}%).`, pcId: pc.id, hexes: [pc.hex], data: { chance: p, from: before, to: pc.loyalty, previousOwner: prev, emissaryXp: xp, takeover: true } };
     }
-    return { success: true, text: `loyalty of ${pc.name} ${before} -> ${pc.loyalty} (chance ${p}%).`, pcId: pc.id, hexes: [pc.hex], data: { chance: p, from: before, to: pc.loyalty } };
+    return { success: true, text: `loyalty of ${pc.name} ${before} -> ${pc.loyalty}; emissary rank +${xp} (chance ${p}%).`, pcId: pc.id, hexes: [pc.hex], data: { chance: p, from: before, to: pc.loyalty, emissaryXp: xp } };
   },
 };
 
-function garrisoned(ctx: OrderValidationContext | OrderExecContext, pc: PopulationCenter): boolean {
-  return pc.nationId !== null && Object.values(ctx.state.armies).some((a) => a.hex === pc.hex && a.nationId === pc.nationId && armyTroopCount(a) > 0);
-}
+/**
+ * 520 / 525 as separate orders. Influence Up may target a PC that is not ours yet when the order
+ * is given (it may fall to us before the emissary phase); it only works if the PC is ours by then.
+ * Influence Down is for other nations' and free PCs; it does nothing once the PC is ours.
+ */
+const influenceUp: OrderDefinition = {
+  ...influencePc,
+  code: 'influence_up',
+  name: 'Influence Up',
+  description: 'Own PC (automatic): loyalty +1-10, emissary rank +1-5. You may give it at a PC that is not yet yours, if you expect to take it earlier this turn; it fails if the PC is not yours when the emissary acts.',
+  execute(ctx, order): OrderResult {
+    const pc = ctx.state.pcs[str(order.params.pcId)]!;
+    if (pc.nationId !== ctx.nationId) return { success: false, text: `${pc.name} is not ours, so its loyalty cannot be raised.`, pcId: pc.id, hexes: [pc.hex] };
+    return influencePc.execute(ctx, order);
+  },
+};
 
-const takePc: OrderDefinition = {
-  code: 'take_pc',
-  phase: 'emissary',
-  name: 'Induce Population Center to Join',
-  description: 'At a foreign or independent population center with low loyalty: try to make it join our nation.',
-  requiredRank: rank(E.take.minRank),
-  params: [pcParam()],
+const influenceDown: OrderDefinition = {
+  ...influencePc,
+  code: 'influence_down',
+  name: 'Influence Down',
+  description: 'Another nation\'s or a free PC: loyalty -5-15 and emissary rank +1-10 on success; at loyalty 15 or less the PC may come over to us. Fails while armies of a nation that dislikes or hates us are present.',
   validate(ctx, order) {
-    const { pc, errors } = atPc(ctx, str(order.params.pcId));
-    if (!pc) return errors;
-    const t = ctx.rules.emissary.take;
-    if (pc.nationId === ctx.nationId) errors.push(`${pc.name} is already ours`);
-    if (pc.loyalty > t.maxLoyalty) errors.push(`${pc.name} is too loyal (${pc.loyalty}, must be ${t.maxLoyalty} or less)`);
-    if (pc.capital && !t.allowCapital) errors.push(`${pc.name} is a capital`);
-    if (t.garrisonBlocks && garrisoned(ctx, pc)) errors.push(`${pc.name} is garrisoned by its owner`);
-    return errors;
+    const r = atPc(ctx, str(order.params.pcId));
+    if (r.pc && r.pc.nationId === ctx.nationId) r.errors.push(`${r.pc.name} is already ours: use Influence Up`);
+    return r.errors;
   },
   execute(ctx, order): OrderResult {
     const pc = ctx.state.pcs[str(order.params.pcId)]!;
-    const t = ctx.rules.emissary.take;
-    const p = chance(ctx, t, pc.loyalty * t.loyaltyFactor + pcDifficulty(ctx, pc));
-    const prev = pc.nationId;
-    if (!ctx.rng.chance(p)) {
-      maybeDetect(ctx, prev, `An emissary of ${nationName(ctx.state, ctx.nationId)} tried to win ${pc.name} (${hexLabel(pc.hex)}) over.`, pc.hex);
-      return { success: false, text: `${pc.name} refused to join us (chance ${p}%).`, pcId: pc.id, hexes: [pc.hex], data: { chance: p } };
-    }
-    pc.nationId = ctx.nationId;
-    pc.loyalty = t.newLoyalty;
-    pc.hidden = false;
-    pc.capital = false;
-    if (prev) ctx.report(prev, { category: 'diplomacy', text: `${pc.name} (${hexLabel(pc.hex)}) has gone over to ${nationName(ctx.state, ctx.nationId)}.`, hexes: [pc.hex], pcId: pc.id, data: { pcLost: true } });
-    return { success: true, text: `${pc.name} joins our nation (chance ${p}%).`, pcId: pc.id, hexes: [pc.hex], data: { chance: p, previousOwner: prev } };
+    if (pc.nationId === ctx.nationId) return { success: false, text: `${pc.name} is already ours; there is nobody to turn against its master.`, pcId: pc.id, hexes: [pc.hex] };
+    return influencePc.execute(ctx, order);
   },
 };
 
@@ -142,21 +180,25 @@ const createCamp: OrderDefinition = {
   code: 'create_camp',
   phase: 'emissary',
   name: 'Create Camp',
-  description: 'Found a new camp (smallest population center) in the current hex. Needs suitable land and no population center nearby.',
+  description: 'Found a camp on unoccupied land here. An army hostile to your nation blocks this order.',
   requiredRank: rank(E.camp.minRank),
   cost: (rules) => rules.emissary.camp.cost,
-  params: [],
-  validate({ state, rules, character }) {
+  params: [{ name: 'name', type: 'string', label: 'Camp name (up to 17 letters)' }],
+  validate({ state, rules, character, nationId }, order) {
     const c = rules.emissary.camp;
     const hex = state.hexes[character.hex];
     if (!hex) return ['invalid hex'];
     const errors: string[] = [];
+    if (!/^\p{Lu}\p{L}{0,16}$/u.test(str(order.params.name))) errors.push('Use up to 17 letters beginning with a capital.');
+    if (Object.values(state.armies).some(a => a.hex === hex.id && (state.nations[a.nationId]?.relations[nationId] ?? 0) < 0)) {
+      errors.push('A hostile army prevents founding a camp here.');
+    }
     if (!c.terrains.includes(hex.terrain)) errors.push(`a camp cannot be built on ${hex.terrain}`);
     if (hex.pcId) errors.push(`there is already a population center at ${hexLabel(hex.id)}`);
     else if (Object.values(state.pcs).some((p) => distanceIds(p.hex, hex.id) <= c.minPcDistance)) errors.push(`another population center is within ${c.minPcDistance} hex(es)`);
     return errors;
   },
-  execute(ctx): OrderResult {
+  execute(ctx, order): OrderResult {
     const c = ctx.rules.emissary.camp;
     const hex = ctx.state.hexes[ctx.character.hex]!;
     const p = chance(ctx, c, 0);
@@ -165,7 +207,7 @@ const createCamp: OrderDefinition = {
     let id = `pc${label}`;
     for (let i = 2; ctx.state.pcs[id]; i++) id = `pc${label}-${i}`;
     const pc: PopulationCenter = {
-      id, name: `Camp ${label}`, hex: hex.id, nationId: ctx.nationId, size: 'camp', fortification: 'none',
+      id, name: str(order.params.name), hex: hex.id, nationId: ctx.nationId, size: 'camp', fortification: 'none',
       loyalty: c.loyalty, docks: 'none', hidden: false, capital: false,
     };
     ctx.state.pcs[id] = pc;
@@ -194,7 +236,8 @@ const improvePc: OrderDefinition = {
     const idx = PC_SIZES.indexOf(pc.size);
     if (idx >= PC_SIZES.length - 1) errors.push(`${pc.name} cannot grow any larger`);
     const cost = im.cost[pc.size];
-    if (ctx.state.nations[ctx.nationId]!.gold < cost) errors.push(`costs ${cost} gold`);
+    const poor = goldShort(ctx.state, ctx.nationId, cost, ctx.rules, ctx.turn?.phase);
+    if (poor) errors.push(poor);
     return errors;
   },
   execute(ctx, order): OrderResult {
@@ -210,11 +253,16 @@ const improvePc: OrderDefinition = {
   },
 };
 
+/** Fortification price after the fortTimber ability. */
+function fortCost(state: GameState, nationId: NationId, base: number): number {
+  return Math.ceil((base * costPercent(state, nationId, 'fortTimber')) / 100);
+}
+
 const fortifyPc: OrderDefinition = {
   code: 'fortify_pc',
   phase: 'emissary',
   name: 'Upgrade Fortification',
-  description: 'Raise the fortification of an own population center by one level (limit depends on its size). Costs gold on success.',
+  description: 'Raise the fortification of an own population center by one level (limit depends on its size). Costs gold on success (plus timber and ore under the simplified army economy, which also removes fort upkeep).',
   requiredRank: rank(E.fortify.minRank),
   params: [pcParam('own')],
   validate(ctx, order) {
@@ -223,7 +271,12 @@ const fortifyPc: OrderDefinition = {
     if (!pc) return errors;
     const next = FORTIFICATIONS[FORTIFICATIONS.indexOf(pc.fortification) + 1];
     if (!next || FORTIFICATIONS.indexOf(next) > FORTIFICATIONS.indexOf(f.maxBySize[pc.size])) errors.push(`a ${pc.size} cannot be fortified beyond ${pc.fortification}`);
-    else if (ctx.state.nations[ctx.nationId]!.gold < f.cost[next]) errors.push(`costs ${f.cost[next]} gold`);
+    else {
+      const poor = goldShort(ctx.state, ctx.nationId, fortCost(ctx.state, ctx.nationId, f.cost[next]), ctx.rules, ctx.turn?.phase);
+      if (poor) errors.push(poor);
+      const short = missingStores(ctx.state, ctx.nationId, pc.hex, fortResources(ctx.state, ctx.rules, next), ctx.rules);
+      if (short.length) errors.push(`not enough: ${short.join(', ')}`);
+    }
     return errors;
   },
   execute(ctx, order): OrderResult {
@@ -233,9 +286,14 @@ const fortifyPc: OrderDefinition = {
     const p = chance(ctx, f, ctx.rules.emissary.fortificationDifficulty[next]);
     if (!ctx.rng.chance(p)) return { success: false, text: `building at ${pc.name} made no progress (chance ${p}%).`, pcId: pc.id, hexes: [pc.hex], data: { chance: p } };
     const from = pc.fortification;
-    ctx.state.nations[ctx.nationId]!.gold -= f.cost[next];
+    const gold = fortCost(ctx.state, ctx.nationId, f.cost[next]);
+    const res = fortResources(ctx.state, ctx.rules, next);
+    const short = takeStores(ctx.state, ctx.nationId, pc.hex, res, ctx.rules);
+    if (Object.keys(short).length) return { success: false, text: `building at ${pc.name} stopped: the stores ran short.`, pcId: pc.id, hexes: [pc.hex] };
+    ctx.state.nations[ctx.nationId]!.gold -= gold;
     pc.fortification = next;
-    return { success: true, text: `${pc.name} fortification ${from} -> ${next} (${f.cost[next]} gold, chance ${p}%).`, pcId: pc.id, hexes: [pc.hex], charge: false, data: { chance: p, from, to: next } };
+    const paid = Object.entries(res).filter(([, v]) => v).map(([k, v]) => `${v} ${resourceName(k)}`);
+    return { success: true, text: `${pc.name} fortification ${from} -> ${next} (${[`${gold} gold`, ...paid].join(', ')}, chance ${p}%).`, pcId: pc.id, hexes: [pc.hex], charge: false, data: { chance: p, from, to: next } };
   },
 };
 
@@ -296,37 +354,7 @@ const recruitCharacter: OrderDefinition = {
   },
 };
 
-const diplomacy: OrderDefinition = {
-  code: 'diplomacy',
-  phase: 'emissary',
-  name: 'Diplomacy',
-  description: 'At a population center of an uncommitted neutral nation: court it for our side. Enough pressure makes it commit to the free or dark alliance.',
-  requiredRank: rank(E.diplomacy.minRank),
-  params: [{ name: 'nationId', type: 'nationId', owner: 'other', label: 'Neutral nation' }],
-  validate(ctx, order) {
-    const n = ctx.state.nations[str(order.params.nationId)];
-    if (!n) return [];
-    const errors: string[] = [];
-    if (n.alliance !== 'neutral' || n.committedAlliance) errors.push(`${n.name} is not an uncommitted neutral`);
-    if (!nationSide(ctx.state, ctx.nationId)) errors.push('an uncommitted nation cannot court others');
-    if (pcAt(ctx.state, ctx.character.hex)?.nationId !== n.id) errors.push(`${ctx.character.name} must be at a population center of ${n.name}`);
-    return errors;
-  },
-  execute(ctx, order): OrderResult {
-    const n = ctx.state.nations[str(order.params.nationId)]!;
-    const d = ctx.rules.emissary.diplomacy;
-    const side = nationSide(ctx.state, ctx.nationId)!;
-    const p = chance(ctx, d, 0);
-    if (!ctx.rng.chance(p)) return { success: false, text: `the court of ${n.name} was unmoved (chance ${p}%).`, data: { chance: p } };
-    const gain = Math.round(d.gainBase + effectiveRank(ctx.state, ctx.character, 'emissary') * d.gainPerRank);
-    const c = (n.commitment ??= {});
-    c[side] = (c[side] ?? 0) + gain;
-    ctx.report(n.id, { category: 'diplomacy', text: `Envoys of ${nationName(ctx.state, ctx.nationId)} urged us to join the ${side} alliance (+${gain}, now ${c[side]}).`, data: { side, gain } });
-    return { success: true, text: `${n.name} leans toward the ${side} alliance (+${gain}, now ${c[side]} of ${d.commitThreshold}; chance ${p}%).`, data: { chance: p, side, gain, total: c[side]! } };
-  },
-};
-
 export const emissaryModule: EngineModule = {
   id: 'emissary',
-  orders: [influencePc, takePc, createCamp, improvePc, fortifyPc, dismantleFortification, recruitCharacter, diplomacy],
+  orders: [influencePc, influenceUp, influenceDown, createCamp, improvePc, fortifyPc, dismantleFortification, recruitCharacter],
 };

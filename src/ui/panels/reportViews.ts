@@ -1,3 +1,4 @@
+import { renderResult, appendValues } from './resultLine';
 /** Orders summary (turn sheet), turn report viewer and the keyboard help. */
 import { hexLabel } from '../../engine/hex';
 import type { HexId, TurnReport } from '../../engine/types';
@@ -112,18 +113,13 @@ export function renderReportViewer(el: HTMLElement, ui: GameUi, o: ReportViewOpt
       if (section !== 'all' && g.section !== section) continue;
       const sec = h('section', 'report-sec', h('h3', '', icon(SECTION_ICONS[g.section]), g.label));
       for (const e of g.entries) {
-        const text = h('div', 'entry-text');
-        for (const seg of linkifyHexes(ui.state, e.text, e.hexes)) {
-          if (seg.kind === 'hex') text.append(hexLink(seg.text, () => o.onHex(seg.hex)));
-          else appendWithNumbers(text, seg.text);
-        }
+        const row = renderResult(e, undefined, (body, detail) => {
+          for (const seg of linkifyHexes(ui.state, detail, e.hexes)) {
+            if (seg.kind === 'hex') body.append(hexLink(seg.text, () => o.onHex(seg.hex)));
+            else appendValues(body, seg.text);
+          }
+        });
         const extra = extraHexLinks(e);
-        const row = h(
-          'div',
-          `report-entry${e.success === false ? ' failed' : e.success === true ? ' ok' : ''}`,
-          h('span', `entry-mark`, icon(e.success === false ? 'fail' : e.success === true ? 'check' : 'dot', '', e.success === false ? 'Failed' : e.success === true ? 'Succeeded' : undefined)),
-          text,
-        );
         if (extra.length) row.append(h('span', 'entry-hexes', ...extra.map((x) => hexLink(hexLabel(x), () => o.onHex(x)))));
         sec.append(row);
       }
@@ -133,19 +129,6 @@ export function renderReportViewer(el: HTMLElement, ui: GameUi, o: ReportViewOpt
     scroll.append(h('div', 'report-main', nav, body), h('footer', 'report-foot', button(o.closeLabel, 'btn primary big', () => o.onClose())));
   };
   draw();
-}
-
-/** Append text, setting numbers in the (lining, pixel) UI font for readability. */
-function appendWithNumbers(el: HTMLElement, text: string): void {
-  const re = /[+−-]?\d[\d.,]*%?/g;
-  let last = 0;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    if (m.index > last) el.append(text.slice(last, m.index));
-    el.append(h('span', 'num', m[0]));
-    last = m.index + m[0].length;
-  }
-  if (last < text.length) el.append(text.slice(last));
 }
 
 export function renderHelp(): HTMLElement {

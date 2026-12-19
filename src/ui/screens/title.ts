@@ -1,13 +1,18 @@
+import { RULES } from '../../engine/rules';
 /**
  * Title screen: animated pixel-art backdrop, game-style main menu (New Campaign,
  * Continue, Load, Import, Sound) and the campaign setup scroll (scenario tomes,
  * nations as heraldic shields grouped by alliance, seed, bot difficulty).
  * Keyboard: arrows move through the menu, Enter activates, Esc goes back.
  */
-import { listScenarios, playableNations, type NationSummary } from '../../engine/data';
-import { ALLIANCES, type Alliance } from '../../engine/types';
+import { gameTitle, listScenarios, playableNations, scenarioLeader, type NationSummary } from '../../engine/data';
+import { artUrl, hostArt } from '../art';
+import { portrait } from '../panels/portraits';
+import { rankChips } from '../panels/widgets';
+import { ALLIANCES } from '../../engine/types';
+import { abilityText, scenarioAbilities } from '../../engine/abilities';
 import { shieldSvg } from '../heraldry';
-import { icon } from '../icons';
+import { abilityIcon, ALLIANCE_ICON, icon } from '../icons';
 import { ALLIANCE_LABELS } from '../logic/nation';
 import { AUTOSAVE_SLOT, listSlots, readSlot, type SaveFile } from '../logic/save';
 import { toast } from '../modal';
@@ -15,6 +20,7 @@ import { h } from '../panels/dom';
 import { getStore, importSaveFile, openSaveMenu, slotDescription } from '../saveMenu';
 import { onSoundChange, setSoundEnabled, sfx, soundEnabled } from '../sound';
 import { startTitleScene } from './titleScene';
+import { characterSprite, idlePose, unitLook } from '../map/sprites';
 import './title.css';
 
 export const DIFFICULTIES = ['easy', 'normal', 'hard'] as const;
@@ -25,6 +31,9 @@ export interface NewGameChoice {
   nationId: string;
   seed: number;
   difficulty: Difficulty;
+  balancedDarkServants?: boolean;
+  /** Troops bought with gold, no upkeep (default) vs the rulebook's upkeep economy. */
+  simplifiedArmyEconomy?: boolean;
 }
 
 export interface TitleOptions {
@@ -34,10 +43,87 @@ export interface TitleOptions {
 
 const randomSeed = (): number => Math.floor(Math.random() * 1_000_000_000);
 
-const ALLIANCE_ICON: Record<Alliance, 'shield' | 'swords' | 'flag'> = { free: 'shield', dark: 'swords', neutral: 'flag' };
+
+
+type Bit = string | HTMLElement;
+const g = (name: Parameters<typeof icon>[0]): HTMLElement => icon(name, 'sm');
+/** One glyph line: leading icon + short label, then up to two compact clauses. */
+function glyphRow(lead: Parameters<typeof icon>[0], label: string, a: Bit[], b: Bit[]): HTMLElement {
+  return h('div', 'glyph-row', h('span', 'glyph-lead', icon(lead, 'sm'), h('span', '', label)),
+    h('span', 'glyph-body', h('span', 'glyph-clause', ...a), b.length ? h('span', 'glyph-clause', ...b) : null));
+}
+/** One glyph per material any troop type needs to be raised (gold first), from rules.troops cost tables. */
+function costGlyphs(table: Record<string, Partial<Record<string, number>>>): HTMLElement[] {
+  const order = ['gold', 'food', 'timber', 'ore', 'mounts', 'leather', 'rare'] as const;
+  const used = new Set(Object.values(table).flatMap((c) => Object.entries(c).filter(([, v]) => (v ?? 0) > 0).map(([k]) => k)));
+  return order.filter((k) => used.has(k)).map((k) => g(k));
+}
+/** Icon + value in one green pill; the tooltip says what it means. */
+function chip(name: Parameters<typeof icon>[0], value: string, tip: string): HTMLElement {
+  const c = h('span', 'gchip', icon(name, 'sm'), value);
+  c.title = tip;
+  return c;
+}
+/** Upkeep discount pill for the chosen difficulty: "You -50%  AI -25%". */
+function diffPill(parts: [string, number][]): HTMLElement {
+  return h('span', 'diff-pill', ...parts.map(([who, v]) => h('span', 'diff-part', `${who} `, h('b', `gtag ${v ? 'good' : 'bad'}`, g('gold'), v ? `${v}%` : '0%'))));
+}
+
+/**
+ * The nation's map figure (its leader's look), idling in the corner of its shield card. One shared
+ * timer redraws every figure on screen with the map's idle poses and stops when none are left.
+ */
+const figures = new Set<{ canvas: HTMLCanvasElement; color: string; look: ReturnType<typeof unitLook>; id: string }>();
+let figureTimer = 0;
+function drawFigure(f: { canvas: HTMLCanvasElement; color: string; look: ReturnType<typeof unitLook>; id: string }, tick: number): void {
+  const s = characterSprite(f.color, f.look, idlePose(tick, f.id));
+  const ctx = f.canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, f.canvas.width, f.canvas.height);
+  ctx.drawImage(s.canvas, 0, 0, f.canvas.width, f.canvas.height);
+}
+function idleFigure(color: string, nationId: string, scenarioId: string): HTMLCanvasElement {
+  const canvas = h('canvas', 'shield-figure');
+  canvas.width = 48;
+  canvas.height = 68;
+  const leader = scenarioLeader(scenarioId, nationId);
+  const f = { canvas, color, look: unitLook(nationId, scenarioId, leader), id: leader?.id ?? nationId };
+  figures.add(f);
+  drawFigure(f, 0);
+  if (!figureTimer && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    figureTimer = window.setInterval(() => {
+      const tick = 1 + Math.floor(performance.now() / 250);
+      for (const x of figures) if (x.canvas.isConnected) drawFigure(x, tick); else figures.delete(x);
+      if (!figures.size) { clearInterval(figureTimer); figureTimer = 0; }
+    }, 250);
+  }
+  return canvas;
+}
+
+/** A setup option: checkbox and title only; clicking the title shows or hides the details. */
+function optionCard(input: HTMLInputElement, title: string, details: HTMLElement): HTMLElement {
+  const card = h('div', 'dark-balance option-card');
+  const head = h('button', 'option-title', h('strong', '', title), h('span', 'option-caret', '\u25b8'));
+  head.type = 'button';
+  head.setAttribute('aria-expanded', 'false');
+  head.addEventListener('click', () => {
+    const open = card.classList.toggle('open');
+    head.setAttribute('aria-expanded', String(open));
+  });
+  card.append(input, h('div', 'option-main', head, details));
+  return card;
+}
 
 export function renderTitleScreen(root: HTMLElement, o: TitleOptions): void {
-  const sky = h('canvas', 'title-sky');
+  const sky = h('div', 'title-sky');
+  sky.setAttribute('aria-hidden', 'true');
+  const title = gameTitle();
+  const edition = 'Play-Solo';
+  const heading = h('h1', '', title);
+  if (title.endsWith(' ' + edition)) {
+    heading.replaceChildren(title.slice(0, -edition.length), h('span', 'title-edition', edition));
+  }
   const stage = h('div', 'title-stage');
   const screen = h(
     'div',
@@ -49,13 +135,12 @@ export function renderTitleScreen(root: HTMLElement, o: TitleOptions): void {
       h(
         'header',
         'title-logo',
-        h('div', 'logo-ornament', icon('swords', 'xl')),
-        h('h1', '', 'Solo PBM Strategy'),
-        h('div', 'logo-sub', 'Write your orders · Seal the turn · Read the dispatches'),
+        h('div', 'logo-ornament', emblem()),
+        heading,
       ),
       stage,
     ),
-    h('footer', 'title-foot', '↑ ↓ choose · Enter select · Esc back'),
+    h('footer', 'title-foot', 'Use the arrow keys to choose, Enter to select'),
   );
   root.replaceChildren(screen);
   startTitleScene(sky);
@@ -93,8 +178,21 @@ export function renderTitleScreen(root: HTMLElement, o: TitleOptions): void {
   showMenu();
 }
 
-function menuItem(iconName: Parameters<typeof icon>[0], label: string, sub: string | null, onClick: () => void): HTMLButtonElement {
-  const b = h('button', 'menu-item', h('span', 'mi-icon', icon(iconName, 'lg')), h('span', 'mi-text', h('span', 'mi-label', label), sub ? h('span', 'mi-sub', sub) : null));
+function emblem(): HTMLElement {
+  const box = h('span', 'evenstar');
+  box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = `<svg viewBox="0 0 220 54" fill="none" stroke="currentColor">
+    <g id="title-branch"><path d="M92 31Q68 19 42 30T1 32M90 30Q69 43 48 32M74 25Q63 16 52 21Q62 28 74 25ZM46 29Q33 22 23 30Q36 32 46 29Z"/></g>
+    <use href="#title-branch" transform="translate(220 0) scale(-1 1)"/>
+    <path d="M110 2L114 21L129 27L114 32L110 52L106 32L91 27L106 21Z"/>
+    <path fill="currentColor" d="M110 9L111 26L121 27L111 28L110 44L109 28L99 27L109 26Z"/>
+    <path d="M98 15L103 20M122 15L117 20M98 39L103 34M122 39L117 34"/>
+  </svg>`;
+  return box;
+}
+
+function menuItem(iconName: 'crown' | 'hourglass' | 'chest' | 'scroll' | 'soundOn' | 'soundOff', label: string, sub: string | null, onClick: () => void): HTMLButtonElement {
+  const b = h('button', 'menu-item', h('span', 'mi-icon', icon(iconName)), h('span', 'mi-text', h('span', 'mi-label', label), sub ? h('span', 'mi-sub', sub) : null));
   b.type = 'button';
   b.addEventListener('click', onClick);
   b.addEventListener('mouseenter', () => b.focus({ preventScroll: true }));
@@ -103,7 +201,7 @@ function menuItem(iconName: Parameters<typeof icon>[0], label: string, sub: stri
 
 function renderMenu(o: TitleOptions, onNew: () => void): HTMLElement {
   const auto = listSlots(getStore(), [AUTOSAVE_SLOT])[0];
-  const cont = menuItem('hourglass', 'Continue', auto?.meta ? slotDescription(auto) : 'No campaign in progress', () => {
+  const cont = menuItem('hourglass', 'Continue', auto?.meta ? slotDescription(auto) : null, () => {
     try {
       const f = readSlot(getStore(), AUTOSAVE_SLOT);
       if (f) o.onLoad(f);
@@ -115,18 +213,18 @@ function renderMenu(o: TitleOptions, onNew: () => void): HTMLElement {
   const soundItem = menuItem(soundEnabled() ? 'soundOn' : 'soundOff', `Sound: ${soundEnabled() ? 'On' : 'Off'}`, null, () => setSoundEnabled(!soundEnabled()));
   const unsub = onSoundChange((on) => {
     if (!soundItem.isConnected) return unsub();
-    soundItem.querySelector('.mi-icon')?.replaceChildren(icon(on ? 'soundOn' : 'soundOff', 'lg'));
+    soundItem.querySelector('.mi-icon')?.replaceChildren(icon(on ? 'soundOn' : 'soundOff'));
     const l = soundItem.querySelector('.mi-label');
     if (l) l.textContent = `Sound: ${on ? 'On' : 'Off'}`;
   });
   const items = [
-    menuItem('crown', 'New Campaign', 'Choose a scenario and a nation', () => {
+    menuItem('crown', 'New Campaign', null, () => {
       sfx('open');
       onNew();
     }),
     cont,
-    menuItem('chest', 'Load Game', 'Open a saved campaign', () => openSaveMenu({ onLoad: o.onLoad })),
-    menuItem('scroll', 'Import Save', 'From a .json save file', async () => {
+    menuItem('chest', 'Load Game', null, () => openSaveMenu({ onLoad: o.onLoad })),
+    menuItem('scroll', 'Import Save', null, async () => {
       const f = await importSaveFile();
       if (f) o.onLoad(f);
     }),
@@ -138,7 +236,8 @@ function renderMenu(o: TitleOptions, onNew: () => void): HTMLElement {
 }
 
 function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
-  const scenarios = listScenarios();
+  // Later campaign years first (2950 is the default).
+  const scenarios = listScenarios().sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
   let scenarioId = scenarios[0]?.id ?? '';
   let nationId: string | null = null;
   let difficulty: Difficulty = 'normal';
@@ -155,6 +254,14 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
   reroll.type = 'button';
   reroll.title = 'Random seed';
   reroll.addEventListener('click', () => (seedInput.value = String(randomSeed())));
+  const balance = h('input');
+  balance.type = 'checkbox';
+  balance.id = 'balanced-dark-servants';
+  balance.checked = true; // on by default
+  const simple = h('input');
+  simple.type = 'checkbox';
+  simple.id = 'simplified-army-economy';
+  simple.checked = true; // on by default
   const diffSel = h('select', 'input');
   for (const d of DIFFICULTIES) {
     const opt = h('option', '', d[0]!.toUpperCase() + d.slice(1));
@@ -167,6 +274,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
   start.type = 'button';
 
   const renderNations = (): void => {
+    const scroll = nationHost.scrollTop;
     nationHost.replaceChildren();
     let nations: NationSummary[] = [];
     try {
@@ -181,32 +289,51 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
       const grid = h('div', 'shield-grid');
       for (const n of group) {
         const sh = h('span', 'shield');
-        sh.innerHTML = shieldSvg(n.color, nations.indexOf(n));
+        sh.innerHTML = shieldSvg(n.color, n.id, scenarioId);
+        sh.style.borderBottom = '2px solid ' + n.color;
         const b = h('button', `shield-card${n.id === nationId ? ' selected' : ''}`, sh, h('span', 'shield-name', n.name), h('span', 'shield-short', n.short));
+        sh.append(idleFigure(n.color, n.id, scenarioId));
         b.type = 'button';
         b.title = n.description ?? n.name;
         b.addEventListener('click', () => {
           nationId = n.id;
           sfx('select');
           renderNations();
+          nationHost.querySelector<HTMLButtonElement>('.selected')?.focus({ preventScroll: true });
         });
         grid.append(b);
       }
       nationHost.append(h('div', `alliance-group alliance-${a}`, h('h3', 'alliance-banner', icon(ALLIANCE_ICON[a]), `${ALLIANCE_LABELS[a]} (${group.length})`), grid));
     }
+    nationHost.scrollTop = scroll;
     const sel = nations.find((n) => n.id === nationId);
     nationInfo.replaceChildren();
     if (sel) {
       const sh = h('span', 'shield big');
-      sh.innerHTML = shieldSvg(sel.color, nations.indexOf(sel));
+      sh.innerHTML = shieldSvg(sel.color, sel.id, scenarioId);
+      const lead = scenarioLeader(scenarioId, sel.id);
+      // Left column: the nation's shield with its leader below.
+      const left = h('div', 'ni-left', sh, lead
+        ? h('div', 'ni-leader', portrait(lead, false), h('div', 'ni-leader-text',
+            h('small', 'ni-leader-role', 'Leader'), h('div', 'ni-leader-name', lead.name),
+            lead.champion ? h('span', 'badge champion', 'Champion') : null, rankChips(lead)))
+        : null);
+      left.style.backgroundImage = 'linear-gradient(transparent, #100e0bea), url("' + artUrl('hosts', hostArt(scenarioId, sel.id)) + '")';
+      nationInfo.scrollTop = 0;
       nationInfo.append(
-        sh,
+        left,
         h(
           'div',
           '',
           h('div', 'ni-name', sel.name),
-          h('div', 'ni-side', `${ALLIANCE_LABELS[sel.alliance]}${sel.committedAlliance ? ` — committed to ${ALLIANCE_LABELS[sel.committedAlliance]}` : ''}`),
+          h('div', 'ni-side', icon(ALLIANCE_ICON[sel.alliance]), ` ${ALLIANCE_LABELS[sel.alliance]}${sel.committedAlliance ? ` — committed to ${ALLIANCE_LABELS[sel.committedAlliance]}` : ''}`),
           sel.description ? h('div', 'ni-desc', sel.description) : null,
+          ...(() => {
+            const list = scenarioAbilities(scenarioId, sel.id);
+            return list.length
+              ? [h('div', 'ni-abilities-head', 'Abilities'), h('ul', 'ni-abilities glyph-list', ...list.map((a) => h('li', '', icon(abilityIcon(a)), h('span', '', abilityText(a, scenarioId)))))]
+              : [];
+          })(),
         ),
       );
     } else nationInfo.append(h('span', 'muted', 'No playable nation in this scenario.'));
@@ -238,7 +365,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
     if (!nationId) return;
     const seed = Math.abs(Math.floor(Number(seedInput.value)));
     sfx('fanfare');
-    o.onNewGame({ scenarioId, nationId, seed: Number.isFinite(seed) ? seed : randomSeed(), difficulty });
+    o.onNewGame({ scenarioId, nationId, seed: Number.isFinite(seed) ? seed : randomSeed(), difficulty, balancedDarkServants: balance.checked, simplifiedArmyEconomy: simple.checked });
   });
 
   renderScenarios();
@@ -261,9 +388,44 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
           h('label', 'field', h('span', 'field-label', 'Seed'), h('span', 'seed-row', seedInput, reroll)),
           h('label', 'field', h('span', 'field-label', 'Bot difficulty'), diffSel),
         ),
-        nationInfo,
+        optionCard(simple,'Simplified army economy',
+          (() => {
+            // Only the effect of the current setting (and, when off, the chosen difficulty).
+            const d = RULES.troops.upkeepDiscountPercent;
+            const box = h('div','balance-list opt-glyphs');
+            const paint = (): void => {
+              const fortOn = { f: { gold: 1, ...RULES.emissary.fortify.simplifiedResources.citadel } };
+              if (simple.checked) box.replaceChildren(
+                glyphRow('army', '', [...costGlyphs(RULES.troops.simplifiedCost), ' once'], []),
+                glyphRow('fort', '', [...costGlyphs(fortOn), ' once'], []));
+              else {
+                const x = d[difficulty];
+                const parts: [string, number][] = x.player === x.others ? [['All', -x.player]] : [['You', -x.player], ['AI', -x.others]];
+                box.replaceChildren(glyphRow('army', '', [g('gold'), '/turn +', ...costGlyphs(RULES.troops.cost)], []),
+                  glyphRow('fort', '', [g('gold'), '/turn'], []),
+                  h('div','glyph-diff', diffPill(parts)));
+              }
+            };
+            simple.addEventListener('change', paint);
+            diffSel.addEventListener('change', paint);
+            paint();
+            return box;
+          })()),
+        optionCard(balance,'Balanced Dark Servants',
+          (() => {
+            const e = RULES.economy, cm = RULES.command;
+            const half = Math.round((e.starvationDesertionPercent * e.balancedDarkStarvationFactorPercent) / 100 * 10) / 10;
+            const tax = 100 - e.balancedDarkTaxLoyaltyFactorPercent;
+            const line = (label: string, ...chips: HTMLElement[]): HTMLElement => h('div', 'chip-row', h('span', 'chip-label', label), ...chips);
+            return h('div','balance-list opt-glyphs',
+              line('Troops', chip('army', '+25%', 'Starting troops +25%'), chip('gold', '-25%', 'Troop upkeep 25% cheaper')),
+              line('Unfed', chip('flag', '0', `No morale loss (others lose ${e.starvationMoraleLoss})`), chip('army', `-${half}%`, `${half}% desert a turn (others ${e.starvationDesertionPercent}%)`)),
+              line('Fed', chip('flag', `+${cm.fedMoraleGain}`, `+${cm.fedMoraleGain} morale a turn`), chip('flag', 'max 100', `Morale rises to 100 (others stop at ${cm.fedMoraleCap})`)),
+              line('Taxes', chip('loyalty', `-${tax}%`, `Taxes cost ${tax}% less loyalty`)));
+          })()),
       ),
       h('div', 'setup-col nations-col', h('h3', 'step', h('span', 'step-no', '2'), 'Nation'), nationHost),
+      nationInfo,
     ),
     h('div', 'setup-foot', start),
   );

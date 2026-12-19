@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newGame } from '../../src/engine/data';
+import { newGame } from '../helpers/fixtureData';
 import type { TurnReport } from '../../src/engine/types';
 import { matchShortcut } from '../../src/ui/logic/shortcuts';
 import { extraHexLinks, groupReport, linkifyHexes, reportSummary, reportToText, sectionOf } from '../../src/ui/logic/reports';
@@ -62,6 +62,11 @@ describe('nation view helpers & shortcuts', () => {
   it('matches shortcuts', () => {
     expect(matchShortcut({ key: '?' })).toBe('help');
     expect(matchShortcut({ key: 'Enter', ctrlKey: true })).toBe('endTurn');
+    expect(matchShortcut({ key: 'Tab' })).toBe('nextCharacter');
+    expect(matchShortcut({ key: 'Tab', shiftKey: true })).toBe('prevCharacter');
+    expect(matchShortcut({ key: 'ArrowRight' })).toBe('nextCharacter');
+    expect(matchShortcut({ key: 'ArrowLeft' })).toBe('prevCharacter');
+    expect(matchShortcut({ key: 'ArrowLeft', altKey: true })).toBeNull();
     expect(matchShortcut({ key: 'N' })).toBe('nextIdle');
     expect(matchShortcut({ key: 's', ctrlKey: true })).toBe('save');
     expect(matchShortcut({ key: 'x' })).toBeNull();

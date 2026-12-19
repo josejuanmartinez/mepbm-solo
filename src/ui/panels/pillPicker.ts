@@ -1,0 +1,149 @@
+/**
+ * Rich pill pickers for order parameters: characters (class ranks, nation, army), population
+ * centres (size, owner, loyalty, fortification) and spells (level, proficiency, effects). Each
+ * choice is a pill with an in-game tooltip; the list opens under the trigger.
+ */
+import { artifactPower, spellLevel, spellRank } from '../../engine/arcana';
+import { locateChance } from '../../engine/effects';
+import { hexLabel } from '../../engine/hex';
+import type { Character, GameState, OrderParamSpec, RulesConfig } from '../../engine/types';
+import { RANK_KINDS } from '../../engine/types';
+import { nationShield } from '../heraldry';
+import { icon, PC_SIZE_ICONS } from '../icons';
+import { effectText } from '../logic/effectText';
+import type { Candidate } from '../logic/orders';
+import { h } from './dom';
+import { rankSymbol } from './widgets';
+
+const SIZE_LABEL: Record<string, string> = { camp: 'Camp', village: 'Village', town: 'Town', major_town: 'Major town', city: 'City' };
+
+function shield(state: GameState, id: string | null | undefined): HTMLElement | null {
+  const n = id ? state.nations[id] : undefined;
+  if (!n) return null;
+  const s = nationShield(n.color, n.id, state.scenarioId);
+  s.classList.add('pp-shield');
+  return s;
+}
+
+function characterPill(state: GameState, c: Character, viewer: string): HTMLElement {
+  const ranks = RANK_KINDS.filter((k) => c.ranks[k] > 0).map((k) => h('span', 'pp-rank', rankSymbol(k), String(c.ranks[k])));
+  const army = c.armyId ? state.armies[c.armyId] : undefined;
+  const pill = h('span', 'pp-pill', shield(state, c.nationId), h('b', '', c.name), ...ranks,
+    army && army.commanderId === c.id ? icon('army', 'sm') : null, h('small', 'pp-hex', hexLabel(c.hex)));
+  const own = c.nationId === viewer;
+  pill.title = `${c.name}${own ? '' : ' (' + (state.nations[c.nationId]?.name ?? '?') + ')'}\n`
+    + (RANK_KINDS.filter((k) => c.ranks[k] > 0).map((k) => `${k} ${c.ranks[k]}`).join(', ') || 'no class ranks')
+    + `\nHex ${hexLabel(c.hex)}` + (army ? `\n${army.commanderId === c.id ? 'Commands' : 'With'} ${army.name}` : '')
+    + (own ? `\nHealth ${c.health}` : '');
+  return pill;
+}
+
+function pcPill(state: GameState, id: string): HTMLElement | null {
+  const pc = state.pcs[id];
+  if (!pc) return null;
+  const fort = pc.fortification && pc.fortification !== 'none' ? icon(pc.fortification as never, 'sm') : null;
+  const pill = h('span', 'pp-pill', shield(state, pc.nationId), icon(PC_SIZE_ICONS[pc.size], 'sm'), h('b', '', pc.name), fort,
+    h('span', 'pp-rank', icon('loyalty', 'sm'), String(pc.loyalty)), h('small', 'pp-hex', hexLabel(pc.hex)));
+  pill.title = `${pc.name}\n${SIZE_LABEL[pc.size] ?? pc.size}${fort ? ', ' + pc.fortification : ''}${pc.capital ? ', capital' : ''}\nOwner: ${pc.nationId ? state.nations[pc.nationId]?.name ?? '?' : 'none'}\nLoyalty ${pc.loyalty}\nHex ${hexLabel(pc.hex)}`;
+  return pill;
+}
+
+function spellPill(state: GameState, rules: RulesConfig, caster: Character, id: string): HTMLElement | null {
+  const sp = state.spells[id];
+  if (!sp) return null;
+  const known = caster.spells.includes(id);
+  const pill = h('span', 'pp-pill spell', icon('mage', 'sm'), h('b', '', sp.name),
+    known ? h('small', '', `Lv${spellLevel(caster, id, rules)} \u00b7 ${spellRank(caster, id)}%`) : h('small', '', sp.difficulty ?? ''));
+  const effects = sp.effects.map((e) => effectText(state, e)).join('\n');
+  pill.title = `${sp.name}${sp.list ? ' (' + sp.list + ')' : ''}\n${effects || 'no known effect'}`
+    + (sp.difficulty ? `\nDifficulty: ${sp.difficulty}` : '') + (known ? `\nLevel ${spellLevel(caster, id, rules)}, proficiency ${spellRank(caster, id)}%` : '')
+    + (sp.cost?.gold ? `\nCosts ${sp.cost.gold} gold` : '') + (sp.cost?.health ? `\nCosts ${sp.cost.health} health` : '');
+  return pill;
+}
+
+function artifactPill(state: GameState, rules: RulesConfig, caster: Character, id: string, label: string): HTMLElement | null {
+  const a = state.artifacts[id];
+  if (!a) return null;
+  const power = artifactPower(a);
+  const pill = h('span', 'pp-pill artifact', icon('chest', 'sm'), h('b', '', a.name), power ? h('small', '', `power ${Math.round(power)}`) : null);
+  const effects = a.effects.map((e) => effectText(state, e)).join('\n');
+  const where = label.includes('(') ? label.slice(label.indexOf('(')) : '';
+  const p = caster.ranks.mage > 0 ? locateChance(caster, a, rules) : null;
+  pill.title = `${a.name} ${where}\n${effects || 'no known power'}`
+    + (a.requiredRank ? `\nNeeds ${a.requiredRank.kind} ${a.requiredRank.min}` : '')
+    + (p !== null ? `\nChance for ${caster.name} to locate it: ${Math.round(p * 100) / 100}%` : '');
+  return pill;
+}
+
+/** Pill for one candidate, or null when the type has no rich form (falls back to the label). */
+export function candidatePill(state: GameState, rules: RulesConfig, caster: Character, spec: OrderParamSpec, cand: Candidate): HTMLElement | null {
+  if (spec.type === 'characterId') {
+    const c = state.characters[cand.value];
+    if (c?.nationId !== caster.nationId) return h('span', 'pp-name', cand.label);
+    return characterPill(state, c, caster.nationId);
+  }
+  if (spec.type === 'pcId') return pcPill(state, cand.value);
+  if (spec.type === 'spellId') return spellPill(state, rules, caster, cand.value);
+  if (spec.type === 'artifactId') return artifactPill(state, rules, caster, cand.value, cand.label);
+  return null;
+}
+
+export const PILL_TYPES = new Set(['characterId', 'pcId', 'spellId', 'artifactId']);
+
+/** A dropdown whose trigger and options are pills. */
+export function pillPicker(opts: {
+  cands: Candidate[];
+  value: string;
+  optional: boolean;
+  render: (c: Candidate) => HTMLElement | null;
+  onPick: (value: string) => void;
+}): HTMLElement {
+  const root = h('div', 'pill-picker');
+  const trigger = h('button', 'input pp-trigger');
+  trigger.type = 'button';
+  const list = h('div', 'pp-list');
+  list.hidden = true;
+  const labelFor = (c: Candidate | undefined): HTMLElement => {
+    if (!c) return h('span', 'muted', opts.optional ? '\u2014 none / default \u2014' : '\u2014 choose \u2014');
+    return opts.render(c) ?? h('span', '', c.label);
+  };
+  const current = opts.cands.find((c) => c.value === opts.value);
+  trigger.append(labelFor(current), h('span', 'pp-caret', '\u25be'));
+  const close = (e: Event): void => {
+    if (root.contains(e.target as Node)) return;
+    list.hidden = true;
+    document.removeEventListener('pointerdown', close, true);
+  };
+  trigger.onclick = () => {
+    list.hidden = !list.hidden;
+    if (!list.hidden) document.addEventListener('pointerdown', close, true);
+  };
+  const choose = (v: string): void => {
+    list.hidden = true;
+    document.removeEventListener('pointerdown', close, true);
+    opts.onPick(v);
+  };
+  if (opts.optional || !current) {
+    const none = h('button', 'pp-option', labelFor(undefined));
+    none.type = 'button';
+    none.onclick = () => choose('');
+    list.append(none);
+  }
+  for (const c of opts.cands) {
+    const row = h('button', 'pp-option' + (c.value === opts.value ? ' current' : '') + (c.unavailable ? ' locked' : ''), labelFor(c));
+    row.type = 'button';
+    if (c.depth) row.style.paddingLeft = 6 + c.depth * 14 + 'px';
+    if (c.context) {
+      row.disabled = true;
+      row.classList.add('known');
+      row.title = c.context;
+    } else if (c.unavailable) {
+      row.disabled = c.value !== opts.value;
+      row.title = 'Locked: ' + c.unavailable;
+    }
+    row.onclick = () => choose(c.value);
+    list.append(row);
+  }
+  root.append(trigger, list);
+  return root;
+}

@@ -15,6 +15,7 @@
  * into GameState; their JSON-safe parts (OrderParamSpec, OrderInfo, ...) are in types.ts.
  */
 import type { Rng } from '../rng';
+import { PHASES, SPELL_CATEGORIES } from '../types';
 import type {
   Character,
   GameState,
@@ -24,6 +25,7 @@ import type {
   OrderOverride,
   OrderParamSpec,
   OrdersFile,
+  OrderType,
   Phase,
   RankKind,
   RankRequirement,
@@ -33,6 +35,8 @@ import type {
 
 /** Scratch key: characterId -> number of accepted orders this turn (written by turn.ts). */
 export const SCRATCH_ACTORS = 'turn.actors';
+/** Accepted orders of the turn: characterId -> order codes (Perceive Mission, spell 424). */
+export const SCRATCH_ORDERS = 'turn.orders';
 /** Scratch key: characterId -> rank kind -> successful orders this turn (written by turn.ts, read in phase "ranks"). */
 export const SCRATCH_XP = 'ranks.xp';
 
@@ -84,10 +88,14 @@ export interface OrderResult {
   pcId?: string;
   armyId?: string;
   data?: ReportEntry['data'];
+  /** Combat viewer account (challenges). */
+  combat?: ReportEntry['combat'];
   /** Set false to skip charging the order's gold cost even on success. */
   charge?: boolean;
   /** Rank that gains experience from this success (overrides the definition's; null = none). */
   experience?: RankKind | null;
+  /** Experience units earned (default 1; each worth rules.characters.xpPerSuccess[kind]). */
+  experienceUnits?: number;
 }
 
 export interface OrderDefinition {
@@ -96,7 +104,9 @@ export interface OrderDefinition {
   /** Owner-mappable numeric order number (usually set via data/orders.json). */
   numericCode?: number;
   phase: Phase;
-  /** Lower runs first within the phase; equal priorities run in RNG-shuffled order. Default 0. */
+  /** Order type (one per type and character per turn, misc excepted). Default misc; data/orders.json may override. */
+  orderType?: OrderType;
+  /** Lower runs first within the phase; equal priorities run by order number, then nation, then submission. Default 0. */
   priority?: number;
   /** Rank the ordering character needs. */
   requiredRank?: RankRequirement;
@@ -113,6 +123,8 @@ export interface OrderDefinition {
   /** Default display metadata (overridable by data/orders.json). */
   name: string;
   description: string;
+  /** Description that depends on the game's settings (e.g. the army economy); falls back to `description`. */
+  describe?(state: GameState, rules: RulesConfig): string;
   /** Default gold cost (overridable). */
   cost?: (rules: RulesConfig) => number;
   /** Extra checks beyond the param schema. Return human-readable errors (empty = ok). */
@@ -211,8 +223,25 @@ export class OrderRegistry {
     return this.overrides[def.code]?.disabled === true;
   }
 
+  orderType(def: OrderDefinition): OrderType {
+    return this.overrides[def.code]?.type ?? def.orderType ?? 'misc';
+  }
+
+  /** Order number used for sorting (numeric code, else the leading number of the name, else after numbered orders by phase). */
+  sequence(def: OrderDefinition): number {
+    const n = this.numericCode(def) ?? Number.parseInt(this.displayName(def), 10);
+    return Number.isFinite(n) ? n : 1000 + PHASES.indexOf(def.phase);
+  }
+
   displayName(def: OrderDefinition): string {
     return this.overrides[def.code]?.name ?? def.name;
+  }
+
+  /** The order's description for this game (settings-dependent when the order defines `describe`). */
+  describe(code: string, state: GameState, rules: RulesConfig): string | undefined {
+    const d = this.get(code);
+    if (!d) return undefined;
+    return d.describe?.(state, rules) ?? this.override(d.code).description ?? d.description;
   }
 
   /** Resolved JSON-safe metadata (for UI order lists / editors). */
@@ -225,6 +254,8 @@ export class OrderRegistry {
       name: o.name ?? d.name,
       description: o.description ?? d.description,
       phase: d.phase,
+      type: this.orderType(d),
+      sequence: this.sequence(d),
       costGold: this.costGold(d, rules),
       params: d.params.map((p) => ({ ...p })),
     };
@@ -247,3 +278,34 @@ export class OrderRegistry {
       .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
 }
+
+/**
+ * Type of a concrete order: the definition's type, or for spell casts the
+ * category of the chosen spell (healing/combat/conjuring/movement/lore).
+ */
+export function orderTypeOf(state: GameState, registry: OrderRegistry, order: Pick<Order, 'code' | 'params'>): OrderType {
+  const def = registry.get(order.code);
+  if (!def) return 'misc';
+  if (def.code === 'cast_spell') {
+    const spell = state.spells[String(order.params?.spellId ?? '')];
+    return spell ? spellCategory(spell) : 'misc';
+  }
+  return registry.orderType(def);
+}
+
+/** A spell's casting category (explicit, else derived from its first effect). */
+export function spellCategory(spell: { category?: string; effects: { type: string }[] }): (typeof SPELL_CATEGORIES)[number] {
+  if (spell.category && (SPELL_CATEGORIES as readonly string[]).includes(spell.category)) return spell.category as (typeof SPELL_CATEGORIES)[number];
+  const t = spell.effects[0]?.type;
+  if (t === 'heal') return 'healing';
+  if (t === 'teleport') return 'movement';
+  if (t === 'moraleChange' || t === 'curse') return 'combat';
+  if (t === 'scry' || t === 'revealHidden' || t === 'revealProduction' || t === 'locateArtifact') return 'lore';
+  return 'conjuring';
+}
+
+/** Human label of an order type. */
+export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
+  command: 'command', agent: 'agent', emissary: 'emissary', mage: 'mage', movement: 'movement',
+  healing: 'healing spell', combat: 'combat spell', conjuring: 'conjuring spell', lore: 'lore spell', misc: 'miscellaneous',
+};

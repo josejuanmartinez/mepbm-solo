@@ -1,0 +1,21 @@
+﻿.story-canvas { display:block; width:100%; height:auto; image-rendering:pixelated; background:#16121e; border:1px solid #977545; box-sizing:border-box; }
+.living-inspection { display:grid; gap:10px; min-width:0; }
+.living-inspection p { margin:0; }
+.living-inspection .scene-roster { display:flex; flex-wrap:wrap; gap:8px; }
+.scene-roster span { background:#22130c18; border:1px solid #967044; padding:6px; }
+.living-inspection .full-art { max-height:34vh; object-fit:contain; }
+.living-inspection .pc-popup { max-height:none; }
+.living-inspection .pc-popup .full-art { max-height:42vh; }
+.living-inspection summary { cursor:pointer; padding:5px; }
+.encounter-card .story-canvas { margin-bottom:8px; }
+.game .plaque.nation[role=button] { cursor:pointer; }
+.playback-options { display:grid; grid-template-columns:1fr auto; align-items:center; gap:7px; padding:10px; border:1px solid #956f36; margin-bottom:12px; }
+.playback-options small { grid-column:1/-1; line-height:1.35; }
+.story-dialog { width:min(900px,92vw); max-height:90dvh; overflow:auto; background:linear-gradient(#352418,#1b110d); border:4px double #cda256; box-shadow:0 12px 60px #000b; padding:14px; color:#ffe7ab; }
+.story-dialog::backdrop { background:#0b0914bd; }
+.story-dialog h2 { margin:0 0 12px; font:26px var(--font-display); color:#ffdb78; text-align:center; }
+.story-dialog p { margin:12px 6px; font:18px/1.35 var(--font-body); }
+.story-dialog footer { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+.story-dialog footer button:first-child:not(:only-child) { margin-right:auto; }
+.story-dialog .btn { font:14px var(--font-ui); color:#ffe3a2; background:#392514; border:1px solid #ac8440; padding:8px 15px; cursor:pointer; }
+.story-dialog .btn:is(:hover,:focus-visible,.primary) { background:#f6cb73; color:#281808; }

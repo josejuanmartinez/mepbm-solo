@@ -9,8 +9,16 @@
  * PCs, armies, characters, count badges + hex labels, highlights/selection/hover,
  * settlement names, vignette.
  */
+import { knownCommander } from '../../engine/intel';
+import { nationLogo } from '../heraldry';
+import { artUrl } from '../art';
+
+const RANK_ART = { command: 'commander', agent: 'agent', emissary: 'emmissary', mage: 'mage' } as const;
+import { ICONS, PALETTE, type IconName } from '../icons';
+import { isWater } from '../../engine/types';
 import { EDGE_CORNERS, hexLabel, hexToPixel, inBounds, neighborOffset, type Point } from '../../engine/hex';
-import { isArmyVisible, isCharacterVisible, isPcVisible, type HexSet } from '../../engine/state';
+import { hasWarships, armySide, showMapCharacter } from '../logic/nation';
+import { mapOwner, isArmyVisible, isPcVisible, type HexSet } from '../../engine/state';
 import type {
   Army,
   Character,
@@ -22,14 +30,15 @@ import type {
   NationId,
   PcSize,
   PopulationCenter,
-  Terrain,
 } from '../../engine/types';
 import { leatherTexture } from '../theme/textures';
+import { routePoint } from './route';
 import { HEX_SIZE, visibleHexRange, type Camera, type Viewport } from './camera';
-import { armySprite, artBucket, characterSprite, drawSprite, fogTile, pcSprite, terrainTile, TILE_VARIANTS } from './sprites';
-import { COLORS, MAP_FONTS } from './theme';
+import { type Sprite, shipSprite, idlePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, fogTile, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
+import { COLORS, MAP_FONTS, terrainArtFor, terrainStyle } from './theme';
 
 export interface LayerFlags {
+  owners: boolean;
   grid: boolean;
   labels: boolean;
   rivers: boolean;
@@ -37,20 +46,28 @@ export interface LayerFlags {
   pcs: boolean;
   units: boolean;
   fog: boolean;
+  /** Allies' planned moves and actions (routes + letters). */
+  allyPlans: boolean;
+  /** Joverseer allegiance map filter: combine the views of all nations of our side. */
+  allegiance: boolean;
 }
 
 export const DEFAULT_LAYERS: LayerFlags = {
+  owners: false,
   grid: true,
-  labels: true,
+  labels: false,
   rivers: true,
   roads: true,
   pcs: true,
   units: true,
   fog: true,
+  allyPlans: true,
+  allegiance: false,
 };
 
 /** Everything the renderer needs, precomputed by MapView when the state changes. */
 export interface Scene {
+  illustration?: (url: string) => HTMLImageElement | undefined;
   state: GameState;
   viewer: NationId;
   visible: HexSet;
@@ -59,19 +76,33 @@ export interface Scene {
   layers: LayerFlags;
   hover: HexId | null;
   selected: HexId | null;
-  highlight: HexSet;
-  /** Ordered highlight (e.g. a movement route); drawn as a march line when its hexes are adjacent. */
+  focusedCharacter?: string | null;
+  /** Ordered hexes for the movement ribbon. */
   highlightPath?: HexId[];
+  /** Stand and Defend preview: the guarded hex sides of an army's hex (0=NE .. 5=NW). */
+  guardSides?: { hex: HexId; sides: number[] } | null;
+  liveRoute?: boolean;
+  /** Live route steps from this index on need a forced march. */
+  forcedFrom?: number;
+  marchCosts?: number[];
+  /** Allied planned routes and per-hex intention letters (logic/allyPlans.ts). */
+  allyRoutes?: { path: HexId[]; color: string; army: boolean; previous?: HexId[] }[];
+  allyMarks?: Record<HexId, { letter: string; color: string; text: string; mover?: 'army' | 'character'; characterId?: string; arrives?: boolean }[]>;
+  /** An army march being animated: its standard is drawn only by the moving sprite. */
+  marching?: { nationId: NationId; hexes: HexId[] } | null;
 }
 
 /** A PC as the viewer knows it (live if visible, else last-known intel snapshot). */
 export interface KnownPc {
+  ownerKnown: boolean;
   name: string;
   nationId: NationId | null;
   size: PcSize;
   fortification: Fortification;
   capital: boolean;
   hidden: boolean;
+  /** Harbor / port, when known. */
+  docks?: 'harbor' | 'port';
   /** true = currently observed; false = from an older intel snapshot. */
   live: boolean;
 }
@@ -79,17 +110,18 @@ export interface KnownPc {
 export function knownPcAt(scene: Pick<Scene, 'state' | 'viewer' | 'visible'>, hex: Hex): KnownPc | null {
   const pc: PopulationCenter | undefined = hex.pcId ? scene.state.pcs[hex.pcId] : undefined;
   if (pc && isPcVisible(pc, scene.viewer, scene.visible)) {
-    return { name: pc.name, nationId: pc.nationId, size: pc.size, fortification: pc.fortification, capital: pc.capital, hidden: pc.hidden, live: true };
+    const owner = mapOwner(scene.state, pc, scene.viewer);
+    return { name: pc.name, ownerKnown: owner !== undefined, nationId: owner ?? null, size: pc.size, fortification: pc.fortification, capital: pc.capital, hidden: pc.hidden, live: true, ...(pc.docks !== 'none' ? { docks: pc.docks } : {}) };
   }
   const snap = scene.state.intel[scene.viewer]?.[hex.id]?.pc;
   if (snap) {
-    return { name: snap.name, nationId: snap.nationId, size: snap.size, fortification: snap.fortification, capital: snap.capital ?? false, hidden: snap.hidden ?? false, live: false };
+    const owner = mapOwner(scene.state, snap, scene.viewer);
+    return { name: snap.name, ownerKnown: owner !== undefined, nationId: owner ?? null, size: snap.size, fortification: snap.fortification, capital: snap.capital ?? false, hidden: snap.hidden ?? false, live: false, ...(snap.docks && snap.docks !== 'none' ? { docks: snap.docks } : {}) };
   }
   return null;
 }
 
 const SQRT3 = Math.sqrt(3);
-const MAX_CHAR_FIGURES = 4;
 const UNOWNED_COLOR = '#9a8f7a';
 /** Pointy-top unit corners, same order as hex.ts hexCorners (0 = upper right, clockwise). */
 const UNIT_CORNERS: Point[] = Array.from({ length: 6 }, (_, i) => ({
@@ -107,7 +139,7 @@ function hexPath(ctx: CanvasRenderingContext2D, c: Point, r: number): void {
   ctx.closePath();
 }
 
-function edgePts(c: Point, edge: HexEdge): [Point, Point] {
+export function edgePts(c: Point, edge: HexEdge): [Point, Point] {
   const [i, j] = EDGE_CORNERS[edge] as readonly [number, number];
   const a = UNIT_CORNERS[i] as Point;
   const b = UNIT_CORNERS[j] as Point;
@@ -125,7 +157,7 @@ function hash01(col: number, row: number, k: number): number {
   return (h >>> 0) / 4294967296;
 }
 
-const isWater = (t: Terrain): boolean => t === 'sea' || t === 'coast';
+
 
 interface VisHex {
   hex: Hex;
@@ -175,7 +207,9 @@ export function iconScale(zoom: number): number {
   return zoom < 20 ? Math.min(1.7, Math.sqrt(20 / zoom)) : 1;
 }
 
-export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, vp: Viewport, dpr: number): void {
+export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, vp: Viewport, dpr: number, tick = 0) {
+  const banners: { hex: HexId; left: number; top: number; width: number; height: number; own: boolean }[] = [];
+  let selectedToken: { sprite: Sprite; point: Point; size: number } | null = null;
   const z = cam.zoom;
   const px = 1 / z; // one CSS pixel in world units
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -192,15 +226,22 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
 
   const vis = collectVisible(scene.state, cam, vp);
   const { layers, state } = scene;
+  const ownership = layers.owners;
   const { width, height } = state.scenario;
   const R = artBucket(z * dpr);
   worldT();
   ctx.imageSmoothingEnabled = false;
 
   // 1. Terrain tiles (row order so the overdraw of lower rows lies on top consistently).
+  let animated = false;
   for (const v of vis) {
-    const variant = Math.floor(hash01(v.hex.col, v.hex.row, 7) * TILE_VARIANTS);
-    drawSprite(ctx, terrainTile(v.hex.terrain, variant, R), v.c.x, v.c.y);
+    const variant = tileVariant(v.hex.col, v.hex.row);
+    const art = terrainArtFor(state.scenarioId, v.hex);
+    const moves = tick && (!layers.fog || scene.visible[v.hex.id]) && (isWater(art) || art === 'forest' || art === 'plains');
+    if (moves) animated = true;
+    const phase = tick * (isWater(art) ? .56 : .33) - v.hex.col * .78 + v.hex.row * .34 + variant * .07;
+    const wind = moves ? Math.round(Math.sin(phase)) : 0;
+    drawSprite(ctx, terrainTile(art, variant, R, terrainStyle(state.scenarioId, v.hex), wind), v.c.x, v.c.y);
   }
 
   // 2. Shoreline: ripples in the water, a sand band and an inked coastline.
@@ -258,10 +299,16 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
 
   // 3. Grid.
   if (layers.grid && z >= 7) {
-    ctx.strokeStyle = COLORS.grid;
-    ctx.lineWidth = px;
     ctx.beginPath();
     for (const v of vis) hexPath(ctx, v.c, HEX_SIZE);
+    // A fine light rim keeps the same grid legible on dark rock and pale sand.
+    if (z >= 30) {
+      ctx.strokeStyle = 'rgba(255,226,164,0.28)';
+      ctx.lineWidth = 2.5 * px;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = COLORS.grid;
+    ctx.lineWidth = px;
     ctx.stroke();
   }
 
@@ -344,90 +391,92 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     for (const v of vis) if (!scene.visible[v.hex.id]) drawSprite(ctx, fog, v.c.x, v.c.y);
   }
 
-  // 7. Population centres (last-known ones from intel are drawn faded, over the fog).
-  const scale = iconScale(z);
-  const RS = artBucket(z * dpr * scale);
-  if (layers.pcs) {
-    for (const v of vis) {
-      const pc = knownPcAt(scene, v.hex);
-      if (!pc) continue;
-      const color = state.nations[pc.nationId ?? '']?.color ?? UNOWNED_COLOR;
-      ctx.globalAlpha = pc.live ? (pc.hidden ? 0.72 : 1) : 0.62;
-      drawSprite(ctx, pcSprite(pc.size, pc.fortification, color, pc.capital, RS), v.c.x, v.c.y, scale * 0.9);
+  // Stand and Defend: a palisade along each guarded side, and the hexes beyond it tinted.
+  const guard = scene.guardSides;
+  if (guard && state.hexes[guard.hex]) {
+    const c = hexToPixel(state.hexes[guard.hex]!, HEX_SIZE);
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const side of guard.sides) {
+      const [i, j] = EDGE_CORNERS[side]!;
+      const a = UNIT_CORNERS[i]!, b = UNIT_CORNERS[j]!;
+      // the neighbour across this side, tinted as ground the enemy cannot leave by
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      ctx.beginPath();
+      hexPath(ctx, { x: c.x + mid.x * SQRT3, y: c.y + mid.y * SQRT3 }, .92);
+      ctx.fillStyle = '#c0392b26';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(c.x + a.x * .97, c.y + a.y * .97);
+      ctx.lineTo(c.x + b.x * .97, c.y + b.y * .97);
+      ctx.strokeStyle = '#2b1208';
+      ctx.lineWidth = .2;
+      ctx.stroke();
+      ctx.strokeStyle = '#e0533d';
+      ctx.lineWidth = .11;
+      ctx.stroke();
+      // stakes across the side
+      for (let k = 1; k <= 3; k++) {
+        const t = k / 4, px0 = a.x + (b.x - a.x) * t, py0 = a.y + (b.y - a.y) * t;
+        ctx.beginPath();
+        ctx.moveTo(c.x + px0 * .86, c.y + py0 * .86);
+        ctx.lineTo(c.x + px0 * 1.1, c.y + py0 * 1.1);
+        ctx.strokeStyle = '#ffe3a0';
+        ctx.lineWidth = .05;
+        ctx.stroke();
+      }
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
-  // 8. Armies (standards, lower left) and characters (figures, lower right).
-  const armyCounts: { c: Point; n: number }[] = [];
-  const charCounts: { c: Point; n: number }[] = [];
-  if (layers.units) {
-    // Units step aside when a settlement occupies the middle of the hex.
-    const hasPc = (v: VisHex): boolean => layers.pcs && knownPcAt(scene, v.hex) !== null;
-    for (const v of vis) {
-      const armies = (scene.armiesByHex[v.hex.id] ?? []).filter((a) => isArmyVisible(a, scene.viewer, scene.visible));
-      if (!armies.length) continue;
-      const x0 = v.c.x - (hasPc(v) ? 0.62 : 0.36);
-      const shown = armies.slice(0, 3);
-      for (let i = shown.length - 1; i >= 0; i--) {
-        const a = shown[i] as Army;
-        const color = state.nations[a.nationId]?.color ?? '#999999';
-        drawSprite(ctx, armySprite(color, RS), x0 + i * 0.14, v.c.y + 0.42 - i * 0.07, scale);
-      }
-      if (armies.length > 1) armyCounts.push({ c: { x: x0, y: v.c.y - 0.5 * scale - 0.12 }, n: armies.length });
-    }
-    for (const v of vis) {
-      const chars = (scene.charsByHex[v.hex.id] ?? []).filter((c) => isCharacterVisible(c, scene.viewer, scene.visible));
-      if (!chars.length) continue;
-      const n = z < 12 ? 1 : Math.min(chars.length, MAX_CHAR_FIGURES);
-      const x0 = v.c.x + (hasPc(v) ? 0.42 : 0.14);
-      const gap = Math.min(0.15, 0.42 / Math.max(1, n - 1));
-      for (let i = 0; i < n; i++) {
-        const ch = chars[i] as Character;
-        const color = state.nations[ch.nationId]?.color ?? '#cccccc';
-        drawSprite(ctx, characterSprite(color, RS), x0 + i * gap, v.c.y + 0.5 - (i % 2) * 0.06, scale);
-      }
-      if (chars.length > n) charCounts.push({ c: { x: x0 + 0.2, y: v.c.y + 0.02 }, n: chars.length });
-    }
-  }
-
-  // 9. Labels (screen space): unit counts, hex labels, PC names.
-  screenT();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  if (layers.units && z >= 14) {
-    ctx.font = `600 ${Math.round(Math.min(13, Math.max(10, z * 0.2)))}px ${MAP_FONTS.label}`;
-    for (const b of armyCounts) badge(ctx, toScreen(b.c), String(b.n));
-    for (const b of charCounts) badge(ctx, toScreen(b.c), String(b.n));
-  }
-  if (layers.labels && z >= 30) {
-    const fs = Math.round(Math.min(13, Math.max(9, z * 0.19)));
-    ctx.font = `${fs}px ${MAP_FONTS.label}`;
-    ctx.textBaseline = 'top';
-    for (const v of vis) {
-      ctx.fillStyle = isWater(v.hex.terrain) ? COLORS.labelOnDark : COLORS.label;
-      const p = toScreen({ x: v.c.x, y: v.c.y - 0.8 * HEX_SIZE });
-      ctx.fillText(hexLabel(v.hex.id), p.x, p.y);
-    }
-  }
-  // 10. Highlights, selection, hover.
-  worldT();
-  const hl = Object.keys(scene.highlight);
-  if (hl.length) {
-    ctx.fillStyle = COLORS.highlightFill;
-    ctx.strokeStyle = COLORS.highlight;
-    ctx.lineWidth = 2 * px;
-    ctx.setLineDash([6 * px, 4 * px]);
+  // Lay the route beneath settlements and standards to keep their art legible.
+  const path = scene.highlightPath;
+  if (!scene.liveRoute && path && path.length > 1) {
+    ctx.save();
+    const points = path.map(id => hexToPixel(state.hexes[id]!, HEX_SIZE));
+    const end = points.length - 1;
+    ctx.lineJoin = ctx.lineCap = 'round';
     ctx.beginPath();
-    for (const id of hl) {
-      const h = state.hexes[id];
-      if (h) hexPath(ctx, hexToPixel(h, HEX_SIZE), HEX_SIZE * 0.9);
+    for (let k = 0; k <= end * 16; k++) {
+      const p = routePoint(points, k / 16);
+      ctx.lineTo(p.x, p.y);
     }
-    ctx.fill();
+    const width = Math.min(.26, Math.max(.12, 8 * px));
+    ctx.strokeStyle = '#27180de6';
+    ctx.lineWidth = width;
     ctx.stroke();
-    ctx.setLineDash([]);
-    if (scene.highlightPath && scene.highlightPath.length >= 2) drawMarchLine(ctx, state, scene.highlightPath, px);
+    ctx.strokeStyle = '#ffd163';
+    ctx.lineWidth = width * .59;
+    ctx.stroke();
+    for (let i = 0; i < end; i++) {
+      const a = points[i]!, b = points[i + 1]!;
+      ctx.save();
+      ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
+      ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+      ctx.beginPath();
+      ctx.moveTo(-.09, -.12);
+      ctx.lineTo(.065, 0);
+      ctx.lineTo(-.09, .12);
+      ctx.strokeStyle = '#2c1809';
+      ctx.lineWidth = width * .85;
+      ctx.stroke();
+      ctx.strokeStyle = '#fff2b0';
+      ctx.lineWidth = width * .45;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.beginPath();
+    hexPath(ctx, points[end]!, .91);
+    ctx.strokeStyle = '#321c0c';
+    ctx.lineWidth = 6 * px;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffdc6b';
+    ctx.lineWidth = 3 * px;
+    ctx.stroke();
+    ctx.restore();
   }
+
+  // Selection and hover outlines sit under settlements, standards and their badges.
   const outline = (id: HexId | null, color: string, lw: number, r: number): void => {
     const h = id ? state.hexes[id] : undefined;
     if (!h) return;
@@ -437,6 +486,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     hexPath(ctx, hexToPixel(h, HEX_SIZE), r);
     ctx.stroke();
   };
+  ctx.save();
   ctx.lineJoin = 'miter';
   outline(scene.selected, 'rgba(26,15,6,0.85)', 6, HEX_SIZE * 0.94);
   outline(scene.selected, COLORS.selected, 3, HEX_SIZE * 0.94);
@@ -445,36 +495,480 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     outline(scene.hover, 'rgba(26,15,6,0.55)', 4, HEX_SIZE * 0.96);
     outline(scene.hover, COLORS.hover, 2, HEX_SIZE * 0.96);
   }
+  ctx.restore();
 
-  // 11. Settlement names (on top of the selection outline), then the vignette.
-  screenT();
-  if (layers.pcs && z >= 40) {
-    const fs = Math.round(Math.min(16, z * 0.18));
-    ctx.font = `${fs}px ${MAP_FONTS.name}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.lineJoin = 'round';
+  // 7. Population centres (last-known ones from intel are drawn faded, over the fog).
+  const scale = iconScale(z);
+  const RS = artBucket(z * dpr * scale);
+  if (layers.pcs || ownership) {
     for (const v of vis) {
       const pc = knownPcAt(scene, v.hex);
       if (!pc) continue;
-      const p = toScreen({ x: v.c.x, y: v.c.y + 0.8 });
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(243,230,196,0.92)';
-      ctx.strokeText(pc.name, p.x, p.y);
-      ctx.fillStyle = pc.live ? COLORS.ink : 'rgba(60,44,26,0.75)';
-      ctx.fillText(pc.name, p.x, p.y);
+      const color = state.nations[pc.nationId ?? '']?.color ?? UNOWNED_COLOR;
+      ctx.globalAlpha = pc.live ? (pc.hidden ? 0.72 : 1) : 0.62;
+      if (ownership) {
+        ctx.beginPath();
+        hexPath(ctx, v.c, .96);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = .52;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#211505';
+        ctx.lineWidth = 4 * px;
+        ctx.stroke();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2 * px;
+        ctx.stroke();
+      } else {
+        drawSprite(ctx, pcSprite(pc.size, pc.fortification, color, pc.capital, RS, pcArchitecture(state.scenarioId, pc.nationId)), v.c.x, v.c.y, scale * .9);
+      }
     }
+    ctx.globalAlpha = 1;
+  }
+
+  // 8. One figure for our party, with a standard when an army is present.
+  // Keep other forces separate so a visitor never inherits a foreign banner.
+  const counts: { c: Point; text: string }[] = [];
+  if (layers.units && !ownership) {
+    for (const v of vis) {
+      const march = scene.marching;
+      const armies = (scene.armiesByHex[v.hex.id] ?? []).filter(a => isArmyVisible(a, scene.viewer, scene.visible) &&
+        !(march && march.nationId === a.nationId && march.hexes.includes(v.hex.id)));
+      const chars = (scene.charsByHex[v.hex.id] ?? []).filter(c => showMapCharacter(c, scene.viewer));
+      if (!armies.length && !chars.length) continue;
+      // Characters without command get their own figure, so selecting one never
+      // highlights the army banner standing in the same hex (and vice versa).
+      const commanders = new Set(armies.filter(a => a.nationId === scene.viewer).map(a => a.commanderId));
+      const loose = chars.filter(c => !commanders.has(c.id));
+      const LOOSE = scene.viewer + ':party';
+      const parties = new Map<string, Army[]>();
+      if (loose.length) parties.set(LOOSE, []);
+      for (const a of armies) {
+        const key = a.nationId === scene.viewer ? scene.viewer : armySide(state, a.nationId);
+        if (!parties.has(key)) parties.set(key, []);
+        parties.get(key)!.push(a);
+      }
+      const hasPc = layers.pcs && knownPcAt(scene, v.hex) !== null;
+      const sailing = isWater(v.hex.terrain);
+      const size = scale * (parties.size === 1 ? 1 : parties.size === 2 ? .82 : Math.min(.66, 2.45 / parties.size));
+      let i = 0;
+      for (const [key, forces] of parties) {
+        const own = key === scene.viewer || key === LOOSE;
+        const force = forces.find(a => a.commanderId === scene.focusedCharacter) ?? (sailing ? forces.find(hasWarships) : undefined) ?? forces[0];
+        const person = force ? knownCommander(state, scene.viewer, force)
+          : loose.find(c => c.id === scene.focusedCharacter) ?? loose[0];
+        const nation = force?.nationId ?? scene.viewer;
+        const color = state.nations[nation]?.color ?? '#999999';
+        const look = unitLook(nation, state.scenarioId, person);
+        if (tick) animated = true;
+        const pose = idlePose(tick, person?.id ?? force?.id ?? nation);
+        const wave = tick ? (tick + v.hex.col + 3*v.hex.row + i) % 4 : 0;
+        const sprite = sailing ? shipSprite(color, hasWarships(force), !!force, wave)
+          : forces.length ? armySprite(color, armySide(state, nation), look, pose) : characterSprite(color, look, pose);
+        const offset = parties.size === 1 ? (hasPc ? .55 : 0)
+          : parties.size === 2 ? (i ? -1 : 1) * (hasPc ? .57 : sailing ? .4 : .28)
+          : (i - (parties.size - 1) / 2) * 1.24 / (parties.size - 1);
+        const x = v.c.x + offset;
+        const y = v.c.y + (hasPc ? .33 : .37);
+        drawSprite(ctx, sprite, x, y, size);
+        if (forces.length) {
+          const foot = toScreen({ x, y });
+          const k = z * size / sprite.r;
+          banners.push({ hex: v.hex.id, own, left: foot.x - sprite.ox * k, top: foot.y - sprite.oy * k,
+            width: sprite.canvas.width * k, height: (sailing ? sprite.canvas.height : sprite.oy - characterSprite(color, look).oy) * k });
+        }
+        const focused = scene.focusedCharacter;
+        const picked = key === LOOSE ? loose.some(c => c.id === focused)
+          : own && forces.some(a => a.commanderId === focused);
+        if (focused && picked) {
+          selectedToken = { sprite, point: toScreen({ x, y }), size: z * size };
+        }
+        const totals: string[] = [];
+        if (forces.length > 1) totals.push(forces.length + 'A');
+        if (key === LOOSE && loose.length > 1) totals.push('\u00d7' + loose.length); // characters sharing this figure
+        if (totals.length) counts.push({ c: { x, y: y - .98 * size }, text: totals.join('/') }); // above the figure
+        i++;
+      }
+    }
+  }
+
+  // 9. Labels (screen space): unit counts, hex labels, PC names.
+  screenT();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (layers.units && z >= 14) {
+    ctx.font = `bold ${Math.round(Math.min(13, Math.max(10, z * 0.2)))}px ${MAP_FONTS.number}`;
+    for (const b of counts) badge(ctx, toScreen(b.c), b.text);
+  }
+  if (layers.labels && !ownership && z >= 30) {
+    const fs = Math.round(Math.min(14, Math.max(10, z * 0.2)));
+    ctx.font = `bold ${fs}px ${MAP_FONTS.number}`;
+    ctx.textBaseline = 'top';
+    for (const v of vis) {
+      // The lower corners of the two hexes above can contain ownership captions.
+      if (layers.pcs && z >= 40 && z < 72) {
+        const col = v.hex.col + (v.hex.row & 1);
+        const above = [col - 1, col].some(c => {
+          const hex = state.hexes[c + ',' + (v.hex.row - 1)];
+          return hex && knownPcAt(scene, hex);
+        });
+        if (above) continue;
+      }
+      ctx.globalAlpha = layers.fog && !scene.visible[v.hex.id] ? 0.5 : 0.94;
+      const p = toScreen({ x: v.c.x, y: v.c.y - (z >= 40 && z < 64 ? 0.58 : 0.69) * HEX_SIZE });
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#241908bd';
+      ctx.strokeText(hexLabel(v.hex.id), p.x, p.y);
+      ctx.fillStyle = '#fff1be';
+      ctx.fillText(hexLabel(v.hex.id), p.x, p.y);
+    }
+  }
+  ctx.globalAlpha = 1;
+  // 10. Highlights, selection, hover.
+  worldT();
+  if (layers.allyPlans && scene.allyRoutes) {
+    // ghost hints: translucent
+    // a route changed by the player's letter: the old plan faded beneath the new one
+    ctx.globalAlpha = 0.22;
+    for (const r of scene.allyRoutes) if (r.previous && r.previous.length >= 2) drawMarchLine(ctx, state, r.previous, px * 0.5, '#5a4a3a', '#1b120a');
+    ctx.globalAlpha = 0.6;
+    for (const r of scene.allyRoutes) if (r.path.length >= 2) drawMarchLine(ctx, state, r.path, px * (r.army ? 0.8 : 0.55), r.color, '#1b120a');
+    ctx.globalAlpha = 1;
+  }
+  if (path && path.length > 1 && z >= 28 && scene.marchCosts) {
+    ctx.save();
+    screenT();
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    scene.marchCosts.forEach((cost, i) => {
+      const hex = state.hexes[path[i + 1]!];
+      if (!hex) return;
+      const pos = toScreen(hexToPixel(hex, HEX_SIZE));
+      const x = Math.round(pos.x + z * .45), y = Math.round(pos.y - z * .37);
+      const label = String(Math.round(cost * 100) / 100);
+      const w = Math.ceil(ctx.measureText(label).width / 2) + 4;
+      ctx.beginPath();
+      ctx.roundRect(x - w - 2, y - 9, w * 2 + 4, 18, 9);
+      ctx.fillStyle = '#112d30';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#ffcf65';
+      ctx.stroke();
+      ctx.fillStyle = '#fff1be';
+      ctx.fillText(label, x, y + 1);
+    });
+    ctx.restore();
+  }
+  // Reserve the building row for settlements and units. Only the Owners layer gets free-standing crests.
+  screenT();
+  if ((layers.pcs || ownership) && z >= (ownership ? 7 : 28)) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // Row order lets each caption reserve half the gap to its nearest neighbour.
+    const labels = vis.flatMap(v => {
+      const pc = knownPcAt(scene, v.hex);
+      return pc ? [{ pc, hex: v.hex, row: v.hex.row, p: toScreen(v.c) }] : [];
+    });
+    for (const [index, { pc, hex, row, p }] of labels.entries()) {
+      const prev = labels[index - 1], next = labels[index + 1];
+      const spacing = Math.min(
+        prev?.row === row ? p.x - prev.p.x : Infinity,
+        next?.row === row ? next.p.x - p.x : Infinity,
+      );
+      const owner = pc.ownerKnown && pc.nationId ? state.nations[pc.nationId] : undefined;
+      const name = owner?.name ?? (pc.ownerKnown ? 'Independent' : 'Unknown owner');
+      const color = owner?.color ?? '#484640';
+      const x = Math.round(p.x), y = Math.round(p.y);
+      const showText = z >= (ownership ? 30 : 40);
+      if (!ownership && !showText) continue;
+      const fs = Math.round(Math.max(13, Math.min(19, z * .235)));
+      let size = ownership ? Math.round(Math.min(98, z * .94)) : 0;
+      let crestX = x, crestY = Math.round(y - (showText ? .18 * z : 0));
+      const focus = scene.hover === hex.id || scene.selected === hex.id;
+      const detail = !ownership && focus;
+      ctx.globalAlpha = pc.live || focus ? 1 : .9;
+      if (showText) {
+        const limit = Math.floor(Math.min(spacing - Math.max(9, z * .16), 2.45 * z));
+        const fit = (text: string, start: number, family: string) => {
+          let fs = start;
+          ctx.font = 'bold ' + fs + 'px ' + family;
+          while (fs > 11 && ctx.measureText(text).width > limit - 12) {
+            ctx.font = 'bold ' + (--fs) + 'px ' + family;
+          }
+          if (ctx.measureText(text).width > (limit - 12) * 1.1) {
+            let prefix = text;
+            while (prefix && ctx.measureText(prefix + '\u2026').width > limit - 12) prefix = prefix.slice(0,-1);
+            text = prefix + '\u2026';
+          }
+          return { text, font: ctx.font, width: Math.min(limit - 12, ctx.measureText(text).width) };
+        };
+        const title = fit(ownership ? name : pc.name, fs, '"IM Fell English", Georgia, serif');
+        const subtitle = detail ? fit(name, Math.max(11,fs-2), '"IM Fell English", Georgia, serif') : null;
+        const textWidth = Math.ceil(Math.max(title.width, subtitle?.width ?? 0)) + 12;
+        // Never shrink or truncate a name to fit a crest in a crowded row.
+        const diameter = Math.min(32, limit - textWidth - 4);
+        if (detail && owner && diameter >= 15) size = diameter;
+        const inset = ownership || !size ? 0 : size + 4;
+        const width = textWidth + inset;
+        const textX = x + inset / 2;
+        const left = Math.round(x - width / 2), right = left + width;
+        const top = Math.round(y + (ownership ? .34 : .42) * z);
+        const bottom = top + fs + 7 + (subtitle ? fs : 0);
+        if (inset) {
+          crestX = left + 5 + Math.floor(size / 2);
+          crestY = Math.round((top + bottom) / 2);
+        }
+        const gold = pc.capital || focus ? '#f5cb70' : '#b99b62';
+        ctx.beginPath();
+        ctx.moveTo(left+4,top);
+        ctx.lineTo(right-4,top);
+        ctx.lineTo(right,top+4);
+        ctx.lineTo(right,bottom-4);
+        ctx.lineTo(right-4,bottom);
+        ctx.lineTo(left+4,bottom);
+        ctx.lineTo(left,bottom-4);
+        ctx.lineTo(left,top+4);
+        ctx.closePath();
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#160f09';
+        ctx.stroke();
+        ctx.fillStyle = '#1b1916';
+        ctx.fill();
+        ctx.strokeStyle = gold;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.font = title.font;
+        ctx.fillStyle = pc.capital && !ownership ? '#ffdb83' : '#fff3d4';
+        ctx.fillText(title.text, textX, top + fs/2 + 4, textWidth - 12);
+        if (subtitle) {
+          ctx.font = subtitle.font;
+          ctx.fillStyle = '#e4cfaa';
+          ctx.fillText(subtitle.text, textX, bottom-fs/2-2, textWidth - 12);
+        }
+        if (owner) {
+          ctx.fillStyle = color;
+          ctx.fillRect(x-Math.round(width*.24),bottom-1,2*Math.round(width*.24),2);
+        }
+      }
+      if (!size) continue;
+      const logo = owner && nationLogo(owner.id, state.scenarioId);
+      const art = logo && scene.illustration?.(logo.url);
+      const dx = crestX - Math.floor(size / 2), dy = crestY - Math.floor(size / 2);
+      if (art && logo) {
+        ctx.shadowColor = '#100a04';
+        ctx.shadowBlur = 3 * dpr;
+        ctx.beginPath();
+        ctx.arc(crestX, crestY, size / 2, 0, Math.PI * 2);
+        ctx.fillStyle = '#21160d';
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.save();
+        ctx.clip();
+        const side = Math.min(art.naturalWidth, art.naturalHeight);
+        const sy = (art.naturalHeight - side) * logo.position;
+        ctx.drawImage(art, 0, sy, side, side, dx, dy, size, size);
+        ctx.restore();
+        ctx.strokeStyle = '#f1cc82';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      } else if (!owner) {
+        ctx.beginPath();
+        ctx.arc(crestX, crestY, size * .44, 0, Math.PI * 2);
+        ctx.fillStyle = '#302e2a';
+        ctx.fill();
+        ctx.strokeStyle = '#fff0c8';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.font = 'bold ' + Math.round(size * .72) + 'px Georgia, serif';
+        ctx.fillStyle = '#fff1cb';
+        ctx.fillText(pc.ownerKnown ? 'I' : '?', crestX, crestY + 1);
+      }
+    }
+    ctx.restore();
+  }
+  // Allied intentions: small lettered seals at the upper right of each hex.
+  if (!ownership && layers.allyPlans && scene.allyMarks && z >= 9) {
+    const r = Math.max(7, Math.min(12, z * 0.2));
+    ctx.font = `bold ${Math.round(r * 1.3)}px Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const v of vis) {
+      const marks = scene.allyMarks[v.hex.id];
+      if (!marks?.length) continue;
+      // One seal per kind of visitor: an army glyph or the character's class glyph; faded
+      // and dashed when the ordered goal lies here but will not be reached this turn.
+      const glyphOf = (m: (typeof marks)[number]): IconName | null => {
+        if (m.mover === 'army') return 'army';
+        if (m.letter === 'S') return 'agent';
+        if (m.letter === 'E') return 'emissary';
+        if (m.letter === 'W') return 'mage';
+        const c = m.characterId ? state.characters[m.characterId] : undefined;
+        if (!c) return null;
+        const best = (['command', 'agent', 'emissary', 'mage'] as const).reduce((b, k) => (c.ranks[k] > c.ranks[b] ? k : b), 'command');
+        return best;
+      };
+      const seals = [...new Map(marks.map((m) => [`${m.letter}|${glyphOf(m)}|${m.arrives !== false}`, m])).values()].slice(0, 3);
+      seals.forEach((m, i) => {
+        const p = toScreen({ x: v.c.x + 0.5 - i * 0.34, y: v.c.y - 0.62 });
+        const short = m.arrives === false;
+        ctx.save();
+        // Seals stay discreet (25% opaque) until the hex is hovered or selected.
+        const lit = v.hex.id === scene.hover || v.hex.id === scene.selected;
+        ctx.globalAlpha = lit ? (short ? 0.6 : 1) : 0.25;
+        if (short) ctx.setLineDash([3, 2]);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = m.letter === 'H' ? '#2f7d32' : m.color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = m.letter === 'H' ? '#d8ffcf' : '#1b120a';
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const glyph = glyphOf(m);
+        // Classes use the same rank art as the rest of the UI; armies the army glyph.
+        const rankArt = glyph && glyph !== 'army' ? scene.illustration?.(artUrl('ranks', RANK_ART[glyph as keyof typeof RANK_ART])) : undefined;
+        if (rankArt) {
+          const g = r * 1.6;
+          ctx.drawImage(rankArt, p.x - g / 2, p.y - g / 2, g, g);
+        } else if (glyph) {
+          const g = Math.round(r * 1.3);
+          drawPixelIcon(ctx, glyph, p.x - g / 2, p.y - g / 2, g);
+        } else {
+          ctx.fillStyle = '#fff8e0';
+          ctx.strokeStyle = '#1b120a';
+          ctx.lineWidth = 2.5;
+          ctx.strokeText(m.letter, p.x, p.y + 0.5);
+          ctx.fillText(m.letter, p.x, p.y + 0.5);
+        }
+        ctx.restore();
+      });
+    }
+  }
+  // Mark the current character separately from the settlement label below.
+  const focus = scene.focusedCharacter ? state.characters[scene.focusedCharacter] : undefined;
+  if (!ownership && !path?.length && focus && focus.nationId === scene.viewer && focus.hex === scene.selected && z >= 24) {
+    const point = toScreen(hexToPixel(state.hexes[focus.hex]!, HEX_SIZE));
+    const x = Math.round(point.x);
+    const y = Math.round(point.y - z * 1.08 - 19);
+    ctx.save();
+    ctx.font = 'bold 14px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    // second line: class glyphs with levels, plus an army glyph for commanders
+    const chips: { icon: IconName; text: string }[] = [];
+    for (const k of ['command', 'agent', 'emissary', 'mage'] as const) if (focus.ranks[k] > 0) chips.push({ icon: k, text: String(focus.ranks[k]) });
+    if (focus.armyId && state.armies[focus.armyId]?.commanderId === focus.id) chips.push({ icon: 'army', text: '' });
+    const G = 12; // glyph size (px)
+    ctx.font = 'bold 12px Georgia, serif';
+    const chipW = chips.map((c) => G + (c.text ? 2 + ctx.measureText(c.text).width : 0));
+    const row2 = chipW.reduce((s, w) => s + w, 0) + Math.max(0, chips.length - 1) * 7;
+    ctx.font = 'bold 14px Georgia, serif';
+    const half = Math.ceil(Math.max(Math.min(160, ctx.measureText(focus.name).width), row2) / 2) + 10;
+    const hgt = chips.length ? 38 : 22;
+    const top = y - 11 - (chips.length ? 16 : 0);
+    ctx.beginPath();
+    ctx.roundRect(x - half, top, 2 * half, hgt, 3);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#281808';
+    ctx.stroke();
+    const brass = ctx.createLinearGradient(0, top, 0, top + hgt);
+    brass.addColorStop(0, '#fff3b1');
+    brass.addColorStop(.52, '#ffdc7f');
+    brass.addColorStop(1, '#d4963c');
+    ctx.fillStyle = brass;
+    ctx.fill();
+    ctx.fillStyle = '#163536';
+    ctx.fillRect(x - half + 2, top + 2, 2 * half - 4, chips.length ? 18 : hgt - 4);
+    ctx.fillStyle = brass;
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y + 10);
+    ctx.lineTo(x, y + 17);
+    ctx.lineTo(x + 6, y + 10);
+    ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#ffe3a2';
+    ctx.fillText(focus.name, x, top + 12, 160);
+    if (chips.length) {
+      let cx = x - row2 / 2;
+      const cy = top + 22;
+      ctx.font = 'bold 12px Georgia, serif';
+      ctx.textAlign = 'left';
+      chips.forEach((c, i) => {
+        drawPixelIcon(ctx, c.icon, cx, cy, G);
+        if (c.text) {
+          ctx.fillStyle = '#301c0e';
+          ctx.fillText(c.text, cx + G + 2, cy + G / 2 + 1);
+        }
+        cx += chipW[i]! + 7;
+      });
+    }
+    ctx.restore();
   }
   const g = ctx.createRadialGradient(vp.width / 2, vp.height / 2, Math.min(vp.width, vp.height) * 0.35, vp.width / 2, vp.height / 2, Math.hypot(vp.width, vp.height) * 0.62);
   g.addColorStop(0, 'rgba(30,16,6,0)');
   g.addColorStop(1, 'rgba(30,16,6,0.42)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, vp.width, vp.height);
+  // Paint drag feedback above city plates and units. Only affordable steps
+  // have cumulative costs, so the first unpriced edge starts the dashed line.
+  if (scene.liveRoute && path && path.length > 1) {
+    ctx.save();
+    screenT();
+    ctx.lineJoin = ctx.lineCap = 'round';
+    const points = path.map(id => toScreen(hexToPixel(state.hexes[id]!, HEX_SIZE)));
+    const reached = scene.marchCosts?.length ?? 0;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!, b = points[i]!;
+      const beyond = i > reached;
+      const forced = !beyond && scene.forcedFrom !== undefined && i > scene.forcedFrom;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.setLineDash(beyond ? [8, 10] : []);
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#180f0c';
+      ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = beyond ? '#ff694e' : forced ? '#ff9a2e' : '#ffdc56';
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    for (const [i, p] of points.entries()) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, i === points.length - 1 ? 8 : 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#151516';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = i > reached ? '#ff694e' : scene.forcedFrom !== undefined && i > scene.forcedFrom ? '#ff9a2e' : '#ffdc56';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  return { animated, banners, token: selectedToken, terrain: layers.fog ? vis.filter(v => scene.visible[v.hex.id]) : vis };
+}
+
+/** Draw a 12x12 palette icon (icons.ts) at (x, y) with size `size` px. */
+function drawPixelIcon(ctx: CanvasRenderingContext2D, name: IconName, x: number, y: number, size: number): void {
+  const rows = ICONS[name] as readonly string[];
+  const cell = size / rows.length;
+  rows.forEach((row, ry) => {
+    for (let rx = 0; rx < row.length; rx++) {
+      const fill = PALETTE[row[rx]!];
+      if (!fill) continue;
+      ctx.fillStyle = fill;
+      ctx.fillRect(Math.round(x + rx * cell), Math.round(y + ry * cell), Math.ceil(cell), Math.ceil(cell));
+    }
+  });
 }
 
 /** Old-map style route: dashed red line through adjacent hex centres with an arrowhead. */
-function drawMarchLine(ctx: CanvasRenderingContext2D, state: GameState, path: HexId[], px: number): void {
+function drawMarchLine(ctx: CanvasRenderingContext2D, state: GameState, path: HexId[], px: number, ink = '#9c2a20', edge = 'rgba(243,230,196,0.85)'): void {
   const pts: Point[] = [];
   for (const id of path) {
     const h = state.hexes[id];
@@ -500,10 +994,10 @@ function drawMarchLine(ctx: CanvasRenderingContext2D, state: GameState, path: He
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   trace();
-  ctx.strokeStyle = 'rgba(243,230,196,0.85)';
+  ctx.strokeStyle = edge;
   ctx.lineWidth = Math.max(0.12, 5 * px);
   ctx.stroke();
-  ctx.strokeStyle = '#9c2a20';
+  ctx.strokeStyle = ink;
   ctx.lineWidth = Math.max(0.06, 2.5 * px);
   ctx.setLineDash([Math.max(0.16, 7 * px), Math.max(0.1, 4 * px)]);
   ctx.stroke();
@@ -515,8 +1009,8 @@ function drawMarchLine(ctx: CanvasRenderingContext2D, state: GameState, path: He
   ctx.lineTo(last.x - Math.cos(ang - 0.45) * s, last.y - Math.sin(ang - 0.45) * s);
   ctx.lineTo(last.x - Math.cos(ang + 0.45) * s, last.y - Math.sin(ang + 0.45) * s);
   ctx.closePath();
-  ctx.fillStyle = '#9c2a20';
-  ctx.strokeStyle = 'rgba(243,230,196,0.9)';
+  ctx.fillStyle = ink;
+  ctx.strokeStyle = edge;
   ctx.lineWidth = Math.max(0.03, 1.5 * px);
   ctx.fill();
   ctx.stroke();

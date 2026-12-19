@@ -1,7 +1,7 @@
 /**
  * Joverseer importer CLI (thin wrapper; the logic is in scripts/joverseer/).
  *
- *   npx tsx scripts/import-joverseer.ts --source <joverseer checkout or install> --game-type 2950 [--out data/scenarios/joverseer-2950]
+ *   npx tsx scripts/import-joverseer.ts --source <joverseer checkout or install> --game-type 2950 [--out data/scenarios/2950]
  *   npm run import-joverseer -- --source <path> --game-type 2950
  *
  * Reads the game-metadata files of a LOCAL Joverseer copy (e.g. 2950.terrain,
@@ -11,9 +11,11 @@
  * of validateScenarioBundle(). Exit code 1 if the output does not validate
  * (files are still written so you can fix them by hand).
  */
+import { importTroopNames } from './joverseer/troops';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { importMagic } from './joverseer/magic';
 import { RULES } from '../src/engine/rules';
 import type { Catalogs } from '../src/engine/types';
 import { missingNameWarnings, validateScenarioBundle } from '../src/engine/worldData';
@@ -27,7 +29,7 @@ function usage(msg?: string): never {
   console.error(
     'Usage: npx tsx scripts/import-joverseer.ts --source <path> --game-type <type> [--out <dir>]\n' +
       `  --game-type  one of ${GAME_TYPES.join(', ')} (the metadata file prefix, e.g. 2950 for 2950.terrain)\n` +
-      '  --out        output folder (default data/scenarios/joverseer-<type>); its name becomes the scenario id',
+      '  --out        output folder (default data/scenarios/<type>); its name becomes the scenario id',
   );
   process.exit(2);
 }
@@ -79,6 +81,7 @@ const RESOURCES: Record<keyof Omit<JoverseerFiles, 'nationReaderJava'>, string> 
   arties: 'arties.csv',
   armies: 'armies',
   startarmies: 'startarmies',
+  maps: 'maps.csv',
 };
 
 function readText(p: string): string {
@@ -112,7 +115,7 @@ function main(): void {
   if (!existsSync(source)) usage(`source path "${source}" does not exist`);
   const gameType = normalizeGameType(args['game-type']);
   if (!(GAME_TYPES as readonly string[]).includes(gameType)) console.warn(`Warning: "${gameType}" is not a known Joverseer game type (${GAME_TYPES.join(', ')}); trying anyway.`);
-  const outDir = resolve(args.out ?? join(ROOT, 'data', 'scenarios', `joverseer-${gameType.toLowerCase()}`));
+  const outDir = resolve(args.out ?? join(ROOT, 'data', 'scenarios', gameType.toLowerCase()));
   // The registry keys scenarios by folder name, so the id is always the folder name.
   const scenarioId = basename(outDir);
 
@@ -155,11 +158,22 @@ function main(): void {
     sharedArtifactIds: catalogs.artifacts.artifacts.map((a) => a.id),
   });
   const { bundle } = result;
+  const spells = join(metaDir, 'spells.csv');
+  if (['1650', '2950'].includes(gameType) && existsSync(spells) && bundle.artifacts.artifacts.length) {
+    importMagic(bundle, readText(spells));
+    console.log(`  spells: ${bundle.magic!.reference.length} listed, ${bundle.magic!.spells.length} playable`);
+  }
+  const troopCsv = join(metaDir, 'info', 'troopTypeDescriptions.csv');
+  if (existsSync(troopCsv)) {
+    const n = importTroopNames(bundle.names, readText(troopCsv), gameType, bundle.scenario.nations.map((x) => x.id));
+    if (n) { delete bundle.names.armies; console.log(`  troop names: ${n} nations (armies are named after their largest troop type)`); }
+  }
   const problems = validateScenarioBundle(bundle, catalogs, RULES);
   const nameWarnings = missingNameWarnings(bundle, catalogs);
 
   // --- write ---------------------------------------------------------------------
   mkdirSync(outDir, { recursive: true });
+  if (bundle.magic) writeFileSync(join(outDir, 'magic.json'), fmt(bundle.magic));
   writeFileSync(join(outDir, 'scenario.json'), fmt(bundle.scenario));
   writeFileSync(join(outDir, 'map.json'), fmt(bundle.map));
   writeFileSync(join(outDir, 'characters.json'), fmt(bundle.characters));

@@ -15,12 +15,15 @@
  *   ranks.cleanup     (after, 50)   dead characters drop artifacts, lose army/captor links and buffs;
  *                     captives of eliminated nations go free; expired spell buffs are removed.
  */
+import { refreshArmyNames } from '../army';
 import { detachCharacter } from '../combat';
+import { freeCaptive } from '../hostages';
 import { hexLabel } from '../hex';
 import { nationSide } from '../odds';
 import { isCharacterFree, nationName } from '../state';
 import { RANK_KINDS, type CommittedAlliance, type RankKind } from '../types';
 import { SCRATCH_XP, type EngineModule, type TurnContext } from './registry';
+import type { TurnReport } from '../types';
 
 export function applyExperience(ctx: TurnContext): void {
   const xp = (ctx.scratch[SCRATCH_XP] as Record<string, Partial<Record<RankKind, number>>> | undefined) ?? {};
@@ -40,7 +43,15 @@ export function applyExperience(ctx: TurnContext): void {
         data[k] = c.ranks[k] - before;
       }
     }
-    if (gains.length > 0) ctx.report(c.nationId, { category: 'event', text: `${c.name} gains experience: ${gains.join(', ')}.`, characterId: c.id, hexes: [c.hex], data: { experience: true, ...data } });
+    if (gains.length === 0) continue;
+    // Fold the rank gain into the character's last successful order of the turn: one row, not two.
+    const reports = ctx.scratch['turn.reports'] as Record<string, TurnReport> | undefined;
+    const entries = reports?.[c.nationId]?.entries ?? [];
+    const host = [...entries].reverse().find((e) => e.characterId === c.id && e.category === 'order' && e.success);
+    if (host) {
+      host.text = host.text.replace(/\.?\s*$/, '') + `. Rank up: ${gains.join(', ')}.`;
+      host.data = { ...(host.data ?? {}), experience: true, ...data };
+    } else ctx.report(c.nationId, { category: 'event', text: `${c.name} gains experience: ${gains.join(', ')}.`, characterId: c.id, hexes: [c.hex], data: { experience: true, ...data } });
   }
 }
 
@@ -65,6 +76,9 @@ export function resolveCommitments(ctx: TurnContext): void {
     const [a, b] = SIDES as [CommittedAlliance, CommittedAlliance];
     const va = c[a] ?? 0;
     const vb = c[b] ?? 0;
+    const hist = (n.commitmentHistory ??= []);
+    hist.push({ turn: ctx.turn, free: c.free ?? 0, dark: c.dark ?? 0 });
+    if (hist.length > rules.emissary.diplomacy.historyTurns) hist.splice(0, hist.length - rules.emissary.diplomacy.historyTurns);
     const winner = va >= d.commitThreshold && va - vb >= d.commitMargin ? a : vb >= d.commitThreshold && vb - va >= d.commitMargin ? b : null;
     if (!winner) continue;
     commitNation(ctx, id, winner);
@@ -108,8 +122,7 @@ export function cleanupCharacters(ctx: TurnContext): void {
       continue;
     }
     if (c.status === 'captive' && c.captorNationId && (!state.nations[c.captorNationId] || state.nations[c.captorNationId]!.eliminated)) {
-      c.status = 'active';
-      delete c.captorNationId;
+      freeCaptive(c);
       ctx.report(c.nationId, { category: 'event', text: `${c.name} was released from captivity.`, hexes: [c.hex], characterId: c.id });
     }
     if (c.buffs) {
@@ -126,5 +139,6 @@ export const ranksModule: EngineModule = {
     { id: 'ranks.experience', phase: 'ranks', stage: 'before', priority: 10, run: applyExperience },
     { id: 'ranks.commitment', phase: 'ranks', stage: 'after', priority: 0, run: resolveCommitments },
     { id: 'ranks.cleanup', phase: 'ranks', stage: 'after', priority: 50, run: cleanupCharacters },
+    { id: 'ranks.armyNames', phase: 'ranks', stage: 'after', priority: 55, run: (ctx) => refreshArmyNames(ctx.state) },
   ],
 };

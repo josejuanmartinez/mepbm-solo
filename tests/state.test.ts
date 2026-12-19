@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newGame } from '../src/engine/data';
+import { newGame } from './helpers/fixtureData';
 import { distanceIds, hexId } from '../src/engine/hex';
 import { RULES } from '../src/engine/rules';
 import {
@@ -32,7 +32,7 @@ function lone(hex: string): GameState {
 describe('visibleHexes', () => {
   it('covers every hex within sight range of own assets, only in bounds', () => {
     const s = fresh();
-    const vis = visibleHexes(s, 'n01');
+    const vis = visibleHexes(s, 'n01', RULES, 'nation');
     const sources = sightSources(s, 'n01');
     expect(sources.length).toBeGreaterThan(0);
     for (const [hex, range] of sources) {
@@ -48,11 +48,11 @@ describe('visibleHexes', () => {
 
   it('uses rules.visibility.characterSight and clips at map edges', () => {
     const s = lone(hexId(10, 10));
-    expect(Object.keys(visibleHexes(s, 'n01'))).toHaveLength(1 + 6 * RULES.visibility.characterSight * (RULES.visibility.characterSight + 1) / 2);
+    expect(Object.keys(visibleHexes(s, 'n01', RULES, 'nation'))).toHaveLength(1 + 6 * RULES.visibility.characterSight * (RULES.visibility.characterSight + 1) / 2);
     const rules: RulesConfig = { ...RULES, visibility: { ...RULES.visibility, characterSight: 2 } };
-    expect(Object.keys(visibleHexes(s, 'n01', rules))).toHaveLength(19);
+    expect(Object.keys(visibleHexes(s, 'n01', rules, 'nation'))).toHaveLength(19);
     const corner = lone(hexId(0, 0));
-    const v = visibleHexes(corner, 'n01', rules);
+    const v = visibleHexes(corner, 'n01', rules, 'nation');
     expect(Object.keys(v).every((id) => corner.hexes[id])).toBe(true);
     expect(Object.keys(v).length).toBeLessThan(19);
   });
@@ -61,29 +61,29 @@ describe('visibleHexes', () => {
     const s = lone(hexId(10, 10));
     const c = Object.values(s.characters)[0]!;
     c.status = 'captive';
-    expect(Object.keys(visibleHexes(s, 'n01'))).toHaveLength(0);
+    expect(Object.keys(visibleHexes(s, 'n01', RULES, 'nation'))).toHaveLength(0);
     c.status = 'dead';
-    expect(Object.keys(visibleHexes(s, 'n01'))).toHaveLength(0);
+    expect(Object.keys(visibleHexes(s, 'n01', RULES, 'nation'))).toHaveLength(0);
     c.status = 'hidden';
-    expect(Object.keys(visibleHexes(s, 'n01')).length).toBeGreaterThan(0);
+    expect(Object.keys(visibleHexes(s, 'n01', RULES, 'nation')).length).toBeGreaterThan(0);
 
     const t = lone(hexId(10, 10));
     t.characters = {};
     t.pcs = { p: { id: 'p', name: 'P', hex: hexId(20, 20), nationId: 'n01', size: 'city', fortification: 'none', loyalty: 50, docks: 'none', hidden: false, capital: false } };
     const r = RULES.visibility.pcSight.city;
-    expect(Object.keys(visibleHexes(t, 'n01'))).toHaveLength(1 + 3 * r * (r + 1));
+    expect(Object.keys(visibleHexes(t, 'n01', RULES, 'nation'))).toHaveLength(1 + 3 * r * (r + 1));
   });
 
   it('other nations see nothing of n01-only sources', () => {
     const s = lone(hexId(10, 10));
-    expect(Object.keys(visibleHexes(s, 'n02'))).toHaveLength(0);
+    expect(Object.keys(visibleHexes(s, 'n02', RULES, 'nation'))).toHaveLength(0);
   });
 });
 
 describe('entity visibility', () => {
   it('own entities always visible; foreign ones only in visible hexes, hidden PCs/characters never', () => {
     const s = fresh();
-    const vis = visibleHexes(s, 'n01');
+    const vis = visibleHexes(s, 'n01', RULES, 'nation');
     for (const pc of Object.values(s.pcs)) {
       if (pc.nationId === 'n01') expect(isPcVisible(pc, 'n01', vis)).toBe(true);
       else expect(isPcVisible(pc, 'n01', vis)).toBe(!pc.hidden && vis[pc.hex] === true);
@@ -96,7 +96,12 @@ describe('entity visibility', () => {
 
     const ch = Object.values(s.characters).find((c) => c.nationId !== 'n01')!;
     const at = { [ch.hex]: true as const };
-    expect(isCharacterVisible({ ...ch, status: 'active' }, 'n01', at)).toBe(true);
+    // foreign characters (allies too) are not seen just by sharing sight of the hex
+    expect(isCharacterVisible({ ...ch, status: 'active', armyId: undefined }, 'n01', at, s)).toBe(false);
+    const led = Object.values(s.armies).find((a) => a.nationId !== 'n01')!;
+    const cmdr = s.characters[led.commanderId]!;
+    // a foreign commander must be scouted like anyone else
+    expect(isCharacterVisible({ ...cmdr, status: 'active' }, 'n01', { [cmdr.hex]: true as const }, s)).toBe(false);
     expect(isCharacterVisible({ ...ch, status: 'hidden' }, 'n01', at)).toBe(false);
     expect(isCharacterVisible({ ...ch, status: 'active' }, 'n01', {})).toBe(false);
     expect(isCharacterVisible({ ...ch, status: 'hidden' }, ch.nationId, {})).toBe(true);

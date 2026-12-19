@@ -8,8 +8,51 @@
  * is the GameState schema version (SAVE_VERSION in worldData.ts). Older
  * state versions would be migrated in `migrateState` (none exist yet).
  */
+import { RULES } from '../../engine/rules';
+import { SCENARIOS } from '../../engine/data';
 import { SAVE_VERSION } from '../../engine/worldData';
 import type { GameState } from '../../engine/types';
+import { applySpellReference } from '../../engine/worldData';
+import { ensurePcStores } from '../../engine/stores';
+import { assignIndividualConditions } from '../../engine/ivc';
+import { assignAbilities } from '../../engine/abilities';
+import { assignLeaders } from '../../engine/leaders';
+import { assignKnownSites } from '../../engine/intel';
+import { refreshArmyNames } from '../../engine/army';
+import { pickStartingSpells } from '../../engine/effects';
+import { createRng, seedFrom } from '../../engine/rng';
+import { ensureSpellRanks } from '../../engine/arcana';
+import { newGame } from '../../engine/data';
+
+/**
+ * Saves from before the rulebook spell lists and placed artifacts: take the spell catalog,
+ * artifact powers and secreted artifact hiding places from a fresh world of the same seed.
+ * Known spells that no longer exist are dropped (mages then get a fresh starting book).
+ */
+function migrateMagic(state: GameState): void {
+  let fresh: GameState;
+  try {
+    fresh = newGame(state.scenarioId, state.playerNationId, state.seed ?? 0);
+  } catch {
+    return;
+  }
+  state.spells = fresh.spells;
+  for (const c of Object.values(state.characters)) {
+    c.spells = (c.spells ?? []).filter((s) => state.spells[s]);
+    delete c.spellRanks;
+    if (c.spells.length === 0 && c.ranks.mage > 0) c.spells = [...(fresh.characters[c.id]?.spells ?? [])];
+  }
+  for (const [id, a] of Object.entries(state.artifacts ?? {})) {
+    const f = fresh.artifacts[id];
+    if (!f) continue;
+    a.effects = f.effects;
+    if (a.location.kind === 'unknown' && f.hidden && f.location.kind === 'hex') {
+      a.location = { ...f.location };
+      a.hidden = true;
+      if (f.guard) a.guard = f.guard;
+    }
+  }
+}
 
 export const SAVE_FORMAT = 'mepbm-save';
 export const SAVE_FILE_VERSION = 1;
@@ -62,12 +105,93 @@ export function serializeSave(state: GameState, savedAt: Date = new Date(), diff
 export class SaveError extends Error {}
 
 /** Bring an older GameState up to SAVE_VERSION (throws if impossible). */
+import { recordMapOwners } from '../../engine/state';
+import { livery } from '../../engine/livery';
 export function migrateState(state: GameState): GameState {
   if (typeof state.version !== 'number') throw new SaveError('save has no state version');
   if (state.version > SAVE_VERSION) throw new SaveError(`save is from a newer version of the game (state v${state.version}, this game reads v${SAVE_VERSION})`);
-  // No older versions exist yet; future migrations go here, step by step.
+  // campaigns were once called "joverseer-1650" / "joverseer-2950"
+  const legacy = /^joverseer-(1650|2950)$/.exec(state.scenarioId)?.[1];
+  if (legacy) state.scenarioId = legacy;
+  // Older imported worlds stored both kinds of water as sea. Only restore
+  // shallow water on matching map cells, preserving land and all game progress.
+  const map = SCENARIOS[state.scenarioId]?.map;
+  if (/^(1650|2950)$/.test(state.scenarioId)) {
+    for (const n of Object.values(state.nations)) n.color = livery(n);
+    const survey = SCENARIOS[state.scenarioId]?.magic?.spells.find(s => s.id === 'js416');
+    if (survey && state.spells && !state.spells.js416) state.spells.js416 = {
+      ...structuredClone(survey), name: 'Reveal Production', cost: {gold:0,health:0},
+      learnable:true, successBase: RULES.setup.spellSuccessBase,
+    };
+  }
+  if (map && map.width === state.scenario.width && map.height === state.scenario.height) {
+    for (const hex of Object.values(state.hexes)) {
+      if (hex.terrain === 'sea' && map.terrain[hex.row]?.[hex.col] === '=') hex.terrain = 'coastalWaters';
+    }
+    for (const intel of Object.values(state.intel ?? {})) {
+      for (const snap of Object.values(intel)) {
+        if (snap.terrain === 'sea' && state.hexes[snap.hex]?.terrain === 'coastalWaters') snap.terrain = 'coastalWaters';
+      }
+    }
+  }
   state.pendingOrders ??= [];
+  state.pendingOrders = state.pendingOrders.filter(o => !['hide', 'reveal_character'].includes(o.code));
+  for (const order of state.pendingOrders) {
+    // Capture lost its mode: razing is the separate Destroy Population Center order.
+    if (order.code === 'attack_pc' && 'mode' in order.params) {
+      if (order.params.mode === 'raze') order.code = 'destroy_pc';
+      delete order.params.mode;
+    }
+    if (order.code === 'move_character' && Array.isArray(order.params.path)) {
+      const last = order.params.path.at(-1);
+      if (typeof last === 'string') order.params.destination = last;
+      delete order.params.path;
+    }
+    if (order.code === 'move_army' && order.params.forcedMarch === true) order.code = 'force_march';
+    if (order.code === 'force_march') delete order.params.forcedMarch;
+    if (['scout_hex', 'scout_character', 'scout_pc'].includes(order.code)) order.params = {};
+  }
+  for (const c of Object.values(state.characters)) {
+    if (c.status === 'hidden') c.status = 'active';
+  }
+  // Later additions: turn-map areas, spell categories/lists, starting spell books, per-PC stores.
+  const bundle = SCENARIOS[state.scenarioId];
+  for (const d of bundle?.scenario.nations ?? []) {
+    const n = state.nations[d.id];
+    if (n && d.mapRange && !n.mapRange) n.mapRange = structuredClone(d.mapRange);
+  }
+  if (state.spells && Object.keys(state.spells).length && !Object.values(state.spells).some((s) => s.number !== undefined)) migrateMagic(state);
+  if (state.spells) {
+    applySpellReference(state.spells, bundle?.magic?.reference ?? []);
+    const rng = createRng(seedFrom((state.seed ?? 0) ^ 0x5bd1e995));
+    // Saves from before starting spell books: nobody knows any spell yet.
+    const noBooks = !Object.values(state.characters).some((c) => (c.spells ?? []).length);
+    if (noBooks) for (const c of Object.values(state.characters)) {
+      if (c.ranks.mage > 0 && (c.spells ?? []).length === 0 && c.status !== 'dead') c.spells = pickStartingSpells(state.spells, c.ranks.mage, rng, RULES);
+    }
+  }
+  ensureSpellRanks(state, createRng(seedFrom((state.seed ?? 0) ^ 0x27d4eb2f)), RULES);
+  ensurePcStores(state, RULES);
+  assignAbilities(state);
+  assignLeaders(state);
+  if (!Object.values(state.nations).some((n) => n.knownSites)) assignKnownSites(state, RULES);
+  const troopNames = SCENARIOS[state.scenarioId]?.names?.troops;
+  if (troopNames) for (const n of Object.values(state.nations)) if (!n.troopNames && troopNames[n.id]) n.troopNames = { ...troopNames[n.id] };
+  // Old saves spelled troop names "w/ lances"; now "with lances".
+  for (const n of Object.values(state.nations)) {
+    if (n.troopNames) n.troopNames = Object.fromEntries(Object.entries(n.troopNames).map(([t, v]) => [t, (v ?? '').replace(/\bw\//g, 'with ').replace(/\s+/g, ' ').trim()]));
+  }
+  refreshArmyNames(state);
+  if (!Object.values(state.nations).some((n) => n.ivcs)) assignIndividualConditions(state, createRng(seedFrom(state.seed ^ 0x2c1b3c6d)), RULES);
   state.history ??= [];
+  // Opening relations always leave one step of room (never start allied or hated).
+  if (state.turn === state.scenario.startTurn) {
+    for (const n of Object.values(state.nations)) {
+      for (const [o, v] of Object.entries(n.relations)) if (v === 2 || v === -2) n.relations[o] = v > 0 ? 1 : -1;
+    }
+  }
+  // Legacy saves lack a reliable transfer history after the opening turn.
+  if (!state.mapOwners && state.turn === state.scenario.startTurn) recordMapOwners(state, RULES);
   return state;
 }
 
@@ -179,7 +303,7 @@ export function slotLabel(slot: string): string {
   return m ? `Slot ${m[1]}` : slot;
 }
 
-/** File name for an exported save, e.g. "mepbm-scenario-a-n01-turn-3.json". */
+/** File name for an exported save, e.g. "mepbm-1650-n01-turn-3.json". */
 export function exportFileName(state: GameState): string {
   const safe = (s: string): string => s.replace(/[^a-zA-Z0-9_-]+/g, '-');
   return `mepbm-${safe(state.scenarioId)}-${safe(state.playerNationId)}-turn-${state.turn}.json`;

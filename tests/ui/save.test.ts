@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newGame } from '../../src/engine/data';
+import { newGame } from '../helpers/fixtureData';
 import { SAVE_VERSION } from '../../src/engine/worldData';
 import {
   AUTOSAVE_SLOT,
@@ -37,9 +37,25 @@ function memStore(limit = Number.POSITIVE_INFINITY): KeyValueStore & { data: Map
 const game = () => newGame('scenario-a', 'n01', 7);
 
 describe('save serialization', () => {
+  it('migrates obsolete hiding, remote scouting and forced-march orders', () => {
+    const s = game();
+    s.characters.c0101!.status = 'hidden';
+    s.pendingOrders = [
+      { characterId: 'c0101', code: 'reveal_character', params: {} },
+      { characterId: 'c0101', code: 'scout_hex', params: { hexId: '3,2' } },
+      { characterId: 'c0102', code: 'move_army', params: { forcedMarch: true, path: ['3,4'] } },
+    ];
+    const loaded = parseSave(serializeSave(s)).state;
+    expect(loaded.characters.c0101!.status).toBe('active');
+    expect(loaded.pendingOrders).toEqual([
+      { characterId: 'c0101', code: 'scout_hex', params: {} },
+      { characterId: 'c0102', code: 'force_march', params: { path: ['3,4'] } },
+    ]);
+  });
+
   it('round-trips a game state with a versioned envelope', () => {
     const s = game();
-    s.pendingOrders = [{ characterId: 'x', code: 'hide', params: {} }];
+    s.pendingOrders = [{ characterId: 'x', code: 'guard', params: {} }];
     const text = serializeSave(s, new Date('2026-01-02T03:04:05Z'), 'hard');
     const raw = JSON.parse(text);
     expect(raw.format).toBe(SAVE_FORMAT);

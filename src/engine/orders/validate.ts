@@ -4,9 +4,11 @@
  * for limits, and again right before each order executes, since earlier phases
  * may have changed the state).
  */
+import { abilityWaivesRank } from '../abilities';
+import { goldShort } from '../economy';
 import { ordersAllowed } from '../rules';
 import type { GameState, NationId, Order, OrderParamSpec, OrderParamValue, RulesConfig } from '../types';
-import type { OrderDefinition, OrderRegistry, TurnContext } from './registry';
+import { ORDER_TYPE_LABELS, orderTypeOf, type OrderDefinition, type OrderRegistry, type TurnContext } from './registry';
 
 export interface ValidateOptions {
   rules: RulesConfig;
@@ -79,7 +81,7 @@ export function validateParams(
           case 'artifactId': exists = v in state.artifacts; break;
           case 'spellId': exists = v in state.spells; break;
         }
-        if (!exists) { err(`"${v}" does not exist`); break; }
+        if (!exists) { err(spec.type === 'pcId' ? 'is gone: it was destroyed earlier this turn' : `"${v}" does not exist`); break; }
         const o = ownerCheck(spec, owner, nationId, label);
         if (o) errors.push(o);
       }
@@ -106,14 +108,15 @@ export function validateOrder(state: GameState, nationId: NationId, order: Order
   const errors: string[] = [];
   if (def.championOnly && !ch.champion) errors.push(`${ch.name} is not a champion`);
   const rr = opts.registry.requiredRank(def);
-  if (rr && (ch.ranks[rr.kind] ?? 0) < rr.min) errors.push(`${ch.name} needs ${rr.kind} rank ${rr.min} (has ${ch.ranks[rr.kind] ?? 0})`);
+  if (rr && (ch.ranks[rr.kind] ?? 0) < rr.min && !abilityWaivesRank(state, nationId, def.code, rr.kind, ch.ranks[rr.kind] ?? 0, opts.rules)) errors.push(`${ch.name} needs ${rr.kind} rank ${rr.min} (has ${ch.ranks[rr.kind] ?? 0})`);
   errors.push(...validateParams(state, nationId, def.params, order.params));
   if (errors.length > 0) return errors;
   const cost = opts.registry.costGold(def, opts.rules);
-  if (cost > nation.gold) errors.push(`costs ${cost} gold, treasury has ${nation.gold}`);
+  const short = cost > 0 ? goldShort(state, nationId, cost, opts.rules, opts.turn?.phase) : null;
+  if (short) errors.push(short);
   if (def.validate) {
     const vctx = { state, rules: opts.rules, nationId, character: ch, ...(opts.turn ? { turn: opts.turn } : {}) };
-    errors.push(...def.validate(vctx, order));
+    errors.push(...def.validate(vctx, order.code === def.code ? order : { ...order, code: def.code }));
   }
   return errors;
 }
@@ -143,7 +146,7 @@ export function validateOrders(state: GameState, nationId: NationId, orders: rea
  * duplicate codes. State-dependent checks are deferred to execution time.
  */
 export function checkOrderSet(state: GameState, nationId: NationId, orders: readonly Order[], opts: ValidateOptions): OrderCheck[] {
-  const perChar = new Map<string, { count: number; codes: Set<string> }>();
+  const perChar = new Map<string, { count: number; codes: Set<string>; types: Set<string> }>();
   return orders.map((order) => {
     const errors: string[] = [];
     const def = opts.registry.get(order?.code);
@@ -152,14 +155,18 @@ export function checkOrderSet(state: GameState, nationId: NationId, orders: read
     if (!ch) errors.push(`character "${String(order?.characterId)}" does not exist`);
     else if (ch.nationId !== nationId) errors.push(`${ch.name} is not your character`);
     if (errors.length === 0 && ch && def) {
-      const e = perChar.get(ch.id) ?? { count: 0, codes: new Set<string>() };
+      const e = perChar.get(ch.id) ?? { count: 0, codes: new Set<string>(), types: new Set<string>() };
       perChar.set(ch.id, e);
+      const key = def.code === 'force_march' ? 'move_army' : def.code;
+      const type = orderTypeOf(state, opts.registry, order);
       const max = ordersAllowed(opts.rules, ch);
       if (e.count >= max) errors.push(`${ch.name} may issue only ${max} orders per turn`);
-      else if (e.codes.has(def.code) && !def.allowDuplicate) errors.push(`${ch.name} already issues "${def.code}" this turn`);
+      else if (e.codes.has(key) && !def.allowDuplicate) errors.push(`${ch.name} already issues "${def.code}" this turn`);
+      else if (type !== 'misc' && e.types.has(type)) errors.push(`${ch.name} may issue only one ${ORDER_TYPE_LABELS[type]} order per turn`);
       else {
         e.count++;
-        e.codes.add(def.code);
+        e.codes.add(key);
+        e.types.add(type);
       }
     }
     return def ? { order, def, errors } : { order, errors };

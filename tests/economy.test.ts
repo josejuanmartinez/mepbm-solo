@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { newGame } from '../src/engine/data';
+import { newGame } from './helpers/fixtureData';
 import { nationIncome, nationUpkeep, pcProduction, taxLoyaltyDelta } from '../src/engine/economy';
 import { buyCost, initialMarket, priceForStock, sellProceeds, updateMarket } from '../src/engine/market';
 import { createRegistry } from '../src/engine/orders';
 import { RULES } from '../src/engine/rules';
 import { resolveTurn } from '../src/engine/turn';
+import { syncNationResources } from '../src/engine/stores';
+import { pcAt } from '../src/engine/state';
+
+/** Store `v` of a resource at the PC where a character stands. */
+function stockAt(s: GameState, characterId: string, k: 'timber' | 'rare', v: number): void {
+  const pc = pcAt(s, s.characters[characterId]!.hex)!;
+  pc.stores = { ...pc.stores, [k]: v };
+  syncNationResources(s);
+}
 import type { GameState, PopulationCenter, RulesConfig } from '../src/engine/types';
 
 const fresh = (): GameState => newGame('scenario-a', 'n01', 5);
@@ -42,11 +51,12 @@ describe('production & upkeep math', () => {
     const u = nationUpkeep(s, 'n01', RULES);
     const e = RULES.economy;
     const t = RULES.troops.upkeep;
-    expect(u.characters).toBe(e.characterUpkeep);
+    expect(u.characters).toBe(Object.values(s.characters).filter((c) => c.nationId === 'n01' && c.status !== 'dead' && c.createdTurn <= s.turn)
+      .reduce((n, c) => n + (c.ranks.command + c.ranks.agent + c.ranks.emissary + c.ranks.mage) * e.characterUpkeepPerSkillPoint, 0));
     expect(u.armies).toBe(100 * t.heavyInf.gold + 200 * t.levies.gold);
     expect(u.navy).toBe(2 * e.navyUpkeep.warships + e.navyUpkeep.transports);
     expect(u.fortifications).toBe(e.fortificationUpkeep.castle);
-    expect(u.gold).toBe(u.characters + u.armies + u.navy + u.fortifications);
+    expect(u.gold).toBe(u.characters + u.armies + u.navy + u.fortifications + u.docks);
   });
 
   it('a turn applies income minus upkeep and reports a summary', () => {
@@ -79,8 +89,37 @@ describe('insolvency and starvation', () => {
   const armyCount = (s: GameState): number =>
     Object.values(s.armies).filter((a) => a.nationId === 'n01').reduce((n, a) => n + Object.values(a.troops).reduce((m, t) => m + (t?.count ?? 0), 0), 0);
 
-  it('unpaid upkeep: treasury floors at 0, loyalty drops, troops desert', () => {
-    const rules: RulesConfig = { ...RULES, economy: { ...RULES.economy, characterUpkeep: 10_000_000 } };
+  it('forced tax rise (rulebook H-2): a shortfall raises the tax rate and is collected at once', () => {
+    const s = fresh();
+    const n = s.nations.n01!;
+    n.gold = 0;
+    n.taxRate = 20;
+    const { state, reports } = resolveTurn(s, {}, { registry });
+    const r = reports.n01!.entries.find((e) => e.data?.forcedTaxTo !== undefined);
+    expect(r).toBeTruthy();
+    expect(state.nations.n01!.taxRate).toBe(r!.data!.forcedTaxTo);
+    expect(state.nations.n01!.taxRate).toBeGreaterThan(20);
+    expect(state.nations.n01!.gold).toBeGreaterThanOrEqual(0);
+  });
+
+  it('bankrupt above 100% tax: the nation falls, gives no orders, and decays', () => {
+    const rules: RulesConfig = { ...RULES, economy: { ...RULES.economy, characterUpkeepPerSkillPoint: 10_000_000 } };
+    const s = fresh();
+    const pc = Object.values(s.pcs).find((p) => p.nationId === 'n01')!;
+    pc.loyalty = 50;
+    const t1 = resolveTurn(s, {}, { rules, registry });
+    expect(t1.state.nations.n01!.collapsedTurn).toBe(s.turn);
+    expect(t1.state.nations.n01!.eliminated).toBe(false);
+    const army = Object.values(t1.state.armies).find((a) => a.nationId === 'n01')!;
+    const morale = army.morale;
+    const t2 = resolveTurn(t1.state, {}, { rules, registry });
+    expect(t2.state.pcs[pc.id]!.loyalty).toBeLessThan(t1.state.pcs[pc.id]!.loyalty);
+    expect(t2.state.armies[army.id]!.morale).toBeLessThan(morale);
+    expect(t2.reports.n01!.entries.some((e) => e.data?.bankrupt === true)).toBe(true);
+  });
+
+  it('unpaid upkeep without the forced rise: treasury floors at 0, loyalty drops, troops desert', () => {
+    const rules: RulesConfig = { ...RULES, economy: { ...RULES.economy, forcedTaxRise: false, characterUpkeepPerSkillPoint: 10_000_000 } };
     const s = fresh();
     const pc = Object.values(s.pcs).find((p) => p.nationId === 'n01')!;
     pc.loyalty = 50;
@@ -114,10 +153,17 @@ describe('market', () => {
     expect(m.prices.food).toBe(RULES.market.basePrice.food);
     expect(priceForStock(RULES, 'ore', RULES.market.targetStock.ore * 2)).toBeLessThan(RULES.market.basePrice.ore);
     expect(priceForStock(RULES, 'ore', RULES.market.targetStock.ore / 2)).toBeGreaterThan(RULES.market.basePrice.ore);
-    expect(priceForStock(RULES, 'ore', 0)).toBe(RULES.market.basePrice.ore * RULES.market.maxPriceFactor);
-    expect(priceForStock(RULES, 'ore', 1e12)).toBe(RULES.market.basePrice.ore * RULES.market.minPriceFactor);
+    const M = RULES.market;
+    const clampP = (v: number) => Math.min(M.maxPrice, Math.max(M.minPrice, Math.round(v)));
+    expect(priceForStock(RULES, 'ore', 0)).toBe(clampP(M.basePrice.ore * M.maxPriceFactor));
+    expect(priceForStock(RULES, 'ore', 1e12)).toBe(clampP(M.basePrice.ore * M.minPriceFactor));
+    for (const k of ['food', 'timber', 'ore', 'mounts', 'leather', 'rare'] as const) {
+      expect(Number.isInteger(m.prices[k])).toBe(true);
+      expect(m.prices[k]).toBeGreaterThanOrEqual(1);
+      expect(m.prices[k]).toBeLessThanOrEqual(50);
+    }
     expect(buyCost(m, 'ore', 10)).toBe(Math.ceil(10 * m.prices.ore));
-    expect(sellProceeds(RULES, m, 'ore', 10)).toBe(Math.floor((10 * m.prices.ore * (100 - RULES.market.sellSpreadPercent)) / 100));
+    expect(sellProceeds(RULES, m, 'ore', 10)).toBe(10 * Math.max(1, Math.round((m.prices.ore * (100 - RULES.market.sellSpreadPercent)) / 100)));
   });
 
   it('stock reverts toward target over turns', () => {
@@ -133,7 +179,7 @@ describe('market', () => {
   it('buy orders raise the price, sell orders lower it', () => {
     const s = fresh();
     s.nations.n01!.gold = 1_000_000;
-    s.nations.n02!.resources.timber = 3000;
+    stockAt(s, 'c0201', 'timber', 3000);
     const price0 = s.market.prices;
     const base = resolveTurn(s, {}, { rules: RULES, registry }).state.market.prices;
     const traded = resolveTurn(
@@ -147,7 +193,7 @@ describe('market', () => {
     const st = traded.state;
     expect(st.market.prices.ore).toBeGreaterThan(base.ore);
     expect(st.market.prices.timber).toBeLessThan(base.timber);
-    expect(st.nations.n02!.resources.timber).toBeLessThan(3000);
+    expect(pcAt(st, st.characters.c0201!.hex)!.stores!.timber ?? 0).toBeLessThan(3000);
     const buy = traded.reports.n01!.entries.find((e) => e.orderCode === 'market_buy')!;
     expect(buy).toMatchObject({ success: true });
     expect(buy.data).toMatchObject({ amount: 2000, gold: Math.ceil(2000 * price0.ore) });
@@ -174,7 +220,7 @@ describe('market', () => {
 
   it('cannot sell more than owned', () => {
     const s = fresh();
-    s.nations.n01!.resources.rare = 1;
+    stockAt(s, 'c0101', 'rare', 1);
     const r = resolveTurn(s, { n01: [{ characterId: 'c0101', code: 'market_sell', params: { resource: 'rare', amount: 5 } }] }, { rules: RULES, registry });
     expect(r.reports.n01!.entries.find((e) => e.orderCode === 'market_sell')).toMatchObject({ success: false });
     expect(r.state.nations.n01!.resources.rare).toBeGreaterThanOrEqual(1);

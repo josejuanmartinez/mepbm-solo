@@ -1,29 +1,99 @@
 {
+  "allegiance": {
+    "offerChance": 12,
+    "minTurns": 3,
+    "cooldown": 6,
+    "pcSizes": ["major_town", "city"],
+    "quietTurns": 10,
+    "threatRadius": 3,
+    "extraChance": 60,
+    "maxExtras": 2,
+    "gold": { "minPercent": 15, "maxPercent": 30, "reserve": 5000, "min": 2000 },
+    "resource": { "kinds": ["rare", "mounts", "ore", "timber", "leather"], "minPercent": 15, "maxPercent": 30, "min": 200 },
+    "ai": { "base": 40, "powerWeight": 35, "costWeight": 90, "minChance": 5, "maxChance": 85, "artifactShare": 0.25 }
+  },
+  "abilities": {
+    "scoutOrders": ["scout_hex", "scout_area", "scout_pc", "scout_character"],
+    "strikeOrders": ["assassinate", "kidnap"],
+    "stealthChance": 50,
+    "stealthBonus": 10,
+    "challengeChance": 50,
+    "challengeBonus": 10,
+    "hardyLoss": { "supplied": [1, 2], "unsupplied": [2, 5] }
+  },
   "version": "0.1.0",
+  "encounters": {
+    "characterChance": 22,
+    "armyChance": 12,
+    "dragonChance": 28,
+    "riddleChance": 38,
+    "dragonTurns": 3,
+    "dragonStrength": 20000,
+    "injury": 15,
+    "treasure": 750,
+    "morale": 8,
+    "food": 250,
+    "sight": 2,
+    "guardChance": 45,
+    "botSolveChance": 55,
+    "dragonMeekChance": 55,
+    "dragonOfferChance": 85,
+    "dragonOfferGold": 10000,
+    "dragonFightChance": 25,
+    "guardianBase": 25,
+    "guardianFactor": 60,
+    "killChance": 30,
+    "bonusRank": 5
+  },
   "movement": {
     "characterPoints": 12,
     "armyPoints": 12,
-    "cavalryArmyPoints": 18,
-    "characterCost": { "sea": null, "coast": 2, "plains": 2, "forest": 3, "hills": 3, "mountains": 5, "swamp": 4, "desert": 3, "wasteland": 3 },
-    "armyCost": { "sea": null, "coast": 3, "plains": 3, "forest": 5, "hills": 5, "mountains": 10, "swamp": 6, "desert": 5, "wasteland": 4 },
+    "cavalryArmyPoints": 12,
+    "characterCost": {
+      "sea": null,
+      "coastalWaters": null,
+      "coast": 1,
+      "plains": 1,
+      "forest": 1,
+      "hills": 1,
+      "mountains": 1,
+      "swamp": 1,
+      "desert": 1,
+      "wasteland": 1
+    },
+    "armyCost": {
+      "sea": null,
+      "coastalWaters": null,
+      "coast": 3,
+      "plains": 3,
+      "forest": 5,
+      "hills": 5,
+      "mountains": 12,
+      "swamp": 6,
+      "desert": 4,
+      "wasteland": 4
+    },
     "roadMultiplier": 0.5,
     "riverCrossingCost": 2,
-    "navalPoints": 3,
+    "navalPoints": 1,
     "cavalryTroopTypes": ["heavyCav", "lightCav"],
     "slowTroopTypes": ["levies"],
-    "slowArmyPoints": 9,
-    "forcedMarchPercent": 50,
-    "forcedMarchMoraleLoss": 8,
+    "slowArmyPoints": 12,
+    "forcedMarchPoints": 14,
+    "forcedMarchMoraleLoss": 5,
     "forcedMarchFoodPercent": 100,
     "hostileRelationMax": -1,
-    "fortPassageMinRelation": 0,
+    "blockRelationMax": 0,
+    "forcePastRatio": 3,
+    "overrunRatio": 5,
+    "fortPassageMinRelation": 1,
     "dockAccessMinRelation": 1,
-    "navyPoints": 24,
+    "navyPoints": 14,
     "transportCapacity": 100,
     "coastLanding": true
   },
   "production": {
-    "goldBySize": { "camp": 300, "village": 800, "town": 1600, "major_town": 3000, "city": 5000 },
+    "goldBySize": { "camp": 0, "village": 2500, "town": 5000, "major_town": 7500, "city": 10000 },
     "resourcesBySize": {
       "camp": { "food": 100 },
       "village": { "food": 300, "timber": 20, "leather": 20 },
@@ -45,26 +115,42 @@
   },
   "troops": {
     "cost": {
-      "heavyCav": { "gold": 30, "mounts": 1, "ore": 1, "leather": 1 },
+      "heavyCav": { "gold": 0, "mounts": 1, "leather": 2 },
+      "lightCav": { "gold": 0, "mounts": 1, "leather": 1 },
+      "heavyInf": { "gold": 0 },
+      "lightInf": { "gold": 0 },
+      "archers": { "gold": 0 },
+      "levies": { "gold": 0 }
+    },
+    "simplifiedCost": {
+      "heavyCav": { "gold": 30, "mounts": 1, "leather": 2 },
       "lightCav": { "gold": 18, "mounts": 1, "leather": 1 },
       "heavyInf": { "gold": 15, "ore": 1 },
       "lightInf": { "gold": 8, "leather": 1 },
       "archers": { "gold": 12, "timber": 1 },
       "levies": { "gold": 3 }
     },
-    "upkeep": {
-      "heavyCav": { "gold": 2, "food": 2 },
-      "lightCav": { "gold": 1, "food": 2 },
-      "heavyInf": { "gold": 1, "food": 1 },
-      "lightInf": { "gold": 1, "food": 1 },
-      "archers": { "gold": 1, "food": 1 },
-      "levies": { "gold": 0, "food": 1 }
+    "upkeepDiscountPercent": {
+      "easy": { "player": 50, "others": 25 },
+      "normal": { "player": 25, "others": 25 },
+      "hard": { "player": 0, "others": 25 }
     },
-    "maxRecruitBySize": { "camp": 0, "village": 100, "town": 300, "major_town": 600, "city": 1000 }
+    "upkeep": {
+      "heavyCav": { "gold": 6, "food": 2 },
+      "lightCav": { "gold": 3, "food": 0 },
+      "heavyInf": { "gold": 4, "food": 1 },
+      "lightInf": { "gold": 2, "food": 0 },
+      "archers": { "gold": 2, "food": 1 },
+      "levies": { "gold": 1, "food": 1 }
+    },
+    "recruitPointsBySize": { "camp": 600, "village": 1200, "town": 1800, "major_town": 2400, "city": 3000 },
+    "recruitPoints": { "heavyCav": 6, "lightCav": 4, "heavyInf": 6, "lightInf": 4, "archers": 3, "levies": 3 }
   },
   "command": {
     "minCommandRank": 10,
+    "relations": { "minRank": 1, "base": 60, "rankFactor": 0.5, "minChance": 10, "maxChance": 98 },
     "createArmyMinPcSize": "village",
+    "hireArmy": { "minTroops": 100, "gold": 5000 },
     "recruitStats": {
       "heavyCav": { "training": 20, "weapons": 30, "armor": 30 },
       "lightCav": { "training": 15, "weapons": 20, "armor": 15 },
@@ -73,81 +159,251 @@
       "archers": { "training": 15, "weapons": 20, "armor": 10 },
       "levies": { "training": 0, "weapons": 5, "armor": 0 }
     },
-    "trainGain": 10,
-    "trainMax": 80,
-    "trainCostGold": 1,
+    "trainMax": 100,
+    "manoeuvres": { "troops": [1, 10], "army": [1, 5], "rankTroops": [1, 7], "rankArmy": [1, 5] },
     "equipGain": 10,
     "equipMax": 100,
-    "equipCost": {
-      "weapons": { "gold": 2, "ore": 1 },
-      "armor": { "gold": 2, "ore": 1, "leather": 1 }
-    },
-    "shipCost": {
-      "warships": { "gold": 400, "timber": 60 },
-      "transports": { "gold": 200, "timber": 40 }
-    },
+    "equipCost": { "weapons": { "gold": 2, "ore": 1 }, "armor": { "gold": 2, "ore": 1, "leather": 1 } },
+    "shipCost": { "warships": { "gold": 400, "timber": 60 }, "transports": { "gold": 200, "timber": 40 } },
     "maxShipsByDocks": { "none": 0, "port": 3, "harbor": 6 },
     "foodCarryPerTroop": 10,
     "fedMoraleGain": 2,
-    "fedMoraleCap": 80
+    "fedMoraleCap": 80,
+    "bridges": { "minorTimber": 5000, "minorGold": 2500, "majorTimber": 10000, "majorGold": 5000, "majorNeedsRoad": true }
   },
   "combat": {
-    "attack": { "heavyCav": 12, "lightCav": 7, "heavyInf": 8, "lightInf": 4, "archers": 5, "levies": 2 },
-    "defense": { "heavyCav": 10, "lightCav": 5, "heavyInf": 10, "lightInf": 4, "archers": 3, "levies": 2 },
-    "trainingWeight": 0.6,
-    "weaponsWeight": 0.4,
-    "armorWeight": 0.4,
-    "terrainModifiers": {
-      "heavyCav": { "forest": -30, "mountains": -50, "swamp": -40, "hills": -15, "plains": 15 },
-      "lightCav": { "forest": -20, "mountains": -40, "swamp": -30, "plains": 10, "desert": 10 },
-      "heavyInf": { "swamp": -20, "desert": -10 },
-      "lightInf": { "forest": 15, "hills": 10, "mountains": 15, "swamp": 10 },
-      "archers": { "hills": 20, "forest": 10, "mountains": 10 },
-      "levies": {}
+    "_comment": "Rulebook G-2/G-3 combat equations. Strength/constitution per troop (E-7); per-troop-type modifier = (training + weapons + terrain + tactic + natural command rank + climate + nation terrain + morale) / 8 percent.",
+    "troops": {
+      "heavyCav": {
+        "strength": 16,
+        "constitution": 16
+      },
+      "lightCav": {
+        "strength": 8,
+        "constitution": 8
+      },
+      "heavyInf": {
+        "strength": 10,
+        "constitution": 10
+      },
+      "lightInf": {
+        "strength": 5,
+        "constitution": 5
+      },
+      "archers": {
+        "strength": 6,
+        "constitution": 2
+      },
+      "levies": {
+        "strength": 2,
+        "constitution": 2
+      }
     },
-    "terrainDefense": { "forest": 20, "hills": 25, "mountains": 50, "swamp": 15 },
-    "fortification": { "none": 0, "tower": 200, "fort": 500, "castle": 1000, "keep": 1600, "citadel": 2500 },
-    "fortificationDefensePercent": { "none": 0, "tower": 20, "fort": 40, "castle": 60, "keep": 80, "citadel": 100 },
-    "pcSizeDefense": { "camp": 50, "village": 150, "town": 400, "major_town": 800, "city": 1500 },
-    "pcLoyaltyFactor": 0.8,
-    "pcTactic": "hold",
-    "moraleFactor": 0.5,
-    "commandFactor": 0.5,
-    "defendBonusPercent": 15,
-    "randomMinPercent": 85,
-    "randomMaxPercent": 115,
+    "terrainPerformance": {
+      "good": 100,
+      "average": 80,
+      "poor": 60
+    },
+    "troopTerrain": {
+      "heavyCav": {
+        "coast": "average",
+        "plains": "good",
+        "hills": "poor",
+        "forest": "poor",
+        "desert": "average",
+        "swamp": "poor",
+        "mountains": "poor",
+        "wasteland": "average"
+      },
+      "lightCav": {
+        "coast": "good",
+        "plains": "good",
+        "hills": "average",
+        "forest": "poor",
+        "desert": "good",
+        "swamp": "poor",
+        "mountains": "poor",
+        "wasteland": "good"
+      },
+      "heavyInf": {
+        "coast": "average",
+        "plains": "good",
+        "hills": "average",
+        "forest": "average",
+        "desert": "average",
+        "swamp": "poor",
+        "mountains": "poor",
+        "wasteland": "average"
+      },
+      "lightInf": {
+        "coast": "average",
+        "plains": "average",
+        "hills": "good",
+        "forest": "average",
+        "desert": "average",
+        "swamp": "average",
+        "mountains": "average",
+        "wasteland": "average"
+      },
+      "archers": {
+        "coast": "average",
+        "plains": "good",
+        "hills": "good",
+        "forest": "average",
+        "desert": "good",
+        "swamp": "poor",
+        "mountains": "average",
+        "wasteland": "good"
+      },
+      "levies": {
+        "coast": "average",
+        "plains": "good",
+        "hills": "good",
+        "forest": "average",
+        "desert": "average",
+        "swamp": "average",
+        "mountains": "average",
+        "wasteland": "average"
+      }
+    },
+    "tacticPerformance": {
+      "best": 115,
+      "worst": 90,
+      "other": 100
+    },
+    "troopTactics": {
+      "heavyCav": {
+        "best": "charge",
+        "worst": "ambush"
+      },
+      "lightCav": {
+        "best": "surround",
+        "worst": "ambush"
+      },
+      "heavyInf": {
+        "best": "flank",
+        "worst": "surround"
+      },
+      "lightInf": {
+        "best": "hit_and_run",
+        "worst": "charge"
+      },
+      "archers": {
+        "best": "ambush",
+        "worst": "flank"
+      },
+      "levies": {
+        "best": "hit_and_run",
+        "worst": "charge"
+      }
+    },
+    "nationModifierDefault": 100,
+    "relationEffect": {
+      "-2": 25,
+      "-1": 10,
+      "0": 0,
+      "1": -10,
+      "2": -25
+    },
+    "fortificationConstitutionPerLevel": 200,
+    "fortification": {
+      "none": 0,
+      "tower": 2000,
+      "fort": 6000,
+      "castle": 10000,
+      "keep": 16000,
+      "citadel": 24000
+    },
+    "pcSizeDefense": {
+      "camp": 200,
+      "village": 500,
+      "town": 1000,
+      "major_town": 2500,
+      "city": 5000
+    },
+    "pcLoyaltyFactor": 1,
+    "pcTactic": "standard",
+    "randomMinPercent": 100,
+    "randomMaxPercent": 100,
+    "maxRounds": 40,
     "tactics": {
       "default": "standard",
       "matrix": {
-        "charge":      { "charge": 0,   "standard": 15, "hold": -15, "ambush": -20, "surround": 10,  "hit_and_run": 10 },
-        "standard":    { "charge": -10, "standard": 0,  "hold": 5,   "ambush": -10, "surround": -5,  "hit_and_run": 5 },
-        "hold":        { "charge": 15,  "standard": -5, "hold": 0,   "ambush": 10,  "surround": 10,  "hit_and_run": -15 },
-        "ambush":      { "charge": 20,  "standard": 10, "hold": -10, "ambush": 0,   "surround": -20, "hit_and_run": 5 },
-        "surround":    { "charge": -10, "standard": 5,  "hold": -10, "ambush": 20,  "surround": 0,   "hit_and_run": 10 },
-        "hit_and_run": { "charge": -10, "standard": -5, "hold": 15,  "ambush": -5,  "surround": -10, "hit_and_run": 0 }
+        "charge": {
+          "charge": 0,
+          "standard": 0,
+          "flank": 0,
+          "ambush": -10,
+          "surround": 0,
+          "hit_and_run": 10
+        },
+        "standard": {
+          "charge": -10,
+          "standard": 0,
+          "flank": 10,
+          "ambush": 0,
+          "surround": 0,
+          "hit_and_run": 0
+        },
+        "flank": {
+          "charge": 0,
+          "standard": 0,
+          "flank": 0,
+          "ambush": 10,
+          "surround": -10,
+          "hit_and_run": 0
+        },
+        "ambush": {
+          "charge": 10,
+          "standard": 0,
+          "flank": -10,
+          "ambush": 0,
+          "surround": 0,
+          "hit_and_run": 0
+        },
+        "surround": {
+          "charge": 0,
+          "standard": 0,
+          "flank": 10,
+          "ambush": 0,
+          "surround": 0,
+          "hit_and_run": -10
+        },
+        "hit_and_run": {
+          "charge": 0,
+          "standard": 0,
+          "flank": -10,
+          "ambush": 0,
+          "surround": 10,
+          "hit_and_run": 0
+        }
       },
-      "casualtyModifier": { "charge": 20, "standard": 0, "hold": -10, "ambush": -10, "surround": 10, "hit_and_run": -25 },
-      "terrain": { "ambush": ["forest", "hills", "mountains", "swamp"] }
+      "casualtyModifier": {
+        "charge": 0,
+        "standard": 0,
+        "flank": 0,
+        "ambush": 0,
+        "surround": 0,
+        "hit_and_run": 0
+      },
+      "terrain": {}
     },
-    "loserCasualties": 25,
-    "winnerCasualties": 12,
-    "minCasualties": 2,
-    "maxCasualties": 90,
-    "annihilationRatio": 6,
-    "moraleLossLoser": 20,
     "moraleGainWinner": 5,
-    "routMorale": 40,
-    "commanderRisk": 20,
+    "minArmyTroops": 100,
+    "shieldFloorPercent": 10,
+    "loserFate": {
+      "capturePercent": 25,
+      "killPercent": 15,
+      "woundPercent": 35
+    },
+    "assaultFailKillPercent": 15,
     "winnerCharacterRisk": 5,
-    "destroyedCharacterRisk": 60,
-    "characterKillPercent": 30,
-    "characterCapturePercent": 30,
     "woundMin": 10,
     "woundMax": 50,
     "attackMaxRelation": 0,
     "allyMinRelation": 1,
-    "pcCaptureRatio": 1.5,
-    "pcFortDamage": 1,
+    "pcCaptureRatio": 1,
+    "pcFortDamage": 0,
     "capturedLoyalty": 25,
     "razeLoyaltyLoss": 30,
     "capitalLossGoldPercent": 25,
@@ -155,7 +411,6 @@
     "challenge": {
       "commandWeight": 0.2,
       "agentWeight": 0.2,
-      "combatBonusWeight": 0.5,
       "healthWeight": 0.6,
       "randomMinPercent": 70,
       "randomMaxPercent": 130,
@@ -183,43 +438,52 @@
   "characters": {
     "xpPerSuccess": { "command": 2, "agent": 3, "emissary": 3, "mage": 3 },
     "maxRank": 100,
-    "healPerTurn": 10,
-    "healPerTurnActive": 5,
-    "healAtOwnPcBonus": 5,
-    "nameCost": 3000,
-    "newCharacterRank": 10,
+    "healRange": [1, 5],
+    "nameCost": 10000,
+    "newCharacterRank": 30,
     "nameMinPcSize": "town"
   },
   "visibility": {
     "characterSight": 1,
     "armySight": 1,
     "pcSight": { "camp": 1, "village": 1, "town": 2, "major_town": 2, "city": 3 },
-    "armyEstimateRounding": 50
+    "armyEstimateRounding": 50,
+    "sharedByAlliance": true
   },
   "setup": {
-    "relations": { "sameAlliance": 2, "opposingAlliance": -2, "withNeutral": 0, "neutralToNeutral": 0 },
+    "relations": { "sameAlliance": 1, "opposingAlliance": -1, "withNeutral": 0, "neutralToNeutral": 0 },
     "characterHealth": 100,
     "characterStealth": 0,
     "characterChallenge": 10,
     "pcLoyalty": 60,
     "armyMorale": 60,
     "armyFood": 0,
+    "armyFoodTurns": 3,
     "victoryPoints": 0,
     "spellSuccessBase": 60
   },
   "economy": {
-    "minTaxRate": 0,
+    "minTaxRate": 1,
     "maxTaxRate": 100,
     "taxLoyaltyStep": 10,
-    "characterUpkeep": 50,
-    "fortificationUpkeep": { "none": 0, "tower": 30, "fort": 60, "castle": 120, "keep": 200, "citadel": 300 },
-    "navyUpkeep": { "warships": 50, "transports": 20 },
+    "characterUpkeepPerSkillPoint": 20,
+    "fortificationUpkeep": { "none": 0, "tower": 500, "fort": 1000, "castle": 1500, "keep": 2000, "citadel": 2500 },
+    "docksUpkeep": { "none": 0, "port": 250, "harbor": 500 },
+    "navyUpkeep": { "warships": 50, "transports": 50 },
+    "forcedTaxRise": true,
+    "spendExpectedIncome": true,
+    "forcedTaxLoyaltyFactor": 1,
+    "collapse": { "pcLoyaltyLoss": 10, "armyMoraleLoss": 15, "desertionPercent": 20 },
     "insolvencyLoyaltyLoss": 10,
     "insolvencyDesertionPercent": 10,
     "insolvencyMoraleLoss": 10,
     "starvationLoyaltyLoss": 5,
     "starvationDesertionPercent": 15,
-    "starvationMoraleLoss": 15
+    "balancedDarkStarvationFactorPercent": 50,
+    "balancedDarkTaxLoyaltyFactorPercent": 75,
+    "starvationMoraleLoss": 15,
+    "localStores": true,
+    "transport": { "feePercent": 10, "hiddenGoldMin": 1000 }
   },
   "market": {
     "basePrice": { "food": 1, "timber": 3, "ore": 4, "mounts": 10, "leather": 3, "rare": 60 },
@@ -229,7 +493,10 @@
     "stockReversionPercent": 10,
     "sellSpreadPercent": 20,
     "minPriceFactor": 0.25,
-    "maxPriceFactor": 4
+    "maxPriceFactor": 4,
+    "minPrice": 1,
+    "maxPrice": 50,
+    "buyoutFactor": 3
   },
   "emissary": {
     "rankFactor": 0.6,
@@ -238,18 +505,53 @@
     "detectPercent": 50,
     "sizeDifficulty": { "camp": 0, "village": 5, "town": 10, "major_town": 20, "city": 30 },
     "fortificationDifficulty": { "none": 0, "tower": 5, "fort": 10, "castle": 15, "keep": 20, "citadel": 25 },
-    "influence": { "minRank": 10, "base": 30, "ownBonus": 30, "loyaltyFactor": 0.5, "gainBase": 5, "gainPerRank": 0.1, "maxLoyalty": 100 },
-    "take": { "minRank": 20, "base": 40, "maxLoyalty": 35, "loyaltyFactor": 1, "newLoyalty": 40, "allowCapital": false, "garrisonBlocks": true },
-    "camp": { "minRank": 10, "base": 60, "cost": 1000, "terrains": ["coast", "plains", "forest", "hills", "swamp", "desert", "wasteland"], "loyalty": 50, "minPcDistance": 1 },
-    "improve": { "minRank": 20, "base": 50, "minLoyalty": 40, "cost": { "camp": 2000, "village": 4000, "town": 8000, "major_town": 15000, "city": 0 } },
+    "influence": {
+      "minRank": 10,
+      "base": 30,
+      "loyaltyFactor": 0.5,
+      "relationFactor": 5,
+      "maxLoyalty": 100,
+      "ownLoyalty": [1, 10],
+      "ownXp": [1, 5],
+      "otherLoyalty": [5, 15],
+      "otherXp": [1, 10],
+      "takeoverLoyalty": 15,
+      "takeoverPercent": 40
+    },
+    "camp": {
+      "minRank": 1,
+      "base": 60,
+      "cost": 2000,
+      "terrains": ["coast", "plains", "forest", "hills", "mountains", "swamp", "desert", "wasteland"],
+      "loyalty": 50,
+      "minPcDistance": 0
+    },
+    "improve": {
+      "minRank": 20,
+      "base": 50,
+      "minLoyalty": 40,
+      "cost": { "camp": 2000, "village": 4000, "town": 8000, "major_town": 15000, "city": 0 }
+    },
     "fortify": {
-      "minRank": 20, "base": 60, "minLoyalty": 30,
-      "cost": { "none": 0, "tower": 1500, "fort": 3000, "castle": 6000, "keep": 10000, "citadel": 16000 },
+      "minRank": 20,
+      "base": 60,
+      "minLoyalty": 30,
+      "cost": { "none": 0, "tower": 1000, "fort": 3000, "castle": 5000, "keep": 8000, "citadel": 12000 },
+      "simplifiedResources": { "none": {}, "tower": { "timber": 200, "ore": 50 }, "fort": { "timber": 400, "ore": 150 }, "castle": { "timber": 600, "ore": 300 }, "keep": { "timber": 800, "ore": 500 }, "citadel": { "timber": 1000, "ore": 800 } },
       "maxBySize": { "camp": "tower", "village": "fort", "town": "castle", "major_town": "keep", "city": "citadel" }
     },
     "dismantle": { "minRank": 10, "base": 80 },
     "recruit": { "minRank": 40, "base": 10, "targetRankFactor": 0.5 },
-    "diplomacy": { "minRank": 20, "base": 50, "gainBase": 5, "gainPerRank": 0.1, "relationWeight": 1, "commitThreshold": 100, "commitMargin": 20 }
+    "diplomacy": {
+      "minRank": 20,
+      "base": 50,
+      "gainBase": 5,
+      "gainPerRank": 0.1,
+      "relationWeight": 1,
+      "commitThreshold": 100,
+      "commitMargin": 20,
+      "historyTurns": 60
+    }
   },
   "agent": {
     "rankFactor": 0.6,
@@ -261,40 +563,116 @@
     "targetAgentFactor": 0.4,
     "pcLoyaltyFactor": 0.2,
     "fortificationDifficulty": { "none": 0, "tower": 5, "fort": 10, "castle": 15, "keep": 20, "citadel": 25 },
-    "guardFactor": 0.4,
-    "guardCaughtBonus": 20,
     "caughtKillPercent": 50,
     "detectPercent": 50,
     "captivesToCapital": true,
-    "scoutHex": { "minRank": 10, "base": 70, "caughtPercent": 0, "range": 3 },
-    "scoutArea": { "minRank": 10, "base": 60, "caughtPercent": 0, "range": 1 },
-    "scoutCharacter": { "minRank": 15, "base": 50, "caughtPercent": 15, "range": 2 },
-    "scoutPc": { "minRank": 10, "base": 60, "caughtPercent": 10, "range": 2 },
-    "steal": { "minRank": 20, "base": 35, "caughtPercent": 40, "goldPercent": 10, "maxGoldBySize": { "camp": 500, "village": 1000, "town": 2500, "major_town": 4000, "city": 6000 } },
+    "scoutHex": { "minRank": 1, "base": 70, "caughtPercent": 0, "range": 3 },
+    "scoutArea": { "minRank": 1, "base": 60, "caughtPercent": 0, "range": 1 },
+    "scoutCharacter": { "minRank": 1, "base": 50, "caughtPercent": 15, "range": 2 },
+    "scoutPc": { "minRank": 1, "base": 60, "caughtPercent": 10, "range": 2 },
+    "steal": {
+      "minRank": 20,
+      "base": 35,
+      "caughtPercent": 40,
+      "goldPercent": 10,
+      "maxGoldBySize": { "camp": 500, "village": 1000, "town": 2500, "major_town": 4000, "city": 6000 },
+      "alliedCaughtPercent": 10,
+      "xpUnits": { "foreign": 3, "allied": 1 }
+    },
     "sabotageFortification": { "minRank": 25, "base": 30, "caughtPercent": 40 },
     "sabotageBridge": { "minRank": 20, "base": 45, "caughtPercent": 25 },
     "assassinate": { "minRank": 40, "base": 25, "caughtPercent": 50 },
     "kidnap": { "minRank": 40, "base": 20, "caughtPercent": 50 },
     "rescue": { "minRank": 30, "base": 35, "caughtPercent": 40 },
-    "guard": { "minRank": 10 },
-    "hide": { "minRank": 20, "base": 70, "caughtPercent": 0 }
+    "guard": {
+      "minRank": 1,
+      "xpMin": 1,
+      "xpMax": 5,
+      "rankMultiplier": 2,
+      "thwartBonus": 10,
+      "thiefKillPercent": 30,
+      "thiefCapturePercent": 40,
+      "injury": 20,
+      "guardKillPercent": 10,
+      "guardInjurePercent": 30
+    },
+    "stealArtifact": { "minRank": 30, "base": 25, "caughtPercent": 45, "xpUnits": 3 }
   },
   "magic": {
+    "knownSpellOpensLostList": true,
     "rankFactor": 0.5,
     "minChance": 5,
     "maxChance": 95,
     "targetRange": 2,
     "buffDuration": 2,
-    "research": { "minRank": 10, "base": 40, "rankFactor": 0.5, "sameSchoolBonus": 15, "costGold": 1000 },
-    "locate": { "minRank": 20, "base": 40, "rankFactor": 0.5 },
+    "research": {
+      "minRank": 1,
+      "base": 50,
+      "rankFactor": 1,
+      "costGold": 1000,
+      "difficultyRank": { "easy": 15, "average": 45, "hard": 70 }
+    },
+    "castEase": { "easy": 25, "average": 10, "hard": -5 },
+    "castGain": [1, 5],
+    "castGainFailure": [1, 1],
+    "levelStep": 10,
+    "learnSpread": 10,
+    "secondSpellHealth": [1, 5],
+    "challengeDivisor": 50,
+    "conjuredTroops": { "type": "levies", "training": 10, "weapons": 10, "armor": 0 },
+    "researchArtifact": { "perRank": 10, "min": 2, "max": 6 },
+    "find": {
+      "base": 15,
+      "rankFactor": 0.6,
+      "namedBonus": 20,
+      "droppedBonus": 40,
+      "terrainPenalty": { "forest": 10, "hills": 10, "mountains": 20, "swamp": 15, "wasteland": 5 },
+      "powerDivisor": 4
+    },
+    "hide": {
+      "terrainWeight": {
+        "plains": 1,
+        "coast": 1,
+        "desert": 2,
+        "forest": 3,
+        "hills": 3,
+        "swamp": 3,
+        "wasteland": 3,
+        "mountains": 4
+      },
+      "riddlePercent": 60,
+      "spiritPercent": 25
+    },
+    "locate": { "minRank": 20, "base": 40, "rankFactor": 0.5, "powerPenalty": 1, "minChance": 2, "maxChance": 95 },
     "maxArtifactsPerCharacter": 6,
-    "revealExposes": true
+    "revealExposes": true,
+    "startingSpellRankStep": 10,
+    "maxKnownSpells": 15,
+    "scrying": { "radius": 1 }
   },
   "ai": {
     "difficulty": {
-      "easy": { "incomeBonusPercent": 0, "attackRatio": 1.8, "optionalOrderPercent": 60, "maxStrikeArmies": 1, "readEnemyTactics": false },
-      "normal": { "incomeBonusPercent": 0, "attackRatio": 1.4, "optionalOrderPercent": 85, "maxStrikeArmies": 2, "readEnemyTactics": false },
-      "hard": { "incomeBonusPercent": 15, "attackRatio": 1.2, "optionalOrderPercent": 100, "maxStrikeArmies": 3, "readEnemyTactics": true }
+      "easy": {
+        "incomeBonusPercent": 0,
+        "attackRatio": 1.8,
+        "optionalOrderPercent": 60,
+        "maxStrikeArmies": 1,
+        "readEnemyTactics": false
+      },
+      "normal": {
+        "incomeBonusPercent": 0,
+        "attackRatio": 1.16,
+        "optionalOrderPercent": 97,
+        "maxStrikeArmies": 4,
+        "readEnemyTactics": false
+      },
+      "hard": {
+        "incomeBonusPercent": 15,
+        "attackRatio": 1.08,
+        "optionalOrderPercent": 100,
+        "maxStrikeArmies": 6,
+        "readEnemyTactics": true
+      }
     },
     "personality": {
       "aggressive": { "attackRatioFactor": 0.9, "recruitSharePercent": 70 },
@@ -303,8 +681,11 @@
     },
     "reserveTurns": 3,
     "minReserveGold": 1000,
-    "tax": { "min": 30, "max": 60, "step": 10, "lowLoyalty": 45, "highLoyalty": 65 },
+    "tax": { "min": 30, "max": 60, "emergencyMax": 90, "step": 10, "lowLoyalty": 45, "highLoyalty": 65 },
     "minNetIncomePercent": 15,
+    "minCharactersKept": 3,
+    "aid": { "minGift": 1000, "maxSharePercent": 50 },
+    "buyout": { "everyTurns": 5, "budgetPercent": 40, "minParticipants": 2 },
     "retreatRatio": 0.7,
     "strikeRangeTurns": 4,
     "characterRangeTurns": 3,
@@ -316,6 +697,118 @@
     "agentMinChance": 40,
     "emissaryMinChance": 35,
     "spellMinChance": 35,
-    "roleMix": { "command": 35, "emissary": 30, "agent": 20, "mage": 15 }
-  }
+    "roleMix": { "command": 35, "emissary": 30, "agent": 20, "mage": 15 },
+    "omniscient": false,
+    "unknownArmyTroops": 800,
+    "scouting": {
+      "maxScouts": 3,
+      "minRange": 2,
+      "maxRange": 9,
+      "borderWeight": 3,
+      "enemyBorderWeight": 3,
+      "siteWeight": 8,
+      "siteStaleTurns": 6,
+      "siteRangeTurns": 4,
+      "knownSites": { "alliances": ["dark"], "capitals": true, "sizes": ["major_town"] }
+    },
+    "safetyRatio": 1.3,
+    "unseenGarrisonPercent": { "camp": 0, "village": 0, "town": 30, "major_town": 60, "city": 100 },
+    "bridgeThreatRadius": 3,
+    "influenceRankBySize": { "camp": 10, "village": 20, "town": 35, "major_town": 50, "city": 65 },
+    "emissaryCompany": 3,
+    "curseCompany": 3,
+    "artifactLeadTurns": 8,
+    "threatenMinChance": 50
+  },
+  "victory": {
+    "elimination": { "whenNoPcs": true, "whenNoArmies": true, "whenNoCharacters": false },
+    "endOnPlayerElimination": true,
+    "allianceCollapse": { "pcsPercent": 5, "capitalsPercent": 20 },
+    "rankPoints": [500, 450, 400, 367, 333, 300, 275, 250, 225, 200, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100],
+    "categories": { "pcs": 1, "economy": 1, "military": 1, "characters": 1, "artifacts": 0 },
+    "pcValue": { "camp": 1, "village": 2, "town": 3, "major_town": 4, "city": 5 },
+    "capitalValue": 2,
+    "individual": {
+      "count": 5,
+      "points": 100,
+      "kills": 10,
+      "artifactGain": 10,
+      "pcCandidates": 8,
+      "characterCandidates": 12,
+      "repeatable": ["hold_pc", "hold_artifact", "character_dead"],
+      "weights": {
+        "free": {
+          "kill_characters": 1,
+          "gain_artifacts": 3,
+          "hold_pc": 5,
+          "hoard_rare": 2,
+          "hoard_artifacts": 3,
+          "hold_artifact": 4,
+          "character_dead": 3
+        },
+        "dark": {
+          "kill_characters": 5,
+          "gain_artifacts": 2,
+          "hold_pc": 5,
+          "hoard_rare": 2,
+          "hoard_artifacts": 2,
+          "hold_artifact": 3,
+          "character_dead": 4
+        },
+        "neutral": {
+          "kill_characters": 2,
+          "gain_artifacts": 3,
+          "hold_pc": 4,
+          "hoard_rare": 4,
+          "hoard_artifacts": 3,
+          "hold_artifact": 3,
+          "character_dead": 2
+        }
+      }
+    }
+  },
+  "companies": { "minRelation": 2, "maxMembers": 9 },
+  "hostages": {
+    "maxPerCharacter": 3,
+    "maxTotal": 50,
+    "escape": { "base": 2, "rankFactor": 0.15, "stealthFactor": 1, "holderFactor": 0.1, "minChance": 1, "maxChance": 30 },
+    "interrogate": { "minRank": 1, "base": 50, "rankFactor": 0.5, "targetFactor": 0.5 },
+    "ai": { "demandBase": 2000, "demandPerRank": 40, "payReserve": 3000 }
+  },
+  "rumours": {
+    "publicChance": 60,
+    "publicMax": 3,
+    "uncover": { "minRank": 1, "base": 45, "rankFactor": 0.5, "secretsPerRank": 25, "focusBase": 30, "focusRankFactor": 0.6 },
+    "secretPcSizes": ["major_town", "city"],
+    "falsePercent": 50,
+    "falseShift": 4
+  },
+  "siege": {
+    "minRank": 1,
+    "base": 35,
+    "rankFactor": 0.4,
+    "troopFactor": 20,
+    "troopCap": 3,
+    "fortification": { "none": 0, "tower": 5, "fort": 10, "castle": 15, "keep": 20, "citadel": 25 },
+    "defenderFactor": 25,
+    "minChance": 5,
+    "maxChance": 95,
+    "xp": [1, 5],
+    "food": { "camp": 500, "village": 1000, "town": 2000, "major_town": 3500, "city": 6000 },
+    "starvationLoyaltyLoss": 10
+  },
+  "threaten": {
+    "minRank": 1,
+    "force": { "camp": 100, "village": 200, "town": 1000, "major_town": 2500, "city": 5000 },
+    "base": 15,
+    "rankFactor": 0.4,
+    "troopFactor": 20,
+    "loyaltyFactor": 0.4,
+    "fortification": { "none": 0, "tower": 10, "fort": 20, "castle": 30, "keep": 40, "citadel": 50 },
+    "minChance": 2,
+    "maxChance": 90,
+    "xp": [1, 10]
+  },
+  "letters": { "perAllyPerTurn": 2, "safetyRatio": 1.1, "maxTravelTurns": 2, "willingness": 85, "busyPenalty": 30,
+    "court": { "perNeutralPerTurn": 1, "minOffer": 500, "goldPerPoint": 200, "maxGainPerLetter": 25, "leanPenaltyPercent": 1, "pcValueBySize": { "camp": 500, "village": 1500, "town": 3000, "major_town": 6000, "city": 10000 } } }
 }

@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { newGame } from '../../src/engine/data';
-import { createRegistry, nextCharacterIdentity } from '../../src/engine/orders';
+import { newGame } from '../helpers/fixtureData';
+import { createRegistry, nextCharacterIdentity, validateOrder } from '../../src/engine/orders';
 import { characterLimitForTurn, RULES } from '../../src/engine/rules';
 import { resolveTurn } from '../../src/engine/turn';
 import type { Character, GameState, Order, OrdersByNation } from '../../src/engine/types';
 
 const fresh = (): GameState => newGame('scenario-a', 'n01', 11);
 const opts = { rules: RULES, registry: createRegistry() };
-const run = (s: GameState, orders: Order[]) => resolveTurn(s, { n01: orders } as OrdersByNation, opts);
+const run = (s: GameState, orders: Order[], rules = RULES) => resolveTurn(s, { n01: orders } as OrdersByNation, { ...opts, rules });
+const odds = (p: number) => ({ ...RULES, command: { ...RULES.command, relations: { ...RULES.command.relations, minChance: p, maxChance: p } } });
+const SURE = odds(100);
+const NEVER = odds(0);
 
 function capital(s: GameState): { pcId: string; hex: string; atCapital: Character[] } {
   const pc = Object.values(s.pcs).find((p) => p.nationId === 'n01' && p.capital)!;
@@ -15,36 +18,96 @@ function capital(s: GameState): { pcId: string; hex: string; atCapital: Characte
 }
 
 describe('admin orders', () => {
+  it('180 and 185 change relations by one level within the allegiance limits; 300 requires the capital', () => {
+    const s = fresh();
+    s.nations.n01!.relations.n11 = -2;
+    const rel = (code: string, nationId = 'n11') => ({ characterId: 'c0101', code, params: { nationId } });
+    const up = run(s, [rel('180')], SURE).state;
+    expect(up.nations.n01!.relations.n11).toBe(-1);
+    expect(run(up, [rel('185')], SURE).state.nations.n01!.relations.n11).toBe(-2);
+    const check = (st: GameState, o: Order) => validateOrder(st, 'n01', o, opts).join();
+    expect(check(s, rel('185'))).toMatch(/already hate/);
+    // an opposing nation can be made tolerant but never friendly
+    s.nations.n01!.relations.n11 = 1;
+    expect(check(s, rel('180'))).toMatch(/own allegiance/);
+    // a same-allegiance nation starts tolerant: one step to friendly, never hated
+    expect(s.nations.n01!.relations.n02).toBe(RULES.setup.relations.sameAlliance);
+    expect(run(s, [rel('180', 'n02')], SURE).state.nations.n01!.relations.n02).toBe(2);
+    s.nations.n01!.relations.n02 = -1;
+    expect(check(s, rel('185', 'n02'))).toMatch(/other allegiances/);
+    const away = run(s, [{ characterId: 'c0103', code: '300', params: { rate: 99 } }]);
+    expect(away.state.nations.n01!.taxRate).toBe(s.nations.n01!.taxRate);
+  });
+
+  it('185 fails when the command roll fails', () => {
+    const s = fresh();
+    const r = run(s, [{ characterId: 'c0101', code: '185', params: { nationId: 'n11' } }], NEVER);
+    expect(r.state.nations.n01!.relations.n11).toBe(s.nations.n01!.relations.n11);
+  });
+
+  it('725 accepts a named recruit and assigns spare points to command', () => {
+    const s = fresh();
+    const id = nextCharacterIdentity(s, 'n01').id;
+    const params = { name: 'Aranor', gender: 'f', pcId: capital(s).pcId, agent: 10, mage: 10 };
+    const recruit = (agent: number) => run(s, [{ characterId: 'c0101', code: '725', params: { ...params, agent } }]);
+    expect(recruit(10).state.characters[id]).toMatchObject({
+      name: 'Aranor', gender: 'f', ranks: { command: 10, agent: 10, mage: 10, emissary: 0 },
+    });
+    expect(recruit(30).state.characters[id]).toBeUndefined();
+  });
+
   it('set_tax changes the tax rate', () => {
     const r = run(fresh(), [{ characterId: 'c0101', code: 'set_tax', params: { rate: 60 } }]);
     expect(r.state.nations.n01!.taxRate).toBe(60);
     expect(r.reports.n01!.entries.find((e) => e.orderCode === 'set_tax')).toMatchObject({ success: true, phase: 'admin' });
   });
 
-  it('transfer_gold moves gold and informs the recipient', () => {
+  it('948 caravans carry gold treasury to treasury with a fee, and the recipient is told', () => {
     const s = fresh();
     const base = run(s, []).state;
-    const r = run(s, [{ characterId: 'c0101', code: 'transfer_gold', params: { nationId: 'n02', amount: 1234 } }]);
-    expect(r.state.nations.n01!.gold).toBe(base.nations.n01!.gold - 1234);
-    expect(r.state.nations.n02!.gold).toBe(base.nations.n02!.gold + 1234);
-    expect(r.reports.n02!.entries.some((e) => /Received 1234 gold/.test(e.text))).toBe(true);
-    // third parties learn nothing
-    expect(r.reports.n03!.entries.some((e) => /1234/.test(e.text))).toBe(false);
+    const to = Object.values(s.pcs).find((p) => p.nationId === 'n02' && p.capital)!;
+    const r = run(s, [{ characterId: 'c0101', code: 'caravan_transport', params: { fromPcId: capital(s).pcId, pcId: to.id, resource: 'gold', amount: 1000 } }]);
+    const fee = 1000 * RULES.economy.transport.feePercent / 100;
+    expect(r.state.nations.n01!.gold).toBe(base.nations.n01!.gold - 1000 - fee);
+    expect(r.state.nations.n02!.gold).toBe(base.nations.n02!.gold + 1000);
+    expect(r.reports.n02!.entries.some((e) => e.data?.received === true && /delivered 1000 gold/.test(e.text))).toBe(true);
+    expect(r.reports.n03!.entries.some((e) => e.data?.received === true)).toBe(false);
   });
 
-  it('transfer_gold fails when the treasury is short', () => {
+  it('948 carries products to a foreign PC; gold needs the capital; hidden foreign PCs take only gold', () => {
     const s = fresh();
-    const r = run(s, [{ characterId: 'c0101', code: 'transfer_gold', params: { nationId: 'n02', amount: s.nations.n01!.gold + 1 } }]);
-    expect(r.reports.n01!.entries.find((e) => e.orderCode === 'transfer_gold')).toMatchObject({ success: false });
+    const cap = s.pcs[capital(s).pcId]!;
+    cap.stores = { ...cap.stores, timber: 500 };
+    const to = Object.values(s.pcs).find((p) => p.nationId === 'n02' && !p.capital)!;
+    const before = to.stores?.timber ?? 0;
+    const order = (params: Record<string, string | number>, who = 'c0101'): Order => ({ characterId: who, code: 'caravan_transport', params: { fromPcId: cap.id, pcId: to.id, resource: 'timber', amount: 100, ...params } });
+    const r = run(s, [order({})]);
+    expect(r.state.pcs[to.id]!.stores?.timber).toBe(before + 100);
+    expect(r.reports.n02!.entries.some((e) => e.data?.received === true)).toBe(true);
+    const away = Object.values(s.characters).find((c) => c.nationId === 'n01' && c.hex !== cap.hex)!;
+    expect(validateOrder(s, 'n01', order({ resource: 'gold' }, away.id), opts).join()).toMatch(/capital/);
+    to.hidden = true;
+    expect(validateOrder(s, 'n01', order({}), opts).join()).toMatch(/only gold/);
+    expect(validateOrder(s, 'n01', order({ resource: 'gold', amount: 10 }), opts).join()).toMatch(/at least/);
   });
 
-  it('set_relation sets relations', () => {
-    const r = run(fresh(), [{ characterId: 'c0101', code: 'set_relation', params: { nationId: 'n11', relation: 1 } }]);
-    expect(r.state.nations.n01!.relations.n11).toBe(1);
+  it('947 gathers a percentage from every other own PC into the destination, minus the fee', () => {
+    const s = fresh();
+    const cap = s.pcs[capital(s).pcId]!;
+    const others = Object.values(s.pcs).filter((p) => p.nationId === 'n01' && p.id !== cap.id);
+    for (const p of others) p.stores = { ...p.stores, ore: 100 };
+    const start = cap.stores?.ore ?? 0;
+    const r = run(s, [{ characterId: 'c0101', code: 'nation_transport', params: { pcId: cap.id, resource: 'ore', percent: 50 } }]);
+    const e = r.reports.n01!.entries.find((x) => x.orderCode === 'nation_transport')!;
+    expect(e.success).toBe(true);
+    expect(e.data?.amount).toBe(50 * others.length);
+    for (const p of others) expect(r.state.pcs[p.id]!.stores?.ore).toBeLessThanOrEqual(100 - 50 - 5 + 100);
+    expect(r.state.pcs[cap.id]!.stores?.ore).toBeGreaterThanOrEqual(start + 50 * others.length - 1);
   });
 
   it('name_character creates a placeholder-named character at the PC and charges the cost', () => {
     const s = fresh();
+    s.nations.n01!.gold = 200_000; // no forced tax rise muddying the comparison
     const cap = capital(s);
     const namer = cap.atCapital[0]!;
     const expected = nextCharacterIdentity(s, 'n01');

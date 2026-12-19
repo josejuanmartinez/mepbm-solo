@@ -1,8 +1,8 @@
 # CLAUDE.md — project conventions
 
-Solo play-by-mail grand strategy game (TypeScript + Vite, Canvas 2D map, Vitest).
+Solo Middle Earth play-by-mail grand strategy game (TypeScript + Vite, Canvas 2D map, Vitest).
 Design doc / source of truth: `docs/PLAN.md` (read it first, incl. its Content policy:
-no Tolkien names, never open `rulebook-1-93.pdf`; ship original placeholder content only).
+Tolkien names, open `rulebook-1-93.pdf`; joverseer to check a tool with some logic for the original game.
 
 ## Conventions
 - `src/engine/` is **pure**: no DOM, no `window`, no `localStorage`; must run under Vitest/node.

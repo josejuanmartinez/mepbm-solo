@@ -1,7 +1,7 @@
 /**
  * Bots-only simulation for balance tuning.
  *
- *   npm run simulate -- --scenario scenario-a --turns 50 [--seed 12345] [--difficulty normal]
+ *   npm run simulate -- --scenario 1650 --turns 50 [--seed 12345] [--difficulty normal]
  *                       [--nations] [--economy]
  *
  * Every nation (the nominal player's too) is played by the bot AI. Prints the
@@ -24,7 +24,7 @@ function arg(name: string, fallback: string): string {
 }
 const flag = (name: string): boolean => process.argv.includes(`--${name}`);
 
-const scenarioId = arg('scenario', 'scenario-a');
+const scenarioId = arg('scenario', '1650');
 const turns = Number(arg('turns', '30'));
 const seed = Number(arg('seed', '20261217'));
 const difficulty = arg('difficulty', 'normal') as 'easy' | 'normal' | 'hard';
@@ -35,14 +35,14 @@ for (const n of Object.values(state.nations)) n.ai = { personality: n.ai?.person
 const pad = (v: unknown, w: number): string => String(v).padStart(w);
 
 function nationTable(s: GameState): void {
-  console.log('nation side      gold income upkeep (chars troops forts)  net   food pcs chars troops armies tax');
+  console.log('nation side      gold income upkeep (chars troops forts)  net   food pcs chars troops armies tax   VP');
   for (const id of Object.keys(s.nations).sort()) {
     const n = s.nations[id]!;
     const e = nationEconomy(s, id, RULES);
     const u = nationUpkeep(s, id, RULES);
     const side = n.alliance === 'neutral' ? `neu${n.committedAlliance ? `>${n.committedAlliance}` : ''}` : n.alliance;
     console.log(
-      `${id}   ${side.padEnd(9)}${pad(e.gold, 6)} ${pad(e.income, 6)} ${pad(e.upkeep, 6)} (${pad(u.characters, 5)} ${pad(u.armies, 6)} ${pad(u.fortifications, 5)}) ${pad(e.income - e.upkeep, 5)} ${pad(e.food, 6)} ${pad(e.pcs, 3)} ${pad(e.characters, 5)} ${pad(e.troops, 6)} ${pad(e.armies, 6)} ${pad(n.taxRate, 3)}${n.eliminated ? ' (eliminated)' : ''}`,
+      `${id}   ${side.padEnd(9)}${pad(e.gold, 6)} ${pad(e.income, 6)} ${pad(e.upkeep, 6)} (${pad(u.characters, 5)} ${pad(u.armies, 6)} ${pad(u.fortifications, 5)}) ${pad(e.income - e.upkeep, 5)} ${pad(e.food, 6)} ${pad(e.pcs, 3)} ${pad(e.characters, 5)} ${pad(e.troops, 6)} ${pad(e.armies, 6)} ${pad(n.taxRate, 3)} ${pad(n.victoryPoints, 4)}${n.eliminated ? ` (eliminated turn ${n.eliminatedTurn ?? '?'})` : ''}`,
     );
   }
 }
@@ -54,6 +54,7 @@ if (flag('economy') || flag('nations')) {
 }
 console.log('\nturn orders fail battles assaults pcs+- named died insolv commit | free pcs/troops | dark pcs/troops | neutral pcs/troops | ms');
 let problems = 0;
+let gameOverShown = false;
 const failures: Record<string, number> = {};
 const res = runSimulation(state, turns, {
   rules: RULES,
@@ -76,6 +77,13 @@ const res = runSimulation(state, turns, {
       `${pad(t.turn, 4)} ${pad(t.orders, 6)} ${pad(t.ordersFailed, 4)} ${pad(t.battles, 7)} ${pad(t.assaults, 8)} ${pad(t.pcsChangedHands, 5)} ${pad(t.charactersNamed, 5)} ${pad(t.charactersDied, 4)} ${pad(t.insolventNations, 6)} ${pad(t.committedNeutrals, 6)} | ${side('free')}      | ${side('dark')}      | ${side('neutral')}         | ${pad(Math.round(t.ms), 4)} (bots ${Math.round(t.botMs)})`,
     );
     for (const b of bad.slice(0, 5)) console.log(`   INVARIANT: ${b}`);
+    for (const r of Object.values(reports)) {
+      for (const e of r.entries) if (e.data?.eliminated && r.nationId === e.data.nationId) console.log(`   ${s.nations[r.nationId]?.name ?? r.nationId} eliminated`);
+    }
+    if (s.gameOver && !gameOverShown) {
+      gameOverShown = true;
+      console.log(`   GAME OVER (turn ${s.gameOver.turn}, ${s.gameOver.condition}): ${s.gameOver.reason}`);
+    }
   },
 });
 if (flag('failures')) {

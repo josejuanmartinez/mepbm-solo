@@ -5,7 +5,8 @@
  * except create_army. Costs come from rules.troops.cost / rules.command and are
  * paid from the nation treasury and resource stock inside execute (no fixed
  * order gold cost). Recruiting is capped per PC per turn by
- * troops.maxRecruitBySize (all recruit orders at that PC together).
+ * troops.recruitPointsBySize recruitment points (each troop uses
+ * troops.recruitPoints[type]; all recruit orders at that PC together).
  *
  * Phase order: create_army / transfer_command (-20/-10), recruit / train / equip /
  * build_ships / food (0), transfer_troops / disband_troops (10). After the phase,
@@ -26,8 +27,11 @@ import {
   commandedArmy,
   nextArmyIdentity,
   removeTroops,
+  troopArmyName,
 } from '../army';
-import { desert } from '../economy';
+import { desert, goldShort, pcUnderSiege, spendableGold } from '../economy';
+import { ability, costPercent, hasAbility, recruitTrainingFloor } from '../abilities';
+import { addStores, availableStores, missingStores, takeStores } from '../stores';
 import { hexLabel } from '../hex';
 import { armyTroopCount, pcAt } from '../state';
 import {
@@ -41,6 +45,7 @@ import {
   type Resources,
   type RulesConfig,
   type TroopType,
+  resourceName,
 } from '../types';
 import type { EngineModule, OrderDefinition, OrderValidationContext, TurnContext } from './registry';
 
@@ -58,23 +63,34 @@ export function scaleCost(unit: Cost, n: number): Cost {
   return out;
 }
 
-/** What the nation lacks to pay `cost` (empty = affordable). */
-export function missingFor(state: GameState, nationId: NationId, cost: Cost): string[] {
+/** What the nation lacks to pay `cost` at `hex` (gold from the treasury, resources from the PC stores there; empty = affordable). */
+export function missingFor(state: GameState, nationId: NationId, cost: Cost, hex: string, rules: RulesConfig, planning = false): string[] {
   const n = state.nations[nationId]!;
   const out: string[] = [];
-  if (cost.gold > n.gold) out.push(`${cost.gold} gold (treasury ${n.gold})`);
-  for (const k of RESOURCE_KINDS) if ((cost[k] ?? 0) > n.resources[k]) out.push(`${cost[k]} ${k} (stock ${n.resources[k]})`);
+  if (cost.gold > 0 && goldShort(state, nationId, cost.gold, rules)) out.push(`${cost.gold} gold (treasury ${n.gold})`);
+  const { gold: _gold, ...goods } = cost;
+  // While orders are being written, goods already ordered from the caravans here count as available:
+  // Purchase from Caravans (315) resolves before recruiting, hiring and building.
+  if (planning) {
+    for (const o of state.pendingOrders) {
+      const c = state.characters[o.characterId];
+      if (o.code !== 'market_buy' || !c || c.nationId !== nationId || c.hex !== hex) continue;
+      const k = o.params.resource as keyof Resources;
+      if (goods[k]) goods[k] = Math.max(0, goods[k]! - (typeof o.params.amount === 'number' ? o.params.amount : 0));
+    }
+  }
+  out.push(...missingStores(state, nationId, hex, goods, rules));
   return out;
 }
 
-function pay(state: GameState, nationId: NationId, cost: Cost): void {
-  const n = state.nations[nationId]!;
-  n.gold -= cost.gold;
-  for (const k of RESOURCE_KINDS) n.resources[k] -= cost[k] ?? 0;
+function pay(state: GameState, nationId: NationId, cost: Cost, hex: string, rules: RulesConfig): void {
+  state.nations[nationId]!.gold -= cost.gold;
+  const { gold: _gold, ...goods } = cost;
+  takeStores(state, nationId, hex, goods, rules);
 }
 
 export function costText(cost: Cost): string {
-  return [`${cost.gold} gold`, ...RESOURCE_KINDS.filter((k) => cost[k]).map((k) => `${cost[k]} ${k}`)].join(', ');
+  return [`${cost.gold} gold`, ...RESOURCE_KINDS.filter((k) => cost[k]).map((k) => `${cost[k]} ${resourceName(k)}`)].join(', ');
 }
 
 /** Own PC in the character's hex, if any. */
@@ -105,30 +121,74 @@ const createArmy: OrderDefinition = {
   code: 'create_army',
   phase: 'recruitment',
   priority: -20,
-  name: 'Create Army',
-  description: 'The character forms a new (empty) army at an own population center and commands it. Recruit troops or transfer them in afterwards; empty armies are dissolved at the end of the phase.',
-  params: [],
-  validate({ state, rules, nationId, character }) {
+  name: 'Hire Army',
+  description: 'The character hires a new army of one troop type at an own population center (not under siege) and commands it. At least the minimum army size; the troops cost what recruiting them would, plus the hiring fee in gold. Optional food is loaded from the PC stores.',
+  params: [troopParam, { ...countParam, label: 'Troops' }, { name: 'food', type: 'number', integer: true, min: 0, optional: true, label: 'Food to take' }],
+  validate(ctx, order) {
+    const { state, rules, nationId, character } = ctx;
     const errors: string[] = [];
+    const hire = rules.command.hireArmy;
     const min = rules.command.minCommandRank;
+    if (character.companyLeaderId) errors.push('Leave the company before hiring an army');
     if (character.ranks.command < min) errors.push(`${character.name} needs command rank ${min}`);
     const own = commandedArmy(state, character);
     if (own) errors.push(`${character.name} already commands ${own.name}`);
     const pc = ownPcHere(state, nationId, character.hex);
-    if (!pc) errors.push(`${character.name} is not at an own population center`);
-    else if (PC_SIZES.indexOf(pc.size) < PC_SIZES.indexOf(rules.command.createArmyMinPcSize)) {
+    if (!pc) {
+      errors.push(`${character.name} is not at an own population center`);
+      return errors;
+    }
+    if (PC_SIZES.indexOf(pc.size) < PC_SIZES.indexOf(rules.command.createArmyMinPcSize)) {
       errors.push(`${pc.name} is too small (needs ${rules.command.createArmyMinPcSize} or larger)`);
     }
+    if (pcUnderSiege(state, pc, rules)) errors.push(`${pc.name} is under siege`);
+    const type = str(order.params.troopType) as TroopType;
+    const count = num(order.params.count);
+    if (!type) return errors;
+    if (count < hire.minTroops) errors.push(`an army needs at least ${hire.minTroops} troops`);
+    const left = recruitableAt(rules, pc, type, scratchNum(ctx.turn, RECRUITED(pc.id)));
+    if (count > left) errors.push(`${pc.name} can raise only ${left} ${type} this turn`);
+    const miss = missingFor(state, nationId, hireCost(state, rules, type, count), pc.hex, rules, !ctx.turn);
+    if (miss.length) errors.push(`not enough: ${miss.join(', ')}`);
     return errors;
   },
-  execute(ctx) {
-    const { id, name } = nextArmyIdentity(ctx.state, ctx.nationId);
+  execute(ctx, order) {
+    const { state, rules, nationId } = ctx;
     const c = ctx.character;
-    ctx.state.armies[id] = { id, name, nationId: ctx.nationId, commanderId: c.id, hex: c.hex, troops: {}, morale: ctx.rules.setup.armyMorale, food: 0 };
+    const pc = pcAt(state, c.hex)!;
+    const type = str(order.params.troopType) as TroopType;
+    const count = num(order.params.count);
+    const cost = hireCost(state, rules, type, count);
+    pay(state, nationId, cost, pc.hex, rules);
+    const { id, name } = nextArmyIdentity(state, nationId);
+    const army: Army = { id, name, nationId, commanderId: c.id, hex: c.hex, troops: {}, morale: ability(state, nationId, 'armyMorale')?.morale ?? rules.setup.armyMorale, food: 0 };
+    state.armies[id] = army;
     c.armyId = id;
-    return { success: true, text: `${name} is formed at ${hexLabel(c.hex)}.`, armyId: id, data: { newArmyId: id } };
+    const stats = rules.command.recruitStats[type];
+    const floor = recruitTrainingFloor(state, nationId, type);
+    addTroops(army, type, count, floor > stats.training ? { ...stats, training: floor } : stats);
+    ctx.scratch[RECRUITED(pc.id)] = scratchNum(ctx, RECRUITED(pc.id)) + count * rules.troops.recruitPoints[type];
+    const wantFood = Math.min(num(order.params.food), count * rules.command.foodCarryPerTroop, pc.stores?.food ?? 0);
+    if (wantFood > 0 && pc.stores) {
+      pc.stores.food = (pc.stores.food ?? 0) - wantFood;
+      army.food = wantFood;
+    }
+    army.name = troopArmyName(state, army) ?? name;
+    return {
+      success: true,
+      text: `${army.name}: ${count} ${type} hired at ${pc.name} (${hexLabel(c.hex)}) for ${costText(cost)}${wantFood > 0 ? `, carrying ${wantFood} food` : ''}.`,
+      armyId: id,
+      pcId: pc.id,
+      data: { newArmyId: id, troopType: type, count, gold: cost.gold },
+    };
   },
 };
+
+/** Hire Army price: the troops' recruit cost plus the hiring fee. */
+export function hireCost(state: GameState, rules: RulesConfig, type: TroopType, count: number): Cost {
+  const c = recruitCost(state, rules, type, count);
+  return { ...c, gold: c.gold + rules.command.hireArmy.gold };
+}
 
 const transferCommand: OrderDefinition = {
   code: 'transfer_command',
@@ -163,8 +223,59 @@ const transferCommand: OrderDefinition = {
 // recruit / train / equip / ships
 // ---------------------------------------------------------------------------
 
-export function recruitCost(rules: RulesConfig, type: TroopType, count: number): Cost {
-  return scaleCost(rules.troops.cost[type], count);
+/** Troops of `type` a PC can still raise this turn, given recruitment points already used there. */
+export function recruitableAt(rules: RulesConfig, pc: PopulationCenter, type: TroopType, usedPoints = 0): number {
+  const left = rules.troops.recruitPointsBySize[pc.size] - usedPoints;
+  return Math.max(0, Math.floor(left / Math.max(1, rules.troops.recruitPoints[type])));
+}
+
+/**
+ * Most troops of a type the nation can raise at a PC now: the PC's recruitment points
+ * left, the gold given (default the treasury) and the resources stored there.
+ */
+export function maxRecruit(state: GameState, nationId: NationId, pc: PopulationCenter, type: TroopType, rules: RulesConfig, gold = spendableGold(state, nationId, rules), usedPoints = 0): number {
+  let n = recruitableAt(rules, pc, type, usedPoints);
+  const unit = troopUnitCost(state, rules, type);
+  if (unit.gold > 0) n = Math.min(n, Math.floor(Math.max(0, gold) / unit.gold));
+  for (const k of RESOURCE_KINDS) {
+    const per = unit[k];
+    if (per) n = Math.min(n, Math.floor(availableStores(state, nationId, pc.hex, k, rules) / per));
+  }
+  return Math.max(0, n);
+}
+
+/** The recruit that uses the most recruitment points (heavier troop type on ties); null if none is affordable. */
+export function bestRecruit(state: GameState, nationId: NationId, pc: PopulationCenter, rules: RulesConfig, gold?: number, usedPoints = 0): { troopType: TroopType; count: number } | null {
+  let best: { troopType: TroopType; count: number } | null = null;
+  let score = 0;
+  for (const t of TROOP_TYPES) {
+    const count = maxRecruit(state, nationId, pc, t, rules, gold, usedPoints);
+    const s = count * rules.troops.recruitPoints[t];
+    if (s > score) { score = s; best = { troopType: t, count }; }
+  }
+  return best;
+}
+
+const TROOP_WORDS: Record<TroopType, string> = { heavyCav: 'heavy cavalry', lightCav: 'light cavalry', heavyInf: 'heavy infantry', lightInf: 'light infantry', archers: 'archers', levies: 'levies' };
+
+/** Recruit description for this game's army economy, with the actual per-troop costs and upkeep. */
+export function recruitDescription(state: GameState, rules: RulesConfig): string {
+  const price = (t: TroopType): string => {
+    const c = troopUnitCost(state, rules, t);
+    const parts = [c.gold ? `${c.gold} gold` : '', ...(['food', 'timber', 'ore', 'mounts', 'leather', 'rare'] as const).filter((k) => c[k]).map((k) => `${c[k]} ${resourceName(k)}`)].filter(Boolean);
+    return `${TROOP_WORDS[t]} ${parts.length ? parts.join(' ') : 'free'}`;
+  };
+  const head = 'Raise troops of one type at the own population center where the commanded army stands.';
+  if (state.armyEconomy?.simplified !== false) {
+    return `${head} Each troop is paid once, with no upkeep afterwards. The PC size caps recruits per turn.\n${TROOP_TYPES.map(price).join('\n')}`;
+  }
+  const f = armyUpkeepFactor(state, state.playerNationId, rules);
+  const row = (t: TroopType): string => `${price(t)} then ${Math.round(rules.troops.upkeep[t].gold * f * 100) / 100} gold/turn`;
+  return `${head} Raising costs the materials below; every troop then costs gold each turn. The PC size caps recruits per turn.\n${TROOP_TYPES.map(row).join('\n')}`;
+}
+
+export function recruitCost(state: GameState, rules: RulesConfig, type: TroopType, count: number): Cost {
+  return scaleCost(troopUnitCost(state, rules, type), count);
 }
 
 const recruit: OrderDefinition = {
@@ -172,7 +283,8 @@ const recruit: OrderDefinition = {
   phase: 'recruitment',
   experience: 'command',
   name: 'Recruit Troops',
-  description: 'Raise troops of one type at the own population center where the commanded army stands. Costs gold and resources per unit (rules troops.cost); the PC size caps recruits per turn.',
+  description: 'Raise troops of one type at the own population center where the commanded army stands. The PC size caps recruits per turn.',
+  describe: (state, rules) => recruitDescription(state, rules),
   allowDuplicate: true,
   params: [troopParam, countParam],
   validate(ctx, order) {
@@ -180,10 +292,9 @@ const recruit: OrderDefinition = {
     if (!pc) return errors;
     const type = str(order.params.troopType) as TroopType;
     const count = num(order.params.count);
-    const cap = ctx.rules.troops.maxRecruitBySize[pc.size];
-    const left = cap - scratchNum(ctx.turn, RECRUITED(pc.id));
-    if (count > left) errors.push(`${pc.name} can raise only ${Math.max(0, left)} more troops this turn (${pc.size} limit ${cap})`);
-    const miss = missingFor(ctx.state, ctx.nationId, recruitCost(ctx.rules, type, count));
+    const left = recruitableAt(ctx.rules, pc, type, scratchNum(ctx.turn, RECRUITED(pc.id)));
+    if (count > left) errors.push(`${pc.name} can raise only ${left} more ${type} this turn (${pc.size}: ${ctx.rules.troops.recruitPointsBySize[pc.size]} recruitment points, ${ctx.rules.troops.recruitPoints[type]} per troop)`);
+    const miss = missingFor(ctx.state, ctx.nationId, recruitCost(ctx.state, ctx.rules, type, count), pc.hex, ctx.rules, !ctx.turn);
     if (miss.length) errors.push(`not enough: ${miss.join(', ')}`);
     return errors;
   },
@@ -192,10 +303,12 @@ const recruit: OrderDefinition = {
     const pc = pcAt(ctx.state, army.hex)!;
     const type = str(order.params.troopType) as TroopType;
     const count = num(order.params.count);
-    const cost = recruitCost(ctx.rules, type, count);
-    pay(ctx.state, ctx.nationId, cost);
-    addTroops(army, type, count, ctx.rules.command.recruitStats[type]);
-    ctx.scratch[RECRUITED(pc.id)] = scratchNum(ctx, RECRUITED(pc.id)) + count;
+    const cost = recruitCost(ctx.state, ctx.rules, type, count);
+    pay(ctx.state, ctx.nationId, cost, army.hex, ctx.rules);
+    const stats = ctx.rules.command.recruitStats[type];
+    const floor = recruitTrainingFloor(ctx.state, ctx.nationId, type);
+    addTroops(army, type, count, floor > stats.training ? { ...stats, training: floor } : stats);
+    ctx.scratch[RECRUITED(pc.id)] = scratchNum(ctx, RECRUITED(pc.id)) + count * ctx.rules.troops.recruitPoints[type];
     return {
       success: true,
       text: `${count} ${type} recruited at ${pc.name} into ${army.name} for ${costText(cost)}.`,
@@ -206,45 +319,50 @@ const recruit: OrderDefinition = {
   },
 };
 
-function stacksFor(army: Army, typeParam: unknown): TroopType[] {
+export function stacksFor(army: Army, typeParam: unknown): TroopType[] {
   const t = str(typeParam);
   return t ? (army.troops[t as TroopType] ? [t as TroopType] : []) : TROOP_TYPES.filter((x) => army.troops[x]);
-}
-
-function trainCost(army: Army, types: TroopType[], rules: RulesConfig): number {
-  return types.reduce((g, t) => g + (army.troops[t]!.training < rules.command.trainMax ? army.troops[t]!.count * rules.command.trainCostGold : 0), 0);
 }
 
 const trainTroops: OrderDefinition = {
   code: 'train_troops',
   phase: 'recruitment',
-  experience: 'command',
-  name: 'Train Troops',
-  description: 'Drill the army: training of one troop type (or all) rises by command.trainGain up to command.trainMax. Costs gold per unit trained.',
+  experience: null, // command rank gains come from the manoeuvres themselves
+  name: 'Put Troops or Army on Manoeuvres',
+  description: 'Free. With a troop type: that type trains +1-10 (up to 100) and the commander gains 1-7 command. Without one: every troop type trains +1-5, and the commander and each other commander with the army gain 1-5 command.',
   params: [{ ...troopParam, optional: true }],
   validate(ctx, order) {
     const { army, errors } = needArmy(ctx, false);
     if (!army) return errors;
     const types = stacksFor(army, order.params.troopType).filter((t) => army.troops[t]!.training < ctx.rules.command.trainMax);
-    if (types.length === 0) return [`no ${str(order.params.troopType) || 'troops'} in ${army.name} can be trained further`];
-    const gold = trainCost(army, types, ctx.rules);
-    if (gold > ctx.state.nations[ctx.nationId]!.gold) errors.push(`training costs ${gold} gold`);
+    if (types.length === 0) errors.push(`no ${str(order.params.troopType) || 'troops'} in ${army.name} can be trained further`);
     return errors;
   },
   execute(ctx, order) {
     const army = commandedArmy(ctx.state, ctx.character)!;
-    const { trainGain, trainMax } = ctx.rules.command;
+    const { trainMax, manoeuvres: m } = ctx.rules.command;
+    const one = typeof order.params.troopType === 'string' && order.params.troopType !== '';
     const types = stacksFor(army, order.params.troopType).filter((t) => army.troops[t]!.training < trainMax);
-    const gold = trainCost(army, types, ctx.rules);
-    ctx.state.nations[ctx.nationId]!.gold -= gold;
-    for (const t of types) army.troops[t]!.training = Math.min(trainMax, army.troops[t]!.training + trainGain);
-    return { success: true, text: `${army.name} drills ${types.join(', ')} (+${trainGain} training) for ${gold} gold.`, armyId: army.id, data: { gold } };
+    const gained: string[] = [];
+    for (const t of types) {
+      const g = ctx.rng.int(...(one ? m.troops : m.army));
+      army.troops[t]!.training = Math.min(trainMax, army.troops[t]!.training + g);
+      gained.push(`${t} +${g}`);
+    }
+    // Command rank: the commander, and on army manoeuvres every other character with command skill in the army.
+    const officers = one ? [ctx.character] : armyCharacters(ctx.state, army.id).filter((c) => c.id === ctx.character.id || c.ranks.command > 0);
+    const ranks = officers.map((c) => {
+      const g = ctx.rng.int(...(one ? m.rankTroops : m.rankArmy));
+      c.ranks.command = Math.min(ctx.rules.characters.maxRank, c.ranks.command + g);
+      return `${c.name} +${g} command`;
+    });
+    return { success: true, text: `${army.name} on manoeuvres: ${gained.join(', ')} training; ${ranks.join(', ')}.`, armyId: army.id };
   },
 };
 
 const ITEMS = ['weapons', 'armor'] as const;
 
-function equipCost(army: Army, type: TroopType, item: 'weapons' | 'armor', rules: RulesConfig): Cost {
+export function equipCost(army: Army, type: TroopType, item: 'weapons' | 'armor', rules: RulesConfig): Cost {
   return scaleCost(rules.command.equipCost[item], army.troops[type]?.count ?? 0);
 }
 
@@ -263,7 +381,7 @@ const equipTroops: OrderDefinition = {
     const st = army.troops[type];
     if (!st) return [`${army.name} has no ${type}`];
     if (st[item] >= ctx.rules.command.equipMax) return [`${type} ${item} already at maximum`];
-    const miss = missingFor(ctx.state, ctx.nationId, equipCost(army, type, item, ctx.rules));
+    const miss = missingFor(ctx.state, ctx.nationId, equipCost(army, type, item, ctx.rules), army.hex, ctx.rules, !ctx.turn);
     return miss.length ? [`not enough: ${miss.join(', ')}`] : [];
   },
   execute(ctx, order) {
@@ -271,7 +389,7 @@ const equipTroops: OrderDefinition = {
     const type = str(order.params.troopType) as TroopType;
     const item = str(order.params.item) as 'weapons' | 'armor';
     const cost = equipCost(army, type, item, ctx.rules);
-    pay(ctx.state, ctx.nationId, cost);
+    pay(ctx.state, ctx.nationId, cost, army.hex, ctx.rules);
     const st = army.troops[type]!;
     st[item] = Math.min(ctx.rules.command.equipMax, st[item] + ctx.rules.command.equipGain);
     return { success: true, text: `${type} of ${army.name} improve ${item} to ${st[item]} for ${costText(cost)}.`, armyId: army.id, data: { gold: cost.gold } };
@@ -279,6 +397,14 @@ const equipTroops: OrderDefinition = {
 };
 
 const SHIP_KINDS = ['warships', 'transports'] as const;
+
+/** Ship cost for a nation (shipTimber ability scales the timber). */
+export function shipCost(state: GameState, nationId: NationId, rules: RulesConfig, kind: 'warships' | 'transports', count: number): Cost {
+  const cost = scaleCost(rules.command.shipCost[kind], count);
+  const pct = costPercent(state, nationId, 'shipTimber');
+  if (pct !== 100 && cost.timber) cost.timber = Math.ceil((cost.timber * pct) / 100);
+  return cost;
+}
 
 const buildShips: OrderDefinition = {
   code: 'build_ships',
@@ -296,7 +422,7 @@ const buildShips: OrderDefinition = {
     if (cap <= 0) errors.push(`${pc.name} has no docks`);
     else if (count > left) errors.push(`${pc.name} can build only ${Math.max(0, left)} more ships this turn`);
     const kind = str(order.params.kind) as 'warships' | 'transports';
-    const miss = missingFor(ctx.state, ctx.nationId, scaleCost(ctx.rules.command.shipCost[kind], count));
+    const miss = missingFor(ctx.state, ctx.nationId, shipCost(ctx.state, ctx.nationId, ctx.rules, kind, count), pc.hex, ctx.rules, !ctx.turn);
     if (miss.length) errors.push(`not enough: ${miss.join(', ')}`);
     return errors;
   },
@@ -305,8 +431,8 @@ const buildShips: OrderDefinition = {
     const pc = pcAt(ctx.state, army.hex)!;
     const kind = str(order.params.kind) as 'warships' | 'transports';
     const count = num(order.params.count);
-    const cost = scaleCost(ctx.rules.command.shipCost[kind], count);
-    pay(ctx.state, ctx.nationId, cost);
+    const cost = shipCost(ctx.state, ctx.nationId, ctx.rules, kind, count);
+    pay(ctx.state, ctx.nationId, cost, army.hex, ctx.rules);
     army.navy ??= { warships: 0, transports: 0 };
     army.navy[kind] += count;
     ctx.scratch[SHIPS(pc.id)] = scratchNum(ctx, SHIPS(pc.id)) + count;
@@ -388,8 +514,8 @@ const pickUpFood: OrderDefinition = {
     const { army, errors } = needArmy(ctx, true);
     if (!army || errors.length) return errors;
     const amt = num(order.params.amount);
-    const stock = ctx.state.nations[ctx.nationId]!.resources.food;
-    if (amt > stock) errors.push(`only ${stock} food in stock`);
+    const stock = availableStores(ctx.state, ctx.nationId, army.hex, 'food', ctx.rules);
+    if (amt > stock) errors.push(`only ${stock} food in stores here`);
     const room = armyFoodCapacity(army, ctx.rules) - army.food;
     if (amt > room) errors.push(`${army.name} can carry only ${Math.max(0, room)} more food`);
     return errors;
@@ -397,7 +523,7 @@ const pickUpFood: OrderDefinition = {
   execute(ctx, order) {
     const army = commandedArmy(ctx.state, ctx.character)!;
     const amt = num(order.params.amount);
-    ctx.state.nations[ctx.nationId]!.resources.food -= amt;
+    takeStores(ctx.state, ctx.nationId, army.hex, { food: amt }, ctx.rules);
     army.food += amt;
     return { success: true, text: `${army.name} loads ${amt} food (now carries ${army.food}).`, armyId: army.id, data: { amount: amt, carried: army.food } };
   },
@@ -418,7 +544,7 @@ const dropFood: OrderDefinition = {
     const army = commandedArmy(ctx.state, ctx.character)!;
     const amt = num(order.params.amount);
     army.food -= amt;
-    ctx.state.nations[ctx.nationId]!.resources.food += amt;
+    addStores(ctx.state, pcAt(ctx.state, army.hex)!, { food: amt });
     return { success: true, text: `${army.name} unloads ${amt} food (now carries ${army.food}).`, armyId: army.id, data: { amount: amt, carried: army.food } };
   },
 };
@@ -434,7 +560,8 @@ export function dissolveEmptyArmies(ctx: TurnContext): void {
     const a = state.armies[id]!;
     if (armyTroopCount(a) > 0 || (a.navy && a.navy.warships + a.navy.transports > 0)) continue;
     for (const c of armyCharacters(state, id)) delete c.armyId;
-    if (a.food > 0 && pcAt(state, a.hex)?.nationId === a.nationId) state.nations[a.nationId]!.resources.food += a.food;
+    const home = pcAt(state, a.hex);
+    if (a.food > 0 && home?.nationId === a.nationId) addStores(state, home, { food: a.food });
     delete state.armies[id];
     ctx.report(a.nationId, { category: 'event', text: `${a.name} has no troops and is dissolved.`, hexes: [a.hex], armyId: id });
   }
@@ -450,12 +577,11 @@ export interface SupplyResult {
 /** Feed one army (see module doc). Mutates army and nation stock. */
 export function supplyArmy(state: GameState, army: Army, rules: RulesConfig): SupplyResult {
   const need = armyFoodNeed(army, rules);
-  const nation = state.nations[army.nationId]!;
   let rest = need;
   let fromStock = 0;
   if (pcAt(state, army.hex)?.nationId === army.nationId) {
-    fromStock = Math.max(0, Math.min(rest, nation.resources.food));
-    nation.resources.food -= fromStock;
+    fromStock = Math.max(0, Math.min(rest, availableStores(state, army.nationId, army.hex, 'food', rules)));
+    takeStores(state, army.nationId, army.hex, { food: fromStock }, rules);
     rest -= fromStock;
   }
   const fromCarried = Math.max(0, Math.min(rest, army.food));
@@ -464,6 +590,7 @@ export function supplyArmy(state: GameState, army: Army, rules: RulesConfig): Su
   return { need, fromStock, fromCarried, shortfall: rest };
 }
 
+import { armyUpkeepFactor, darkBenefits, troopUnitCost } from '../balance';
 export function runArmySupply(ctx: TurnContext): void {
   const { state, rules } = ctx;
   const e = rules.economy;
@@ -471,23 +598,25 @@ export function runArmySupply(ctx: TurnContext): void {
   for (const id of Object.keys(state.armies).sort()) {
     const a = state.armies[id]!;
     if (state.nations[a.nationId]?.eliminated) continue;
+    const balanced = darkBenefits(state,a.nationId);
     const r = supplyArmy(state, a, rules);
     const t = (totals[a.nationId] ??= { need: 0, stock: 0, carried: 0 });
     t.need += r.need;
     t.stock += r.fromStock;
     t.carried += r.fromCarried;
     if (r.shortfall > 0) {
-      const lost = desert(a, e.starvationDesertionPercent);
-      a.morale = Math.max(0, a.morale - e.starvationMoraleLoss);
+      const lost = desert(a, balanced ? (e.starvationDesertionPercent * e.balancedDarkStarvationFactorPercent) / 100 : e.starvationDesertionPercent);
+      const hardy = hasAbility(state, a.nationId, 'foodlessHardy');
+      if (!balanced && !hardy) a.morale = Math.max(0, a.morale - e.starvationMoraleLoss);
       ctx.report(a.nationId, {
         category: 'economy',
-        text: `${a.name} is starving at ${hexLabel(a.hex)} (short ${r.shortfall} food): ${lost} troops deserted, morale -${e.starvationMoraleLoss}.`,
+        text: `${a.name} is starving at ${hexLabel(a.hex)} (short ${r.shortfall} food): ${lost} troops deserted, ${balanced || hardy ? "morale held" : "morale -" + e.starvationMoraleLoss}.`,
         hexes: [a.hex],
         armyId: a.id,
         data: { starving: true, shortfall: r.shortfall, deserted: lost },
       });
     } else {
-      const cap = rules.command.fedMoraleCap;
+      const cap = balanced ? 100 : rules.command.fedMoraleCap;
       if (a.morale < cap) a.morale = Math.min(cap, a.morale + rules.command.fedMoraleGain);
       const next = armyFoodNeed(a, rules);
       if (next > 0 && pcAt(state, a.hex)?.nationId !== a.nationId && a.food < next) {

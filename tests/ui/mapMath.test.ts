@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { tileVariant } from '../../src/ui/map/sprites';
+import { terrainArtFor, terrainStyle } from '../../src/ui/map/theme';
+import { routePoint } from '../../src/ui/map/route';
 import { hexId, hexToPixel } from '../../src/engine/hex';
 import {
   clampCamera,
@@ -184,5 +187,56 @@ describe('minimap transforms', () => {
     close(r.w / r.h, vp.width / vp.height);
     const zoomed = viewportRectOnMinimap(t, { ...cam, zoom: cam.zoom * 4 }, vp);
     close(zoomed.w, r.w / 4);
+  });
+});
+
+describe('movement ribbon', () => {
+  const turn = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }];
+  it('keeps the endpoints and edge crossings fixed', () => {
+    expect(routePoint(turn, 0)).toEqual(turn[0]);
+    expect(routePoint(turn, .5)).toEqual({ x: .5, y: 0 });
+    expect(routePoint(turn, 1.5)).toEqual({ x: 1, y: .5 });
+    expect(routePoint(turn, 2)).toEqual(turn[2]);
+  });
+  it('rounds a corner inside the turning hex without a jump', () => {
+    const p = routePoint(turn, 1);
+    expect(p.x).toBeCloseTo(.94);
+    expect(p.y).toBeCloseTo(.06);
+    for (const t of [.76, 1, 1.24]) {
+      const a = routePoint(turn, t - .001), b = routePoint(turn, t + .001);
+      expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(.0021);
+    }
+  });
+});
+
+describe('volcanic terrain art', () => {
+  it.each(['1650', '2950'])('keeps southern deserts sandy in %s', scenario => {
+    const desert = { col: 34, row: 23, terrain: 'desert' as const };
+    expect(terrainArtFor(scenario, desert)).toBe('wasteland');
+    expect(terrainArtFor(scenario, { ...desert, row: 35 })).toBe('desert');
+    expect(terrainArtFor(scenario, { ...desert, terrain: 'mountains' })).toBe('mountains');
+    expect(terrainArtFor('other', desert)).toBe('desert');
+  });
+});
+
+describe('regional terrain artwork', () => {
+  it.each(['1650', '2950'])('only decorates matching terrain in %s', scenario => {
+    const woods = Object.freeze({col:24, row:13, terrain:'forest' as const});
+    expect(terrainStyle(scenario, woods)).toBe('lorien');
+    expect(terrainArtFor(scenario, woods)).toBe('forest');
+    expect(terrainStyle(scenario, {...woods, terrain:'plains'})).toBe('plain');
+    expect(terrainStyle(scenario, {...woods, col:26})).toBe('mirkwood');
+    expect(terrainStyle(scenario, {...woods, col:22, row:16})).toBe('fangorn');
+    expect(terrainStyle(scenario, {col:33,row:23,terrain:'desert'})).toBe('volcano');
+    expect(terrainStyle('custom', woods)).toBe('plain');
+  });
+  it('uses 16 stable layouts without repeats on adjacent hexes', () => {
+    const ids = new Set<number>();
+    for (let x=0; x<44; x++) for (let y=0; y<39; y++) {
+      const id = tileVariant(x,y);
+      ids.add(id);
+      expect([tileVariant(x+1,y),tileVariant(x,y+1),tileVariant(x+1,y+1),tileVariant(x-1,y+1)]).not.toContain(id);
+    }
+    expect(ids.size).toBe(16);
   });
 });

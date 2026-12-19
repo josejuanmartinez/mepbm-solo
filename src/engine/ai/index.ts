@@ -20,7 +20,7 @@ export interface BotOptions {
 /** Orders the bot AI would give for one nation this turn (works for any nation, the player's too). */
 export function generateNationOrders(state: GameState, nationId: NationId, opts: BotOptions = {}): Order[] {
   const nation = state.nations[nationId];
-  if (!nation || nation.eliminated) return [];
+  if (!nation || nation.eliminated || nation.collapsedTurn !== undefined) return [];
   return new NationBot(state, nationId, opts.rules ?? RULES, opts.registry ?? getDefaultRegistry()).plan();
 }
 

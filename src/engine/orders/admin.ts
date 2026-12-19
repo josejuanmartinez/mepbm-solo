@@ -3,9 +3,14 @@
  * relations. All numbers come from rules.json; display metadata is overridable
  * via data/orders.json.
  */
-import { characterLimitForTurn } from '../rules';
+import { effectiveRank, pickStartingSpells } from '../effects';
+import { hasAbility, nameRankMax } from '../abilities';
+import { capitalOf } from '../state';
+import { actionChance } from '../odds';
+import { characterLimitForTurn, RULES } from '../rules';
 import { PC_SIZES, RANK_KINDS, type Character, type CharacterId, type GameState, type NationId, type RankKind, type Relation, type RulesConfig } from '../types';
 import type { EngineModule, OrderDefinition, OrderValidationContext } from './registry';
+import { commanders } from '../victory';
 
 const num = (v: unknown): number => (typeof v === 'number' ? v : NaN);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -51,10 +56,12 @@ const SCRATCH_NAMED = (nationId: NationId): string => `admin.named.${nationId}`;
 const setTax: OrderDefinition = {
   code: 'set_tax',
   phase: 'admin',
-  name: 'Set Tax Rate',
+  name: 'Change Tax Rate',
+  requiredRank: { kind: 'command', min: 1 },
   description: 'Change the nation tax rate (percent). Higher taxes raise gold but lower PC loyalty each turn.',
-  params: [{ name: 'rate', type: 'number', integer: true, min: 0, max: 100, label: 'Tax rate %' }],
-  validate({ rules }, order) {
+  params: [{ name: 'rate', type: 'number', integer: true, min: 1, max: 100, label: 'Tax rate %' }],
+  validate({ state, nationId, character, rules }, order) {
+    if (capitalOf(state, nationId)?.hex !== character.hex) return ['Change Tax Rate requires the national capital.'];
     const r = num(order.params.rate);
     const { minTaxRate, maxTaxRate } = rules.economy;
     return r < minTaxRate || r > maxTaxRate ? [`tax rate must be ${minTaxRate}..${maxTaxRate}`] : [];
@@ -67,43 +74,12 @@ const setTax: OrderDefinition = {
   },
 };
 
-const transferGold: OrderDefinition = {
-  code: 'transfer_gold',
-  phase: 'admin',
-  name: 'Transfer Gold',
-  description: 'Send gold from the treasury to another nation.',
-  allowDuplicate: true,
-  params: [
-    { name: 'nationId', type: 'nationId', owner: 'other', label: 'Recipient' },
-    { name: 'amount', type: 'number', integer: true, min: 1, label: 'Gold' },
-  ],
-  validate({ state, nationId }, order) {
-    const errors: string[] = [];
-    const target = state.nations[str(order.params.nationId)];
-    if (target?.eliminated) errors.push(`${target.name} is eliminated`);
-    const gold = state.nations[nationId]!.gold;
-    if (num(order.params.amount) > gold) errors.push(`only ${gold} gold in the treasury`);
-    return errors;
-  },
-  execute(ctx, order) {
-    const from = ctx.state.nations[ctx.nationId]!;
-    const to = ctx.state.nations[str(order.params.nationId)]!;
-    const amount = num(order.params.amount);
-    from.gold -= amount;
-    to.gold += amount;
-    ctx.report(to.id, {
-      category: 'economy',
-      text: `Received ${amount} gold from ${from.name}.`,
-      data: { from: from.id, amount },
-    });
-    return { success: true, text: `Sent ${amount} gold to ${to.name}.`, data: { to: to.id, amount } };
-  },
-};
 
 function nameValidate({ state, rules, nationId, character, turn }: OrderValidationContext, pcId: string): string[] {
   const errors: string[] = [];
   const pc = state.pcs[pcId];
   if (!pc) return errors; // param check reports it
+  if (!pc.capital) errors.push('Name New Character requires the national capital.');
   if (character.hex !== pc.hex) errors.push(`${character.name} must be at ${pc.name}`);
   if (PC_SIZES.indexOf(pc.size) < PC_SIZES.indexOf(rules.characters.nameMinPcSize)) {
     errors.push(`${pc.name} is too small (needs ${rules.characters.nameMinPcSize} or larger)`);
@@ -119,21 +95,53 @@ const nameCharacter: OrderDefinition = {
   code: 'name_character',
   phase: 'admin',
   name: 'Name New Character',
-  description: 'Recruit a new character at an own population center. The new character enters play next turn.',
+  description: 'Name a character at your capital. Allocate 30 points in steps of 10. Unspent points go to command.',
+  requiredRank: { kind: 'command', min: 1 },
   cost: (rules: RulesConfig) => rules.characters.nameCost,
   params: [
     { name: 'pcId', type: 'pcId', owner: 'own', label: 'Population center' },
-    { name: 'rank', type: 'enum', values: RANK_KINDS, label: 'Class' },
+    { name: 'name', type: 'string', optional: true, label: 'Name (5-17 letters) *' },
+    { name: 'gender', type: 'enum', optional: true, values: ['m', 'f'], label: 'Gender *' },
+    // Up to 30 points; a nameRank ability lets one rank start at up to its `max` (validated below).
+    ...RANK_KINDS.map(name => ({ name, type: 'number' as const, integer: true, min: 0, max: 40, optional: true })),
+    // Existing saves and the AI can still request a single skill.
+    { name: 'rank', type: 'enum', optional: true, values: RANK_KINDS, label: 'Class' },
   ],
   validate(ctx, order) {
-    return nameValidate(ctx, str(order.params.pcId));
+    const errors = nameValidate(ctx, str(order.params.pcId));
+    const name = str(order.params.name);
+    if (!order.params.rank && !/^\p{Lu}\p{L}{4,16}$/u.test(name)) errors.push('Use 5-17 letters beginning with a capital.');
+    if (order.params.rank && RANK_KINDS.some(k => order.params[k] !== undefined)) errors.push('Choose either a single class or individual ranks.');
+    if (!order.params.rank && !order.params.gender) errors.push('Choose a gender.');
+    if (name && Object.values(ctx.state.characters).some(c => c.name.slice(0, 5).toLowerCase() === name.slice(0, 5).toLowerCase())) errors.push('The first five letters must be unique.');
+    const values = RANK_KINDS.map(k => Number(order.params[k] ?? 0));
+    const base = ctx.rules.characters.newCharacterRank;
+    // a nameRank ability raises one rank's cap; the extra above the base does not count against the 30 points
+    const extra = RANK_KINDS.reduce((s, k, i) => s + Math.max(0, Math.min(values[i]!, nameRankMax(ctx.state, ctx.nationId, k, base)) - base), 0);
+    RANK_KINDS.forEach((k, i) => {
+      const max = nameRankMax(ctx.state, ctx.nationId, k, base);
+      if (values[i]! > max) errors.push(`${k} can start at most at ${max}`);
+    });
+    if (values.some(n => n % 10 !== 0) || values.reduce((a, b) => a + b, 0) - extra > 30) errors.push('Allocate up to 30 points in steps of 10.');
+    return errors;
   },
   execute(ctx, order) {
     const pc = ctx.state.pcs[str(order.params.pcId)]!;
     const rank = str(order.params.rank) as RankKind;
-    const { id, name } = reserveCharacterIdentity(ctx.state, ctx.nationId);
+    const { id, name: fallback } = reserveCharacterIdentity(ctx.state, ctx.nationId);
+    const name = str(order.params.name) || fallback;
     const ranks = { command: 0, agent: 0, emissary: 0, mage: 0 };
-    ranks[rank] = ctx.rules.characters.newCharacterRank;
+    const base = ctx.rules.characters.newCharacterRank;
+    if (rank) ranks[rank] = nameRankMax(ctx.state, ctx.nationId, rank, base);
+    else {
+      for (const k of RANK_KINDS) ranks[k] = Number(order.params[k] ?? 0);
+      const extra = RANK_KINDS.reduce((s, k) => s + Math.max(0, ranks[k] - base), 0);
+      ranks.command += Math.max(0, 30 + extra - Object.values(ranks).reduce((a, b) => a + b, 0));
+    }
+    const ab = ctx.rules.abilities;
+    const stealthBonus = hasAbility(ctx.state, ctx.nationId, 'newStealth') && ctx.rng.chance(ab.stealthChance) ? ab.stealthBonus : 0;
+    const challengeBonus = hasAbility(ctx.state, ctx.nationId, 'newChallenge') && ctx.rng.chance(ab.challengeChance) ? ab.challengeBonus : 0;
+    const spells = pickStartingSpells(ctx.state.spells, ranks.mage, ctx.rng, ctx.rules);
     const c: Character = {
       id,
       name,
@@ -141,10 +149,11 @@ const nameCharacter: OrderDefinition = {
       hex: pc.hex,
       ranks,
       health: ctx.rules.setup.characterHealth,
-      stealth: ctx.rules.setup.characterStealth,
-      challenge: ctx.rules.setup.characterChallenge,
+      stealth: ctx.rules.setup.characterStealth + stealthBonus,
+      challenge: ctx.rules.setup.characterChallenge + challengeBonus,
       artifacts: [],
-      spells: [],
+      spells,
+      ...(order.params.gender ? { gender: order.params.gender as 'm' | 'f' } : {}),
       status: 'active',
       champion: false,
       createdTurn: ctx.turn + 1,
@@ -154,7 +163,7 @@ const nameCharacter: OrderDefinition = {
     ctx.scratch[key] = ((ctx.scratch[key] as number | undefined) ?? 0) + 1;
     return {
       success: true,
-      text: `${name} (${rank}) joins at ${pc.name}.`,
+      text: `${name} joins at ${pc.name}.`,
       hexes: [pc.hex],
       pcId: pc.id,
       data: { newCharacterId: id, rank },
@@ -170,7 +179,9 @@ const retireCharacter: OrderDefinition = {
   params: [],
   validate({ state, character }) {
     const army = character.armyId ? state.armies[character.armyId] : undefined;
-    return army && army.commanderId === character.id ? [`${character.name} commands ${army.name}; transfer command first`] : [];
+    if (army && army.commanderId === character.id) return [`${character.name} commands ${army.name}; transfer command first`];
+    if (character.ranks.command > 0 && commanders(state, character.nationId) <= 1) return [`${character.name} is the nation's last commander: without one the nation falls`];
+    return [];
   },
   execute(ctx) {
     const c = ctx.character;
@@ -186,29 +197,60 @@ const retireCharacter: OrderDefinition = {
   },
 };
 
-const RELATION_LABELS = ['hated', 'disliked', 'neutral', 'friendly', 'allied'] as const;
+/** Rulebook relation levels, -2..2: hated, disliked, neutral, tolerant, friendly. */
+const RELATION_LABELS = ['hated', 'disliked', 'neutral', 'tolerant', 'friendly'] as const;
 export const relationLabel = (r: Relation): string => RELATION_LABELS[r + 2]!;
 
-const setRelation: OrderDefinition = {
-  code: 'set_relation',
-  phase: 'admin',
-  name: 'Set Relations',
-  description: 'Set the attitude toward another nation (-2 hated, -1 disliked, 0 neutral, 1 friendly, 2 allied).',
-  allowDuplicate: true,
-  params: [
-    { name: 'nationId', type: 'nationId', owner: 'other', label: 'Nation' },
-    { name: 'relation', type: 'number', integer: true, min: -2, max: 2, label: 'Relation' },
-  ],
-  execute(ctx, order) {
-    const nation = ctx.state.nations[ctx.nationId]!;
-    const target = ctx.state.nations[str(order.params.nationId)]!;
-    const rel = num(order.params.relation) as Relation;
-    nation.relations[target.id] = rel;
-    return { success: true, text: `Relations toward ${target.name} set to ${relationLabel(rel)}.`, data: { nationId: target.id, relation: rel } };
-  },
+/** Allegiance a nation belongs to for relation limits (committed side, else its own). */
+const allegiance = (state: GameState, id: NationId): string => {
+  const n = state.nations[id];
+  return n ? n.committedAlliance ?? n.alliance : '';
 };
+
+/**
+ * 180 Upgrade / 185 Downgrade Relations (command, easy): from the capital, one level up or
+ * down; success by command rank (rules.command.relations). Friendly only toward the own
+ * allegiance, hated only toward other allegiances.
+ */
+function adjustRelations(delta: -1 | 1): OrderDefinition {
+  return {
+    code: delta > 0 ? 'upgrade_relations' : 'downgrade_relations',
+    name: delta > 0 ? 'Upgrade Relations' : 'Downgrade Relations',
+    phase: 'admin',
+    requiredRank: { kind: 'command', min: RULES.command.relations.minRank },
+    description: delta > 0
+      ? 'From your capital: improve your relation to another nation by one level (hated, disliked, neutral, tolerant, friendly). Friendly only with your own allegiance. Success by command rank.'
+      : 'From your capital: worsen your relation to another nation by one level (friendly, tolerant, neutral, disliked, hated). Hated only toward other allegiances. Success by command rank.',
+    params: [{ name: 'nationId', type: 'nationId', owner: 'other', label: 'Nation' }],
+    validate({ state, nationId, character }, order) {
+      if (capitalOf(state, nationId)?.hex !== character.hex) return ['The character must be at the national capital.'];
+      const target = str(order.params.nationId);
+      const t = state.nations[target];
+      if (!t) return [];
+      const value = (state.nations[nationId]!.relations[target] ?? 0) as Relation;
+      const next = value + delta;
+      if (next > 2) return [`We are already friendly towards ${t.name}.`];
+      if (next < -2) return [`We already hate ${t.name}.`];
+      const same = allegiance(state, nationId) === allegiance(state, target);
+      if (next === 2 && !same) return [`Only nations of our own allegiance can be friends (${t.name} is ${relationLabel(value)}).`];
+      if (next === -2 && same) return [`Only nations of other allegiances can be hated (${t.name} is ${relationLabel(value)}).`];
+      return [];
+    },
+    execute(ctx, order) {
+      const target = ctx.state.nations[str(order.params.nationId)]!;
+      const relations = ctx.state.nations[ctx.nationId]!.relations;
+      const r = ctx.rules.command.relations;
+      const p = actionChance(r.base, effectiveRank(ctx.state, ctx.character, 'command'), r.rankFactor, 0, r.minChance, r.maxChance);
+      const from = (relations[target.id] ?? 0) as Relation;
+      if (!ctx.rng.chance(p)) return { success: false, text: `relations toward ${target.name} stay ${relationLabel(from)} (chance ${p}%).`, data: { chance: p, nationId: target.id, relation: from } };
+      const next = (from + delta) as Relation;
+      relations[target.id] = next;
+      return { success: true, text: `Relations toward ${target.name}: ${relationLabel(from)} -> ${relationLabel(next)} (chance ${p}%).`, data: { chance: p, nationId: target.id, relation: next } };
+    },
+  };
+}
 
 export const adminModule: EngineModule = {
   id: 'admin',
-  orders: [setTax, transferGold, nameCharacter, retireCharacter, setRelation],
+  orders: [adjustRelations(1), adjustRelations(-1), setTax, nameCharacter, retireCharacter],
 };

@@ -1,0 +1,2054 @@
+{
+  "campaigns": {
+    "1650": 1650,
+    "2950": 2950
+  },
+  "dragons": [
+    {
+      "name": "Aivnec",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Ando-Anca",
+      "years": [
+        1650
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Angurth",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Bairanax",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Corlagon",
+      "years": [
+        1650
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Culgor",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Daelomin",
+      "years": [
+        1650
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Gostir",
+      "years": [
+        1650
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Itangast",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Khuzadrepa",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Klyaxar",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Lamthanc",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Leucaruth",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": []
+    },
+    {
+      "name": "Lomaw",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Nimanaur",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Ruingurth",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": []
+    },
+    {
+      "name": "Scatha",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Scorba",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "free",
+        "neutral",
+        "dark"
+      ]
+    },
+    {
+      "name": "Smaug",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ],
+      "noRecruit": [
+        2950
+      ]
+    },
+    {
+      "name": "Throkmaw",
+      "years": [
+        1650
+      ],
+      "sides": [
+        "free",
+        "neutral",
+        "dark"
+      ]
+    },
+    {
+      "name": "Turukulon",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    },
+    {
+      "name": "Uruial",
+      "years": [
+        1650,
+        2950
+      ],
+      "sides": [
+        "dark"
+      ]
+    }
+  ],
+  "riddles": [
+    {
+      "clue": "I keep the road when feet have gone. Rain reads me once and wipes me clean. What am I?",
+      "answers": [
+        "footprint",
+        "footprints",
+        "track",
+        "tracks"
+      ],
+      "choices": [
+        "footprint",
+        "moss",
+        "shadow of a cloud",
+        "silence"
+      ]
+    },
+    {
+      "clue": "I have a mouth but make no speech. I wear two banks and spend no coin.",
+      "answers": [
+        "river",
+        "stream"
+      ],
+      "choices": [
+        "river",
+        "road",
+        "valley",
+        "well"
+      ]
+    },
+    {
+      "clue": "On an eastward march I follow at dawn and lead at dusk. What am I?",
+      "answers": [
+        "shadow"
+      ],
+      "choices": [
+        "banner",
+        "crow",
+        "moon",
+        "shadow"
+      ]
+    },
+    {
+      "clue": "The more a miner takes from me, the larger I grow. What am I?",
+      "answers": [
+        "hole",
+        "pit",
+        "cave"
+      ],
+      "choices": [
+        "debt",
+        "hole",
+        "mountain",
+        "river"
+      ]
+    },
+    {
+      "clue": "I borrow every word you shout, then spend it on the mountain air.",
+      "answers": [
+        "echo"
+      ],
+      "choices": [
+        "echo",
+        "horn",
+        "raven",
+        "storm"
+      ]
+    },
+    {
+      "clue": "I eat the forest, breathe out smoke, and die when given a drink.",
+      "answers": [
+        "fire",
+        "flame"
+      ],
+      "choices": [
+        "fire",
+        "frost",
+        "river",
+        "wind"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "id": "troll-caves",
+      "title": "Troll caves",
+      "years": [
+        1650,
+        2950
+      ],
+      "hexes": [
+        "3108"
+      ],
+      "terrains": [
+        "mountains"
+      ],
+      "art": "cavetrolls",
+      "story": "Caves gape above a cold river at the foot of a lone mountain. Gnawed bones lie scattered below their mouths.",
+      "options": [
+        {
+          "label": "EXPLORE the caves",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "CLIMB the mountain",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "SWIM in the river",
+          "free": "heal",
+          "neutral": "heal",
+          "dark": "heal"
+        },
+        {
+          "label": "State your ALLEGIANCE",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "Say your NAME",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ],
+      "word": {
+        "choices": [
+          "Stone",
+          "Daylight",
+          "Gold",
+          "Mountain",
+          "Friend"
+        ],
+        "answer": "Daylight",
+        "outcome": "gold"
+      }
+    },
+    {
+      "id": "amon-hen",
+      "title": "Seat of Seeing",
+      "years": [
+        1650,
+        2950
+      ],
+      "hexes": [
+        "2620"
+      ],
+      "terrains": [
+        "hills"
+      ],
+      "art": "amonhen",
+      "story": "On a hilltop west of the great river stands an old stone seat. Whoever sits there feels the land open before their eyes.",
+      "options": [
+        {
+          "label": "Sit and think of an ENEMY character",
+          "free": "locate",
+          "neutral": "locate",
+          "dark": "locate"
+        },
+        {
+          "label": "Sit and think of an enemy DYING",
+          "free": "curse",
+          "neutral": "curse",
+          "dark": "curse"
+        },
+        {
+          "label": "DESTROY the chair",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "Sit and CLEAR your mind",
+          "free": "heal",
+          "neutral": "heal",
+          "dark": "heal"
+        },
+        {
+          "label": "Sit and think of a NATION",
+          "free": "perceive",
+          "neutral": "perceive",
+          "dark": "perceive"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "amon-lhaw",
+      "title": "Seat of Hearing",
+      "years": [
+        1650,
+        2950
+      ],
+      "hexes": [
+        "2720"
+      ],
+      "terrains": [
+        "hills"
+      ],
+      "art": "amonlhaw",
+      "story": "On a hilltop east of the great river stands a weathered stone seat. Distant voices seem to drift up to it on the wind.",
+      "options": [
+        {
+          "label": "Sit and think of an ENEMY character",
+          "free": "locate",
+          "neutral": "locate",
+          "dark": "locate"
+        },
+        {
+          "label": "Sit and think of an enemy DYING",
+          "free": "curse",
+          "neutral": "curse",
+          "dark": "curse"
+        },
+        {
+          "label": "DESTROY the chair",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "Sit and CLEAR your mind",
+          "free": "heal",
+          "neutral": "heal",
+          "dark": "heal"
+        },
+        {
+          "label": "Sit and think of a NATION",
+          "free": "perceive",
+          "neutral": "perceive",
+          "dark": "perceive"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "balrog-of-moria",
+      "title": "The Deep Flame",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "mountains"
+      ],
+      "art": "durinsbane",
+      "story": "A vent leads down and down into the mountain's roots, until heat and a red glow fill a vast hall. Something of shadow and flame turns toward the intruder.",
+      "options": [
+        {
+          "label": "Invoke the DARK LORD's name",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "escape"
+        },
+        {
+          "label": "APOLOGIZE and try to leave",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "ATTACK and seize its treasure",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "kill"
+        },
+        {
+          "label": "Tell a STORY of being lost",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "OFFER money or artifacts",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "BOW before it",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "escape"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "balrog",
+      "title": "The burning tower",
+      "years": [
+        1650
+      ],
+      "terrains": [
+        "hills",
+        "wasteland",
+        "mountains"
+      ],
+      "art": "durinsbane",
+      "story": "A ruined tower smoulders on a scorched hill. Flames still lick its walls, yet something inside seems to move.",
+      "options": [
+        {
+          "label": "ENTER the ruins",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "kill"
+        },
+        {
+          "label": "SEARCH around the ruins",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "WAIT for the flames to die",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "barrow-wight",
+      "title": "The old barrow",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "hills",
+        "plains"
+      ],
+      "art": "barrowwights",
+      "story": "At dusk a low mound shows itself to be an ancient barrow, its stone door marked with faded runes.",
+      "options": [
+        {
+          "label": "BASH the door",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "combat"
+        },
+        {
+          "label": "OPEN the door",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "CHALLENGE any guardian",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "DIG through the mound",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "REMOVE the runes",
+          "free": "spell",
+          "neutral": "spell",
+          "dark": "spell"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "injure"
+        }
+      ],
+      "word": {
+        "choices": [
+          "Begone",
+          "Sleep",
+          "Rise",
+          "Light",
+          "Mercy"
+        ],
+        "answer": "Begone",
+        "outcome": "gold"
+      }
+    },
+    {
+      "id": "birds",
+      "title": "Circling birds",
+      "years": [
+        1650
+      ],
+      "terrains": [
+        "forest",
+        "plains"
+      ],
+      "art": "spybirds",
+      "story": "Great birds circle over the trees. Beneath them a ragged man in brown sits feeding them from a pouch.",
+      "options": [
+        {
+          "label": "CAPTURE the man",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "INTERROGATE the man",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "ATTACK the man",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "REQUEST the man's name",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "FEED the birds",
+          "free": "locate",
+          "neutral": "escape",
+          "dark": "escape"
+        },
+        {
+          "label": "ALLOW him to join you",
+          "free": "scout",
+          "neutral": "scout",
+          "dark": "scout"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "child",
+      "title": "Voice in the reeds",
+      "years": [
+        1650
+      ],
+      "terrains": [
+        "forest",
+        "swamp"
+      ],
+      "art": "goldberry",
+      "story": "By a reed-fringed lake at evening a faint voice calls for help, like a lost child somewhere out of sight.",
+      "options": [
+        {
+          "label": "Declare your ALLEGIANCE",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "SEARCH for the voice",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "minstrel",
+      "title": "The minstrel in the glade",
+      "years": [
+        1650
+      ],
+      "terrains": [
+        "forest"
+      ],
+      "art": "silverelf",
+      "story": "In a sunken clearing a lone elf plays a haunting tune and asks, without turning, whether the traveller has come to listen.",
+      "options": [
+        {
+          "label": "ATTACK",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "Say YES",
+          "free": "heal",
+          "neutral": "heal",
+          "dark": "heal"
+        },
+        {
+          "label": "Say NO",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ],
+      "word": {
+        "choices": [
+          "Nightingale",
+          "Silence",
+          "Sorrow",
+          "Moonlight",
+          "Wanderer"
+        ],
+        "answer": "Nightingale",
+        "outcome": "spell"
+      }
+    },
+    {
+      "id": "demon-of-aglarond",
+      "title": "The roaring cave",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "mountains"
+      ],
+      "art": "thedeepsdweller",
+      "story": "A great roar bursts from a hidden cave below the pass. Something huge and furious paces in the dark within.",
+      "options": [
+        {
+          "label": "ATTACK the being",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "State your ALLEGIANCE",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "escape"
+        },
+        {
+          "label": "ASK why it is angry",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "nothing"
+        },
+        {
+          "label": "Stand STILL for an hour",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "dragon-in-lair",
+      "title": "Dragon in its lair",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "mountains",
+        "hills",
+        "wasteland"
+      ],
+      "art": "glaurung",
+      "story": "A vast cave reeks of smoke and old gold. A dragon sleeps on its hoard, one eye not quite closed.",
+      "options": [
+        {
+          "label": "ATTACK the dragon",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "State your ALLEGIANCE",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "OFFER an artifact",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "CLAIM the treasure for your nation",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "Steal some GOLD",
+          "free": "steal",
+          "neutral": "steal",
+          "dark": "steal"
+        },
+        {
+          "label": "Steal an ITEM",
+          "free": "stealitem",
+          "neutral": "stealitem",
+          "dark": "stealitem"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "lonely-mountain-dragon",
+      "title": "The hidden passage",
+      "years": [
+        1650,
+        2950
+      ],
+      "hexes": [
+        "3107"
+      ],
+      "terrains": [
+        "mountains"
+      ],
+      "art": "smaugathome",
+      "story": "A half-hidden passage leads into the mountain, down to a hall heaped with gold where a great dragon lies awake.",
+      "options": [
+        {
+          "label": "Invoke the DARK LORD's name",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "injure"
+        },
+        {
+          "label": "APOLOGIZE and try to leave",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "ATTACK and seize treasure",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "kill"
+        },
+        {
+          "label": "Tell a STORY of being lost",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "OFFER money or artifacts",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "BOW before it",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "FLEE",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        }
+      ]
+    },
+    {
+      "id": "elven-revel",
+      "title": "The forest revel",
+      "years": [
+        1650
+      ],
+      "terrains": [
+        "forest"
+      ],
+      "art": "theavari",
+      "story": "Lights and laughter shine between the trees: elves feast in a ring of lanterns. A tall speaker rises to greet the stranger.",
+      "options": [
+        {
+          "label": "ATTACK the speaker",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "INTERROGATE the speaker",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "REQUEST aid",
+          "free": "heal",
+          "neutral": "heal",
+          "dark": "nothing"
+        },
+        {
+          "label": "JOIN the celebration",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "Declare your ALLEGIANCE",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "injure"
+        },
+        {
+          "label": "STAND your ground silently",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "enchanted-pool",
+      "title": "Enchanted pool",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "forest",
+        "hills",
+        "plains"
+      ],
+      "art": "themirrorofgaladriel",
+      "story": "A shallow basin of glowing water clouds, clears, and begins to show pictures of distant places.",
+      "options": [
+        {
+          "label": "DRINK from the basin",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "Just WATCH",
+          "free": "scout",
+          "neutral": "scout",
+          "dark": "scout"
+        },
+        {
+          "label": "LOOK away",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "STEP into the basin",
+          "free": "gold",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "DESTROY the basin",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "CAST a spell",
+          "free": "perceive",
+          "neutral": "perceive",
+          "dark": "perceive"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ],
+      "word": {
+        "choices": [
+          "Show",
+          "Reveal",
+          "Remember",
+          "Seek",
+          "Hidden"
+        ],
+        "answer": "Seek",
+        "outcome": "locate"
+      }
+    },
+    {
+      "id": "enchanted-river",
+      "title": "Enchanted river",
+      "years": [
+        1650,
+        2950
+      ],
+      "hexes": [
+        "2807"
+      ],
+      "terrains": [
+        "forest",
+        "hills"
+      ],
+      "art": "fordofbruinen",
+      "story": "Among rolling hills inside a dark forest runs a swift, singing river whose water glints strangely in the sun.",
+      "options": [
+        {
+          "label": "SWIM in the river",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "kill"
+        },
+        {
+          "label": "DRINK from the river",
+          "free": "bonus",
+          "neutral": "bonus",
+          "dark": "bonus"
+        },
+        {
+          "label": "State your ALLEGIANCE",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "Say your NAME",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "ghostly-battle",
+      "title": "The ghostly battle",
+      "years": [
+        1650
+      ],
+      "terrains": [
+        "forest",
+        "swamp",
+        "plains"
+      ],
+      "art": "deadmarshes",
+      "story": "In the dead of night, pale warriors under fist and eagle banners clash silently around the camp.",
+      "options": [
+        {
+          "label": "OFFER to mediate a truce",
+          "free": "injure",
+          "neutral": "nothing",
+          "dark": "kill"
+        },
+        {
+          "label": "Declare your ALLEGIANCE",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "ATTACK all",
+          "free": "injure",
+          "neutral": "escape",
+          "dark": "injure"
+        },
+        {
+          "label": "COMMAND both sides to stop",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "Attack the FIST banner",
+          "free": "gold",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "Attack the EAGLE banner",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "gold"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "giant",
+      "title": "The giant",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "mountains",
+        "hills"
+      ],
+      "art": "giants",
+      "story": "Thunderous footsteps shake the night camp: a giant looms out of the dark, sniffing the air.",
+      "options": [
+        {
+          "label": "Declare your ALLEGIANCE",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "REQUEST it to leave",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        },
+        {
+          "label": "INTERROGATE it",
+          "free": "scout",
+          "neutral": "scout",
+          "dark": "scout"
+        },
+        {
+          "label": "ATTACK the giant",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "OFFER food",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "THROW a rock at it",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "harper",
+      "title": "The harper of the hills",
+      "years": [
+        1650
+      ],
+      "terrains": [
+        "hills"
+      ],
+      "art": "visionofluthien",
+      "story": "From a dark opening atop a ring of hills spills a slow, sorrowful harp song.",
+      "options": [
+        {
+          "label": "ATTACK the harper",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "CAPTURE the harper",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "combat"
+        },
+        {
+          "label": "INTERROGATE the harper",
+          "free": "perceive",
+          "neutral": "perceive",
+          "dark": "perceive"
+        },
+        {
+          "label": "State your ALLEGIANCE",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "ALLOW the harper to join you",
+          "free": "heal",
+          "neutral": "heal",
+          "dark": "heal"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "mirror-and-skeleton",
+      "title": "Mirror and skeleton",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "hills",
+        "mountains",
+        "wasteland"
+      ],
+      "art": "wight",
+      "story": "A soft glow over the hill comes from a tall mirror beside a locked door, guarded by an armoured skeleton.",
+      "options": [
+        {
+          "label": "Touch the mirror and name a CHARACTER",
+          "free": "locate",
+          "neutral": "locate",
+          "dark": "locate"
+        },
+        {
+          "label": "Touch the mirror and name an ARTIFACT",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "DESTROY the mirror",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "kill"
+        },
+        {
+          "label": "Try to OPEN the lock",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "ATTACK the skeleton",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "STEAL its arms and armour",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "mirrormere",
+      "title": "The still lake",
+      "years": [
+        1650
+      ],
+      "terrains": [
+        "mountains"
+      ],
+      "art": "khelednala",
+      "story": "Spirits rise from a calm mountain lake and beckon toward a bog, as if asking someone to dig.",
+      "options": [
+        {
+          "label": "DIG where they point",
+          "free": "artifact",
+          "neutral": "artifact",
+          "dark": "artifact"
+        },
+        {
+          "label": "ATTACK the spirits",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "WAIT until dawn",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "orc-raid",
+      "title": "Orc raid",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "plains",
+        "hills",
+        "forest"
+      ],
+      "art": "raidfromthemountains",
+      "story": "Screams rise from a valley below: orcs are burning a small farming village and dragging off captives.",
+      "options": [
+        {
+          "label": "FREE the captives",
+          "free": "gold",
+          "neutral": "nothing",
+          "dark": "combat"
+        },
+        {
+          "label": "ATTACK the orcs",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "JOIN in the pillage",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "gold"
+        },
+        {
+          "label": "GO for help",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "WATCH from hiding",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "gold"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "paths-of-the-dead",
+      "title": "The haunted pass",
+      "years": [
+        1650,
+        2950
+      ],
+      "hexes": [
+        "2122"
+      ],
+      "terrains": [
+        "mountains"
+      ],
+      "art": "pathsofthedead",
+      "story": "A black stone stands before a cave in the mountains. Horses balk, and a cold whisper comes from the dark.",
+      "options": [
+        {
+          "label": "ENTER the cave",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "State your ALLEGIANCE",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "Say your NAME",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ],
+      "word": {
+        "choices": [
+          "Oath",
+          "King",
+          "Shadow",
+          "Return",
+          "Mercy"
+        ],
+        "answer": "Oath",
+        "outcome": "artifact"
+      }
+    },
+    {
+      "id": "pukel-guardian",
+      "title": "The stone watcher",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "forest",
+        "mountains"
+      ],
+      "art": "druadanforest",
+      "story": "An overgrown path leads to a squat stone figure watching over an object on a block, wrapped in shimmering light.",
+      "options": [
+        {
+          "label": "Attack PHYSICALLY",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "Attack MAGICALLY",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "Creep and REMOVE the item",
+          "free": "combat",
+          "neutral": "stealitem",
+          "dark": "stealitem"
+        },
+        {
+          "label": "Leap and STEAL the item",
+          "free": "stealitem",
+          "neutral": "stealitem",
+          "dark": "stealitem"
+        },
+        {
+          "label": "WAIT for the light to fade",
+          "free": "combat",
+          "neutral": "nothing",
+          "dark": "kill"
+        },
+        {
+          "label": "Declare your ALLEGIANCE",
+          "free": "artifact",
+          "neutral": "nothing",
+          "dark": "injure"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "ruins",
+      "title": "Haunted ruins",
+      "years": [
+        1650
+      ],
+      "terrains": [
+        "hills",
+        "plains"
+      ],
+      "art": "oldruinsofarthedain",
+      "story": "Broken walls of an old fortress stand alone. At night pale lights drift between the stones.",
+      "options": [
+        {
+          "label": "SEARCH the ruins",
+          "free": "spirits",
+          "neutral": "spirits",
+          "dark": "spirits"
+        },
+        {
+          "label": "Make CAMP inside",
+          "free": "spirits",
+          "neutral": "spirits",
+          "dark": "spirits"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "slyardach",
+      "title": "The following mist",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "forest",
+        "hills"
+      ],
+      "art": "slyardach",
+      "story": "No campsite feels right tonight. A cold mist creeps along the path behind, keeping pace.",
+      "options": [
+        {
+          "label": "ATTACK the mist",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "State your ALLEGIANCE",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "WAIT for it to catch up",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "Try to stay HIDDEN",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "spider-greater",
+      "title": "The star-eater",
+      "years": [
+        1650
+      ],
+      "terrains": [
+        "forest",
+        "mountains"
+      ],
+      "art": "spawnofungoliant",
+      "story": "The stars go dark above the camp as a monstrous spider lowers itself on a single thread.",
+      "options": [
+        {
+          "label": "ATTACK the spider",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "State your ALLEGIANCE",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "nothing"
+        },
+        {
+          "label": "Offer FOOD",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "spider-pass",
+      "title": "The woman in the web",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "mountains"
+      ],
+      "art": "shelob",
+      "story": "Sheltering among rocks on a windy ravine, the traveller finds a woman bound in a web beside a bulging sack.",
+      "options": [
+        {
+          "label": "ATTACK the woman",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "FREE the woman",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "STEAL the sack",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "BURN the web",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ],
+      "word": {
+        "choices": [
+          "Starlight",
+          "Mother",
+          "Hunger",
+          "Silk",
+          "Darkness"
+        ],
+        "answer": "Starlight",
+        "outcome": "escape"
+      }
+    },
+    {
+      "id": "spider-ravine",
+      "title": "Webs across the ravine",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "forest"
+      ],
+      "art": "forestspiders",
+      "story": "Round a sharp bend, webs span a shadowy ravine, heavy with wrapped shapes. Something many-legged stirs above.",
+      "options": [
+        {
+          "label": "COMMAND it to stop",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "ATTACK the spider",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "Offer FOOD",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "FLEE",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        }
+      ]
+    },
+    {
+      "id": "spirits",
+      "title": "Restless spirits",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "hills",
+        "plains",
+        "swamp"
+      ],
+      "art": "undeads",
+      "story": "Cold lights gather around the camp at midnight. Whispering shapes circle closer.",
+      "options": [
+        {
+          "label": "FACE the spirits",
+          "free": "spirits",
+          "neutral": "spirits",
+          "dark": "spirits"
+        },
+        {
+          "label": "Keep the fire BURNING",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    },
+    {
+      "id": "vampire-tower",
+      "title": "The pale stranger",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "wasteland",
+        "mountains",
+        "hills"
+      ],
+      "art": "vampire",
+      "story": "Late at night a pale, well-dressed man steps out of the dark and asks for the traveller's company.",
+      "options": [
+        {
+          "label": "ATTACK the man",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "State your ALLEGIANCE",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "kill"
+        },
+        {
+          "label": "REQUEST him to join you",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "kill"
+        },
+        {
+          "label": "Try to stay HIDDEN",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "FLEE",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "kill"
+        }
+      ],
+      "word": {
+        "choices": [
+          "Leave",
+          "Name",
+          "Blood",
+          "Night",
+          "Master"
+        ],
+        "answer": "Name",
+        "outcome": "escape"
+      }
+    },
+    {
+      "id": "vampire-bat",
+      "title": "Shadow over the stars",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "forest",
+        "hills",
+        "mountains"
+      ],
+      "art": "fellrider",
+      "story": "A chill passes through the camp; a winged shadow blots out the stars and a soft voice asks the traveller's errand.",
+      "options": [
+        {
+          "label": "REQUEST information",
+          "free": "perceive",
+          "neutral": "perceive",
+          "dark": "perceive"
+        },
+        {
+          "label": "ATTACK the speaker",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "Declare your ALLEGIANCE",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "escape"
+        },
+        {
+          "label": "Explain your ERRAND",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "kill"
+        },
+        {
+          "label": "APOLOGIZE for the intrusion",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "WAIT and say nothing",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "FLEE",
+          "free": "kill",
+          "neutral": "kill",
+          "dark": "kill"
+        }
+      ]
+    },
+    {
+      "id": "werewolf",
+      "title": "The great wolf",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "forest",
+        "plains",
+        "hills"
+      ],
+      "art": "wargking",
+      "story": "Hunting for the pot, the traveller finds tracks far too large for any wolf, and hears breathing close behind.",
+      "options": [
+        {
+          "label": "Try to stay HIDDEN",
+          "free": "kill",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "STAND your ground",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "ATTACK the wolf",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "State your ALLEGIANCE",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "Offer FOOD",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        },
+        {
+          "label": "FLEE",
+          "free": "combat",
+          "neutral": "combat",
+          "dark": "combat"
+        }
+      ]
+    },
+    {
+      "id": "old-man",
+      "title": "The wizened old man",
+      "years": [
+        1650,
+        2950
+      ],
+      "terrains": [
+        "plains",
+        "forest",
+        "hills"
+      ],
+      "art": "thelonelywanderer",
+      "story": "A bent old man with a staff sits by the road and asks for a share of the traveller's supper.",
+      "options": [
+        {
+          "label": "SHARE your food",
+          "free": "bonus",
+          "neutral": "bonus",
+          "dark": "bonus"
+        },
+        {
+          "label": "Ask for ADVICE",
+          "free": "perceive",
+          "neutral": "perceive",
+          "dark": "perceive"
+        },
+        {
+          "label": "Send him AWAY",
+          "free": "nothing",
+          "neutral": "nothing",
+          "dark": "nothing"
+        },
+        {
+          "label": "ROB the old man",
+          "free": "injure",
+          "neutral": "injure",
+          "dark": "injure"
+        },
+        {
+          "label": "FLEE",
+          "free": "escape",
+          "neutral": "escape",
+          "dark": "escape"
+        }
+      ]
+    }
+  ],
+  "army": [
+    {
+      "title": "Eagles",
+      "effect": "morale",
+      "years": [
+        1650,
+        2950
+      ]
+    },
+    {
+      "title": "Fell beasts",
+      "effect": "fear",
+      "years": [
+        1650,
+        2950
+      ]
+    },
+    {
+      "title": "Hobbits",
+      "effect": "supply",
+      "years": [
+        1650,
+        2950
+      ]
+    },
+    {
+      "title": "Giants",
+      "effect": "fear",
+      "years": [
+        1650,
+        2950
+      ]
+    },
+    {
+      "title": "Woses",
+      "effect": "scout",
+      "years": [
+        1650,
+        2950
+      ]
+    }
+  ]
+}

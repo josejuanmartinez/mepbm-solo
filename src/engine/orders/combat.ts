@@ -6,8 +6,11 @@
  *   set_tactic {tactic}                 (priority -10) standing tactic of the army (persists).
  *   defend {tactic?}                    defend stance: +defendBonusPercent when attacked.
  *   attack_army {nationId?, tactic?}    attack that nation's armies in the hex, or every hostile army.
- *   attack_pc {mode?, tactic?}          assault the PC in the hex (also fights its owner's armies there);
- *                                       mode "capture" (default) or "raze".
+ *   attack_pc {tactic?}                 255 Capture PC: assault the PC in the hex (also fights its owner's
+ *                                       armies there); on success it drops one size and passes to the nation
+ *                                       with the most troops among the attackers.
+ *   destroy_pc {tactic?}                250 Destroy PC: the same assault; on success the PC is reduced to ruins.
+ *   (attack_pc {mode: 'raze'} is kept as an alias of destroy_pc for old saves.)
  *   challenge {characterId}             (any character, priority 10) duel an enemy character in the same hex.
  * Attack/defend orders only record intents (scratch combat.intents); the handler
  * "combat.resolve" (combat, after) fights all battles, then all PC assaults.
@@ -18,7 +21,10 @@
  * Hex presence (enemy armies, the PC, the duel opponent) is checked only while the turn
  * resolves, since armies and characters usually move into position in phase 6.
  */
-import { commandedArmy } from '../army';
+import { armyCharacters, commandedArmy } from '../army';
+import { effectiveRank } from '../effects';
+import { RULES } from '../rules';
+import { isWater, type Character, type GameState, type PopulationCenter, type RulesConfig } from '../types';
 import {
   assaultPc,
   dropDeadCharactersArtifacts,
@@ -30,18 +36,22 @@ import {
   resolveDuel,
   resolvePcFalls,
   SCRATCH_COMBAT_INTENTS,
+  SCRATCH_PC_FALLS,
   type CombatIntent,
+  type PcFall,
   type VisibilityCache,
+  mutualAllies,
+  attackPairs,
 } from '../combat';
 import { hexLabel } from '../hex';
 import { areHostile, relationToward } from '../movement';
 import { armyTroopCount, isCharacterFree, nationName, pcAt } from '../state';
-import { TACTICS, type Army, type Order, type OrderParamSpec, type Tactic } from '../types';
-import { SCRATCH_ACTORS, type EngineModule, type OrderDefinition, type OrderExecContext, type OrderValidationContext, type TurnContext } from './registry';
+import { TACTICS, type Army, type CombatView, type CombatViewFate, type Order, type OrderParamSpec, type Tactic } from '../types';
+import { nationSide } from '../odds';
+import { type EngineModule, type OrderDefinition, type OrderExecContext, type OrderValidationContext, type TurnContext } from './registry';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const tacticParam = (optional: boolean): OrderParamSpec => ({ name: 'tactic', type: 'enum', values: TACTICS, label: 'Tactic', ...(optional ? { optional: true } : {}) });
-const PC_MODES = ['capture', 'raze'] as const;
 
 function intentsOf(ctx: TurnContext): Record<string, CombatIntent> {
   const m = (ctx.scratch[SCRATCH_COMBAT_INTENTS] as Record<string, CombatIntent> | undefined) ?? {};
@@ -66,23 +76,6 @@ function needCommander(ctx: OrderValidationContext): { army?: Army; errors: stri
   return { army, errors: [] };
 }
 
-const setTactic: OrderDefinition = {
-  code: 'set_tactic',
-  phase: 'combat',
-  priority: -10,
-  name: 'Set Tactics',
-  description: 'Set the standing battle tactic of the commanded army (charge, standard, hold, ambush, surround, hit_and_run). It applies from this turn on.',
-  params: [tacticParam(false)],
-  validate(ctx) {
-    return needCommander(ctx).errors;
-  },
-  execute(ctx, order) {
-    const army = commandedArmy(ctx.state, ctx.character)!;
-    army.tactic = str(order.params.tactic) as Tactic;
-    return { success: true, text: `${army.name} will fight with tactic "${army.tactic}".`, armyId: army.id };
-  },
-};
-
 const defend: OrderDefinition = {
   code: 'defend',
   phase: 'combat',
@@ -101,12 +94,73 @@ const defend: OrderDefinition = {
   },
 };
 
+const SIDES = ['ne', 'e', 'se', 'sw', 'w', 'nw'] as const;
+
+/**
+ * Stand and Defend (rulebook 840). The army guards a hex side and its two neighbours: enemy armies
+ * leaving this hex through them (whether they started here or are passing through) are always
+ * stopped. The rulebook's only chance case is evasive movement, which this engine does not have.
+ * An army rules.movement.overrunRatio times larger destroys the standing army in passing.
+ * Resolved in orders/movement.ts.
+ */
+const standAndDefend: OrderDefinition = {
+  code: 'stand_and_defend',
+  phase: 'combat',
+  name: 'Stand and Defend',
+  description: 'The army stays put and guards a hex side and its two neighbours: enemy armies trying to leave this hex through those sides are stopped, whether they started here or are passing through. Beware: a much larger army overruns and destroys yours in passing.',
+  params: [{ name: 'side', type: 'enum', values: [...SIDES], label: 'Guarded side' }],
+  validate(ctx) {
+    const { army, errors } = needCommander(ctx);
+    if (army && isWater(ctx.state.hexes[army.hex]?.terrain)) errors.push('a navy cannot stand and defend');
+    return errors;
+  },
+  execute(ctx, order) {
+    const army = commandedArmy(ctx.state, ctx.character)!;
+    const d = Math.max(0, SIDES.indexOf(str(order.params.side) as (typeof SIDES)[number]));
+    const i = intentFor(ctx, army);
+    i.defend = true;
+    i.stand = { sides: [(d + 5) % 6, d, (d + 1) % 6] };
+    if (army.food <= 0) army.morale = Math.max(0, army.morale - ctx.rng.int(1, 3));
+    return { success: true, text: `${army.name} stands and defends the ${SIDES[(d + 5) % 6]}, ${SIDES[d]} and ${SIDES[(d + 1) % 6]} sides of ${hexLabel(army.hex)} against enemies leaving through them.`, armyId: army.id, hexes: [army.hex] };
+  },
+};
+
+/** Uncommitted neutral (no side chosen yet). */
+const unaligned = (state: GameState, id: string | null): boolean => !!id && state.nations[id]?.alliance === 'neutral' && !state.nations[id]?.committedAlliance;
+
+/** Neutrals never strike a Free People or Dark Servant nation first; other neutrals are fair game. */
+export function neutralFirstStrike(state: GameState, attacker: string, target: string | null): string | null {
+  if (!target || !unaligned(state, attacker) || nationSide(state, target) === null) return null;
+  if (state.nations[attacker]?.provokedBy?.includes(target)) return null;
+  return `as a neutral we do not strike ${nationName(state, target)} first; only if they attack us`;
+}
+
+/**
+ * Record an attack. A Free People or Dark Servant nation that attacks an uncommitted neutral
+ * drives it to the opposite side at once.
+ */
+function recordAggression(ctx: OrderExecContext, target: string | null): void {
+  if (!target || target === ctx.nationId) return;
+  const t = ctx.state.nations[target];
+  if (!t) return;
+  const by = (t.provokedBy ??= []);
+  if (!by.includes(ctx.nationId)) by.push(ctx.nationId);
+  const side = nationSide(ctx.state, ctx.nationId);
+  if (side && unaligned(ctx.state, target)) {
+    const other = side === 'free' ? 'dark' : 'free';
+    t.committedAlliance = other;
+    const text = `${t.name}, attacked by ${nationName(ctx.state, ctx.nationId)}, abandons neutrality and joins the ${other === 'free' ? 'Free Peoples' : 'Dark Servants'}.`;
+    for (const id of [target, ctx.nationId]) ctx.report(id, { category: 'diplomacy', text, data: { committed: other, nationId: target } });
+  }
+}
+
 function attackArmyTargets(ctx: OrderExecContext | OrderValidationContext, army: Army, target: string): Army[] {
   const { state, rules } = ctx;
   return Object.values(state.armies).filter(
     (a) =>
       a.hex === army.hex &&
       a.nationId !== army.nationId &&
+      !neutralFirstStrike(state, army.nationId, a.nationId) &&
       armyTroopCount(a) > 0 &&
       (target ? a.nationId === target : areHostile(state, army.nationId, a.nationId, rules)),
   );
@@ -123,6 +177,8 @@ const attackArmy: OrderDefinition = {
     const { army, errors } = needCommander(ctx);
     if (!army) return errors;
     const target = str(order.params.nationId);
+    const first = neutralFirstStrike(ctx.state, ctx.nationId, target || null);
+    if (first) errors.push(first);
     if (target && relationToward(ctx.state, ctx.nationId, target) > ctx.rules.combat.attackMaxRelation) {
       errors.push(`relations with ${nationName(ctx.state, target)} are too friendly to attack (set relations to ${ctx.rules.combat.attackMaxRelation} or lower)`);
     }
@@ -139,7 +195,9 @@ const attackArmy: OrderDefinition = {
       if (!i.attackNations.includes(target)) i.attackNations.push(target);
     } else i.attackAll = true;
     setTacticParam(i, order);
-    const n = attackArmyTargets(ctx, army, target).length;
+    const foes = attackArmyTargets(ctx, army, target);
+    for (const id of new Set(foes.map((a) => a.nationId))) recordAggression(ctx, id);
+    const n = foes.length;
     return {
       success: true,
       text: `${army.name} attacks ${target ? `the armies of ${nationName(ctx.state, target)}` : 'all hostile armies'} at ${hexLabel(army.hex)} (${n} enemy arm${n === 1 ? 'y' : 'ies'}; see the battle report).`,
@@ -153,30 +211,64 @@ const attackPc: OrderDefinition = {
   code: 'attack_pc',
   phase: 'combat',
   experience: 'command',
-  name: 'Attack Population Center',
+  name: 'Capture Population Center',
   description:
-    "The commanded army assaults the population center in its hex (fighting the owner's armies there first). A strong enough assault with no garrison left takes the PC (mode capture) or sacks it (mode raze: size -1, a camp is destroyed).",
-  params: [{ name: 'mode', type: 'enum', values: PC_MODES, optional: true, label: 'Mode' }, tacticParam(true)],
+    "The commanded army assaults the population center in its hex (fighting the owner's armies there first). A strong enough assault with no garrison left captures it: the PC drops one size and passes to the attacking nation with the most troops there.",
+  // One PC per hex, so no target to pick; razing is Destroy Population Center (250).
+  params: [tacticParam(true)],
   validate(ctx) {
+    return validatePcAssault(ctx);
+  },
+  execute(ctx, order) {
+    return executePcAssault(ctx, order, (str(order.params.mode) || 'capture') as 'capture' | 'raze');
+  },
+};
+
+const destroyPc: OrderDefinition = {
+  code: 'destroy_pc',
+  phase: 'combat',
+  experience: 'command',
+  name: 'Destroy Population Center',
+  description:
+    "The commanded army assaults the population center in its hex (fighting the owner's armies there first). A strong enough assault with no garrison left reduces it to ruins: the PC is gone for everyone.",
+  params: [tacticParam(true)],
+  validate(ctx) {
+    return validatePcAssault(ctx);
+  },
+  execute(ctx, order) {
+    return executePcAssault(ctx, order, 'raze');
+  },
+};
+
+function validatePcAssault(ctx: OrderValidationContext): string[] {
+  {
+    // Checked at planning time too: combat comes before movement, so the army fights where it stands now.
     const { army, errors } = needCommander(ctx);
-    if (!army || !ctx.turn) return errors;
+    if (!army) return errors;
     const pc = pcAt(ctx.state, army.hex);
-    if (!pc) return [...errors, `there is no population center at ${hexLabel(army.hex)}`];
+    if (!pc || (pc.hidden && pc.nationId !== ctx.nationId)) return [...errors, `there is no population center at ${hexLabel(army.hex)}`];
     if (pc.nationId === ctx.nationId) return [...errors, `${pc.name} is our own`];
+    const ally = allyPcError(ctx, pc);
+    if (ally) return [...errors, ally];
+    const first = neutralFirstStrike(ctx.state, ctx.nationId, pc.nationId);
+    if (first) return [...errors, first];
     if (pc.nationId !== null && relationToward(ctx.state, ctx.nationId, pc.nationId) > ctx.rules.combat.attackMaxRelation) {
       errors.push(`relations with ${nationName(ctx.state, pc.nationId)} are too friendly to attack`);
     }
     return errors;
-  },
-  execute(ctx, order) {
-    const army = commandedArmy(ctx.state, ctx.character)!;
-    const pc = pcAt(ctx.state, army.hex)!;
-    const i = intentFor(ctx, army);
-    i.pc = { pcId: pc.id, mode: (str(order.params.mode) || 'capture') as 'capture' | 'raze' };
-    setTacticParam(i, order);
-    return { success: true, text: `${army.name} prepares to assault ${pc.name} at ${hexLabel(pc.hex)} (see the assault report).`, armyId: army.id, pcId: pc.id, hexes: [pc.hex] };
-  },
-};
+  }
+}
+
+function executePcAssault(ctx: OrderExecContext, order: Order, mode: 'capture' | 'raze') {
+  const army = commandedArmy(ctx.state, ctx.character)!;
+  const pc = pcAt(ctx.state, army.hex)!;
+  const i = intentFor(ctx, army);
+  recordAggression(ctx, pc.nationId);
+  i.pc = { pcId: pc.id, mode };
+  setTacticParam(i, order);
+  const aim = mode === 'raze' ? 'destroy' : 'capture';
+  return { success: true, text: `${army.name} prepares to ${aim} ${pc.name} at ${hexLabel(pc.hex)} (see the assault report).`, armyId: army.id, pcId: pc.id, hexes: [pc.hex] };
+}
 
 const challenge: OrderDefinition = {
   code: 'challenge',
@@ -198,24 +290,205 @@ const challenge: OrderDefinition = {
     const a = ctx.character;
     const b = ctx.state.characters[str(order.params.characterId)]!;
     const hex = a.hex;
+    const healthBefore: [number, number] = [a.health, b.health];
+    const artsBefore = [a, b].map((c) => c.artifacts.map((id) => ctx.state.artifacts[id]?.name ?? id));
     const r = resolveDuel(ctx.state, a, b, ctx.rng, ctx.rules);
     const winner = ctx.state.characters[r.winnerId]!;
+    const duelFate = (c: typeof a, i: 0 | 1): CombatViewFate => {
+      const killed = c.id === r.winnerId ? r.winnerKilled : r.loserKilled;
+      const dmg = c.id === r.winnerId ? r.winnerDamage : r.loserDamage;
+      const v: CombatViewFate = { characterId: c.id, name: c.name, nationId: c.nationId, side: i, kind: killed ? 'killed' : dmg > 0 ? 'wounded' : 'unhurt', health: c.health };
+      if (dmg > 0 && !killed) v.damage = dmg;
+      if (killed && artsBefore[i]!.length) { v.artifacts = artsBefore[i]!; v.artifactsTo = 'hex'; }
+      return v;
+    };
+    const view: CombatView = {
+      kind: 'challenge', hex, terrain: ctx.state.hexes[hex]!.terrain,
+      sides: [{ nations: [a.nationId], armies: [] }, { nations: [b.nationId], armies: [] }],
+      rounds: [], winner: r.winnerId === a.id ? 0 : 1,
+      fates: [duelFate(a, 0), duelFate(b, 1)],
+      duel: { values: [Math.round(r.values[a.id] ?? 0), Math.round(r.values[b.id] ?? 0)], health: [[healthBefore[0], a.health], [healthBefore[1], b.health]] },
+    };
     const loser = ctx.state.characters[r.loserId]!;
     const fate = (killed: boolean, dmg: number): string => (killed ? 'is slain' : dmg > 0 ? `is wounded (-${dmg} health)` : 'is unhurt');
     const text =
       `Duel at ${hexLabel(hex)}: ${a.name} (${nationName(ctx.state, a.nationId)}) against ${b.name} (${nationName(ctx.state, b.nationId)}). ` +
       `${winner.name} wins; ${loser.name} ${fate(r.loserKilled, r.loserDamage)}` +
       `${r.winnerDamage > 0 || r.winnerKilled ? `; ${winner.name} ${fate(r.winnerKilled, r.winnerDamage)}` : ''}.`;
-    ctx.report(b.nationId, { category: 'combat', text, hexes: [hex], characterId: b.id, data: { duel: true, won: r.winnerId === b.id, killed: r.winnerId === b.id ? r.winnerKilled : r.loserKilled } });
+    // Duel card data from one side's point of view (turn results widget).
+    const side = (me: typeof a, foe: typeof a) => {
+      const meWon = r.winnerId === me.id;
+      return {
+        duel: true,
+        won: meWon,
+        selfId: me.id,
+        selfName: me.name,
+        foeId: foe.id,
+        foeName: foe.name,
+        foeNation: foe.nationId,
+        ownValue: Math.round(r.values[me.id] ?? 0),
+        opponentValue: Math.round(r.values[foe.id] ?? 0),
+        ownDamage: meWon ? r.winnerDamage : r.loserDamage,
+        opponentDamage: meWon ? r.loserDamage : r.winnerDamage,
+        selfKilled: meWon ? r.winnerKilled : r.loserKilled,
+        opponentKilled: meWon ? r.loserKilled : r.winnerKilled,
+        challenger: me.id === a.id,
+      };
+    };
+    ctx.report(b.nationId, { category: 'combat', text, hexes: [hex], characterId: b.id, combat: view, data: { ...side(b, a), killed: r.winnerId === b.id ? r.winnerKilled : r.loserKilled } });
     reportDuelObservers(ctx, hex, [a.nationId, b.nationId], `${a.name} (${nationName(ctx.state, a.nationId)}) fought a duel with ${b.name} (${nationName(ctx.state, b.nationId)}) at ${hexLabel(hex)}; ${winner.name} won.`);
     return {
       success: r.winnerId === a.id,
       text,
       hexes: [hex],
-      data: { duel: true, won: r.winnerId === a.id, opponentKilled: r.winnerId === a.id && r.loserKilled, ownValue: Math.round(r.values[a.id] ?? 0), opponentValue: Math.round(r.values[b.id] ?? 0) },
+      combat: view,
+      data: side(a, b),
     };
   },
 };
+
+// ---------------------------------------------------------------------------
+// Threaten (498) and Siege (260)
+// ---------------------------------------------------------------------------
+
+/** Troops of the nation's armies in the hex (other armies of the same nation help). */
+function ownTroopsIn(state: GameState, nationId: string, hex: string): number {
+  return Object.values(state.armies).filter((a) => a.nationId === nationId && a.hex === hex).reduce((n, a) => n + armyTroopCount(a), 0);
+}
+
+/** Visible enemy PC in the commander's hex (our relation toward its owner is disliked or hated). */
+/** A PC of our own alliance (both committed to the same side) is never a target. */
+function allyPcError(ctx: OrderValidationContext, pc: PopulationCenter): string | null {
+  if (!pc.nationId || pc.nationId === ctx.nationId) return null;
+  const mine = nationSide(ctx.state, ctx.nationId);
+  return mine && nationSide(ctx.state, pc.nationId) === mine ? `${pc.name} belongs to our ally ${nationName(ctx.state, pc.nationId)}` : null;
+}
+
+function enemyPcHere(ctx: OrderValidationContext, army: Army): { pc?: PopulationCenter; errors: string[] } {
+  const pc = pcAt(ctx.state, army.hex);
+  if (!pc || (pc.hidden && pc.nationId !== ctx.nationId)) return { errors: [`there is no population centre at ${hexLabel(army.hex)}`] };
+  if (pc.nationId === ctx.nationId) return { pc, errors: [`${pc.name} is our own`] };
+  if (pc.nationId === null) return { pc, errors: [`${pc.name} belongs to no nation`] };
+  const ally = allyPcError(ctx, pc);
+  if (ally) return { pc, errors: [ally] };
+  const first = neutralFirstStrike(ctx.state, ctx.nationId, pc.nationId);
+  if (first) return { pc, errors: [first] };
+  if (relationToward(ctx.state, ctx.nationId, pc.nationId) > -1) return { pc, errors: [`${nationName(ctx.state, pc.nationId)} is not disliked or hated by us`] };
+  return { pc, errors: [] };
+}
+
+/** Rank gain for a character (capped at characters.maxRank). */
+function gainRank(ctx: OrderExecContext, c: Character, kind: 'command', range: [number, number]): number {
+  const gain = ctx.rng.int(range[0], range[1]);
+  c.ranks[kind] = Math.min(ctx.rules.characters.maxRank, c.ranks[kind] + gain);
+  return gain;
+}
+
+/** Threaten chance (498): command, army size against the PC's threaten force, loyalty, fortification. */
+export function threatenChance(state: GameState, army: Army, pc: PopulationCenter, commander: Character, rules: RulesConfig): number {
+  const t = rules.threaten;
+  const troops = ownTroopsIn(state, army.nationId, army.hex);
+  const raw = t.base + effectiveRank(state, commander, 'command') * t.rankFactor + t.troopFactor * (troops / t.force[pc.size] - 1) -
+    pc.loyalty * t.loyaltyFactor - t.fortification[pc.fortification];
+  return Math.round(Math.max(t.minChance, Math.min(t.maxChance, raw)));
+}
+
+/** Siege chance (260): command, army size, fortification and defending armies of the owner. */
+export function siegeChance(state: GameState, army: Army, pc: PopulationCenter, commander: Character, rules: RulesConfig): number {
+  const g = rules.siege;
+  const troops = Math.max(1, ownTroopsIn(state, army.nationId, army.hex));
+  const defenders = pc.nationId ? ownTroopsIn(state, pc.nationId, pc.hex) : 0;
+  const raw = g.base + effectiveRank(state, commander, 'command') * g.rankFactor + g.troopFactor * Math.min(g.troopCap, troops / rules.threaten.force[pc.size]) -
+    g.fortification[pc.fortification] - g.defenderFactor * (defenders / troops);
+  return Math.round(Math.max(g.minChance, Math.min(g.maxChance, raw)));
+}
+
+const threaten: OrderDefinition = {
+  code: 'threaten_pc',
+  phase: 'combat',
+  priority: -5,
+  experience: null,
+  requiredRank: { kind: 'command', min: RULES.threaten.minRank },
+  name: 'Threaten Population Centre',
+  description: 'Hard. The army demands the surrender of a disliked or hated nation\'s population centre here, without a fight. Fails if any army here is hostile to us or we to it. Success by command rank, the troops of all our armies here against the force needed (camp 100, village 200, town 1000, major town 2500, city 5000), loyalty and fortifications. Gains 1-10 command.',
+  params: [],
+  validate(ctx) {
+    const { army, errors } = needCommander(ctx);
+    if (!army) return errors;
+    if (isWater(ctx.state.hexes[army.hex]?.terrain)) return [...errors, `${army.name} is at sea`];
+    const here = enemyPcHere(ctx, army);
+    errors.push(...here.errors);
+    const foes = Object.values(ctx.state.armies).filter((a) => a.hex === army.hex && a.nationId !== ctx.nationId && armyTroopCount(a) > 0 && areHostile(ctx.state, ctx.nationId, a.nationId, ctx.rules));
+    if (foes.length) errors.push(`hostile armies stand at ${hexLabel(army.hex)}`);
+    return errors;
+  },
+  execute(ctx) {
+    const army = commandedArmy(ctx.state, ctx.character)!;
+    const pc = pcAt(ctx.state, army.hex)!;
+    const owner = pc.nationId!;
+    recordAggression(ctx, owner);
+    const p = threatenChance(ctx.state, army, pc, ctx.character, ctx.rules);
+    if (!ctx.rng.chance(p)) {
+      ctx.report(owner, { category: 'combat', text: `${pc.name} at ${hexLabel(pc.hex)} refused to yield to the threats of an army of ${nationName(ctx.state, ctx.nationId)}.`, hexes: [pc.hex], pcId: pc.id, data: { threatened: true, held: true } });
+      return { success: false, text: `${pc.name} refuses to yield to ${army.name} (chance ${p}%).`, armyId: army.id, pcId: pc.id, hexes: [pc.hex], data: { chance: p, threaten: true, captured: null } };
+    }
+    const gain = gainRank(ctx, ctx.character, 'command', ctx.rules.threaten.xp);
+    const falls = (ctx.scratch[SCRATCH_PC_FALLS] as PcFall[] | undefined) ?? [];
+    ctx.scratch[SCRATCH_PC_FALLS] = falls;
+    if (!falls.some((f) => f.pcId === pc.id)) falls.push({ pcId: pc.id, nationId: ctx.nationId, armyId: army.id, mode: 'capture' });
+    return { success: true, text: `${pc.name} yields to ${army.name} without a fight (chance ${p}%, command +${gain}).`, armyId: army.id, pcId: pc.id, hexes: [pc.hex], data: { chance: p, threaten: true, captured: pc.id } };
+  },
+};
+
+const siege: OrderDefinition = {
+  code: 'siege_pc',
+  phase: 'combat',
+  priority: -4,
+  experience: null,
+  requiredRank: { kind: 'command', min: RULES.siege.minRank },
+  name: 'Siege Population Centre',
+  description: 'Average. The army lays siege to an enemy population centre here without fighting its defenders (they make it harder). A sieged centre produces nothing, cannot trade, and eats its food stores; once they run out its loyalty falls. Success by command rank, our troops here, fortifications and defenders. Gains every commander with the army 1-5 command.',
+  params: [],
+  validate(ctx) {
+    const { army, errors } = needCommander(ctx);
+    if (!army) return errors;
+    return [...errors, ...enemyPcHere(ctx, army).errors];
+  },
+  execute(ctx) {
+    const army = commandedArmy(ctx.state, ctx.character)!;
+    const pc = pcAt(ctx.state, army.hex)!;
+    recordAggression(ctx, pc.nationId);
+    const p = siegeChance(ctx.state, army, pc, ctx.character, ctx.rules);
+    if (!ctx.rng.chance(p)) return { success: false, text: `${army.name} failed to close the siege lines around ${pc.name} (chance ${p}%).`, armyId: army.id, pcId: pc.id, hexes: [pc.hex], data: { chance: p, siege: true } };
+    pc.siegedTurn = ctx.turn;
+    const gains = armyCharacters(ctx.state, army.id).filter((c) => c.ranks.command > 0 && isCharacterFree(c))
+      .map((c) => `${c.name} +${gainRank(ctx, c, 'command', ctx.rules.siege.xp)}`);
+    if (pc.nationId) ctx.report(pc.nationId, { category: 'combat', text: `${pc.name} at ${hexLabel(pc.hex)} is besieged by an army of ${nationName(ctx.state, ctx.nationId)}: no production, no caravans, the stores feed the people.`, hexes: [pc.hex], pcId: pc.id, data: { sieged: true } });
+    return { success: true, text: `${army.name} besieges ${pc.name} (chance ${p}%; command ${gains.join(', ')}).`, armyId: army.id, pcId: pc.id, hexes: [pc.hex], data: { chance: p, siege: true } };
+  },
+};
+
+/**
+ * Economy phase (before production): every PC under siege this turn eats siege.food[size]
+ * from its food stores; without enough food it loses siege.starvationLoyaltyLoss loyalty.
+ */
+export function feedSiegedPcs(ctx: TurnContext): void {
+  const g = ctx.rules.siege;
+  for (const id of Object.keys(ctx.state.pcs).sort()) {
+    const pc = ctx.state.pcs[id]!;
+    if (pc.siegedTurn !== ctx.turn || !pc.nationId) continue;
+    const stores = (pc.stores ??= {});
+    const need = g.food[pc.size];
+    const have = stores.food ?? 0;
+    stores.food = Math.max(0, have - need);
+    if (have >= need) {
+      ctx.report(pc.nationId, { category: 'economy', text: `Besieged ${pc.name} ate ${need} food from its stores (${stores.food} left).`, hexes: [pc.hex], pcId: pc.id, data: { siegeFood: need } });
+    } else {
+      pc.loyalty = Math.max(0, pc.loyalty - g.starvationLoyaltyLoss);
+      ctx.report(pc.nationId, { category: 'economy', text: `Besieged ${pc.name} has run out of food: loyalty -${g.starvationLoyaltyLoss} (now ${pc.loyalty}).`, hexes: [pc.hex], pcId: pc.id, data: { siegeStarving: true } });
+    }
+  }
+}
 
 /** Phase 7 after-handler: every battle, then every PC assault. */
 export function resolveCombat(ctx: TurnContext): void {
@@ -223,6 +496,7 @@ export function resolveCombat(ctx: TurnContext): void {
   const intents = (ctx.scratch[SCRATCH_COMBAT_INTENTS] as Record<string, CombatIntent> | undefined) ?? {};
   const attackers = Object.values(intents).filter((i) => hasAttack(i) && state.armies[i.armyId]);
   if (attackers.length === 0) return;
+  rallySupporters(ctx, intents, attackers);
   const cache: VisibilityCache = {};
   primeVisibility(ctx, cache);
   const hexes = [...new Set(attackers.map((i) => state.armies[i.armyId]!.hex))].sort();
@@ -232,34 +506,72 @@ export function resolveCombat(ctx: TurnContext): void {
   const pcIds = [...new Set(attackers.filter((i) => i.pc).map((i) => i.pc!.pcId))].sort();
   for (const id of pcIds) {
     const pc = state.pcs[id];
-    if (pc) assaultPc(ctx, pc, intents, cache);
+    if (!pc) continue;
+    assaultPc(ctx, pc, intents, cache);
+    // An assaulted centre suffers a siege that turn, whether or not it fell.
+    if (state.pcs[id]) state.pcs[id]!.siegedTurn = ctx.turn;
+  }
+}
+
+/** Armies that must stay this turn to support an attack in their hex (armyId -> hex). */
+export const SCRATCH_HELD = 'combat.held';
+
+/**
+ * No one abandons an ally to their fate: when an army attacks, every army of the same alignment
+ * (or a mutual ally) in that hex that gave no attack order of its own joins the same attack, and
+ * stays there this turn (its movement orders are cancelled).
+ */
+function rallySupporters(ctx: TurnContext, intents: Record<string, CombatIntent>, attackers: CombatIntent[]): void {
+  const { state, rules } = ctx;
+  const held = ((ctx.scratch[SCRATCH_HELD] as Record<string, string> | undefined) ??= {});
+  ctx.scratch[SCRATCH_HELD] = held;
+  const friends = (a: string, b: string): boolean => a === b || mutualAllies(state, a, b, rules) || (nationSide(state, a) !== null && nationSide(state, a) === nationSide(state, b));
+  for (const lead of [...attackers].sort((x, y) => (x.armyId < y.armyId ? -1 : 1))) {
+    const army = state.armies[lead.armyId]!;
+    // Only a real fight holds anyone: a standing attack order with nobody to attack does not.
+    const pcHere = lead.pc && state.pcs[lead.pc.pcId]?.hex === army.hex && state.pcs[lead.pc.pcId]?.nationId !== army.nationId;
+    if (!pcHere && !attackPairs(state, army.hex, intents, rules).some(([x]) => x === army.nationId)) continue;
+    held[army.id] = army.hex;
+    for (const other of Object.values(state.armies).sort((x, y) => (x.id < y.id ? -1 : 1))) {
+      if (other.id === army.id || other.hex !== army.hex || armyTroopCount(other) <= 0 || hasAttack(intents[other.id])) continue;
+      if (!friends(other.nationId, army.nationId)) continue;
+      const pcOwner = lead.pc ? state.pcs[lead.pc.pcId]?.nationId ?? null : null;
+      if (lead.pc && pcOwner !== null && relationToward(state, other.nationId, pcOwner) > rules.combat.attackMaxRelation) continue;
+      const own = intents[other.id];
+      intents[other.id] = {
+        armyId: other.id, nationId: other.nationId, attackAll: lead.attackAll, attackNations: [...lead.attackNations],
+        ...(lead.pc ? { pc: { ...lead.pc } } : {}), defend: own?.defend ?? false, ...(own?.tactic ? { tactic: own.tactic } : {}),
+      };
+      held[other.id] = other.hex;
+      if (other.nationId !== army.nationId) {
+        ctx.report(other.nationId, { category: 'combat', text: `${other.name} joins the attack of ${nationName(state, army.nationId)} at ${hexLabel(army.hex)} and stays to support it this turn.`, armyId: other.id, hexes: [army.hex], data: { supports: army.id } });
+      }
+    }
   }
 }
 
 /**
- * Ranks phase: free characters heal (max 100). Resting (no orders this turn,
- * per scratch SCRATCH_ACTORS from turn.ts) gives characters.healPerTurn, acting
- * healPerTurnActive; at a PC of their own nation they get healAtOwnPcBonus more.
- * Captives and the dead do not heal.
+ * Ranks phase: every free, injured character recovers characters.healRange health
+ * (random, e.g. 1-5) up to 100. Captives and the dead do not heal.
  */
 export function healCharacters(ctx: TurnContext): void {
-  const ch = ctx.rules.characters;
-  const actors = (ctx.scratch?.[SCRATCH_ACTORS] as Record<string, number> | undefined) ?? {};
-  for (const c of Object.values(ctx.state.characters)) {
+  const [min, max] = ctx.rules.characters.healRange;
+  for (const id of Object.keys(ctx.state.characters).sort()) {
+    const c = ctx.state.characters[id]!;
     if (!isCharacterFree(c) || c.health >= 100) continue;
-    const pc = pcAt(ctx.state, c.hex);
-    const amount = ((actors[c.id] ?? 0) > 0 ? ch.healPerTurnActive : ch.healPerTurn) + (pc && pc.nationId === c.nationId ? ch.healAtOwnPcBonus : 0);
-    c.health = Math.min(100, c.health + amount);
+    c.health = Math.min(100, c.health + ctx.rng.int(min, max));
   }
 }
 
 export const combatModule: EngineModule = {
   id: 'combat',
-  orders: [setTactic, defend, attackArmy, attackPc, challenge],
+  orders: [defend, standAndDefend, attackArmy, attackPc, destroyPc, threaten, siege, challenge],
   phaseHandlers: [
     { id: 'combat.resolve', phase: 'combat', stage: 'after', priority: 0, run: resolveCombat },
-    { id: 'combat.pcFalls', phase: 'postCombat', stage: 'before', priority: 0, run: resolvePcFalls },
+    // PCs change hands right after the battles, before character orders and movement (rulebook X-10).
+    { id: 'combat.pcFalls', phase: 'combat', stage: 'after', priority: 10, run: resolvePcFalls },
     { id: 'combat.artifacts', phase: 'postCombat', stage: 'after', priority: 100, run: dropDeadCharactersArtifacts },
     { id: 'combat.heal', phase: 'ranks', stage: 'before', priority: 0, run: healCharacters },
+    { id: 'combat.siegeFood', phase: 'economy', stage: 'before', priority: -10, run: feedSiegedPcs },
   ],
 };

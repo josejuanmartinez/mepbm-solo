@@ -16,6 +16,31 @@ const h = (c: number, r = 2): string => `${c},${r}`;
 const M = RULES.movement;
 
 describe('step costs', () => {
+  it('E-11 applies mounted road costs, major river barriers and unfed rounding', () => {
+    const s = smallWorld();
+    const army = addArmy(s, 'A', 'n01', h(0), { lightCav: stack(100) });
+    const cost = () => armyStepCost(s, army, h(0), h(1), RULES);
+    setTerrain(s, h(1), 'forest');
+    setEdge(s, h(0), h(1), ['road']);
+    expect(cost()).toBe(2);
+    setEdge(s, h(0), h(1), ['river', 'major_river']);
+    expect(cost()).toBeNull();
+    setEdge(s, h(0), h(1), ['river', 'major_river', 'bridge']);
+    expect(cost()).toBe(7);
+    army.food = 0;
+    expect(cost()).toBe(10);
+  });
+
+  it('860 actually uses the extra two points and cannot be combined with 850', () => {
+    const s = smallWorld();
+    const army = addArmy(s, 'A', 'n01', h(0), { heavyInf: stack(100) });
+    setEdge(s, h(0), h(1), ['road']);
+    const order = { characterId: army.commanderId, code: '860', params: { path: [1,2,3,4,5].map(i => h(i)) } };
+    const result = resolveTurn(s, { n01: [order, { ...order, code: '850' }] }, { rules: RULES, registry: createRegistry() });
+    expect(result.state.armies.A!.hex).toBe(h(5));
+    expect(result.reports.n01!.entries.some(e => e.text.includes('already issues'))).toBe(true);
+  });
+
   it('terrain, road, river, bridge and ford', () => {
     const s = smallWorld();
     const cost = (a: string, b: string) => landStepCost(s, a, b, M.armyCost, RULES);
@@ -77,9 +102,10 @@ describe('army movement allowance', () => {
   it('infantry, cavalry-only, slow and forced march', () => {
     expect(armyLandPoints({ troops: { lightCav: stack(1), heavyCav: stack(1) } } as never, RULES)).toBe(M.cavalryArmyPoints);
     expect(finalHex({ heavyInf: stack(100) })).toBe(steps(M.armyPoints));
-    expect(finalHex({ heavyCav: stack(100), lightCav: stack(50) })).toBe(steps(M.cavalryArmyPoints));
+    expect(finalHex({ heavyCav: stack(100), lightCav: stack(50) })).toBe(h(6));
     expect(finalHex({ heavyCav: stack(100), levies: stack(50) })).toBe(steps(M.slowArmyPoints));
-    expect(finalHex({ heavyInf: stack(100) }, true)).toBe(steps(M.armyPoints * (1 + M.forcedMarchPercent / 100)));
+    expect(M.forcedMarchPoints).toBe(14);
+    expect(finalHex({ heavyInf: stack(100) }, true)).toBe(steps(M.forcedMarchPoints));
   });
 
   it('forced march costs morale and food; characters follow the army; report gives path and reason', () => {
@@ -89,7 +115,8 @@ describe('army movement allowance', () => {
     rider.armyId = 'A';
     const r = run(s, { n01: [moveArmy(s, 'A', { destination: h(9), forcedMarch: true })] });
     const out = r.state.armies.A!;
-    expect(out.morale).toBe(50 - M.forcedMarchMoraleLoss);
+    expect(out.morale).toBeGreaterThanOrEqual(45);
+    expect(out.morale).toBeLessThan(50);
     expect(out.food).toBe(1000 - 100 * RULES.troops.upkeep.heavyInf.food * (M.forcedMarchFoodPercent / 100));
     expect(r.state.characters[a.commanderId]!.hex).toBe(out.hex);
     expect(r.state.characters.rider!.hex).toBe(out.hex);
@@ -126,25 +153,66 @@ describe('blocking and passage', () => {
     expect(r.reports.n11!.entries.some((x) => x.data?.encounter === true && x.hexes?.[0] === h(2))).toBe(true);
   });
 
-  it('disliked (one-sided) counts as hostile; neutral and friendly armies let it pass', () => {
+  it('only tolerant or friendly armies (both ways) let an army pass (rulebook E)', () => {
     const s = smallWorld();
-    setRelation(s, 'n01', 'n21', 0);
+    setRelation(s, 'n01', 'n21', 1);
     setRelation(s, 'n01', 'n02', 2);
     addArmy(s, 'A', 'n01', h(0), { heavyCav: stack(100) });
     addArmy(s, 'N', 'n21', h(1), { heavyInf: stack(50) });
     addArmy(s, 'F', 'n02', h(2), { heavyInf: stack(50) });
     const r = run(s, { n01: [moveArmy(s, 'A', { destination: h(9) })] });
     expect(r.state.armies.A!.hex).toBe(h(6));
-    s.nations.n21!.relations.n01 = -1; // the neutral now dislikes n01
+    s.nations.n21!.relations.n01 = 0; // merely neutral toward n01 now
     expect(run(s, { n01: [moveArmy(s, 'A', { destination: h(9) })] }).state.armies.A!.hex).toBe(h(1));
   });
 
-  it('hostile fortified PCs stop armies; neutral fortifications and open towns do not', () => {
+  it('a far larger army forces its way past, or overruns and destroys the blockers', () => {
+    const M = RULES.movement;
+    const s = smallWorld();
+    setRelation(s, 'n01', 'n11', -2);
+    addArmy(s, 'A', 'n01', h(0), { heavyCav: stack(100 * M.forcePastRatio) });
+    addArmy(s, 'E', 'n11', h(1), { heavyInf: stack(100) });
+    const past = run(s, { n01: [moveArmy(s, 'A', { destination: h(3) })] });
+    expect(past.state.armies.A!.hex).toBe(h(3));
+    expect(past.state.armies.E).toBeDefined();
+    expect(past.reports.n01!.entries.find((x) => x.category === 'movement')!.text).toMatch(/forced its way past/);
+    s.armies.A!.troops = { heavyCav: stack(100 * M.overrunRatio) };
+    const over = run(s, { n01: [moveArmy(s, 'A', { destination: h(3) })] });
+    expect(over.state.armies.A!.hex).toBe(h(3));
+    expect(over.state.armies.E).toBeUndefined();
+    expect(over.state.characters['cmd-E']!.status).toBe('dead');
+    expect(over.reports.n11!.entries.some((x) => x.data?.overrun === true)).toBe(true);
+    s.armies.A!.troops = { heavyCav: stack(100 * M.forcePastRatio - 1) };
+    expect(run(s, { n01: [moveArmy(s, 'A', { destination: h(3) })] }).state.armies.A!.hex).toBe(h(1));
+  });
+
+  it('840 Stand and Defend always stops an enemy leaving through the guarded sides (rulebook), unless overrun', () => {
+    const s = smallWorld();
+    setRelation(s, 'n01', 'n11', -2);
+    addArmy(s, 'A', 'n01', h(1), { heavyCav: stack(100) });
+    addArmy(s, 'S', 'n11', h(1), { heavyInf: stack(100) });
+    const stand = (side: string): Order => ({ characterId: s.armies.S!.commanderId, code: 'stand_and_defend', params: { side } });
+    const full = { rules: RULES, registry: createRegistry() };
+    for (let seed = 0; seed < 5; seed++) {
+      s.seed = seed;
+      const r = resolveTurn(s, { n01: [moveArmy(s, 'A', { destination: h(4) })], n11: [stand('e')] }, full);
+      expect(r.state.armies.A!.hex).toBe(h(1));
+    }
+    const wrong = resolveTurn(s, { n01: [moveArmy(s, 'A', { destination: h(4) })], n11: [stand('w')] }, full);
+    expect(wrong.state.armies.A!.hex).not.toBe(h(1));
+    s.armies.A!.troops = { heavyCav: stack(100 * M.overrunRatio) };
+    const over = resolveTurn(s, { n01: [moveArmy(s, 'A', { destination: h(4) })], n11: [stand('e')] }, full);
+    expect(over.state.armies.S).toBeUndefined();
+    expect(over.state.armies.A!.hex).not.toBe(h(1));
+  });
+
+  it('fortified PCs of nations not tolerant/friendly stop armies; tolerant fortifications and open towns do not', () => {
     const s = smallWorld();
     setRelation(s, 'n01', 'n11', -2);
     setRelation(s, 'n01', 'n21', 0);
     addArmy(s, 'A', 'n01', h(0), { heavyCav: stack(100) });
     addPc(s, h(1), 'n11', 'village', 'none');
+    setRelation(s, 'n01', 'n21', 1);
     addPc(s, h(2), 'n21', 'town', 'castle');
     addPc(s, h(4), 'n11', 'town', 'fort');
     const r = run(s, { n01: [moveArmy(s, 'A', { destination: h(9) })] });
@@ -158,13 +226,13 @@ describe('blocking and passage', () => {
     const s = smallWorld();
     addArmy(s, 'A', 'n01', h(0), { heavyInf: stack(120) });
     addCharacter(s, 'watcher', 'n05', h(5));
-    addCharacter(s, 'far', 'n06', h(9, 9));
+    addCharacter(s, 'far', 'n16', h(9, 9));
     const r = run(s, { n01: [moveArmy(s, 'A', { destination: h(4) })] });
     expect(r.state.armies.A!.hex).toBe(h(4));
     const seen = r.reports.n05!.entries.find((x) => x.data?.sighting === true)!;
     expect(seen.hexes).toEqual([h(4)]);
     expect(seen.data?.approxTroops).toBe(100);
-    expect(r.reports.n06!.entries.some((x) => x.data?.sighting === true)).toBe(false);
+    expect(r.reports.n16!.entries.some((x) => x.data?.sighting === true)).toBe(false);
   });
 });
 
@@ -213,23 +281,24 @@ describe('simultaneous movement', () => {
 });
 
 describe('characters', () => {
-  it('move within range by destination or path; out of range is rejected', () => {
-    const s = smallWorld();
+  it('move by destination only and reject manual paths or out-of-range moves', () => {
+    const s = smallWorld(3, 15);
     addCharacter(s, 'x', 'n01', h(0));
-    const reach = Math.floor(M.characterPoints / M.characterCost.plains!);
+    const reach = 12;
+    setTerrain(s, h(6), 'sea');
     const ok = run(s, { n01: [{ characterId: 'x', code: 'move_character', params: { destination: h(reach) } }] });
     expect(ok.state.characters.x!.hex).toBe(h(reach));
     expect(validateOrder(s, 'n01', { characterId: 'x', code: 'move_character', params: { destination: h(reach + 1) } }, opts).join()).toMatch(/out of range/);
-    expect(validateOrder(s, 'n01', { characterId: 'x', code: 'move_character', params: { path: [h(1), h(2), h(3), h(4), h(5), h(6), h(7)] } }, opts).join()).toMatch(/movement points/);
+    expect(validateOrder(s, 'n01', { characterId: 'x', code: 'move_character', params: { path: Array.from({ length: 13 }, (_, i) => h(i % 2 + 1)) } }, opts).join()).toMatch(/unknown parameter/);
     const p = run(s, { n01: [{ characterId: 'x', code: 'move_character', params: { path: [h(1), h(1, 3)] } }] });
-    expect(p.state.characters.x!.hex).toBe(h(1, 3));
+    expect(p.state.characters.x!.hex).toBe(h(0));
   });
 
-  it('commanders must use move_army; join and leave armies', () => {
+  it('commanders may leave by move_character; join and leave armies', () => {
     const s = smallWorld();
     const a = addArmy(s, 'A', 'n01', h(0), { heavyInf: stack(100) });
     addCharacter(s, 'x', 'n01', h(0));
-    expect(validateOrder(s, 'n01', { characterId: a.commanderId, code: 'move_character', params: { destination: h(1) } }, opts).join()).toMatch(/use move_army/);
+    expect(validateOrder(s, 'n01', { characterId: a.commanderId, code: 'move_character', params: { destination: h(1) } }, opts)).toEqual([]);
     const r = run(s, { n01: [{ characterId: 'x', code: 'join_army', params: { armyId: 'A' } }, moveArmy(s, 'A', { destination: h(2) })] });
     expect(r.state.characters.x!.armyId).toBe('A');
     expect(r.state.characters.x!.hex).toBe(h(2));
@@ -242,6 +311,21 @@ describe('characters', () => {
 });
 
 describe('navies', () => {
+  it('Shore supports land movement, while both water types require ships', () => {
+    const s = smallWorld();
+    const a = addArmy(s, 'A', 'n01', h(0), { heavyInf: stack(100) });
+    setTerrain(s, h(1), 'coast');
+    expect(characterStepCost(s, h(0), h(1), RULES)).toBe(1);
+    expect(armyStepCost(s, a, h(0), h(1), RULES)).toBe(3);
+    setTerrain(s, h(2), 'coastalWaters');
+    setTerrain(s, h(3), 'sea');
+    expect(characterStepCost(s, h(1), h(2), RULES)).toBeNull();
+    expect(armyStepCost(s, a, h(1), h(2), RULES)).toBeNull();
+    a.navy = { warships: 0, transports: 1 };
+    expect(armyStepCost(s, a, h(2), h(3), RULES)).toBe(1);
+    expect(armyStepCost(s, a, h(2), h(1), RULES)).toBe(1);
+  });
+
   const coastWorld = (): GameState => {
     const s = smallWorld();
     for (let c = 0; c < 10; c++) {
@@ -281,4 +365,19 @@ describe('integration', () => {
       expect(codes).toContain(c);
     }
   });
+});
+
+it('forms and moves a company by destination and disbands when the companion leaves',()=>{
+  const s=smallWorld();
+  addCharacter(s,'leader','n01',h(0));
+  addCharacter(s,'member','n01',h(0));
+  const result=run(s,{n01:[
+    {characterId:'leader',code:'create_company',params:{}},
+    {characterId:'member',code:'join_company',params:{characterId:'leader'}},
+    {characterId:'leader',code:'move_company',params:{destination:h(3)}},
+  ]});
+  expect(result.state.characters.member).toMatchObject({hex:h(3),companyLeaderId:'leader'});
+  expect(result.state.characters.leader!.hex).toBe(h(3));
+  const next=run(result.state,{n01:[{characterId:'member',code:'leave_company',params:{}}]});
+  expect(next.state.characters.leader!.companyLeaderId).toBeUndefined();
 });

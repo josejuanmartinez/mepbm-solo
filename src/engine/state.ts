@@ -2,6 +2,7 @@
  * GameState helpers: lookups, per-hex indexes and visibility (fog of war).
  * Pure: no DOM. Sight ranges come from rules.visibility (data/rules.json).
  */
+import { nationSide } from './odds';
 import { hexesInRange, hexId, inBounds, parseHexId } from './hex';
 import { RULES } from './rules';
 import type {
@@ -9,6 +10,7 @@ import type {
   Character,
   GameState,
   HexId,
+  MapRange,
   NationId,
   PopulationCenter,
   RulesConfig,
@@ -73,15 +75,58 @@ export function sightSources(state: GameState, nationId: NationId, rules: RulesC
 }
 
 /**
- * Hexes currently visible to a nation: every in-bounds hex within sight range of
- * one of its PCs (range by size), free characters or armies.
+ * Hexes of a turn-map area (Joverseer NationMapRange.containsHex): the XX/YY
+ * rectangle, where the last column only includes odd YY rows, plus extra hexes.
  */
-export function visibleHexes(state: GameState, nationId: NationId, rules: RulesConfig = RULES): HexSet {
+export function mapRangeHexes(state: GameState, range: MapRange): HexId[] {
+  const { width, height } = state.scenario;
+  const out: HexId[] = [];
+  const add = (xx: number, yy: number): void => {
+    if (inBounds({ col: xx - 1, row: yy - 1 }, width, height)) out.push(hexId(xx - 1, yy - 1));
+  };
+  for (let xx = range.x1; xx <= range.x2; xx++) {
+    for (let yy = range.y1; yy <= range.y2; yy++) if (xx < range.x2 || yy % 2 === 1) add(xx, yy);
+  }
+  for (const [xx, yy] of range.extra ?? []) add(xx, yy);
+  return [...new Set(out)];
+}
+
+/** Map filters, as in Joverseer: one nation's view, or the union over its allegiance. */
+export type VisibilityScope = 'nation' | 'allegiance';
+
+/** Nations whose view is combined for `nationId` under a scope (allegiance: same committed side, never for uncommitted neutrals). */
+export function scopeNations(state: GameState, nationId: NationId, scope: VisibilityScope = 'nation'): NationId[] {
+  const me = state.nations[nationId];
+  if (!me || scope === 'nation') return [nationId];
+  const side = me.committedAlliance ?? me.alliance;
+  if (side === 'neutral') return [nationId];
+  return Object.values(state.nations)
+    .filter((n) => n.id === nationId || (!n.eliminated && (n.committedAlliance ?? n.alliance) === side))
+    .map((n) => n.id)
+    .sort();
+}
+
+/**
+ * Hexes currently visible to a nation: its turn-map area (Nation.mapRange) plus
+ * every in-bounds hex within sight range of one of its PCs (range by size), free
+ * characters or armies. With scope 'allegiance' the views of all nations of
+ * the same side are combined (Joverseer's allegiance map filter).
+ */
+/**
+ * Hexes a nation sees. With rules.visibility.sharedByAlliance the default scope is the
+ * whole committed alliance (allies' sight and turn maps are shared); pass 'nation' for
+ * the nation's own sight only.
+ */
+export function visibleHexes(state: GameState, nationId: NationId, rules: RulesConfig = RULES, scope: VisibilityScope = rules.visibility.sharedByAlliance ? 'allegiance' : 'nation'): HexSet {
   const { width, height } = state.scenario;
   const out: HexSet = {};
-  for (const [hex, range] of sightSources(state, nationId, rules)) {
-    for (const o of hexesInRange(parseHexId(hex), Math.max(0, range))) {
-      if (inBounds(o, width, height)) out[hexId(o.col, o.row)] = true;
+  for (const id of scopeNations(state, nationId, scope)) {
+    const range = state.nations[id]?.mapRange;
+    if (range) for (const h of mapRangeHexes(state, range)) out[h] = true;
+    for (const [hex, r] of sightSources(state, id, rules)) {
+      for (const o of hexesInRange(parseHexId(hex), Math.max(0, r))) {
+        if (inBounds(o, width, height)) out[hexId(o.col, o.row)] = true;
+      }
     }
   }
   return out;
@@ -93,11 +138,18 @@ export function isPcVisible(pc: PopulationCenter, viewer: NationId, visible: Hex
   return !pc.hidden && visible[pc.hex] === true;
 }
 
-/** Can `viewer` see this character? Own always (unless dead); others only active ones in visible hexes. */
-export function isCharacterVisible(c: Character, viewer: NationId, visible: HexSet): boolean {
+/**
+ * Can `viewer` see this character? Own always (unless dead). Characters of other nations,
+ * allies included, are never seen just by sharing sight of a hex (rulebook: they must be
+ * scouted, spotted by a settlement or revealed by magic. Dated reports live in characterSightings).
+ * The one exception is the commander of an army standing in a visible hex: armies are
+ * reported with their commander. Pass `state` to allow that exception.
+ */
+export function isCharacterVisible(c: Character, viewer: NationId, visible: HexSet, state?: GameState): boolean {
   if (c.status === 'dead') return false;
-  if (c.nationId === viewer) return true;
-  return c.status === 'active' && visible[c.hex] === true;
+  // Foreign characters, army commanders included, are known only through scouting (intel).
+  void visible; void state;
+  return c.nationId === viewer;
 }
 
 /** Can `viewer` see this army? Own always; others if the hex is visible. */
@@ -110,4 +162,47 @@ export function armyTroopCount(a: Army): number {
   let n = 0;
   for (const s of Object.values(a.troops)) n += s?.count ?? 0;
   return n;
+}
+
+/**
+ * The opening map shows every population centre that is not hidden, with its owner: starting
+ * holdings are common knowledge (hidden ones only when the player can see them).
+ */
+export function recordMapOwners(state: GameState, rules: RulesConfig): void {
+  const viewer = state.playerNationId;
+  const sight = visibleHexes(state, viewer, rules);
+  const owners: NonNullable<GameState['mapOwners']> = {};
+  for (const pc of Object.values(state.pcs)) {
+    if (!pc.hidden || isPcVisible(pc, viewer, sight)) owners[pc.id] = pc.nationId;
+  }
+  state.mapOwners = owners;
+}
+
+export function changePcOwner(state: GameState, pc: PopulationCenter, owner: NationId | null): void {
+  if (pc.nationId === owner) return;
+  const prev = pc.nationId;
+  pc.nationId = owner;
+  if (!state.mapOwners) return;
+  // The player learns the new owner when the PC was theirs or an ally's, or an ally/the player
+  // took it (allied dispatches tell). Otherwise the owner is forgotten until seen again.
+  const me = state.playerNationId;
+  const side = nationSide(state, me);
+  const friendly = (id: NationId | null): boolean => id !== null && (id === me || (side !== null && nationSide(state, id) === side));
+  if (friendly(prev) || friendly(owner)) state.mapOwners[pc.id] = owner;
+  else delete state.mapOwners[pc.id];
+}
+
+export function mapOwner(state: GameState, pc: Pick<PopulationCenter, 'id' | 'nationId'>, viewer = state.playerNationId) {
+  if (viewer !== state.playerNationId) return undefined;
+  const now = state.pcs[pc.id]?.nationId;
+  // Our own and our allies' holdings are always known (allied dispatches tell).
+  const side = nationSide(state, viewer);
+  if (now && (now === viewer || (side !== null && nationSide(state, now) === side))) return now;
+  const owner = state.mapOwners?.[pc.id];
+  return owner === pc.nationId && now === owner ? owner : undefined;
+}
+
+export function mapOwnerName(state: GameState, pc: Pick<PopulationCenter, 'id' | 'nationId'>) {
+  const owner = mapOwner(state, pc);
+  return owner === undefined ? 'Unknown owner' : nationName(state, owner);
 }

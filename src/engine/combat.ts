@@ -33,11 +33,14 @@
  */
 import { armyCharacters } from './army';
 import { characterEffects, effectiveRank, sumEffect } from './effects';
-import { hexLabel, neighborIds } from './hex';
-import { areHostile, armyStepCost, fortificationStops, relationToward } from './movement';
+import { hexLabel } from './hex';
+import { creditKill } from './ivc';
+import { noteArmySize } from './intel';
+import { areHostile, relationToward } from './movement';
 import type { ReportInput, TurnContext } from './orders/registry';
-import type { Rng } from './rng';
-import { armyTroopCount, isCharacterFree, nationName, pcAt, visibleHexes, type HexSet } from './state';
+import { canHoldHostage, holdBy, hostageCount } from './hostages';
+import { createRng, type Rng } from './rng';
+import { changePcOwner, armyTroopCount, isCharacterFree, nationName, pcAt, visibleHexes, type HexSet } from './state';
 import {
   FORTIFICATIONS,
   PC_SIZES,
@@ -45,6 +48,10 @@ import {
   type Army,
   type ArmyId,
   type Character,
+  type CombatView,
+  type CombatViewArmy,
+  type CombatViewFate,
+  type Effect,
   type Fortification,
   type GameState,
   type HexId,
@@ -69,6 +76,8 @@ export interface CombatIntent {
   pc?: { pcId: string; mode: 'capture' | 'raze' };
   defend: boolean;
   tactic?: Tactic;
+  /** Stand and Defend (840): hex sides guarded against passing enemies (chosen side and its two neighbours). */
+  stand?: { sides: number[] };
 }
 
 export const SCRATCH_COMBAT_INTENTS = 'combat.intents';
@@ -87,45 +96,98 @@ export function hasAttack(i: CombatIntent | undefined): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// strength math (pure)
+// strength math (pure) - rulebook G-2 "Army vs Army Combat Equation"
 // ---------------------------------------------------------------------------
 
-export function qualityFactor(value: number, weight: number): number {
-  return Math.max(0, 1 + (weight * (value - 50)) / 100);
+/** Inputs to the per-troop-type modifier (rulebook: eight figures averaged, applied as a percent). */
+export interface ModifierInput {
+  terrain: Terrain;
+  /** null in population-centre combat, where tactics do not apply (figure 100). */
+  tactic: Tactic | null;
+  /** Natural command rank of the army's leader (artifacts raise the odds of orders, not effects). */
+  command: number;
+  morale: number;
 }
 
-/** Strength of one troop stack before army-level multipliers. */
-export function stackStrength(type: TroopType, stack: TroopStack, role: Role, terrain: Terrain, rules: RulesConfig): number {
+/** Troop Terrain Performance figure (60..100). */
+export function terrainFigure(type: TroopType, terrain: Terrain, rules: RulesConfig): number {
   const c = rules.combat;
-  const base = role === 'attack' ? c.attack[type] : c.defense[type];
-  const gear = role === 'attack' ? qualityFactor(stack.weapons, c.weaponsWeight) : qualityFactor(stack.armor, c.armorWeight);
-  const terr = 1 + (c.terrainModifiers[type]?.[terrain] ?? 0) / 100;
-  return Math.max(0, stack.count * base * qualityFactor(stack.training, c.trainingWeight) * gear * terr);
+  return c.terrainPerformance[c.troopTerrain[type]?.[terrain] ?? 'average'];
 }
 
-export function armyBaseStrength(army: Army, role: Role, terrain: Terrain, rules: RulesConfig): number {
+/** Troop Tactic Modifier figure (90..115); 100 when tactics do not apply. */
+export function tacticFigure(type: TroopType, tactic: Tactic | null, rules: RulesConfig): number {
+  const c = rules.combat;
+  if (!tactic) return c.tacticPerformance.other;
+  const pref = c.troopTactics[type];
+  return pref?.best === tactic ? c.tacticPerformance.best : pref?.worst === tactic ? c.tacticPerformance.worst : c.tacticPerformance.other;
+}
+
+/** Percent applied to a troop type's base strength: the average of the eight rulebook figures. */
+export function troopModifier(type: TroopType, stack: TroopStack, m: ModifierInput, rules: RulesConfig): number {
+  const n = rules.combat.nationModifierDefault;
+  return (stack.training + stack.weapons + terrainFigure(type, m.terrain, rules) + tacticFigure(type, m.tactic, rules) + m.command + n + n + m.morale) / 8;
+}
+
+/** Strength of one troop stack: troops x strength x modifier%. */
+export function stackStrength(type: TroopType, stack: TroopStack, m: ModifierInput, rules: RulesConfig): number {
+  return Math.max(0, (stack.count * rules.combat.troops[type].strength * troopModifier(type, stack, m, rules)) / 100);
+}
+
+/** Constitution of one troop: base constitution raised by the armour value as a percent. */
+export function troopConstitution(type: TroopType, stack: TroopStack, rules: RulesConfig): number {
+  return rules.combat.troops[type].constitution * (1 + stack.armor / 100);
+}
+
+export function armyConstitution(army: Army, rules: RulesConfig): number {
   let s = 0;
   for (const t of TROOP_TYPES) {
     const st = army.troops[t];
-    if (st && st.count > 0) s += stackStrength(t, st, role, terrain, rules);
+    if (st && st.count > 0) s += st.count * troopConstitution(t, st, rules);
   }
   return s;
 }
 
+/** Sum of the eight figures for an average army (morale 50, no commander): used to scale estimates. */
+function neutralFigures(rules: RulesConfig): number {
+  const c = rules.combat;
+  return 50 + 50 + c.terrainPerformance.average + c.tacticPerformance.other + 2 * c.nationModifierDefault + 50;
+}
+
+/** Troop strength with no commander, morale 50 and no tactic (quick estimate for AI and odds). */
+export function armyBaseStrength(army: Army, _role: Role, terrain: Terrain, rules: RulesConfig): number {
+  let s = 0;
+  for (const t of TROOP_TYPES) {
+    const st = army.troops[t];
+    if (st && st.count > 0) s += stackStrength(t, st, { terrain, tactic: null, command: 0, morale: 50 }, rules);
+  }
+  return s;
+}
+
+/** Scale of armyBaseStrength for another morale (the figures are additive, so this is exact). */
 export function moraleMultiplier(morale: number, rules: RulesConfig): number {
-  return Math.max(0, 1 + (rules.combat.moraleFactor * (morale - 50)) / 100);
+  return Math.max(0, 1 + (morale - 50) / neutralFigures(rules));
 }
 
+/** Scale of armyBaseStrength for a commander's command rank. */
 export function commandMultiplier(rank: number, rules: RulesConfig): number {
-  return Math.max(0, 1 + (rules.combat.commandFactor * rank) / 100);
+  return Math.max(0, 1 + rank / neutralFigures(rules));
 }
 
+/** Tactic vs Tactic: about +/-10%. */
 export function tacticMultiplier(own: Tactic, enemy: Tactic, rules: RulesConfig): number {
   return Math.max(0, 1 + (rules.combat.tactics.matrix[own]?.[enemy] ?? 0) / 100);
 }
 
-/** The tactic actually used: terrain-restricted tactics fall back to the default. */
+/** Effect of Relations on Combat: the less friendly the army's nation toward the enemy, the stronger it fights. */
+export function relationMultiplier(state: GameState, own: NationId, enemy: NationId | null, rules: RulesConfig): number {
+  if (!enemy) return 1;
+  return Math.max(0, 1 + (rules.combat.relationEffect[String(relationToward(state, own, enemy))] ?? 0) / 100);
+}
+
+/** The tactic actually used: terrain-restricted tactics fall back to the default; unknown (old saves) too. */
 export function effectiveTactic(tactic: Tactic, terrain: Terrain, rules: RulesConfig): Tactic {
+  if (!rules.combat.tactics.matrix[tactic]) return rules.combat.tactics.default;
   const allowed = rules.combat.tactics.terrain[tactic];
   return allowed && !allowed.includes(terrain) ? rules.combat.tactics.default : tactic;
 }
@@ -137,74 +199,150 @@ export function activeCommander(state: GameState, army: Army): Character | undef
 }
 
 export interface StrengthInput {
-  role: Role;
   terrain: Terrain;
-  tactic: Tactic;
-  enemyTactic: Tactic;
-  /** Army has a defend order. */
-  defendStance: boolean;
-  /** Fortification of an own/allied PC the army defends (defenders only). */
-  fortification: Fortification | null;
+  /** null in PC combat. */
+  tactic: Tactic | null;
+  enemyTactic: Tactic | null;
+  /** Nation fought (for the relations effect); null for an unowned PC. */
+  enemyNation: NationId | null;
+  /** Temporary morale bonus for this combat (Fanaticism, spell 248). */
+  moraleBonus?: number;
 }
 
 export interface StrengthBreakdown {
+  /** Troops x strength x modifier, summed over troop types. */
   base: number;
-  morale: number;
+  /** Natural command rank used. */
   command: number;
+  morale: number;
+  /** Flat points: best combat artifact of each character with the army. */
   artifacts: number;
-  terrain: number;
-  fortification: number;
-  stance: number;
+  /** Flat points: offensive combat spells cast this turn by characters with the army. */
+  spells: number;
+  /** Flat points: a dragon serving with the army. */
+  dragon: number;
+  /** Damage points absorbed for this army: defensive spells and defensive items. */
+  shield: number;
   tactic: number;
-  /** Product of all of the above (no random factor). */
+  relation: number;
+  /** (base + flat points) x tactic x relations (no random factor). */
   total: number;
 }
 
-export function armyStrength(state: GameState, army: Army, input: StrengthInput, rules: RulesConfig): StrengthBreakdown {
-  const c = rules.combat;
-  const base = armyBaseStrength(army, input.role, input.terrain, rules);
-  const cmdr = activeCommander(state, army);
-  const command = commandMultiplier(cmdr ? effectiveRank(state, cmdr, 'command') : 0, rules);
-  let bonus = 0;
+const COMBAT_SPELL_TYPES = new Set(['combatPoints', 'battleMorale', 'battleTactic']);
+
+/** Combat spell effects active this turn on the characters with an army (cast earlier in the turn). */
+export function armySpellEffects(state: GameState, army: Army): Effect[] {
+  const out: Effect[] = [];
   for (const ch of armyCharacters(state, army.id)) {
     if (!isCharacterFree(ch)) continue;
-    bonus += sumEffect(characterEffects(state, ch), input.role === 'attack' ? 'combatBonus' : 'defenseBonus');
+    for (const b of ch.buffs ?? []) if (b.untilTurn >= state.turn) for (const e of b.effects) if (COMBAT_SPELL_TYPES.has(e.type)) out.push(e);
   }
-  const artifacts = Math.max(0, 1 + bonus / 100);
-  const defending = input.role === 'defend';
-  const terrain = defending ? 1 + (c.terrainDefense[input.terrain] ?? 0) / 100 : 1;
-  const fortification = defending && input.fortification ? 1 + c.fortificationDefensePercent[input.fortification] / 100 : 1;
-  const stance = defending && input.defendStance ? 1 + c.defendBonusPercent / 100 : 1;
-  const morale = moraleMultiplier(army.morale, rules);
-  const tactic = tacticMultiplier(input.tactic, input.enemyTactic, rules);
-  const total = base * morale * command * artifacts * terrain * fortification * stance * tactic;
-  return { base, morale, command, artifacts, terrain, fortification, stance, tactic, total };
+  return out;
 }
 
-/** Defence value of a PC on its own (no garrison). */
+/** Best value of a battle-morale spell of one kind among a set of armies (castings are not cumulative). */
+export function bestBattleMorale(state: GameState, armies: readonly Army[], target: 'enemy' | 'own'): number {
+  let best = 0;
+  for (const a of armies) for (const e of armySpellEffects(state, a)) if (e.type === 'battleMorale' && e.target === target) best = Math.max(best, e.min);
+  return best;
+}
+
+/** A tactic forced on the enemies of these armies (Summon Storms, spell 246), if any. */
+export function forcedEnemyTactic(state: GameState, armies: readonly Army[]): Tactic | undefined {
+  for (const a of armies) for (const e of armySpellEffects(state, a)) if (e.type === 'battleTactic') return e.tactic;
+  return undefined;
+}
+
+export function armyStrength(state: GameState, army: Army, input: StrengthInput, rules: RulesConfig): StrengthBreakdown {
+  const cmdr = activeCommander(state, army);
+  const command = cmdr ? cmdr.ranks.command : 0;
+  const morale = Math.min(100, army.morale + (input.moraleBonus ?? 0));
+  const m: ModifierInput = { terrain: input.terrain, tactic: input.tactic, command, morale };
+  let base = 0;
+  for (const t of TROOP_TYPES) {
+    const st = army.troops[t];
+    if (st && st.count > 0) base += stackStrength(t, st, m, rules);
+  }
+  let artifacts = 0;
+  let shield = 0;
+  for (const ch of armyCharacters(state, army.id)) {
+    if (!isCharacterFree(ch)) continue;
+    const eff = characterEffects(state, ch);
+    artifacts += bestCombatArtifact(eff);
+    shield += sumEffect(eff, 'defenseBonus');
+  }
+  let spells = 0;
+  for (const e of armySpellEffects(state, army)) {
+    if (e.type !== 'combatPoints') continue;
+    if (e.side === 'offense') spells += e.min;
+    else shield += e.min;
+  }
+  const dragon = army.dragon && army.dragon.throughTurn >= state.turn ? rules.encounters.dragonStrength : 0;
+  const tactic = input.tactic && input.enemyTactic ? tacticMultiplier(input.tactic, input.enemyTactic, rules) : 1;
+  const relation = relationMultiplier(state, army.nationId, input.enemyNation, rules);
+  const total = (base + artifacts + spells + dragon) * tactic * relation;
+  return { base, command, morale, artifacts, spells, dragon, shield, tactic, relation, total };
+}
+
+/** Combat points of the best usable combat artifact among a character's effects (rulebook: one weapon in use). */
+export function bestCombatArtifact(effects: readonly Effect[]): number {
+  let best = 0;
+  for (const e of effects) if (e.type === 'combatBonus' && e.amount > best) best = e.amount;
+  return best;
+}
+
+/** Damage left after a shield absorbs points (never below shieldFloorPercent of the original). */
+export function absorb(damage: number, shield: number, rules: RulesConfig): number {
+  return Math.max((damage * rules.combat.shieldFloorPercent) / 100, damage - shield);
+}
+
+/** Constitution added by the fortifications of the army's own nation's PC in its hex (200 per level). */
+export function fortificationConstitution(state: GameState, army: Army, rules: RulesConfig): number {
+  const pc = pcAt(state, army.hex);
+  if (!pc || pc.nationId !== army.nationId) return 0;
+  return Math.max(0, FORTIFICATIONS.indexOf(pc.fortification)) * rules.combat.fortificationConstitutionPerLevel;
+}
+
+/** Defensive value of a PC: (size + fortifications) raised by its loyalty as a percent. */
 export function pcDefenseStrength(pc: PopulationCenter, rules: RulesConfig): number {
   const c = rules.combat;
   const raw = c.pcSizeDefense[pc.size] + c.fortification[pc.fortification];
-  return Math.max(0, raw * (1 + (c.pcLoyaltyFactor * (pc.loyalty - 50)) / 100));
+  return Math.max(0, raw * (1 + (c.pcLoyaltyFactor * pc.loyalty) / 100));
 }
 
 export function randomFactor(rng: Rng, rules: RulesConfig): number {
-  return rng.int(rules.combat.randomMinPercent, rules.combat.randomMaxPercent) / 100;
+  const { randomMinPercent: lo, randomMaxPercent: hi } = rules.combat;
+  return lo === hi ? lo / 100 : rng.int(lo, hi) / 100;
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
-/** Casualty percents for the winning and the losing side. */
-export function casualtyPercents(winnerStrength: number, loserStrength: number, rules: RulesConfig): { winner: number; loser: number; annihilated: boolean; ratio: number } {
-  const c = rules.combat;
-  const ratio = loserStrength > 0 ? winnerStrength / loserStrength : winnerStrength > 0 ? Infinity : 1;
-  const annihilated = ratio >= c.annihilationRatio;
-  const loser = annihilated ? 100 : clamp(c.loserCasualties * ratio, c.minCasualties, c.maxCasualties);
-  const winner = clamp(c.winnerCasualties / ratio, c.minCasualties, c.maxCasualties);
-  return { winner, loser, annihilated, ratio };
+/**
+ * Inflict damage on an army: a pool (fortifications, defensive magic) soaks it first; the rest
+ * takes the same share of every troop type's constitution (rulebook step 4). Returns troops lost.
+ */
+export function applyDamage(army: Army, damage: number, pool: { left: number }, rules: RulesConfig): number {
+  let d = Math.max(0, damage);
+  const soaked = Math.min(pool.left, d);
+  pool.left -= soaked;
+  d -= soaked;
+  const total = armyConstitution(army, rules);
+  if (d <= 0 || total <= 0) return 0;
+  const keep = clamp(1 - d / total, 0, 1);
+  let lost = 0;
+  for (const t of TROOP_TYPES) {
+    const st = army.troops[t];
+    if (!st) continue;
+    const left = Math.floor(st.count * keep + 1e-9);
+    lost += st.count - left;
+    st.count = left;
+    if (st.count <= 0) delete army.troops[t];
+  }
+  return lost;
 }
 
-/** Remove `pct` percent of every stack (rounded). Returns troops lost. */
+/** Remove every troop of an army (disbanding). Returns troops lost. */
 export function applyCasualties(army: Army, pct: number): number {
   let lost = 0;
   for (const t of TROOP_TYPES) {
@@ -252,10 +390,30 @@ export function killCharacter(state: GameState, c: Character, rules: RulesConfig
   detachCharacter(state, c, rules);
 }
 
-export function captureCharacter(state: GameState, c: Character, captor: NationId, rules: RulesConfig): void {
+export function captureCharacter(state: GameState, c: Character, captor: NationId, rules: RulesConfig, taker?: Character): string[] {
   c.status = 'captive';
   c.captorNationId = captor;
   detachCharacter(state, c, rules);
+  return taker ? seizeArtifacts(state, c, taker, rules) : [];
+}
+
+/**
+ * Rulebook (Artifacts): artifacts are gained when a character captures one who holds them.
+ * The taker carries up to the limit; the rest are left in the hex. Returns the names seized.
+ */
+export function seizeArtifacts(state: GameState, from: Character, taker: Character, rules: RulesConfig): string[] {
+  const got: string[] = [];
+  for (const id of [...from.artifacts]) {
+    const a = state.artifacts[id];
+    if (!a) continue;
+    from.artifacts = from.artifacts.filter((x) => x !== id);
+    if (taker.artifacts.length < rules.magic.maxArtifactsPerCharacter) {
+      taker.artifacts.push(id);
+      a.location = { kind: 'character', characterId: taker.id };
+      got.push(a.name);
+    } else a.location = { kind: 'hex', hex: from.hex };
+  }
+  return got;
 }
 
 /** Apply damage; returns true if the character died. */
@@ -276,30 +434,43 @@ export interface CharacterFate {
   captor?: NationId;
 }
 
-/** Roll the fate of one character who took part in a battle. */
+/** Wound a character by woundMin..woundMax (or `damage`); returns the fate. */
+function wound(state: GameState, c: Character, rng: Rng, rules: RulesConfig, damage = rng.int(rules.combat.woundMin, rules.combat.woundMax)): CharacterFate {
+  const died = woundCharacter(state, c, damage, rules);
+  return { characterId: c.id, nationId: c.nationId, kind: died ? 'killed' : 'wounded', damage };
+}
+
+/**
+ * Rulebook G-2: characters on the losing side may escape unscathed, be captured, wounded or killed;
+ * characters with the winning army may be wounded or killed, but the victorious army commander always survives.
+ * A capture needs a free captor on the winning side who can still hold a hostage; otherwise the character escapes.
+ */
 export function rollCharacterFate(
-  state: GameState,
-  c: Character,
-  risk: number,
-  canCapture: boolean,
-  captor: NationId | undefined,
-  rng: Rng,
-  rules: RulesConfig,
+  state: GameState, c: Character, won: boolean, rng: Rng, rules: RulesConfig,
+  opts: { commander?: boolean; captor?: Character } = {},
 ): CharacterFate | null {
   const cb = rules.combat;
-  if (!rng.chance(risk)) return null;
-  const roll = rng.d100();
-  if (roll <= cb.characterKillPercent) {
+  if (won) {
+    if (opts.commander || !rng.chance(cb.winnerCharacterRisk)) return null;
+    return wound(state, c, rng, rules);
+  }
+  const f = cb.loserFate;
+  const roll = rng.int(1, 100);
+  if (roll <= f.capturePercent) {
+    const captor = opts.captor;
+    if (captor && isCharacterFree(captor) && canHoldHostage(state, captor, rules) && hostageCount(state) < rules.hostages.maxTotal) {
+      captureCharacter(state, c, captor.nationId, rules, captor);
+      holdBy(c, captor);
+      return { characterId: c.id, nationId: c.nationId, kind: 'captured', captor: captor.nationId };
+    }
+    return null;
+  }
+  if (roll <= f.capturePercent + f.killPercent) {
     killCharacter(state, c, rules);
     return { characterId: c.id, nationId: c.nationId, kind: 'killed' };
   }
-  if (canCapture && captor && roll <= cb.characterKillPercent + cb.characterCapturePercent) {
-    captureCharacter(state, c, captor, rules);
-    return { characterId: c.id, nationId: c.nationId, kind: 'captured', captor };
-  }
-  const damage = rng.int(cb.woundMin, cb.woundMax);
-  const died = woundCharacter(state, c, damage, rules);
-  return { characterId: c.id, nationId: c.nationId, kind: died ? 'killed' : 'wounded', damage };
+  if (roll <= f.capturePercent + f.killPercent + f.woundPercent) return wound(state, c, rng, rules);
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -379,126 +550,190 @@ export function formBattles(state: GameState, hex: HexId, intents: Record<ArmyId
 }
 
 // ---------------------------------------------------------------------------
-// engagement settlement (shared by battles and PC assaults)
+// engagement: rounds of damage until one side is gone (shared by battles and PC assaults)
 // ---------------------------------------------------------------------------
 
 interface Fighter {
   army: Army;
   side: 0 | 1;
   role: Role;
-  tactic: Tactic;
-  breakdown: StrengthBreakdown;
-  strength: number;
+  /** null for PC combat. */
+  tactic: Tactic | null;
+  rand: number;
+  /** Fortification constitution and defensive magic, soaked before troops. */
+  pool: { left: number };
+  moraleBonus: number;
+  before: Partial<Record<TroopType, number>>;
   troopsBefore: number;
-  lossPct: number;
+  /** First-round strength dealt and constitution held. */
+  strength: number;
+  constitution: number;
   lost: number;
-  outcome: 'held' | 'routed' | 'destroyed';
-  retreatTo?: HexId;
+  lossPct: number;
+  outcome: 'held' | 'destroyed' | 'disbanded';
+  /** Characters with the army when the fight began (fates are rolled for them). */
+  characters: Character[];
+  battleSpells: Map<string, string[]>;
+  commanderId: string;
 }
 
-/** Best adjacent hex for a routed army, or null if it has nowhere to go. */
-export function retreatHex(state: GameState, army: Army, rng: Rng, rules: RulesConfig): HexId | null {
-  let best: HexId[] = [];
-  let bestScore = -1;
-  for (const to of neighborIds(army.hex).filter((h) => h in state.hexes).sort()) {
-    if (armyStepCost(state, army, army.hex, to, rules) === null) continue;
-    const there = Object.values(state.armies).filter((a) => a.hex === to && a.id !== army.id);
-    if (there.some((a) => areHostile(state, army.nationId, a.nationId, rules))) continue;
-    if (fortificationStops(state, to, army.nationId, rules)) continue;
-    let score = 1;
-    if (there.some((a) => mutualAllies(state, army.nationId, a.nationId, rules))) score = 2;
-    if (pcAt(state, to)?.nationId === army.nationId) score = 3;
-    if (score > bestScore) {
-      bestScore = score;
-      best = [to];
-    } else if (score === bestScore) best.push(to);
+const troopCounts = (army: Army): Partial<Record<TroopType, number>> => {
+  const out: Partial<Record<TroopType, number>> = {};
+  for (const t of TROOP_TYPES) if (army.troops[t]?.count) out[t] = army.troops[t]!.count;
+  return out;
+};
+
+function makeFighter(state: GameState, army: Army, side: 0 | 1, role: Role, tactic: Tactic | null, moraleBonus: number, rng: Rng, rules: RulesConfig): Fighter {
+  let shield = 0;
+  const characters = armyCharacters(state, army.id).filter(isCharacterFree);
+  const battleSpells = new Map<string, string[]>();
+  for (const ch of characters) {
+    shield += sumEffect(characterEffects(state, ch), 'defenseBonus');
+    const casts = (ch.buffs ?? []).filter(b => b.untilTurn >= state.turn && b.effects.some(e => COMBAT_SPELL_TYPES.has(e.type)));
+    if (casts.length) battleSpells.set(ch.id, [...new Set(casts.map(b => (b.spellId && state.spells[b.spellId]?.name) || 'Combat magic'))]);
   }
-  return best.length > 0 ? rng.pick(best) : null;
+  for (const e of armySpellEffects(state, army)) if (e.type === 'combatPoints' && e.side !== 'offense') shield += e.min;
+  return {
+    army, side, role, tactic, rand: randomFactor(rng, rules), moraleBonus,
+    pool: { left: fortificationConstitution(state, army, rules) + shield },
+    before: troopCounts(army), troopsBefore: armyTroopCount(army),
+    strength: 0, constitution: armyConstitution(army, rules) + fortificationConstitution(state, army, rules) + shield,
+    lost: 0, lossPct: 0, outcome: 'held',
+    characters, battleSpells,
+    commanderId: army.commanderId,
+  };
 }
 
-/** Characters whose fate was decided this engagement, with readable text. */
-interface FateLine extends CharacterFate {
-  text: string;
-}
+type Round = { strength: [number, number]; constitution: [number, number] };
 
 /**
- * Casualties, morale, rout/destruction and character risk for both sides. `winner` is
- * the winning side; `captor` gets captured characters of the losing side.
+ * Rulebook G-2 steps 1-4, repeated: each army's strength (computed separately against each
+ * opposing army for tactics and relations) is dealt as damage, divided between the opposing
+ * armies in proportion to their constitution, until one side has no troops left.
  */
-function settle(ctx: TurnContext, fighters: Fighter[], winner: 0 | 1, cas: ReturnType<typeof casualtyPercents>, captor: NationId | undefined): FateLine[] {
+function fightRounds(state: GameState, fighters: Fighter[], terrain: Terrain, rules: RulesConfig): Round[] {
+  const rounds: Round[] = [];
+  const alive = (side: 0 | 1) => fighters.filter((f) => f.side === side && armyTroopCount(f.army) > 0);
+  const con = (f: Fighter) => armyConstitution(f.army, rules) + f.pool.left;
+  for (let r = 0; r < rules.combat.maxRounds; r++) {
+    const sides = [alive(0), alive(1)] as const;
+    if (!sides[0].length || !sides[1].length) break;
+    const round: Round = { strength: [0, 0], constitution: [sides[0].reduce((s, f) => s + con(f), 0), sides[1].reduce((s, f) => s + con(f), 0)] };
+    const damage = new Map<Fighter, number>();
+    for (const side of [0, 1] as const) {
+      const enemies = sides[side === 0 ? 1 : 0];
+      const enemyCon = enemies.reduce((s, e) => s + con(e), 0);
+      for (const f of sides[side]) {
+        let dealt = 0;
+        for (const e of enemies) {
+          const share = enemyCon > 0 ? con(e) / enemyCon : 1 / enemies.length;
+          const s = armyStrength(state, f.army, { terrain, tactic: f.tactic, enemyTactic: e.tactic, enemyNation: e.army.nationId, moraleBonus: f.moraleBonus }, rules).total * f.rand * share;
+          damage.set(e, (damage.get(e) ?? 0) + s);
+          dealt += s;
+        }
+        if (r === 0) f.strength = dealt;
+        round.strength[side] += dealt;
+      }
+    }
+    for (const [f, d] of damage) f.lost += applyDamage(f.army, d, f.pool, rules);
+    rounds.push(round);
+  }
+  return rounds;
+}
+
+/** The side that still has troops; if both or neither do, the one with more constitution left (ties: defenders). */
+function winnerOf(fighters: Fighter[], rules: RulesConfig): 0 | 1 {
+  const left = [0, 1].map((s) => fighters.filter((f) => f.side === s).reduce((n, f) => n + armyConstitution(f.army, rules), 0));
+  return left[0]! > left[1]! ? 0 : 1;
+}
+
+/** Morale, disbanding (< minArmyTroops), destroyed armies and character fates after an engagement. */
+function settle(ctx: TurnContext, fighters: Fighter[], winner: 0 | 1, opts: { failedAssault?: boolean } = {}): CombatViewFate[] {
   const { state, rules, rng } = ctx;
   const cb = rules.combat;
   for (const f of fighters) {
     const won = f.side === winner;
-    const basePct = won ? cas.winner : cas.loser;
-    f.lossPct = !won && cas.annihilated ? 100 : clamp(basePct * (1 + cb.tactics.casualtyModifier[f.tactic] / 100), 0, 100);
-    f.lost = applyCasualties(f.army, f.lossPct);
-    f.army.morale = won ? Math.min(100, f.army.morale + cb.moraleGainWinner) : Math.max(0, f.army.morale - cb.moraleLossLoser);
-    if (armyTroopCount(f.army) <= 0) f.outcome = 'destroyed';
-    else if (!won && f.army.morale < cb.routMorale) {
-      const to = retreatHex(state, f.army, rng, rules);
-      if (to) {
-        f.outcome = 'routed';
-        f.retreatTo = to;
-      } else {
-        f.outcome = 'destroyed';
-        f.lost += applyCasualties(f.army, 100);
-      }
-    } else f.outcome = 'held';
+    if (won) f.army.morale = Math.min(100, f.army.morale + cb.moraleGainWinner);
+    const left = armyTroopCount(f.army);
+    if (left > 0 && left < cb.minArmyTroops) {
+      f.lost += applyCasualties(f.army, 100);
+      f.outcome = 'disbanded';
+    } else if (left <= 0) f.outcome = 'destroyed';
+    f.lossPct = f.troopsBefore > 0 ? Math.round((100 * f.lost) / f.troopsBefore) : 0;
   }
-  const fates: FateLine[] = [];
+  // Captors: the commanders of the winning side's surviving armies, strongest first.
+  const captors = fighters
+    .filter((f) => f.side === winner && f.outcome === 'held')
+    .sort((a, b) => armyTroopCount(b.army) - armyTroopCount(a.army) || (a.army.id < b.army.id ? -1 : 1))
+    .map((f) => state.characters[f.army.commanderId])
+    .filter((c): c is Character => !!c && isCharacterFree(c));
+  const fates: CombatViewFate[] = [];
   for (const f of fighters) {
     const won = f.side === winner;
-    const risk = f.outcome === 'destroyed' ? cb.destroyedCharacterRisk : won ? cb.winnerCharacterRisk : cb.commanderRisk;
-    for (const c of armyCharacters(state, f.army.id)) {
+    for (const c of f.characters) {
       if (!isCharacterFree(c)) continue;
-      const fate = rollCharacterFate(state, c, risk, !won, captor, rng, rules);
-      if (!fate) continue;
-      const who = `${c.name} (${nationName(state, c.nationId)})`;
-      const text =
-        fate.kind === 'killed' ? `${who} was killed` : fate.kind === 'captured' ? `${who} was captured by ${nationName(state, fate.captor ?? null)}` : `${who} was wounded (-${fate.damage} health)`;
-      fates.push({ ...fate, text });
+      const artifacts = c.artifacts.map((a) => state.artifacts[a]?.name ?? a);
+      let fate: CharacterFate | null;
+      if (opts.failedAssault && f.side === 0) {
+        // Rulebook: if an assault fails, the leader and characters with the army may be killed.
+        fate = rng.chance(cb.assaultFailKillPercent)
+          ? (killCharacter(state, c, rules), { characterId: c.id, nationId: c.nationId, kind: 'killed' as const })
+          : f.lossPct > 0 ? wound(state, c, rng, rules, Math.max(cb.woundMin, Math.round(f.lossPct / 3))) : null;
+      } else if (won && f.outcome === 'held') {
+        fate = rollCharacterFate(state, c, true, rng, rules, { commander: c.id === f.commanderId });
+      } else if (won) {
+        fate = null; // a winning army that disbands leaves its characters standing in the hex
+      } else {
+        const captor = captors.find((k) => canHoldHostage(state, k, rules));
+        fate = rollCharacterFate(state, c, false, rng, rules, captor ? { captor } : {});
+      }
+      const kind: CombatViewFate['kind'] = fate ? fate.kind : won ? 'unhurt' : 'escaped';
+      const v: CombatViewFate = { characterId: c.id, name: c.name, nationId: c.nationId, side: f.side, kind, health: c.health };
+      v.armyId = f.army.id;
+      const casts = f.battleSpells.get(c.id);
+      if (casts) v.battleSpells = casts;
+      if (fate?.damage !== undefined) v.damage = fate.damage;
+      if (kind === 'captured') {
+        const by = c.heldById ? state.characters[c.heldById] : undefined;
+        if (by) v.captorName = by.name;
+        if (artifacts.length) { v.artifacts = artifacts; v.artifactsTo = 'captor'; }
+      } else if (kind === 'killed' && artifacts.length) {
+        v.artifacts = artifacts;
+        v.artifactsTo = 'hex';
+      }
+      fates.push(v);
     }
   }
   for (const f of fighters) {
-    if (f.outcome === 'routed' && f.retreatTo) {
-      f.army.hex = f.retreatTo;
-      for (const c of armyCharacters(state, f.army.id)) c.hex = f.retreatTo;
-    } else if (f.outcome === 'destroyed') {
-      for (const c of armyCharacters(state, f.army.id)) delete c.armyId;
-      for (const c of Object.values(state.characters)) if (c.armyId === f.army.id) delete c.armyId;
-      delete state.armies[f.army.id];
-    }
+    if (f.outcome === 'held') continue;
+    for (const c of Object.values(state.characters)) if (c.armyId === f.army.id) delete c.armyId;
+    delete state.armies[f.army.id];
   }
   return fates;
 }
 
-function makeFighter(army: Army, side: 0 | 1, role: Role, tactic: Tactic, breakdown: StrengthBreakdown, rng: Rng, rules: RulesConfig): Fighter {
-  return { army, side, role, tactic, breakdown, strength: breakdown.total * randomFactor(rng, rules), troopsBefore: armyTroopCount(army), lossPct: 0, lost: 0, outcome: 'held' };
+function fateText(state: GameState, v: CombatViewFate): string | null {
+  const who = `${v.name} (${nationName(state, v.nationId)})`;
+  switch (v.kind) {
+    case 'killed': return `${who} was killed${v.artifacts?.length ? `; ${v.artifacts.join(', ')} fell to the ground` : ''}`;
+    case 'wounded': return `${who} was wounded (-${v.damage} health, ${v.health} left)`;
+    case 'captured': return `${who} was taken hostage${v.captorName ? ` by ${v.captorName}` : ''}${v.artifacts?.length ? `, who took ${v.artifacts.join(', ')}` : ''}`;
+    default: return null;
+  }
 }
 
-/** Tactic of the side's strongest army (by base strength), or the default. */
-function mainTactic(fs: { tactic: Tactic; base: number; id: string }[], rules: RulesConfig): Tactic {
-  const best = [...fs].sort((a, b) => b.base - a.base || (a.id < b.id ? -1 : 1))[0];
-  return best?.tactic ?? rules.combat.tactics.default;
+function viewArmy(state: GameState, f: Fighter): CombatViewArmy {
+  const cmd = state.characters[f.commanderId];
+  return {
+    armyId: f.army.id, nationId: f.army.nationId, name: f.army.name,
+    ...(cmd ? { commanderId: cmd.id, commanderName: cmd.name } : {}),
+    tactic: f.tactic, before: f.before, after: troopCounts(f.army),
+    strength: Math.round(f.strength), constitution: Math.round(f.constitution), outcome: f.outcome,
+  };
 }
 
 function intendedTactic(army: Army, intent: CombatIntent | undefined, terrain: Terrain, rules: RulesConfig): Tactic {
   return effectiveTactic(intent?.tactic ?? army.tactic ?? rules.combat.tactics.default, terrain, rules);
-}
-
-/** Fortification an army defends behind: the hex PC if owned by its nation or a mutual ally. */
-function friendlyFort(state: GameState, army: Army, rules: RulesConfig): Fortification | null {
-  const pc = pcAt(state, army.hex);
-  if (!pc || pc.fortification === 'none' || !pc.nationId) return null;
-  return mutualAllies(state, pc.nationId, army.nationId, rules) ? pc.fortification : null;
-}
-
-/** Nation contributing most strength among fighters of a side. */
-function leadNation(fighters: Fighter[], side: 0 | 1): NationId | undefined {
-  const sum: Record<string, number> = {};
-  for (const f of fighters) if (f.side === side) sum[f.army.nationId] = (sum[f.army.nationId] ?? 0) + f.strength;
-  return Object.keys(sum).sort((a, b) => sum[b]! - sum[a]! || (a < b ? -1 : 1))[0];
 }
 
 // ---------------------------------------------------------------------------
@@ -537,14 +772,14 @@ function fighterLine(state: GameState, f: Fighter, viewer: NationId, rules: Rule
   const troops = own ? `${f.troopsBefore} troops` : `~${roughly(f.troopsBefore, rules) || rules.visibility.armyEstimateRounding} troops`;
   const who = own ? f.army.name : `an army of ${nationName(state, f.army.nationId)}`;
   const str = own ? `, strength ${Math.round(f.strength)}` : '';
-  return `${who} (${troops}, ${f.role}s, tactic ${f.tactic}${str})`;
+  return `${who} (${troops}${f.tactic ? `, tactic ${f.tactic.replace(/_/g, ' ')}` : ''}${str})`;
 }
 
 function fighterResult(state: GameState, f: Fighter, viewer: NationId, rules: RulesConfig): string {
   const own = f.army.nationId === viewer;
   const who = own ? f.army.name : `the army of ${nationName(state, f.army.nationId)}`;
   const lost = own ? `lost ${f.lost} troops (${Math.round(f.lossPct)}%)` : `lost ~${roughly(f.lost, rules)} troops`;
-  const tail = f.outcome === 'routed' ? `, routed to ${hexLabel(f.retreatTo!)}` : f.outcome === 'destroyed' ? ', was destroyed' : '';
+  const tail = f.outcome === 'destroyed' ? ', was destroyed' : f.outcome === 'disbanded' ? `, disbanded (under ${rules.combat.minArmyTroops} troops)` : '';
   return `${who} ${lost}${tail}`;
 }
 
@@ -558,8 +793,9 @@ export interface BattleResult {
   winner: 0 | 1;
   strength: [number, number];
   ratio: number;
-  armies: { armyId: ArmyId; nationId: NationId; side: 0 | 1; lost: number; lossPct: number; outcome: Fighter['outcome']; retreatTo?: HexId }[];
-  fates: CharacterFate[];
+  armies: { armyId: ArmyId; nationId: NationId; side: 0 | 1; lost: number; lossPct: number; outcome: Fighter['outcome'] }[];
+  fates: CombatViewFate[];
+  view: CombatView;
 }
 
 export function fightBattle(ctx: TurnContext, plan: BattlePlan, intents: Record<ArmyId, CombatIntent>, cache: VisibilityCache): BattleResult | null {
@@ -572,31 +808,41 @@ export function fightBattle(ctx: TurnContext, plan: BattlePlan, intents: Record<
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   if (!armies.some((a) => sideOf(a.nationId) === 0) || !armies.some((a) => sideOf(a.nationId) === 1)) return null;
 
-  const pre = armies.map((a) => {
+  // combat spells cast this turn (best casting per side; morale loss is lasting, morale gain only for this combat)
+  const bySide = [armies.filter((a) => sideOf(a.nationId) === 0), armies.filter((a) => sideOf(a.nationId) === 1)] as const;
+  const fear = [bestBattleMorale(state, bySide[0], 'enemy'), bestBattleMorale(state, bySide[1], 'enemy')];
+  const zeal = [bestBattleMorale(state, bySide[0], 'own'), bestBattleMorale(state, bySide[1], 'own')];
+  const storms = [forcedEnemyTactic(state, bySide[0]), forcedEnemyTactic(state, bySide[1])];
+  for (const a of armies) {
+    const hit = fear[sideOf(a.nationId) === 0 ? 1 : 0]!;
+    if (hit > 0) a.morale = Math.max(0, a.morale - hit);
+  }
+  const fighters = armies.map((a) => {
     const role: Role = hasAttack(intents[a.id]) ? 'attack' : 'defend';
-    return { a, side: sideOf(a.nationId)!, role, tactic: intendedTactic(a, intents[a.id], terrain, rules), base: armyBaseStrength(a, role, terrain, rules), id: a.id };
+    const side = sideOf(a.nationId)!;
+    const tactic = storms[side === 0 ? 1 : 0] ?? intendedTactic(a, intents[a.id], terrain, rules);
+    return makeFighter(state, a, side, role, tactic, zeal[side]!, rng, rules);
   });
-  const main: [Tactic, Tactic] = [mainTactic(pre.filter((p) => p.side === 0), rules), mainTactic(pre.filter((p) => p.side === 1), rules)];
-  const fighters = pre.map((p) => {
-    const b = armyStrength(
-      state,
-      p.a,
-      { role: p.role, terrain, tactic: p.tactic, enemyTactic: main[p.side === 0 ? 1 : 0], defendStance: intents[p.a.id]?.defend === true, fortification: p.role === 'defend' ? friendlyFort(state, p.a, rules) : null },
-      rules,
-    );
-    return makeFighter(p.a, p.side, p.role, p.tactic, b, rng, rules);
-  });
-  const total: [number, number] = [0, 0];
-  for (const f of fighters) total[f.side] += f.strength;
-  const winner: 0 | 1 = total[0] > total[1] ? 0 : 1;
+  const rounds = fightRounds(state, fighters, terrain, rules);
+  const winner = winnerOf(fighters, rules);
   const loser: 0 | 1 = winner === 0 ? 1 : 0;
-  const cas = casualtyPercents(total[winner], total[loser], rules);
-  const captor = leadNation(fighters, winner);
-  const fates = settle(ctx, fighters, winner, cas, captor);
+  const fates = settle(ctx, fighters, winner);
+  const strength: [number, number] = [rounds[0]?.strength[0] ?? 0, rounds[0]?.strength[1] ?? 0];
+  const ratio = strength[loser] > 0 ? strength[winner] / strength[loser] : Infinity;
+  const view: CombatView = {
+    kind: 'battle', hex, terrain,
+    sides: [
+      { nations: plan.sides[0], armies: fighters.filter((f) => f.side === 0).map((f) => viewArmy(state, f)) },
+      { nations: plan.sides[1], armies: fighters.filter((f) => f.side === 1).map((f) => viewArmy(state, f)) },
+    ],
+    rounds: rounds.map((r) => ({ strength: [Math.round(r.strength[0]), Math.round(r.strength[1])], constitution: [Math.round(r.constitution[0]), Math.round(r.constitution[1])] })),
+    winner, fates,
+  };
 
   // reports
   const participants = sortedIds(fighters.map((f) => f.army.nationId));
-  const ratioText = Number.isFinite(cas.ratio) ? cas.ratio.toFixed(2) : 'overwhelming';
+  for (const viewer of participants) for (const f of fighters) noteArmySize(state, viewer, f.army, rules);
+  const fateLines = fates.map((v) => fateText(state, v)).filter((x): x is string => !!x);
   for (const viewer of participants) {
     const mySide = sideOf(viewer)!;
     const won = mySide === winner;
@@ -606,16 +852,16 @@ export function fightBattle(ctx: TurnContext, plan: BattlePlan, intents: Record<
       `Battle at ${hexLabel(hex)} (${terrain}): ${listNations(state, plan.sides[mySide])} against ${listNations(state, plan.sides[mySide === 0 ? 1 : 0])}. ` +
       `Our side: ${mine.map((f) => fighterLine(state, f, viewer, rules)).join('; ')}. ` +
       `Enemy: ${theirs.map((f) => fighterLine(state, f, viewer, rules)).join('; ')}. ` +
-      `${won ? 'VICTORY' : 'DEFEAT'} (strength ratio ${ratioText}${cas.annihilated ? ', the losers were annihilated' : ''}). ` +
+      `${won ? 'VICTORY' : 'DEFEAT'} after ${rounds.length} round${rounds.length === 1 ? '' : 's'}. ` +
       `${fighters.map((f) => fighterResult(state, f, viewer, rules)).join('; ')}.` +
-      (fates.length ? ` ${fates.map((x) => x.text).join('; ')}.` : '');
+      (fateLines.length ? ` ${fateLines.join('; ')}.` : '');
     const own = mine.filter((f) => f.army.nationId === viewer);
-    const ownArmy = own[0];
     ctx.report(viewer, {
       category: 'combat',
       text,
-      hexes: [hex, ...sortedIds(fighters.filter((f) => f.retreatTo && f.army.nationId === viewer).map((f) => f.retreatTo!))],
-      ...(ownArmy ? { armyId: ownArmy.army.id } : {}),
+      hexes: [hex],
+      ...(own[0] ? { armyId: own[0].army.id } : {}),
+      combat: view,
       data: {
         battle: true,
         hex,
@@ -624,9 +870,9 @@ export function fightBattle(ctx: TurnContext, plan: BattlePlan, intents: Record<
         ownStrength: Math.round(own.reduce((s, f) => s + f.strength, 0)),
         ownLosses: own.reduce((s, f) => s + f.lost, 0),
         enemyLossesApprox: roughly(theirs.reduce((s, f) => s + f.lost, 0), rules),
-        routed: own.filter((f) => f.outcome === 'routed').map((f) => f.army.id),
-        destroyed: own.filter((f) => f.outcome === 'destroyed').map((f) => f.army.id),
-        tactics: own.map((f) => f.tactic),
+        enemyStrengthApprox: roughly(Math.round(theirs.reduce((s, f) => s + f.strength, 0)), rules),
+        destroyed: own.filter((f) => f.outcome !== 'held').map((f) => f.army.id),
+        tactics: own.map((f) => f.tactic ?? ''),
       },
     });
   }
@@ -639,26 +885,9 @@ export function fightBattle(ctx: TurnContext, plan: BattlePlan, intents: Record<
     });
   }
   return {
-    hex,
-    sides: plan.sides,
-    winner,
-    strength: total,
-    ratio: cas.ratio,
-    armies: fighters.map((f) => ({
-      armyId: f.army.id,
-      nationId: f.army.nationId,
-      side: f.side,
-      lost: f.lost,
-      lossPct: f.lossPct,
-      outcome: f.outcome,
-      ...(f.retreatTo ? { retreatTo: f.retreatTo } : {}),
-    })),
-    fates: fates.map((x) => {
-      const f: CharacterFate = { characterId: x.characterId, nationId: x.nationId, kind: x.kind };
-      if (x.damage !== undefined) f.damage = x.damage;
-      if (x.captor !== undefined) f.captor = x.captor;
-      return f;
-    }),
+    hex, sides: plan.sides, winner, strength, ratio,
+    armies: fighters.map((f) => ({ armyId: f.army.id, nationId: f.army.nationId, side: f.side, lost: f.lost, lossPct: f.lossPct, outcome: f.outcome })),
+    fates, view,
   };
 }
 
@@ -674,8 +903,14 @@ export interface AssaultResult {
   fortBefore: Fortification;
   fortAfter: Fortification;
   falls: PcFall | null;
+  view: CombatView;
 }
 
+/**
+ * Rulebook G-3: the attackers first fight the owner's (and allied) armies in the hex; if any
+ * attacking troops are left, the PC's defensive value is inflicted on them as damage, and the
+ * assault succeeds if they still stand and their strength (before casualties) is at least that value.
+ */
 export function assaultPc(ctx: TurnContext, pc: PopulationCenter, intents: Record<ArmyId, CombatIntent>, cache: VisibilityCache): AssaultResult | null {
   const { state, rules, rng } = ctx;
   const cb = rules.combat;
@@ -697,37 +932,50 @@ export function assaultPc(ctx: TurnContext, pc: PopulationCenter, intents: Recor
         .sort((a, b) => (a.id < b.id ? -1 : 1))
     : [];
 
-  const preA = attackers.map((a) => ({ a, tactic: intendedTactic(a, intents[a.id], terrain, rules), base: armyBaseStrength(a, 'attack', terrain, rules), id: a.id }));
-  const attackersTactic = mainTactic(preA, rules);
-  const fighters: Fighter[] = [];
-  for (const p of preA) {
-    const b = armyStrength(state, p.a, { role: 'attack', terrain, tactic: p.tactic, enemyTactic: cb.pcTactic, defendStance: false, fortification: null }, rules);
-    fighters.push(makeFighter(p.a, 0, 'attack', p.tactic, b, rng, rules));
+  const fearA = bestBattleMorale(state, attackers, 'enemy');
+  const fearG = bestBattleMorale(state, garrison, 'enemy');
+  for (const g of garrison) if (fearA > 0) g.morale = Math.max(0, g.morale - fearA);
+  for (const a of attackers) if (fearG > 0) a.morale = Math.max(0, a.morale - fearG);
+  const stormA = forcedEnemyTactic(state, attackers);
+  const stormG = forcedEnemyTactic(state, garrison);
+  const zealA = bestBattleMorale(state, attackers, 'own');
+  const att = attackers.map((a) => makeFighter(state, a, 0, 'attack', stormG ?? intendedTactic(a, intents[a.id], terrain, rules), zealA, rng, rules));
+  const gar = garrison.map((g) => makeFighter(state, g, 1, 'defend', stormA ?? intendedTactic(g, intents[g.id], terrain, rules), bestBattleMorale(state, garrison, 'own'), rng, rules));
+  const fighters = [...att, ...gar];
+  // 1) the garrison
+  const rounds = gar.length ? fightRounds(state, fighters, terrain, rules) : [];
+  const standing = att.filter((f) => armyTroopCount(f.army) > 0);
+  // 2) the walls: strength before casualties against the defensive value, which is inflicted as damage
+  const mainNation = standing.sort((a, b) => armyTroopCount(b.army) - armyTroopCount(a.army))[0]?.army.nationId ?? attackerNations[0]!;
+  const defense = pcDefenseStrength(pc, rules) * relationMultiplier(state, owner ?? mainNation, owner ? mainNation : null, rules);
+  let attack = 0;
+  if (standing.length) {
+    const strengths = standing.map((f) => armyStrength(state, f.army, { terrain, tactic: null, enemyTactic: null, enemyNation: owner, moraleBonus: f.moraleBonus }, rules).total * f.rand);
+    attack = strengths.reduce((s, x) => s + x, 0);
+    standing.forEach((f, i) => { if (!gar.length) f.strength = strengths[i]!; });
+    const totalCon = standing.reduce((s, f) => s + armyConstitution(f.army, rules) + f.pool.left, 0);
+    rounds.push({ strength: [attack, defense], constitution: [totalCon, defense] });
+    for (const f of standing) {
+      const share = totalCon > 0 ? (armyConstitution(f.army, rules) + f.pool.left) / totalCon : 1 / standing.length;
+      f.lost += applyDamage(f.army, defense * share, f.pool, rules);
+    }
   }
-  for (const g of garrison) {
-    const tactic = intendedTactic(g, intents[g.id], terrain, rules);
-    const b = armyStrength(state, g, { role: 'defend', terrain, tactic, enemyTactic: attackersTactic, defendStance: intents[g.id]?.defend === true, fortification: friendlyFort(state, g, rules) }, rules);
-    fighters.push(makeFighter(g, 1, 'defend', tactic, b, rng, rules));
-  }
-  const pcStrength = pcDefenseStrength(pc, rules) * tacticMultiplier(cb.pcTactic, attackersTactic, rules) * randomFactor(rng, rules);
-  const attack = fighters.filter((f) => f.side === 0).reduce((s, f) => s + f.strength, 0);
-  const defense = pcStrength + fighters.filter((f) => f.side === 1).reduce((s, f) => s + f.strength, 0);
-  const success = attack > defense;
+  const survivors = att.filter((f) => armyTroopCount(f.army) > 0);
+  const success = survivors.length > 0 && attack >= defense * cb.pcCaptureRatio;
   const winner: 0 | 1 = success ? 0 : 1;
-  const cas = success ? casualtyPercents(attack, defense, rules) : casualtyPercents(defense, attack, rules);
-  // The PC itself cannot be "annihilated"; garrison armies can.
-  const captor = success ? leadNation(fighters, 0) : owner ?? undefined;
-  const fates = settle(ctx, fighters, winner, cas, captor);
+  const fates = settle(ctx, fighters, winner, { failedAssault: !success });
 
   const fortBefore = pc.fortification;
-  if (success && pc.fortification !== 'none') {
-    const idx = Math.max(0, FORTIFICATIONS.indexOf(pc.fortification) - cb.pcFortDamage);
-    pc.fortification = FORTIFICATIONS[idx]!;
+  if (success && cb.pcFortDamage > 0 && pc.fortification !== 'none') {
+    pc.fortification = FORTIFICATIONS[Math.max(0, FORTIFICATIONS.indexOf(pc.fortification) - cb.pcFortDamage)]!;
   }
   let falls: PcFall | null = null;
   const garrisonLeft = Object.values(state.armies).some((a) => a.hex === hex && owner !== null && mutualAllies(state, owner, a.nationId, rules) && !attackerNations.includes(a.nationId));
-  if (success && attack >= defense * cb.pcCaptureRatio && !garrisonLeft) {
-    const leader = fighters.filter((f) => f.side === 0 && state.armies[f.army.id]).sort((a, b) => b.strength - a.strength || (a.army.id < b.army.id ? -1 : 1))[0];
+  // The garrison is beaten (or there was none): the PC suffers a siege this turn either way.
+  if (!garrisonLeft && survivors.length > 0) pc.siegedTurn = ctx.turn;
+  if (success && !garrisonLeft) {
+    // Rulebook 255: the PC passes to the nation whose army has the most troops at the end of the assault.
+    const leader = att.filter((f) => state.armies[f.army.id]).sort((a, b) => armyTroopCount(b.army) - armyTroopCount(a.army) || b.strength - a.strength || (a.army.id < b.army.id ? -1 : 1))[0];
     if (leader) falls = { pcId: pc.id, nationId: leader.army.nationId, armyId: leader.army.id, mode: intents[leader.army.id]?.pc?.mode ?? 'capture' };
   }
   if (falls) {
@@ -735,26 +983,41 @@ export function assaultPc(ctx: TurnContext, pc: PopulationCenter, intents: Recor
     list.push(falls);
     ctx.scratch[SCRATCH_PC_FALLS] = list;
   }
+  const mode = falls?.mode ?? intents[attackers[0]!.id]?.pc?.mode ?? 'capture';
+  const view: CombatView = {
+    kind: 'assault', hex, terrain,
+    sides: [
+      { nations: attackerNations, armies: att.map((f) => viewArmy(state, f)) },
+      { nations: owner ? sortedIds([owner, ...gar.map((f) => f.army.nationId)]) : [], armies: gar.map((f) => viewArmy(state, f)) },
+    ],
+    rounds: rounds.map((r) => ({ strength: [Math.round(r.strength[0]), Math.round(r.strength[1])], constitution: [Math.round(r.constitution[0]), Math.round(r.constitution[1])] })),
+    winner, fates,
+    pc: { id: pc.id, name: pc.name, size: pc.size, fortification: fortBefore, loyalty: pc.loyalty, ownerId: owner, defense: Math.round(defense), success, falls: falls !== null, mode },
+  };
 
   const ownerName = nationName(state, owner);
   const participants = sortedIds([...fighters.map((f) => f.army.nationId), ...(owner ? [owner] : [])]);
+  for (const viewer of participants) for (const f of fighters) noteArmySize(state, viewer, f.army, rules);
+  const fateLines = fates.map((v) => fateText(state, v)).filter((x): x is string => !!x);
   for (const viewer of participants) {
     const attacking = attackerNations.includes(viewer);
     const mine = fighters.filter((f) => f.army.nationId === viewer);
     const text =
       `Assault on ${pc.name} (${ownerName}, ${pc.size}, ${fortBefore}) at ${hexLabel(hex)} by ${listNations(state, attackerNations)}. ` +
-      `Attackers: ${fighters.filter((f) => f.side === 0).map((f) => fighterLine(state, f, viewer, rules)).join('; ')}. ` +
-      (garrison.length ? `Garrison: ${fighters.filter((f) => f.side === 1).map((f) => fighterLine(state, f, viewer, rules)).join('; ')}. ` : 'No garrison. ') +
+      `Attackers: ${att.map((f) => fighterLine(state, f, viewer, rules)).join('; ')}. ` +
+      (gar.length ? `Garrison: ${gar.map((f) => fighterLine(state, f, viewer, rules)).join('; ')}. ` : 'No garrison. ') +
+      `Defensive value ${Math.round(defense)} against strength ${Math.round(attack)}. ` +
       `${success ? 'The assault succeeded' : 'The assault was repulsed'}${fortBefore !== pc.fortification ? `; fortifications reduced to ${pc.fortification}` : ''}` +
-      `${falls ? `; ${pc.name} falls to ${nationName(state, falls.nationId)}${falls.mode === 'raze' ? ' (to be razed)' : ''}` : ''}. ` +
+      `${falls ? `; ${pc.name} falls to ${nationName(state, falls.nationId)}${falls.mode === 'raze' ? ' (to be destroyed)' : ''}` : ''}. ` +
       `${fighters.map((f) => fighterResult(state, f, viewer, rules)).join('; ')}.` +
-      (fates.length ? ` ${fates.map((x) => x.text).join('; ')}.` : '');
+      (fateLines.length ? ` ${fateLines.join('; ')}.` : '');
     ctx.report(viewer, {
       category: 'combat',
       text,
       hexes: [hex],
       pcId: pc.id,
       ...(mine[0] ? { armyId: mine[0].army.id } : {}),
+      combat: view,
       data: {
         assault: true,
         hex,
@@ -776,7 +1039,7 @@ export function assaultPc(ctx: TurnContext, pc: PopulationCenter, intents: Recor
       data: { assault: true, observed: true, hex },
     });
   }
-  return { pcId: pc.id, success, attack, defense, fortBefore, fortAfter: pc.fortification, falls };
+  return { pcId: pc.id, success, attack, defense, fortBefore, fortAfter: pc.fortification, falls, view };
 }
 
 // ---------------------------------------------------------------------------
@@ -815,29 +1078,30 @@ export interface PcFallResult {
   capitalLoss: CapitalLoss | null;
 }
 
-/** Apply a PC fall: capture (owner change, loyalty reset) or raze (size -1, camp destroyed). */
+/**
+ * Apply a PC fall. Capture (rulebook 255): the PC drops one size (a camp stays a camp), changes
+ * owner and its loyalty resets. Destroy (250, mode raze): the PC is reduced to ruins.
+ * A fall is void when the PC already belongs to a nation the taker would not attack (an ally
+ * took it first this turn).
+ */
 export function applyPcFall(state: GameState, fall: PcFall, rules: RulesConfig): PcFallResult | null {
   const pc = state.pcs[fall.pcId];
   if (!pc || pc.nationId === fall.nationId) return null;
+  if (pc.nationId !== null && relationToward(state, fall.nationId, pc.nationId) > rules.combat.attackMaxRelation) return null;
   const prev = pc.nationId;
   const wasCapital = pc.capital;
   let destroyed = false;
   if (fall.mode === 'capture') {
-    pc.nationId = fall.nationId;
+    changePcOwner(state, pc, fall.nationId);
+    pc.size = PC_SIZES[Math.max(0, PC_SIZES.indexOf(pc.size) - 1)]!;
     pc.loyalty = rules.combat.capturedLoyalty;
     pc.capital = false;
     pc.hidden = false;
   } else {
-    const idx = PC_SIZES.indexOf(pc.size);
-    if (idx <= 0) {
-      destroyed = true;
-      delete state.pcs[pc.id];
-      const hex = state.hexes[pc.hex];
-      if (hex) delete hex.pcId;
-    } else {
-      pc.size = PC_SIZES[idx - 1]!;
-      pc.loyalty = Math.max(0, pc.loyalty - rules.combat.razeLoyaltyLoss);
-    }
+    destroyed = true;
+    delete state.pcs[pc.id];
+    const hex = state.hexes[pc.hex];
+    if (hex) delete hex.pcId;
   }
   const capitalLost = wasCapital && prev !== null && (fall.mode === 'capture' || destroyed);
   const capitalLoss = capitalLost ? loseCapital(state, prev!, rules) : null;
@@ -853,13 +1117,15 @@ export function resolvePcFalls(ctx: TurnContext): void {
     if (!pc) continue;
     const name = pc.name;
     const hex = pc.hex;
-    const size = pc.size;
+    const {size, fortification} = pc;
     const res = applyPcFall(state, fall, rules);
     if (!res) continue;
     const taker = nationName(state, fall.nationId);
     const what =
-      res.mode === 'capture' ? `${name} at ${hexLabel(hex)} was captured by ${taker}` : res.destroyed ? `${name} at ${hexLabel(hex)} was razed to the ground by ${taker}` : `${name} at ${hexLabel(hex)} was sacked by ${taker} (${size} -> ${state.pcs[fall.pcId]!.size})`;
-    const base: ReportInput = { category: 'combat', text: '', hexes: [hex], data: { pcFall: true, mode: res.mode, destroyed: res.destroyed } };
+      res.mode === 'capture'
+        ? `${name} at ${hexLabel(hex)} was captured by ${taker}${state.pcs[fall.pcId]!.size !== size ? ` (${size} -> ${state.pcs[fall.pcId]!.size})` : ''}`
+        : `${name} at ${hexLabel(hex)} was destroyed by ${taker}; only ruins remain`;
+    const base: ReportInput = { category: 'combat', text: '', hexes: [hex], data: { pcFall: true, size, fortification, mode: res.mode, destroyed: res.destroyed, taker: fall.nationId, previousOwner: res.previousOwner } };
     if (!res.destroyed) base.pcId = fall.pcId;
     ctx.report(fall.nationId, { ...base, text: `${what}.` });
     if (res.previousOwner) {
@@ -913,7 +1179,7 @@ export function duelValue(state: GameState, c: Character, rules: RulesConfig): n
   const raw =
     c.challenge +
     sumEffect(fx, 'challengeBonus') +
-    sumEffect(fx, 'combatBonus') * d.combatBonusWeight +
+    bestCombatArtifact(fx) / rules.magic.challengeDivisor +
     effectiveRank(state, c, 'command') * d.commandWeight +
     effectiveRank(state, c, 'agent') * d.agentWeight;
   return Math.max(0, raw * (1 - d.healthWeight + (d.healthWeight * c.health) / 100));
@@ -946,10 +1212,39 @@ export function resolveDuel(state: GameState, a: Character, b: Character, rng: R
   }
   const winnerDamage = rng.int(d.winnerWoundMin, d.winnerWoundMax);
   const winnerKilled = woundCharacter(state, w, winnerDamage, rules);
+  if (loserKilled) creditKill(state, w.nationId, l);
+  if (winnerKilled) creditKill(state, l.nationId, w);
   return { winnerId: w.id, loserId: l.id, values: { [a.id]: va, [b.id]: vb }, loserKilled, loserDamage, winnerDamage, winnerKilled };
 }
 
 /** Deliver a short summary of a duel to nations that can see the hex. */
 export function reportDuelObservers(ctx: TurnContext, hex: HexId, exclude: NationId[], text: string): void {
   for (const viewer of observers(ctx, hex, exclude, {})) ctx.report(viewer, { category: 'combat', text, hexes: [hex], data: { duel: true, observed: true } });
+}
+
+/**
+ * Odds (0-100) that `army` takes the PC in its hex this turn, as its nation sees things: enemy
+ * armies it cannot see are left out (their size is unknown). The assault is replayed on copies
+ * of the state with different dice.
+ */
+export function estimateAssaultChance(state: GameState, army: Army, mode: 'capture' | 'raze', tactic: Tactic | undefined,
+  rules: RulesConfig, knownArmy: (a: Army) => boolean, runs = 24): number | null {
+  const pc = pcAt(state, army.hex);
+  if (!pc || pc.nationId === army.nationId) return null;
+  let wins = 0;
+  for (let i = 0; i < runs; i++) {
+    const copy = structuredClone(state);
+    for (const a of Object.values(copy.armies)) {
+      if (a.hex === army.hex && a.nationId !== army.nationId && !knownArmy(state.armies[a.id]!)) delete copy.armies[a.id];
+    }
+    const rng = createRng(((state.rngState >>> 0) ^ Math.imul(i + 1, 2654435761)) >>> 0);
+    const ctx = { state: copy, rules, rng, turn: copy.turn, phase: 'combat', scratch: {}, report: () => {} } as unknown as TurnContext;
+    const intents: Record<ArmyId, CombatIntent> = {
+      [army.id]: { armyId: army.id, nationId: army.nationId, attackAll: false, attackNations: [], pc: { pcId: pc.id, mode }, defend: false, ...(tactic ? { tactic } : {}) },
+    };
+    try {
+      if (assaultPc(ctx, copy.pcs[pc.id]!, intents, {})?.success) wins++;
+    } catch { /* count as a failed assault */ }
+  }
+  return Math.round((wins / runs) * 100);
 }

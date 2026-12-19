@@ -4,7 +4,7 @@ import type { Camera, Viewport } from './camera';
 import { HEX_SIZE } from './camera';
 import { minimapTransform, viewportRectOnMinimap, worldToMinimap, type MinimapTransform } from './minimapMath';
 import { knownPcAt, type Scene } from './renderer';
-import { COLORS, TERRAIN_COLORS } from './theme';
+import { COLORS, TERRAIN_COLORS, REGION_COLORS, terrainArtFor, terrainStyle } from './theme';
 
 /** Render the static part (terrain, PCs, fog) into an offscreen canvas of w x h CSS px. */
 export function buildMinimapImage(scene: Scene, t: MinimapTransform, w: number, h: number, dpr: number): HTMLCanvasElement {
@@ -26,11 +26,17 @@ export function buildMinimapImage(scene: Scene, t: MinimapTransform, w: number, 
     }
     ctx.closePath();
   };
-  for (const terrain of Object.keys(TERRAIN_COLORS) as (keyof typeof TERRAIN_COLORS)[]) {
-    ctx.fillStyle = TERRAIN_COLORS[terrain];
+  const regions = new Map<string, typeof hexes>();
+  for (const hx of hexes) {
+    const color = REGION_COLORS[terrainStyle(scene.state.scenarioId, hx)] ??
+      TERRAIN_COLORS[terrainArtFor(scene.state.scenarioId, hx)];
+    if (!regions.has(color)) regions.set(color, []);
+    regions.get(color)!.push(hx);
+  }
+  for (const [color, tiles] of regions) {
+    ctx.fillStyle = color;
     ctx.beginPath();
-    for (const hx of hexes) {
-      if (hx.terrain !== terrain) continue;
+    for (const hx of tiles) {
       const p = worldToMinimap(t, hexToPixel(hx, HEX_SIZE));
       poly(p.x, p.y, r);
     }

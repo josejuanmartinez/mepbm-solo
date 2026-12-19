@@ -27,6 +27,7 @@ const CATEGORY_SECTION: Record<ReportCategory, ReportSection> = {
   intel: 'intel',
   event: 'events',
   diplomacy: 'events',
+  rumour: 'intel',
 };
 
 export function sectionOf(entry: ReportEntry): ReportSection {

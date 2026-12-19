@@ -37,6 +37,7 @@ export function loadScenarioBundle(scenarioId: string): ScenarioBundle {
     armies: file('armies'),
     names: file('names'),
   } as ScenarioBundle;
+  if (existsSync(join(dir, 'magic.json'))) bundle.magic = file('magic') as ScenarioBundle['magic'];
   const art = join(dir, 'artifacts.json');
   if (existsSync(art)) bundle.artifacts = readJson(art) as ScenarioBundle['artifacts'];
   return bundle;
