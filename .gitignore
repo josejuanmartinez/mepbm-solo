@@ -4,3 +4,5 @@ dist/
 .DS_Store
 # The rulebook stays local (licensed; never committed)
 rulebook-1-93.pdf
+.deploy/
+.wrangler/

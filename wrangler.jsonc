@@ -1,0 +1,9 @@
+// Deploy: `npm run deploy` builds, stages dist/ under middleearth/ and publishes it as a static-assets
+// Worker routed at agonia.games/middleearth* (the main site, Worker "agonia-site", is untouched).
+{
+  "name": "middleearth",
+  "compatibility_date": "2026-09-07",
+  "assets": { "directory": "./.deploy", "html_handling": "auto-trailing-slash", "not_found_handling": "none" },
+  "routes": [{ "pattern": "agonia.games/middleearth*", "zone_name": "agonia.games" }],
+  "workers_dev": false
+}

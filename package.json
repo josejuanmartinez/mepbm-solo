@@ -15,7 +15,8 @@
     "generate-world": "tsx scripts/generate-world.ts",
     "import-campaigns": "tsx scripts/import-campaigns.ts",
     "import-joverseer": "tsx scripts/import-joverseer.ts",
-    "simulate": "tsx scripts/simulate.ts"
+    "simulate": "tsx scripts/simulate.ts",
+    "deploy": "npm run build && node scripts/stage-deploy.mjs && npx wrangler deploy"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
