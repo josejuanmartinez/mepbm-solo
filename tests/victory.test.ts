@@ -50,6 +50,16 @@ describe('nation elimination', () => {
     expect(r.state.gameOver).toMatchObject({ condition: 'player_eliminated', playerOutcome: 'defeat' });
     expect(r.reports.n01!.entries.some((e) => e.data?.gameOver)).toBe(true);
   });
+
+  it('a bankrupt player loses even when its alliance leads', () => {
+    const s = world();
+    s.nations.n01!.collapsedTurn = s.turn;
+    s.nations.n01!.collapseReason = 'bankrupt';
+    s.nations.n11!.victoryPoints = 0;
+    s.nations.n01!.victoryPoints = 5000;
+    const go = evaluateVictory(s, RULES, s.turn);
+    expect(go).toMatchObject({ condition: 'player_eliminated', playerOutcome: 'defeat' });
+  });
 });
 
 describe('victory points', () => {

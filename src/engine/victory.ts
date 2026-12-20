@@ -373,9 +373,10 @@ export function declareGameOver(state: GameState, partial: Omit<GameOver, 'ranki
   const player = state.playerNationId;
   const pSide = nationSide(state, player);
   let playerOutcome: GameOver['playerOutcome'];
-  if (partial.winner === player) playerOutcome = 'victory';
+  // A fallen nation (eliminated or bankrupt) has lost, whatever its alliance's standing.
+  if (partial.condition === 'player_eliminated' || state.nations[player]?.eliminated || state.nations[player]?.collapsedTurn !== undefined) playerOutcome = 'defeat';
+  else if (partial.winner === player) playerOutcome = 'victory';
   else if (partial.alliance && partial.alliance !== 'draw' && pSide) playerOutcome = partial.alliance === pSide ? 'victory' : 'defeat';
-  else if (partial.condition === 'player_eliminated' || state.nations[player]?.eliminated || state.nations[player]?.collapsedTurn !== undefined) playerOutcome = 'defeat';
   else if (partial.winner !== 'draw' && state.nations[partial.winner]) playerOutcome = 'defeat';
   else playerOutcome = 'draw';
   const go: GameOver = { ...partial, rankings, playerOutcome };

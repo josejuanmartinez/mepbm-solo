@@ -256,7 +256,7 @@ export function validateRules(raw: unknown): RulesConfig {
     table('victory.pcValue', v.pcValue, PC_SIZES);
     nums('victory', v, ['capitalValue']);
     const al = r.allegiance;
-    nums('allegiance', al, ['offerChance', 'minTurns', 'cooldown', 'quietTurns', 'threatRadius', 'extraChance', 'maxExtras']);
+    nums('allegiance', al, ['offerChance', 'minTurns', 'cooldown', 'maxOffersPerTurn', 'quietTurns', 'threatRadius', 'extraChance', 'maxExtras']);
     nums('allegiance.gold', al?.gold, ['minPercent', 'maxPercent', 'reserve', 'min']);
     nums('allegiance.resource', al?.resource, ['minPercent', 'maxPercent', 'min']);
     nums('allegiance.ai', al?.ai, ['base', 'powerWeight', 'costWeight', 'minChance', 'maxChance', 'artifactShare']);

@@ -143,14 +143,16 @@ function pickWeighted<T>(rng: Rng, items: readonly T[], w: (t: T) => number): T 
 }
 
 /** Build demands for a neutral asking `side` (undefined when no PC can be demanded: no offer). */
-export function buildDemands(state: GameState, side: CommittedAlliance, rng: Rng, rules: RulesConfig): OfferDemand[] | undefined {
+export function buildDemands(state: GameState, side: CommittedAlliance, rng: Rng, rules: RulesConfig, avoid: ReadonlySet<string> = new Set()): OfferDemand[] | undefined {
   const al = rules.allegiance;
   const members = sideMembers(state, side);
   const pcs = Object.values(state.pcs)
     .filter((p) => p.nationId && members.includes(p.nationId) && demandablePc(state, p, side, rules))
     .sort((a, b) => a.id.localeCompare(b.id));
   if (!pcs.length) return undefined;
-  const pc = rng.pick(pcs);
+  // Variety: ask for a PC no recent offer asked for, when there is one.
+  const fresh = pcs.filter((p) => !avoid.has(p.id));
+  const pc = rng.pick(fresh.length ? fresh : pcs);
   const out: OfferDemand[] = [{ kind: 'pc', pcId: pc.id, from: pc.nationId! }];
   const extras = rng.shuffle(['gold', 'resource', 'artifact'] as const);
   for (const kind of extras) {
@@ -301,7 +303,14 @@ export function generateOffers(ctx: TurnContext): void {
   const { state, rules } = ctx;
   const al = rules.allegiance;
   if (ctx.turn - state.scenario.startTurn < al.minTurns) return;
-  for (const id of sorted(state)) {
+  // PCs (and extras) asked for by recent offers, so new offers ask for something else.
+  const recent = (state.allegianceOffers ?? []).filter((o) => o.status === 'pending' || ctx.turn - o.turn < al.cooldown);
+  const avoid = new Set<string>(recent.flatMap((o) => o.demands.map((d) => d.kind === 'pc' ? d.pcId : d.kind === 'artifact' ? d.artifactId : '')).filter(Boolean));
+  let made = 0;
+  // Start from a different neutral each turn so the same one is not always first in line.
+  const ids = ctx.rng.shuffle(sorted(state));
+  for (const id of ids) {
+    if (made >= al.maxOffersPerTurn) break;
     const n = state.nations[id]!;
     if (n.alliance !== 'neutral' || n.committedAlliance || n.eliminated || id === state.playerNationId) continue;
     if (n.lastOfferTurn !== undefined && ctx.turn - n.lastOfferTurn < al.cooldown) continue;
@@ -309,9 +318,10 @@ export function generateOffers(ctx: TurnContext): void {
     if (!ctx.rng.chance(al.offerChance)) continue;
     const side = pickWeighted(ctx.rng, SIDES, (s) => (n.commitment?.[s] ?? 0) + 10);
     if (!side) continue;
-    const demands = buildDemands(state, side, ctx.rng, rules);
+    const demands = buildDemands(state, side, ctx.rng, rules, avoid);
     if (!demands) continue;
     const offer = makeOffer(state, id, side, demands, ctx.turn, ctx.turn + 1, ctx.rng, rules);
+    made++;
     tell(ctx, offer, `${n.name} offers to join the ${side === 'free' ? 'Free People' : 'Dark Servants'} in exchange for ${demands.map((d) => demandText(state, d)).join(', ')}. Every giver must approve before next turn ends.`, { offer: true });
   }
 }

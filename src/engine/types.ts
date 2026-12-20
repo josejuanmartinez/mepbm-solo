@@ -1635,6 +1635,8 @@ export interface AllegianceRules {
   /** No offers before startTurn + minTurns; at most one per nation every cooldown turns. */
   minTurns: number;
   cooldown: number;
+  /** At most this many new neutral offers across the whole map in one turn. */
+  maxOffersPerTurn: number;
   /** PC sizes that can be demanded (never capitals); the owner must hold another such PC. */
   pcSizes: PcSize[];
   /** The PC must have seen no hostile army within threatRadius for quietTurns turns. */

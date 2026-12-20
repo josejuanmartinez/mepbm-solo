@@ -3,6 +3,7 @@
     "offerChance": 12,
     "minTurns": 3,
     "cooldown": 6,
+    "maxOffersPerTurn": 1,
     "pcSizes": ["major_town", "city"],
     "quietTurns": 10,
     "threatRadius": 3,
