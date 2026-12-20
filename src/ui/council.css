@@ -175,3 +175,16 @@ body:has(.order-guide:not([hidden])) .voice-bubble { display:none; }
 .dock-levelup strong { display:block; font-size:24px; color:#ffd76a; text-shadow:2px 2px 0 #000; }
 @keyframes dock-stamp { 0% { transform:translateX(-50%) scale(2.2); opacity:0; } 12% { transform:translateX(-50%) scale(.95); opacity:1; }
   18% { transform:translateX(-50%) scale(1); } 80% { opacity:1; } 100% { opacity:0; transform:translateX(-50%) translateY(-12px); } }
+/* Beginning of a game: the Council pulses and a tag points at it until the player uses it. */
+.council-dock.beaconed { animation:dock-beacon 1.3s steps(13) infinite; }
+@keyframes dock-beacon { 50% { box-shadow:0 0 0 4px #ffd76a, 0 0 26px 6px #ffcf55; } }
+.dock-beacon { position:absolute; left:calc(100% + 14px); top:46px; z-index:4; width:190px; padding:8px 10px; pointer-events:none;
+  background:#2a160bf2; border:3px double #ffd76a; color:#ffe7a6; box-shadow:3px 3px 0 #000; animation:dock-tag .9s steps(9) infinite alternate; }
+.dock-beacon::before { content:''; position:absolute; left:-14px; top:14px; border:7px solid transparent; border-right-color:#ffd76a; }
+.dock-beacon strong { display:block; font-size:17px; color:#ffd76a; text-transform:uppercase; letter-spacing:.08em; }
+.dock-beacon span { display:block; font-size:12.5px; line-height:1.3; margin-top:2px; }
+@keyframes dock-tag { to { transform:translateX(-6px); } }
+@media (prefers-reduced-motion: reduce) { .council-dock.beaconed, .dock-beacon { animation:none; } .council-dock.beaconed { box-shadow:0 0 0 4px #ffd76a; } }
+/* The tour has the stage: no "Start here" tag or pulsing Council meanwhile. */
+body:has(.adviser.touring) .dock-beacon { display:none; }
+body:has(.adviser.touring) .council-dock.beaconed { animation:none; }

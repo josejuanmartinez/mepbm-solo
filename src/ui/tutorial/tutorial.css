@@ -34,7 +34,7 @@
 .advice-block .advice-after { margin-top: 4px; font-style: italic; }
 .touring .advice-bubble { width: var(--advice-wide, 400px); max-height: var(--advice-height, 70vh); overflow-y: auto; overflow-x: hidden; }
 .advice-table .key { white-space: nowrap; padding-right: 10px; }
-.adviser.touring { z-index: 30; }
+.adviser.touring { z-index: 40; } /* above the Council popup (34) */
 .advice-table td, .advice-table th { overflow-wrap: anywhere; }
 /* Controls the step's text names: a thinner ring; the one whose pill is hovered glows. */
 .tour-ring-minor { border-width: 2px; border-color: #e8d7a8; animation: none; box-shadow: 0 0 0 1px rgba(0,0,0,.6); }

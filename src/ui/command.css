@@ -243,3 +243,5 @@
 .order-day-line { flex:1; width:4px; min-height:20px; background:linear-gradient(#f4c542,#e57b2c 55%,#5e3a99); border:1px solid #26170c; }
 .order-day:has(.order-forms:empty) .order-day-bar, .order-day:has(.order-forms > .muted) .order-day-bar { display:none; }
 .order-day > .quick-orders { flex:1; min-width:0; }
+.game .orders-panel .quick-orders .quick-order > span { overflow-wrap:normal; word-break:normal; hyphens:none; min-width:0; }
+.game .orders-panel .quick-orders .quick-order { overflow:hidden; }

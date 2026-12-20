@@ -34,6 +34,19 @@ export class CouncilDock {
     this.setCompact(compact);
   }
 
+  /** Beginning of a game: ring the popup and point at it ("Start here") until the player uses it. */
+  beacon(on:boolean){
+    this.root.querySelector('.dock-beacon')?.remove();
+    this.root.classList.toggle('beaconed',on);
+    if(!on)return;
+    if(this.root.classList.contains('compact'))this.setCompact(false);
+    const tag=h('div','dock-beacon',h('strong','','Start here'),h('span','','Your Council suggests what to do each turn.'));
+    tag.setAttribute('role','note');
+    this.root.append(tag);
+    const off=()=>{this.beacon(false);this.root.removeEventListener('pointerdown',off,true);};
+    this.root.addEventListener('pointerdown',off,true);
+  }
+
   /** Where the step-by-step order guide lives. */
   get guideHost(){return this.guide;}
 
@@ -50,6 +63,7 @@ export class CouncilDock {
 
   /** Play the "done" exit on a completed item: it turns green, flashes and folds away. */
   celebrate(item:HTMLElement){
+    this.beacon(false);
     const ghost=item.cloneNode(true) as HTMLElement;
     ghost.querySelectorAll('button').forEach(b=>b.remove());
     ghost.classList.add('done','todo-cleared');
