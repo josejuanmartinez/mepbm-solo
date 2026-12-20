@@ -1,0 +1,177 @@
+.game .topbar .btn.council-open,.active-officer,.turn-digest,.review-cash {
+  background:linear-gradient(115deg,#124b50,#0a242d); color:#ffe2a0;
+  border:1px solid #c09b59; box-shadow:inset 0 0 0 2px #0e2429;
+}
+.active-officer { display:flex; flex:none; gap:12px; align-items:center; padding:6px 12px; border-left:5px solid var(--flag); }
+.active-officer .portrait { width:48px; height:54px; object-fit:cover; }
+.active-officer strong { display:block; font-size:19px; color:#fff1cf; overflow-wrap:anywhere }
+.active-officer small { font-size:11px; letter-spacing:1px; color:#edc477; }
+.turn-digest,.review-cash { margin:10px 0; padding:14px; line-height:1.55 }
+.turn-digest strong { display:block; font-size:20px; margin-bottom:4px }
+.turn-digest p,.council p { font-family:Georgia,serif!important; font-size-adjust:none!important; font-size:16px; line-height:1.42; -webkit-font-smoothing:auto; margin:6px 0 }
+.turn-digest p { color:#fff3dc }
+.review-cash.deficit { background:#712c18 }
+.council { width:min(780px,78vw); padding:10px; }
+.council-tabs,.council-line { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.council-tabs .btn { flex:1; padding:10px }
+.council-tabs .btn[aria-pressed=true] { background:#174047; color:#ffdd97; box-shadow:inset 0 -3px #dca453 }
+.council-body { max-height:56vh; overflow:auto; margin-top:10px; scrollbar-gutter:stable }
+.council-card,.council-line { padding:10px; border-bottom:1px solid #97743c77 }
+.council-card { border-left:4px solid #195257; background:#fff4cf66; margin-bottom:6px }
+.council-line { justify-content:space-between }
+.atlas-mode option { background:#152327; color:#ffe2a0 }
+.game[data-size="90"] { --panel-size:.9 }
+.game[data-size="115"] { --panel-size:1.15 }
+.game :is(.orders-content,.order-editor,.tab-body,.cycle-status,.advice-bubble) { zoom:var(--panel-size,1) }
+.game .btn:focus-visible,.council .btn:focus-visible,.shield-card:focus-visible { outline:3px solid #49dedc; outline-offset:-3px }
+@media(max-height:810px),(max-width:1180px){
+  .active-officer .portrait { width:32px; height:36px }
+  .active-officer { padding:3px 8px; gap:8px }
+  .active-officer strong { font-size:15px }
+  .active-officer small { display:none }
+  .game .topbar .btn { padding-inline:4px }
+}
+@media(max-width:1150px){
+  .game .topbar { overflow-x:auto }
+  .atlas-controls { flex-wrap:wrap; max-width:50% }
+}
+
+.game .orders-content > .panel-heading { display:flex; flex-wrap:wrap; height:auto; gap:4px; padding:5px 8px; }
+.game .orders-content > .panel-heading .autofill { margin-left:auto; }
+.game .orders-content .slot-count { font-size:12px; }
+.game .orders-panel .quick-orders { gap:5px }
+.game .orders-panel .quick-order { min-height:32px; padding:5px }
+.game .orders-panel .quick-order:focus-visible { outline:2px solid #fff4ad }
+.game-tip { max-width:min(360px,90vw); line-height:1.45; overflow-wrap:anywhere; }
+.game .btn,.council .btn { transition:filter .12s }
+.game .btn:hover,.council .btn:hover { filter:brightness(1.13) }
+@media(max-height:810px){
+  .game .orders-panel .quick-orders { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .game .orders-panel .quick-order { font-size:12px; white-space:normal; padding:4px; }
+  .game .orders-panel .quick-order > span { gap:4px; }
+}
+
+.dispatch.priority-result .dispatch-heading { background:linear-gradient(100deg,#6a2c20,#261b19); border-bottom:2px solid #ffc571 }
+.dispatch.priority-result .dispatch-hex { color:#ffdc88 }
+.game .orders-panel .quick-order > span { min-width:0; overflow-wrap:anywhere; white-space:normal; }
+.game[data-size="115"] .orders-panel .quick-orders { grid-template-columns:minmax(0,1fr) }
+.game[data-size="115"] .orders-panel .quick-order { font-size:14px; }
+.game .orders-content > .panel-heading h3 { font-size:14px }
+.game[data-size="115"] .orders-content > .panel-heading h3 { display:none }
+
+/* War council and field orders */
+.game .orders-foot { padding:5px 8px; }
+.roster-strip { margin-bottom:5px; }
+.slot-chips { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; overflow:auto; max-height:102px; margin:4px 0; }
+.slot-chip { display:flex; align-items:center; cursor:pointer; color:#ffe6bc; border:1px solid #664a33; background:#251d19; font-size:12px; padding:4px; overflow-wrap:anywhere; text-align:left; }
+.slot-chip i { flex:none; width:7px; height:7px; margin:0 2px; border:1px solid #cdb687; transform:rotate(45deg); }
+.slot-chip i:first-child { margin-left:auto; }
+.slot-chip .set { background:#86ce99; }
+.slot-chip .bad { background:#ed583c; }
+.slot-chip:hover,.slot-chip[aria-pressed=true] { border-color:#ffce6d; background:#154148; }
+.game .repeat-order { font:22px/1 Georgia,serif!important; font-family:Georgia,serif!important; font-size-adjust:none!important; color:#ccc; padding:1px 5px; background:#3d3c3b; }
+.game .repeat-order[aria-pressed=true] { color:#ffe46e; background:#64411b; border-color:#ffcd50; }
+.repeat-stop { background:#7f2519; color:white; cursor:pointer; border:1px solid #ea8458; padding:5px; }
+.game .orders-content .oe-slot-head:has(.repeat-order) .oe-phase { display:none }
+.game .orders-content .oe-slot-head { gap:3px; }
+@media(max-height:820px) {
+  .slot-chips { max-height:56px; }
+        }
+@media(max-height:670px) { .slot-chips { display:none } }
+
+/* Keep drafts in reach before the optional shortcuts on short screens. */
+@media(max-height:850px) {
+  .game .orders-panel .orders-body { display:flex; flex-direction:column; padding:5px 8px; }
+  .game .orders-panel .orders-body > * { flex:none; }
+  .game .orders-panel .order-forms { order:-1; border-top:0; padding-top:0; }
+  .game .orders-panel .oe-slot.empty { margin-bottom:5px; }
+  .game .orders-panel .quick-order { height:auto; min-height:32px; overflow:visible; }
+  .game .orders-panel .quick-order > span { flex-wrap:wrap; line-height:1.2; }
+  .game .orders-panel .quick-order .px-icon { width:16px; height:16px; }
+}
+.slot-chips { position:relative }
+.game .slot-chip { line-height:1.1 }
+.game .orders-panel .repeat-stop { flex:none }
+
+/* Council guidance stays beside the live editor without blocking map input. */
+.order-guide { position:absolute; z-index:35; right:14px; top:19%; width:min(315px,46%); max-height:72%; overflow:auto; padding:14px; background:linear-gradient(125deg,#183f42,#0c2127); color:#ffefcf; border:3px ridge #e1b466; box-shadow:0 6px 20px #0008; }
+.order-guide strong { color:#ffdb8d; font-size:15px; }
+.order-guide p { font:16px/1.35 Georgia,serif; font-family:Georgia,serif!important; font-size-adjust:none!important; -webkit-font-smoothing:auto; margin:9px 0; }
+.guide-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.guide-dismiss { cursor:pointer; padding:5px; background:none; border:none; color:#ffe3a7; text-decoration:underline; }
+.game .orders-body .oe-slot.guided-slot { outline:3px solid #65f8da; outline-offset:1px; }
+.game .order-menu .guided-choice { background:#134346; color:#fff1c8; border-left:5px solid #ffcf65; }
+.game .order-menu .guided-choice:is(:hover,:focus) { background:#216261; outline:2px solid #ffcd55; outline-offset:-2px; }
+.game.hide-bottom .order-guide,.game:has(.order-menu:popover-open) .order-guide { display:none; }
+
+body:has(.order-guide:not([hidden])) .voice-bubble { display:none; }
+
+/* The Council: a small popup on the map, always there, minimizable. */
+.council-dock {
+  position:absolute; z-index:34; top:54px; left:12px;
+  width:min(320px,42%); max-height:calc(100% - 112px);
+  display:flex; flex-direction:column; pointer-events:auto;
+  color:#fff1cf; background:linear-gradient(125deg,#183f42,#0c2127);
+  border:3px ridge #d4ae69; box-shadow:0 6px 20px #0008;
+}
+.council-dock[hidden],.council-dock.compact .dock-stage { display:none; }
+.council-dock.compact { width:max-content; max-width:80%; }
+.dock-stage { min-height:0; overflow:auto; overscroll-behavior:contain; }
+.dock-head { display:flex; align-items:center; gap:6px; background:#301f16; border-bottom:1px solid #ca9f57; }
+.dock-title { flex:1; padding:7px 9px; color:#ffdd85; font-size:14px; }
+.dock-head button { font-size:12px; cursor:pointer; padding:8px; border:0; background:none; color:#f1dbb4; }
+.dock-head button:hover,.dock-head button:focus-visible { background:#644121; color:white; }
+.dock-scene .story-canvas { display:block; width:100%; max-height:120px; object-fit:cover; object-position:50% 70%; border:0; border-bottom:1px solid #ad8b54; }
+.dock-todo { list-style:none; margin:0; padding:6px; display:grid; gap:5px; }
+.todo-item { display:flex; align-items:center; gap:8px; padding:6px 7px; background:#0c2a2fcc; border:1px solid #6d5632; }
+.todo-item.done { opacity:.6; }
+.todo-item.done strong { text-decoration:line-through; }
+.todo-mark { flex:none; width:16px; color:#ffd46a; text-align:center; }
+.todo-item.done .todo-mark { color:#86ce99; }
+.todo-text { flex:1; min-width:0; }
+.todo-text strong { display:block; font-size:13px; color:#ffe7b0; overflow-wrap:anywhere; }
+.todo-text small { display:block; margin-top:2px; font-size:12px; color:#cfe2dd; line-height:1.3; }
+.todo-item .btn { flex:none; padding:4px 7px; font-size:12px; }
+.council-dock .dock-guide:empty { display:none; }
+.council-dock .order-guide { position:static; width:auto; max-height:none; padding:10px; border:0; border-top:1px solid #ba9653; box-shadow:none; }
+.council-dock .order-guide p { font-size:15px; }
+.council-dock .guide-actions button { padding:5px 7px; font-size:12px; }
+.dock-realm { padding:6px; border-top:1px solid #ba9653; background:#1b1512cc; }
+.dock-realm .roster-strip { margin:0; }
+@media(max-width:1100px){ .council-dock { width:min(300px,52%); top:50px; left:6px; } }
+/* Game menu: actions and every setting */
+.game-menu { display:grid; gap:6px; min-width:min(380px,80vw); }
+.game-menu .menu-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:4px; }
+.game-menu h3 { margin:8px 0 2px; font-size:15px; }
+.menu-line { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:4px 0; border-bottom:1px solid #97743c55; }
+/* A finished to-do item: flashes green with a shine, pops its tick, then folds away. */
+.dock-cleared { margin-bottom:0; }
+.dock-cleared:empty { display:none; }
+.todo-item.todo-cleared { position:relative; overflow:hidden; opacity:1; animation:todo-clear 1.5s steps(24) forwards; }
+.todo-item.todo-cleared strong { text-decoration:none; }
+.todo-item.todo-cleared .todo-mark { color:#fff6c8; animation:todo-tick .45s steps(6) both; }
+.todo-item.todo-cleared::after { content:''; position:absolute; inset:0; background:linear-gradient(100deg,transparent 30%,#fffbe0aa 50%,transparent 70%);
+  transform:translateX(-110%); animation:todo-shine .6s .15s steps(10) forwards; pointer-events:none; }
+@keyframes todo-clear {
+  0% { background:#0c2a2fcc; border-color:#6d5632; max-height:90px; }
+  12% { background:#2f8a4a; border-color:#a6f0b4; box-shadow:0 0 0 2px #1d5a30, 0 0 12px #6fe08a; transform:scale(1.03); }
+  55% { background:#2f8a4a; border-color:#a6f0b4; opacity:1; transform:scale(1); max-height:90px; }
+  80% { opacity:0; transform:translateX(40px); max-height:90px; padding-top:6px; padding-bottom:6px; }
+  100% { opacity:0; transform:translateX(40px); max-height:0; padding-top:0; padding-bottom:0; border-width:0; margin:0; }
+}
+@keyframes todo-tick { 0% { transform:scale(.2); } 60% { transform:scale(1.8); } 100% { transform:scale(1.2); } }
+@keyframes todo-shine { to { transform:translateX(110%); } }
+@media (prefers-reduced-motion: reduce) { .todo-item.todo-cleared, .todo-item.todo-cleared::after, .todo-item.todo-cleared .todo-mark { animation-duration:.01s; } }
+/* Council level: thin bar under the title; a level-up flashes the frame and stamps the new level. */
+.dock-xp { height:4px; background:#2a1a10; border-bottom:1px solid #6d5632; }
+.dock-xp-fill { display:block; height:100%; width:0; background:linear-gradient(90deg,#c88a2c,#ffe08a); transition:width .6s steps(12); }
+.council-dock.compact .dock-xp { display:block; }
+.council-dock.leveled { animation:dock-level 1.2s steps(12) 2; }
+@keyframes dock-level { 50% { box-shadow:0 0 0 3px #ffd76a, 0 0 22px #ffcf55; } }
+.dock-stage { position:relative; }
+.dock-levelup { position:absolute; z-index:3; left:50%; top:46px; transform:translateX(-50%); text-align:center; pointer-events:none;
+  background:#2a160bee; border:3px double #ffd76a; padding:6px 18px; color:#ffe7a6; animation:dock-stamp 2.6s steps(26) forwards; }
+.dock-levelup small { display:block; font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:#d9bd84; }
+.dock-levelup strong { display:block; font-size:24px; color:#ffd76a; text-shadow:2px 2px 0 #000; }
+@keyframes dock-stamp { 0% { transform:translateX(-50%) scale(2.2); opacity:0; } 12% { transform:translateX(-50%) scale(.95); opacity:1; }
+  18% { transform:translateX(-50%) scale(1); } 80% { opacity:1; } 100% { opacity:0; transform:translateX(-50%) translateY(-12px); } }

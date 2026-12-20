@@ -36,7 +36,7 @@ it('switches from a surplus sale to recruitment as the treasury recovers', () =>
   expect(tips()[0]?.order?.code).toBe('market_sell');
   expect(tips().some(t=>t.order?.code==='recruit')).toBe(false);
   s.nations.n01!.gold = 100000;
-  expect(tips()[0]?.body).toContain('Upkeep runs');
+  expect(tips().some(t=>t.glyph==='gold')).toBe(false);
   s.nations.n01!.taxRate = originalTax;
   expect(tips(false)[0]?.order?.code).toBe('recruit');
   const realm = counsel(s,RULES,registry,ordersSummary(s,registry,RULES),army.commanderId,null,true);
@@ -50,13 +50,14 @@ function deficitWorld() {
   const army = addArmy(s,'a','n01','0,0',{heavyInf:stack(100)},{food:10000});
   const pc = addPc(s,army.hex,'n01');
   pc.capital = true;
+  s.nations.n01!.gold=0;
   s.nations.n01!.taxRate = 0;
   const tips = (realm = true, selected: string | null = army.commanderId) =>
     counsel(s,RULES,registry,ordersSummary(s,registry,RULES),selected,null,realm);
   return {s,registry,army,pc,tips};
 }
 
-it('treats a deficit as routine: sell or tax, never cut expenses', () => {
+it('prioritizes available surplus over taxes when reserves run out', () => {
   const {s,tips} = deficitWorld();
   setStock(s,'n01','timber',RULES.ai.resourceKeep+500);
   const realm = tips();
@@ -71,7 +72,7 @@ it('skips a sale that cannot cover the gap', () => {
   const realm = tips();
   expect(realm.some(t => t.order?.code==='market_sell' || t.order?.code==='nation_sell')).toBe(false);
   expect(realm[0]?.glyph).toBe('gold');
-  expect(realm[0]?.body).toMatch(/sell goods or raise taxes|loyalty will fall|loyal enough/i);
+  expect(realm[0]?.body).toMatch(/sell goods or raise taxes|loyalty cost/i);
 });
 
 it('does not repeat a resource that already has a pending sale', () => {
@@ -135,4 +136,13 @@ it('autofill puts the adviser first and recruits only with gold to spare', () =>
   expect(rich.some(o => o.code==='recruit')).toBe(true);
   s.pendingOrders.push(...rich);
   expect(headroom(s,RULES,registry)).toBeGreaterThanOrEqual(0);
+});
+
+it('does not warn about a covered deficit or recommend influence at 60% loyalty',()=>{
+  const {s,pc,tips}=deficitWorld();
+  s.nations.n01!.gold=100000;
+  pc.loyalty=60;
+  for(const mode of [true,false]) {
+    expect(tips(mode).some(t=>t.glyph==='gold'||t.order?.code==='influence_up')).toBe(false);
+  }
 });

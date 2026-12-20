@@ -1,3 +1,4 @@
+import { layoutRect } from './fitScreen';
 import { motion } from './logic/motion';
 import type { Scene } from './logic/replay';
 import type { MapView, MarchMove } from './map/MapView';
@@ -17,7 +18,7 @@ export async function playScenes(map: MapView, host: HTMLElement, scenes: Scene[
   // National decisions and the new season need no public map coordinate: one board at the end.
   const extras = state?.history.at(-1)?.entries.filter(e => !e.hexes?.length && autoStory(e,mode)) ?? [];
   const guard = h('dialog', 'march-guard');
-  guard.style.setProperty('--map-top', host.getBoundingClientRect().top + 'px');
+  guard.style.setProperty('--map-top', layoutRect(host).top + 'px');
   document.body.append(guard);
   guard.showModal();
   let stopped = false;
@@ -139,6 +140,9 @@ async function showResults(map: MapView, guard: HTMLDialogElement, scenes: Scene
     const scene = scenes[i]!;
     prev.disabled = i === 0;
     meter.value = i + 1;
+    const priority = scene.entries?.some(e=>e.combat || e.data?.pcFall) ? 'Battle' :
+      scene.entries?.some(e=>e.success===false) ? 'Setback' : '';
+    panel.classList.toggle('priority-result',!!priority);
     if (scene.flash) {
       // A quick sweep over every encounter hex: no text, no pause.
       const hexes = scene.flash;
@@ -163,7 +167,7 @@ async function showResults(map: MapView, guard: HTMLDialogElement, scenes: Scene
     const place = pc && state?.pcs[pc]?.nationId === state?.playerNationId ? state?.pcs[pc]?.name : undefined;
     const summary = entries.length > 1 ? entries.length + ' results' :
       scene.title === 'Event' ? 'Dispatch' : scene.title;
-    heading.replaceChildren(h('div', '', h('span', 'dispatch-hex', 'HEX ' + hexLabel(target)),
+    heading.replaceChildren(h('div', '', h('span', 'dispatch-hex', (priority ? priority+'  /  ' : '') + 'HEX ' + hexLabel(target)),
       h('h2', '', place && entries.length > 1 ? place + ' / ' + summary : place ?? summary)), h('span', 'dispatch-count', (i + 1) + ' / ' + scenes.length));
     // Each result with a scene plays it in a second column of its own row, all at once.
     rows.replaceChildren(...entries.map(e => renderResult(e, scene.entries ? undefined : scene.title)));

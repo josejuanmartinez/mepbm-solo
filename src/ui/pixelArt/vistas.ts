@@ -1,3 +1,4 @@
+import { waterfront, weathertop } from './coastalSites';
 import { horse } from './horse';
 import { brush, ink, light, gold } from './brush';
 import { landscape } from '../panels/landscape';
@@ -5,6 +6,11 @@ import { characterSprite, drawSprite, shipSprite, pcSprite, pcArchitecture } fro
 import type { PcSize, Fortification } from '../../engine/types';
 
 const landmarks: Record<string, number> = {
+  mithlond: 10,
+  mithlondwest: 10,
+  mithlondeast: 10,
+  havensofumbar: 21,
+  amonsul: 4,
   pelargir: 6,
   dolamroth: 7,
   tharbad: 5,
@@ -40,8 +46,13 @@ const landmarks: Record<string, number> = {
   larachduhnnan: 23,
   orthanc: 24,
   angrenost: 24,
+  isengard: 24,
   sturlurtsakhand: 25,
 };
+export function namedVista(key: string, scenario: string) {
+  return key === 'kasshadoul' && scenario !== '1650' ? undefined : landmarks[key];
+}
+
 export function vista(
   name: string,
   scenario: string,
@@ -49,22 +60,24 @@ export function vista(
   color: string,
   size: PcSize,
   fort: Fortification,
+  buildingsOnly = false,
 ) {
   const key = name
     .normalize('NFD')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
-  const landmark = key === 'kasshadoul' && scenario !== '1650' ? undefined : landmarks[key];
+  const landmark = namedVista(key, scenario);
   const owner = Number(nation?.slice(1));
   const n =
     landmark ??
     ([1, 8, 9, 10, 11, 12, 14, 15, 16, 18, 23, 25].includes(owner) || (owner === 5 && scenario === '2950') ? owner : 0);
-  if (!n || (key === 'angrenost' && scenario !== '2950')) return;
+  if (!n || (!landmark && /^(minastirith|minasanor|osgiliath|minasithil|mtgundabad|gundabad|moria)$/.test(key))) return;
+  const haven = key.startsWith('mithlond') || key === 'havensofumbar';
   const snow = n === 8 || n === 11 || n === 16,
     fire = n === 18 || n === 20,
     dark = n >= 11 && n <= 20,
-    forest = key === 'camethbrin' || (key !== 'tharbad' && [1, 5, 9, 10, 12].includes(n));
-  const harbor = n === 6 || n === 7;
+    forest = key === 'camethbrin' || (!haven && key !== 'tharbad' && [1, 5, 9, 10, 12].includes(n));
+  const harbor = haven || n === 6 || n === 7;
   const lake = harbor || key === 'tharbad' || n === 22 || n === 2 || n === 15 || n === 19;
   const { canvas, ctx, box, oval, line, poly, rnd } = brush(560, 158, key);
   const terrain = forest
@@ -194,7 +207,7 @@ export function vista(
       oval(280, 101, 70, 19, n === 15 ? '#43323d' : '#4c5853');
     }
   }
-  if (n === 1 || n === 10) {
+  if (!haven && (n === 1 || n === 10)) {
     for (let x = 0; x < 560; x++) {
       const y = 125 + Math.round(9 * Math.sin(x * 0.039));
       box(x, y - 3, 1, 44, '#e1c48b');
@@ -253,7 +266,13 @@ export function vista(
     }
     for (let j = 0; j < 5; j++) box(x - 9 - j, y + j * 2, 19 + j * 2, 2, j % 2 ? '#624959' : '#241b2a');
   }
-  if (harbor) {
+  // Preserve the card's random sequence, then isolate the architecture for map hexes.
+  if (buildingsOnly) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (haven) {
+    ctx.drawImage(waterfront(key, buildingsOnly), 156, 0);
+  } else if (key === 'amonsul') {
+    ctx.drawImage(weathertop(), 168, 9);
+  } else if (harbor) {
     const swan = key === 'dolamroth';
     box(0, 77, 560, 12, '#276b82');
     for (let i = 0; i < 105; i++) box(rnd(560), 77 + rnd(11), rnd(13), 1, '#93c4c6');
@@ -336,7 +355,7 @@ export function vista(
       windows.push([179, 82]);
     }
   } else if (key === 'minasmorgul') {
-    box(0, 0, 560, 158, '#09162bc4');
+    if (!buildingsOnly) box(0, 0, 560, 158, '#09162bc4');
     for (const x of [140, 190, 383, 420]) peak(x, 3 + rnd(13), 69, '#506777', '#1a2a3c');
     for (let r = 65; r > 8; r -= 5) oval(280, 70, r, r, '#5bffa914');
     for (let i = 0; i < 3; i++) {
@@ -502,9 +521,12 @@ export function vista(
     for (let j = -2; j <= 2; j++) {
       const x = 280 + j * 33,
         y = 78 + Math.abs(j) * 5;
-      box(x - 15, y - 19, 30, 20, '#ddb682');
-      poly('#ffe1a3', x - 19, y - 18, x, y - 37, x + 19, y - 18);
-      box(x - 15, y - 16, 30, 3, '#9b3024');
+      house(x, y, 15, 20, '#d39432', '#99532b');
+      for (let k = 1; k < 19; k += 4) {
+        box(x - 15, y - k, 30, 2, '#59291b');
+        box(x - 15, y - k, 3, 2, '#eab166');
+      }
+      box(x - 16, y - 19, 32, 2, '#ffcb68');
       box(x - 4, y - 13, 8, 14, ink);
       box(x, y - 48, 1, 14, ink);
       poly('#a63321', x, y - 48, x + 17, y - 45, x, y - 41);
@@ -559,9 +581,40 @@ export function vista(
       for (let i = -3; i <= 3; i++) line(x + 6, 67, x + i * 7, 53 + Math.abs(i) * 7, '#305437', 4);
     }
     gate(280, 104, '#cc733c');
+  } else if (n === 1 && landmark) {
+    const central = key === 'maethelburg';
+    oval(280, 91, 104, 22, '#536338');
+    for (let j = 0; j < 32; j++) box(274 + j, 78+j, 12, 1, '#b7824e');
+    for (let j = -2; j <= 2; j++) {
+      const x = 280 + j * 41, y = 78 + Math.abs(j) * 7;
+      const w = j === 0 ? 27 : 17, h = j === 0 ? 37 : 22;
+      house(x, y, w, h, central ? '#673a23' : '#a5672d', '#a76537');
+      for (let k = 3; k < h; k += 5) {
+        box(x-w-1,y-k,w*2+2,2,'#5d311e');
+        box(x-w-2,y-k,4,3,'#e1a865');
+      }
+      box(x-6,y-17,12,17,ink);
+      for (const d of [-1,1]) box(x+d*12-2,y-16,5,8,gold);
+    }
+    for (let j = -20; j <= 20; j++) {
+      if (Math.abs(j) <= 2) continue;
+      const x = 280 + j * 5, y = 108 - Math.abs(j)*.42;
+      box(x,y-16,5,19,'#532c1d');
+      box(x,y-16,3,18,'#ad6936');
+      poly('#ebbc7b',x,y-16,x+2,y-23,x+5,y-16);
+    }
+    const span = central ? 24 : 74;
+    for (const d of [-1,1]) {
+      const x = 280 + d * span;
+      for (const dx of [-9, 6]) box(x+dx,58,4,46,'#512919');
+      house(x,72,13,16,'#633621','#bd7c3e');
+      line(x-9,77,x+8,99,'#d39652',3);
+      line(x+8,77,x-9,99,'#81502e',3);
+    }
   } else if (!landmark) {
     drawSprite(ctx, pcSprite(size, fort, color, false, 80, pcArchitecture(scenario, nation)), 280, 89, 80);
   } else if (n === 2) {
+    ctx.drawImage(waterfront(key, buildingsOnly), 156, 0);
     for (const y of [84, 105]) {
       for (let x = 208; x < 353; x += 8) box(x, y, 3, 16, '#3a2630');
       box(201, y, 158, 5, '#6c3b28');
@@ -644,34 +697,58 @@ export function vista(
     box(254, 91, 52, 21, ink);
     gate(280, 112, gold);
   } else if (n === 24) {
-    oval(280, 111, 105, 30, '#26352b');
-    oval(280, 108, 97, 26, '#799444');
-    for (let i = -104; i <= 104; i++) {
-      const y = 110 + Math.round(27 * Math.sqrt(1 - (i / 104) ** 2));
-      box(280 + i, y - 7, 1, 11, '#484550');
-      box(280 + i, y - 7, 1, 2, '#aaa09a');
+    // Isengard. The rear arc sits behind Orthanc and the gate faces the viewer.
+    oval(280, 108, 108, 34, ink);
+    oval(280, 103, 107, 31, '#777574');
+    oval(280, 105, 99, 27, '#343743');
+    oval(280, 109, 98, 24, '#758243');
+    for (let j = 0; j < 12; j++) {
+      const a = j * Math.PI / 6;
+      line(280, 108, 280 + Math.cos(a) * 94, 108 + Math.sin(a) * 23, '#b8a678', 2);
     }
     for (const d of [-1, 1]) {
-      poly('#141728', 280 + d * 3, 19, 280 + d * 8, 6, 280 + d * 12, 32, 280 + d * 14, 94, 280 + d * 27, 118, 280, 118);
-      poly('#363446', 280 + d * 14, 98, 280 + d * 19, 113, 280 + d * 22, 19, 280 + d * 13, 36);
-      line(280 + d * 7, 18, 280 + d * 10, 100, '#79738b', 2);
-      for (let j = 0; j < 6; j++) box(280 + 4 * d, 42 + j * 10, 1, 5, gold);
+      for (let j = 0; j < 8; j++) {
+        const x = 280 + d * (36 + rnd(50)), y = 93 + rnd(23);
+        box(x, y, 4, 7, '#322f29');
+        oval(x + 1, y, 5, 6, '#2d4934');
+        oval(x, y - 2, 3, 3, '#567444');
+      }
     }
-    box(274, 29, 12, 83, ink);
-    box(277, 37, 6, 3, light);
-    box(278, 102, 4, 14, gold);
-    for (let j = 0; j < 135; j++) {
-      const a = rnd(628) / 100,
-        r = 0.35 + rnd(58) * 0.01;
-      const x = 280 + Math.cos(a) * r * 98,
-        y = 108 + Math.sin(a) * r * 23;
-      if (Math.abs(x - 280) > 23) box(x, y, 3, 1, j % 2 ? '#537140' : '#adc364');
+    oval(280, 111, 35, 7, '#303338');
+    // Four split pinnacles and sharply lit ribs of black stone.
+    box(264, 31, 33, 80, '#10131d');
+    for (const d of [-1, 1]) {
+      const x = (r: number) => 280 + d * r;
+      poly('#10131d', x(3), 34, x(11), 3, x(14), 30, x(17), 89, x(31), 111, x(4), 111);
+      poly('#454759', x(11), 6, x(10), 30, x(6), 36);
+      poly('#0c101b', x(12), 36, x(24), 13, x(21), 85, x(33), 111, x(13), 111);
+      poly('#373b4d', x(15), 39, x(23), 17, x(18), 83, x(27), 107, x(15), 96);
+      line(x(12), 34, x(14), 96, '#747683', 2);
+      line(x(14), 96, x(23), 110, '#747683', 2);
+      line(x(6), 39, x(7), 99, '#343548', 2);
+      for (let j = 0; j < 4; j++) box(x(10), 49 + j * 12, 1, 4, gold);
+    }
+    box(271, 32, 19, 3, '#656574');
+    for (const x of [275, 279, 283]) box(x, 37, 2, 6, light);
+    poly(gold, 276, 111, 276, 103, 280, 98, 284, 103, 284, 111);
+    for (let j = 0; j < 6; j++) box(275 - j, 111 + j * 2, 11 + 2 * j, 1, '#d4c399');
+    for (let i = -107; i <= 107; i++) {
+      const y = 104 + Math.round(30 * Math.sqrt(1 - (i / 107) ** 2));
+      box(280 + i, y - 5, 1, 13, ink);
+      box(280 + i, y - 4, 1, 10, i % 9 ? '#575865' : '#373845');
+      box(280 + i, y - 5, 1, 3, '#bcb29c');
+      if (i % 7 === 0) box(280 + i, y - 8, 4, 4, '#88847e');
     }
     for (const d of [-1, 1]) {
-      for (let i = 0; i < 5; i++) tree(280 + d * (115 + rnd(52)), 117 + rnd(28), 11 + rnd(9));
-      box(280 + d * 12 - 3, 124, 7, 17, ink);
+      box(275 + d * 13, 118, 11, 24, ink);
+      box(276 + d * 13, 120, 8, 19, '#676572');
+      box(278 + d * 13, 124, 2, 6, gold);
     }
-    box(272, 129, 16, 13, ink);
+    oval(280, 134, 7, 9, ink);
+    box(273, 134, 15, 10, ink);
+    if (!buildingsOnly)
+      for (const d of [-1, 1])
+        for (let i = 0; i < 5; i++) tree(280 + d * (115 + rnd(52)), 117 + rnd(28), 11 + rnd(9));
   } else if (n === 20) {
     for (const d of [-1, 1]) spire(246 + d * 24, 123, 9, 47);
     spire(246, 120, 17, 58);
@@ -718,6 +795,7 @@ export function vista(
   }
   function paint(target: CanvasRenderingContext2D, t: number) {
     target.drawImage(canvas, 0, 0);
+    if (buildingsOnly) return;
     const dot = (x: number, y: number, w: number, h: number, c: string) => {
       target.fillStyle = c;
       target.fillRect(Math.round(x), Math.round(y), w, h);

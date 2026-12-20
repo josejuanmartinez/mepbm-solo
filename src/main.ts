@@ -7,11 +7,13 @@ import { startApp, type AppOptions } from './ui/app';
 import { installTooltips } from './ui/tooltip';
 import { installClickSounds } from './ui/sound';
 import { installRetroTheme } from './ui/theme/textures';
+import { installFitScreen } from './ui/fitScreen';
 
 const root = document.querySelector<HTMLDivElement>('#app');
 if (root) {
   try {
     document.title = gameTitle();
+    installFitScreen();
     installRetroTheme();
     installClickSounds();
     // ?scenario=<id>&nation=<id>&seed=<n> skips the title screen (debugging / screenshots).

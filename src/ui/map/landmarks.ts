@@ -1,3 +1,4 @@
+import { weathertop } from '../pixelArt/coastalSites';
 import { flyingDragon } from '../pixelArt/flyingDragon';
 /**
  * Iconic places of Middle-earth drawn on the map: purely visual, no gameplay effect.
@@ -22,6 +23,8 @@ export interface Landmark { kind: LandmarkKind; name: string }
 interface LandmarkEntry { kind: string; name: string; hexes: string[]; scenarios?: string[] }
 
 /** Drawn smaller than a hex (fraction of the normal landmark size). */
+/** Scenery that wanders its region in the ambience layer (zoom 22+, motion allowed) instead of standing in its hex. */
+export const ROAMING_LANDMARKS: ReadonlySet<LandmarkKind> = new Set<LandmarkKind>(['heathDragon', 'mumakil', 'caravan', 'chariot']);
 export const LANDMARK_SIZE: Partial<Record<LandmarkKind, number>> = { beorn: .58, rhosgobel: .58, trollCave: .6, ents: .95, gollumLake: .7 };
 
 /** Joverseer label XXYY to the 0-based hex id "col,row". */
@@ -818,19 +821,7 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       break;
     }
     case 'amonSul': {
-      mound(X(0), Y(5.6), 9 * u, 7 * u, HILL);
-      // the broken ring of the watchtower on the summit
-      brokenWall(X(-4),X(4),Y(.7),3*u,GREY);
-      brokenWall(X(-3.5),X(-1),Y(-1),4.4*u,STONE);
-      const top = Y(-.5);
-      for (let a = 0; a < 16; a++) {
-        if (a === 5 || a === 6 || a === 11) continue;
-        const ang = a / 16 * Math.PI * 2, x = X(0) + Math.cos(ang) * 4 * u, y = top + Math.sin(ang) * 1.3 * u;
-        const h = u * (1 + ((a * 7) % 5) * .35);
-        p.rect(x - 1, y - h - 1, u + 2, h + 2, INK);
-        p.rect(x, y - h, u, h, Math.sin(ang) > 0 ? STONE[2] : STONE[1]);
-      }
-      rubble(X(0), Y(1.6), big ? 6 : 2);
+      ctx.drawImage(weathertop(), X(-10), Y(-7), 20*u, 13*u);
       birds(-7);
       break;
     }

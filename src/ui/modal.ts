@@ -88,15 +88,28 @@ export function confirmDialog(title: string, content: Node | string, okLabel = '
 }
 
 let toastHost: HTMLElement | null = null;
+let centerHost: HTMLElement | null = null;
 
-/** Short notification in the corner. */
-export function toast(text: string, kind: 'info' | 'error' | 'ok' = 'info', ms = 3500): void {
-  if (!toastHost || !toastHost.isConnected) {
-    toastHost = h('div', 'toasts');
-    document.body.append(toastHost);
+/** Short notification at the bottom centre; `center` shows it as an announcement over the middle of the map. */
+export function toast(text: string, kind: 'info' | 'error' | 'ok' = 'info', ms = 3500, opts: { center?: boolean } = {}): void {
+  let host: HTMLElement;
+  if (opts.center) {
+    const map = document.querySelector<HTMLElement>('.map-host');
+    if (!centerHost || !centerHost.isConnected || (map && centerHost.parentElement !== map)) {
+      centerHost?.remove();
+      centerHost = h('div', `toasts center${map ? '' : ' fixed'}`);
+      (map ?? document.body).append(centerHost);
+    }
+    host = centerHost;
+  } else {
+    if (!toastHost || !toastHost.isConnected) {
+      toastHost = h('div', 'toasts');
+      document.body.append(toastHost);
+    }
+    host = toastHost;
   }
   const t = h('div', `toast ${kind}`, text);
-  toastHost.append(t);
+  host.append(t);
   setTimeout(() => t.classList.add('fade'), ms - 400);
   setTimeout(() => t.remove(), ms);
 }

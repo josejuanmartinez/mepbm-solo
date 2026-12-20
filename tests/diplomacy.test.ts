@@ -53,6 +53,6 @@ describe('army names', () => {
     const a = Object.values(state.armies)[0]!;
     state.nations[a.nationId]!.troopNames = { heavyCav: 'Knights', archers: 'Bowmen' };
     a.troops = { heavyCav: { count: 300, training: 50, weapons: 10, armor: 10 }, archers: { count: 100, training: 50, weapons: 10, armor: 10 }, levies: { count: 50, training: 50, weapons: 10, armor: 10 } } as typeof a.troops;
-    expect(troopArmyName(state, a)).toBe('Knights, plus Bowmen & levies');
+    expect(troopArmyName(state, a)).toBe('Knights. Bowmen & levies');
   });
 });

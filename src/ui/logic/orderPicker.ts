@@ -133,6 +133,15 @@ export function orderName(info: OrderInfo): string {
 /** One order's effect on the treasury (+ income, - spending), for the gold popover. */
 export interface GoldLine { label: string; gold: number }
 
+/** Use the planned rate in player forecasts. Spending checks still use the current treasury. */
+export function projectedEconomy(state:GameState,rules:RulesConfig,registry:OrderRegistry) {
+  const id=state.playerNationId;
+  const nation=state.nations[id]!;
+  const tax=state.pendingOrders.find(o=>o.code==='set_tax' && !validateOrder(state,id,o,{rules,registry}).length);
+  if (!tax) return state;
+  return {...state,nations:{...state.nations,[id]:{...nation,taxRate:Number(tax.params.rate)}}};
+}
+
 export function expectedGold(state: GameState, rules: RulesConfig, registry: OrderRegistry): { gold: number; orders: number; net: number; lines: GoldLine[] } {
   const me = state.playerNationId;
   const n = state.nations[me];

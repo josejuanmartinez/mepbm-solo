@@ -1,3 +1,4 @@
+
 import { livingPlace } from '../pixelArt/livingPlace';
 import { hexLabel } from '../../engine/hex';
 import { RULES } from '../../engine/rules';
@@ -54,7 +55,8 @@ function realmSummary(state: GameState, id: string): HTMLElement {
       troopTotal ? h('div','rs-foot', troopTotal.toLocaleString() + ' troops under arms') : null));
 }
 
-export function briefing(state: GameState) {
+/** The realm records: nation, objectives, how to win. Opens at a new campaign, and from the Menu. */
+export function briefing(state: GameState, startTutorial?: () => void) {
   const id = state.playerNationId, n = state.nations[id]!;
   const year = state.scenarioId.endsWith('1650') ? 1650 : 2950;
   const capital = Object.values(state.pcs).find(p => p.capital && p.nationId === id);
@@ -115,7 +117,7 @@ export function briefing(state: GameState) {
     tabs.append(button);
   }
   tabs.querySelector('button')!.click();
-  const dialog = openModal('Council of war',page,[{label:'To the map',primary:true}],{wide:true});
+  const dialog = openModal('Realm records',page,[...(startTutorial?[{label:'Start tutorial',onClick:()=>{setTimeout(startTutorial);}}]:[]),{label:'To the map',primary:true}],{wide:true});
   dialog.root.classList.add('realm-dialog');
   dialog.root.setAttribute('aria-label',n.name + ' campaign briefing');
 }

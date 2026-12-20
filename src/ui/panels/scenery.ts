@@ -340,7 +340,7 @@ export function chest(ctx:Brush,x:number,y:number,open:boolean) {
 export function hall(state:GameState,nation:string,prison=false) {
   const style=pcArchitecture(state.scenarioId,nation);
   const elven=style==='elven'||style==='woodland', dark=style==='mordor'||style==='isengard';
-  const dwarven=style==='dwarven', timber=style==='woodmen'||style==='rohan';
+  const dwarven=style==='dwarven', timber=style==='woodmen'||style==='rohan'||style==='eothraim';
   const cloth=state.nations[nation]?.color ?? '#893232';
   const wall=prison?'#333546':dark?'#4b2940':elven?'#265458':dwarven?'#414459':timber?'#714328':'#775457';
   const ctx=surface();
@@ -461,6 +461,74 @@ export function characterScene(state:GameState,c:Character) {
     }
     if(c.artifacts.length && role!=='prison') {
       chest(ctx,457,142,true); sparks(ctx,457,108,t,gold,16);
+    }
+  }).canvas;
+}
+
+
+/** A national chamber with the player's own settlements on the table; the speaker stands forward under a gold marker. */
+export function councilTable(state:GameState,people:Character[],speaker:()=>string|undefined) {
+  const id=state.playerNationId, base=hall(state,id), style=pcArchitecture(state.scenarioId,id);
+  const wall=base.getContext('2d')!;
+  for(const x of [88,198,308,418]) {
+    const dark=style==='mordor'||style==='isengard', elven=style==='elven'||style==='woodland';
+    const southern=style==='harad'||style==='eastern', wooden=style==='woodmen'||style==='rohan'||style==='eothraim';
+    const dwarven=style==='dwarven';
+    const frame=dwarven?'#f8bb5a':elven?'#8dc982':dark?'#a04442':southern?'#efc378':'#c3a576';
+    const pane=dark?'#db452e':elven?'#79caca':southern?'#ffbf6a':'#7798c3';
+    for(let i=0;i<18;i++) {
+      const top=18+(dwarven?Math.max(0,i-10):wooden?i:Math.round(i*i/16));
+      for(const side of [-1,1]) {
+        box(wall,frame,x+side*i,top,1,80-top);
+        box(wall,ink,x+side*i,top+3,1,74-top);
+        if(i<14&&i>1) box(wall,pane,x+side*i,top+6,1,67-top);
+      }
+    }
+    for(let i=0;i<3;i++) box(wall,ink,x-16,42+i*14,32,2);
+    if(dwarven||southern) for(let i=-12;i<=12;i++) box(wall,frame,x+i,36+Math.abs(i),2,18);
+    if(elven) for(let i=0;i<16;i++) box(wall,'#517344',x-17+i%3*3,29+i*3,5,4);
+    if(dark) for(let i=0;i<7;i++) box(wall,ink,x-15+i*5,61-i*7%17,5,25);
+    if(wooden) for(let i=0;i<32;i++) box(wall,'#60391f',x-16+i,72-i,3,4);
+    box(wall,frame,x-19,78,38,3);
+  }
+  // The realm on the table: land in sand, own settlements as dots (capital red).
+  const own=Object.values(state.pcs).filter(p=>p.nationId===id);
+  const land=Object.values(state.hexes).filter(t=>!isWater(t.terrain));
+  const cols=Math.max(...land.map(t=>t.col))+1, rows=Math.max(...land.map(t=>t.row))+1;
+  const chart=surface();
+  for(const t of land) box(chart,'#88824e',204+t.col*150/cols,111+t.row*32/rows,4,1);
+  for(const p of own) {
+    const t=state.hexes[p.hex]!;
+    box(chart,p.capital?'#c73b20':'#173546',204+t.col*150/cols,110+t.row*32/rows,3,3);
+  }
+  return panorama(state.nations[id]!.name+' council chamber',(ctx,t)=>{
+    ctx.drawImage(base,0,0);
+    for(const x of [30,110,450,530]) flame(ctx,x,81,t+x,2);
+    const voice=speaker();
+    const seated=people.slice(0,7);
+    const speaking=people.find(p=>p.id===voice);
+    if(speaking&&!seated.includes(speaking)) seated[seated.length-1]=speaking;
+    seated.forEach((p,i)=>{
+      const x=280+(i-(seated.length-1)/2)*58;
+      if(p.id===voice) { box(ctx,gold,x-5,25,11,3); box(ctx,gold,x-3,28,7,3); box(ctx,gold,x-1,31,3,3); }
+      actor(ctx,state,id,x,115,t,{person:p,left:x>280,size:p.id===voice?84:72});
+    });
+    for(let i=0;i<48;i++) {
+      const half=Math.round(Math.sqrt(1-((i-24)/24)**2)*197);
+      box(ctx,ink,280-half,106+i,2*half,7);
+      box(ctx,i>40?'#633022':i%7===0?'#874326':'#a2562d',280-half,102+i,2*half,3);
+    }
+    for(let i=0;i<33;i++) box(ctx,'#edc980',199-i*.4,111+i,162+i*.8,1);
+    ctx.drawImage(chart.canvas,0,0);
+    for(const x of [158,402]) {
+      const glow=ctx.createRadialGradient(x,108,0,x,108,28+Math.sin(t*5+x)*3);
+      glow.addColorStop(0,'#ffd56b75');
+      glow.addColorStop(1,'#ffb32600');
+      ctx.fillStyle=glow;
+      ctx.fillRect(x-32,76,64,64);
+      box(ctx,ink,x-8,128,17,3);
+      box(ctx,'#fff0bb',x-3,113,6,16);
+      flame(ctx,x,114,t,1);
     }
   }).canvas;
 }

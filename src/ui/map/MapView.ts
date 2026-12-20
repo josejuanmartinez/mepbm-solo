@@ -3,6 +3,7 @@
  * Redraws on demand only (requestAnimationFrame, coalesced). Reusable by later
  * UI features (order entry uses `pickHex()`).
  */
+import { cssZoom, layoutPoint, layoutRect } from '../fitScreen';
 import { hexLabel, hexToPixel, type Point } from '../../engine/hex';
 import { RULES } from '../../engine/rules';
 import { nationName, armiesByHex, capitalOf, charactersByHex, isArmyVisible, visibleHexes, type HexSet } from '../../engine/state';
@@ -736,7 +737,9 @@ export class MapView {
   hexClientPoint(hex: HexId): { x: number; y: number; r: number; radius: number; rect: DOMRect } | null {
     const h = this.scene?.state.hexes[hex];
     if (!h) return null;
-    const rect = this.canvas.getBoundingClientRect();
+    // CSS pixels (see fitScreen.ts): ready for left/top of fixed elements under page zoom.
+    const lr = layoutRect(this.canvas);
+    const rect = new DOMRect(lr.left, lr.top, lr.width, lr.height);
     const p = worldToScreen(this.cam, this.vp, hexToPixel(h, HEX_SIZE));
     return { x: rect.left + p.x, y: rect.top + p.y, r: this.cam.zoom, radius: HEX_SIZE * this.cam.zoom, rect };
   }
@@ -849,10 +852,10 @@ export class MapView {
   }
 
   private resize(): void {
-    const rect = this.root.getBoundingClientRect();
-    const w = Math.max(1, Math.round(rect.width));
-    const h = Math.max(1, Math.round(rect.height));
-    const dpr = window.devicePixelRatio || 1;
+    // Layout size in CSS pixels; the backing store follows the screen pixels (page zoom included).
+    const w = Math.max(1, Math.round(this.root.clientWidth));
+    const h = Math.max(1, Math.round(this.root.clientHeight));
+    const dpr = (window.devicePixelRatio || 1) * cssZoom();
     const dprChanged = dpr !== this.dpr;
     this.vp = { width: w, height: h };
     this.dpr = dpr;
@@ -904,8 +907,8 @@ export class MapView {
   }
 
   private localPoint(e: MouseEvent, target: HTMLElement): Point {
-    const r = target.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    const r = layoutRect(target), p = layoutPoint(e);
+    return { x: p.x - r.left, y: p.y - r.top };
   }
 
   private hexAt(p: Point): HexId | null {
@@ -1133,7 +1136,9 @@ export class MapView {
         }
         d.x = e.clientX;
         d.y = e.clientY;
-        this.setCamera(panBy(this.cam, dx, dy));
+        // Screen pixels to CSS pixels, so the map follows the pointer under page zoom.
+        const z = cssZoom();
+        this.setCamera(panBy(this.cam, dx / z, dy / z));
         return;
       }
       this.setHover(this.hexAt(p), p);

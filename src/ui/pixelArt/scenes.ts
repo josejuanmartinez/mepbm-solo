@@ -1,4 +1,5 @@
-import { vista } from './vistas';
+import { whiteCity } from './skyline';
+import { namedVista, vista } from './vistas';
 import type { Fortification, PcSize, Terrain } from '../../engine/types';
 import { brush, ink, light, gold, hash } from './brush';
 import { ICONS, PALETTE, type IconName } from '../icons';
@@ -111,7 +112,43 @@ export function device(name: string) {
   return canvas;
 }
 
-export function illustration(group: string, id: string) {
+// Trim the transparent margins once per card, independently of map zoom.
+// Some card subjects (notably Barad-d?r) are deliberately off centre.
+function buildingCrop(id: string) {
+  const canvas = illustration('places', id, true);
+  const { width, height } = canvas;
+  const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+  let left = width, right = 0, top = height, bottom = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (pixels[(y * width + x) * 4 + 3]! < 128) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = y;
+    }
+  }
+  return { canvas, left, top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+const crops = new Map<string, ReturnType<typeof buildingCrop>>();
+
+export function mapBuildings(id: string) {
+  const [name = '', year = '', , size] = id.split('|');
+  const special = namedVista(name, year) || /minastirith|minasanor|osgiliath|minasithil|gundabad|moria/.test(name);
+  if (!special && (size === 'camp' || size === 'village')) return;
+  return { id, draw() {
+    let crop = crops.get(id);
+    if (!crop) {
+      crop = buildingCrop(id);
+      if (crops.size >= 128) crops.delete(crops.keys().next().value!);
+      crops.set(id, crop);
+    }
+    return crop;
+  } };
+}
+
+export function illustration(group: string, id: string, buildingsOnly = false) {
   const parts = id.split('|');
   const name = parts[0]!,
     scenario = parts[1] ?? '1650',
@@ -140,15 +177,15 @@ export function illustration(group: string, id: string) {
                   : 'plains';
   const { canvas, ctx, box, oval, line, poly, star, rnd } = brush(248, 158, id);
   if (group === 'places') {
-    const view = vista(name, scenario, nation, color, parts[3] as PcSize, parts[4] as Fortification);
+    const view = vista(name, scenario, nation, color, parts[3] as PcSize, buildingsOnly ? 'none' : parts[4] as Fortification, buildingsOnly);
     if (view) {
       ctx.translate(-156, 0);
       view.paint(ctx, 0);
       return canvas;
     }
   }
-  const backdrop = landscape(terrain, name.slice(0, 5) + (hash(id) % 100));
-  ctx.drawImage(backdrop, -rnd(311), 0);
+  const offset = rnd(311);
+  if (!buildingsOnly) ctx.drawImage(landscape(terrain, name.slice(0, 5) + (hash(id) % 100)), -offset, 0);
   const soldier = (x: number, y: number, size: number, nation: string, army = false, flip = false) => {
     const look = unitLook(nation, scenario),
       coat = colors[Number(nation.slice(1))] ?? color;
@@ -163,7 +200,7 @@ export function illustration(group: string, id: string) {
   };
   if (group === 'places') {
     const size = parts[3] as PcSize,
-      fort = parts[4] as Fortification;
+      fort = buildingsOnly ? 'none' : parts[4] as Fortification;
     const scale = { camp: 65, village: 78, town: 87, major_town: 96, city: 104 }[size];
     const x = 110 + rnd(28);
     // Fortified skylines and small outlying dwellings follow the settlement's size.
@@ -171,7 +208,7 @@ export function illustration(group: string, id: string) {
       for (let j = 0; j < 22; j++) {
         const sx = x + rnd(156) - 78,
           sy = 89 + rnd(20);
-        if (style === 'woodland' || style === 'woodmen') {
+        if (style === 'woodland' || style === 'woodmen' || style === 'eothraim') {
           box(sx, sy, 4, 21, '#341d21');
           for (let k = 0; k < 4; k++) oval(sx + rnd(10) - 5, sy - rnd(9), 10, 7, k === 3 ? '#689035' : '#21493b');
         } else {
@@ -204,35 +241,7 @@ export function illustration(group: string, id: string) {
       }
       for (const d of [-1, 1]) drawSprite(ctx, pcSprite(size, fort, color, false, 64, style), x + 49 * d, 119, 68);
     } else if (/minastirith|minasanor/.test(name)) {
-      for (let i = 0; i < 7; i++) {
-        const w = 17 + 10 * i,
-          y = 42 + 13 * i;
-        oval(x, y, w, 13, '#595369');
-        oval(x, y - 4, w, 11, '#eaddbd');
-        box(x - w, y - 5, w, 8, '#fff8dd');
-        for (let j = -w + 3; j < w; j += 7) {
-          const arc = y + Math.round(8 * Math.sqrt(1 - (j / w) ** 2));
-          box(x + j, arc - 8, 3, 4, '#ffffeb');
-          box(x + j, arc - 2, 2, 4, '#755b69');
-        }
-      }
-      box(x - 4, 9, 8, 105, '#fff8dd');
-      box(x, 9, 4, 105, '#c7af91');
-      poly('#566389', x - 6, 13, x, 1, x + 6, 13);
-      for (let j = 18; j < 48; j += 7) box(x - 2, j, 2, 4, '#524259');
-      oval(x, 123, 8, 10, '#4c3340');
-      box(x - 8, 123, 17, 5, '#4c3340');
-    } else if (/orthanc|angrenost|baraddur/.test(name)) {
-      for (let j = -2; j <= 2; j++) {
-        const y = 15 + Math.abs(j) * 8;
-        box(x + j * 8, y, 9, 116 - y, ink);
-        box(x + j * 8, y, 2, 116 - y, '#654955');
-        for (let i = y + 6; i < 111; i += 8) box(x + j * 8 + 4, i, 2, 3, gold);
-      }
-      if (name === 'baraddur') {
-        oval(x, 14, 14, 6, '#ff5425');
-        oval(x, 14, 3, 7, ink);
-      }
+      ctx.drawImage(whiteCity(), x - 80, 0);
     } else {
       if (size !== 'camp')
         for (const d of [-1, 1]) {
@@ -249,6 +258,7 @@ export function illustration(group: string, id: string) {
       oval(x, 39, 4, 5, glow);
       star(x, 39, 3);
     }
+    if (buildingsOnly) return canvas;
     if (parts[5] === 'capital') {
       const pole = x - 63;
       box(pole, 51, 2, 69, ink);

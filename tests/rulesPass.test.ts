@@ -333,7 +333,7 @@ describe('army fog and names', () => {
     s.nations.n01!.troopNames = { heavyInf: 'Iron footmen', archers: 'Hill bowmen' };
     const a = addArmy(s, 'x', 'n01', '2,2', { heavyInf: { count: 100, training: 0, weapons: 0, armor: 0 }, archers: { count: 300, training: 0, weapons: 0, armor: 0 } } as never);
     refreshArmyNames(s);
-    expect(a.name).toBe('Hill bowmen, plus Iron footmen');
+    expect(a.name).toBe('Hill bowmen. Iron footmen');
   });
 });
 

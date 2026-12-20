@@ -1,0 +1,32 @@
+/* New-turn cinematic (turnCard.ts): letterbox, rising sun, stamped title. */
+.turn-card { position:fixed; inset:0; z-index:60; overflow:hidden; cursor:pointer; background:#000;
+  animation:tc-in .35s steps(6) both; }
+.turn-card.leaving { animation:tc-out .35s steps(6) forwards; }
+.tc-sky { position:absolute; inset:0; background:linear-gradient(var(--sky) 0%, var(--sky) 35%, var(--sun) 100%); filter:brightness(.45);
+  animation:tc-dawn 2.4s steps(16) forwards; }
+.tc-sun { position:absolute; left:50%; top:62%; width:22vmin; height:22vmin; margin-left:-11vmin; background:var(--sun);
+  box-shadow:0 0 0 2vmin color-mix(in srgb,var(--sun) 40%,transparent), 0 0 12vmin var(--sun);
+  clip-path:polygon(30% 0,70% 0,70% 10%,90% 10%,90% 30%,100% 30%,100% 70%,90% 70%,90% 90%,70% 90%,70% 100%,30% 100%,30% 90%,10% 90%,10% 70%,0 70%,0 30%,10% 30%,10% 10%,30% 10%);
+  animation:tc-rise 2.4s steps(20) forwards; }
+.tc-hills { position:absolute; left:-5%; right:-5%; bottom:24%; height:16%; background:color-mix(in srgb,var(--land) 70%,#000);
+  clip-path:polygon(0 100%,0 55%,8% 40%,16% 55%,26% 25%,36% 50%,46% 35%,56% 60%,66% 20%,76% 45%,86% 30%,94% 50%,100% 40%,100% 100%); }
+.tc-land { position:absolute; left:0; right:0; bottom:0; height:25%; background:var(--land);
+  box-shadow:inset 0 6px 0 color-mix(in srgb,var(--land) 70%,#fff); filter:brightness(.8); }
+.tc-bar { position:absolute; left:0; right:0; height:14vh; background:#0b0806; z-index:2; }
+.tc-bar.top { top:0; animation:tc-bar-top .5s steps(8) both; }
+.tc-bar.bottom { bottom:0; animation:tc-bar-bottom .5s steps(8) both; }
+.tc-text { position:absolute; inset:0; z-index:3; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.6vmin;
+  color:#ffe7a6; text-shadow:4px 4px 0 #000; text-align:center; justify-content:flex-start; padding-top:21vh; }
+.tc-text small { font-size:clamp(14px,2vmin,22px); letter-spacing:.4em; text-transform:uppercase; color:#f6d8a0; animation:tc-fade .6s .5s steps(6) both; }
+.tc-text strong { font-size:clamp(48px,11vmin,132px); line-height:1; color:#ffd76a; animation:tc-stamp .55s .75s steps(8) both; }
+.tc-text span { font-size:clamp(18px,3.4vmin,40px); letter-spacing:.2em; animation:tc-fade .6s 1.2s steps(6) both; }
+.turn-card.still *, .turn-card.still { animation-duration:.01s !important; animation-delay:0s !important; }
+.turn-card.still .tc-sun { top:50%; }
+@keyframes tc-in { from { opacity:0; } }
+@keyframes tc-out { to { opacity:0; } }
+@keyframes tc-dawn { to { filter:brightness(1); } }
+@keyframes tc-rise { to { top:50%; } }
+@keyframes tc-bar-top { from { transform:translateY(-100%); } }
+@keyframes tc-bar-bottom { from { transform:translateY(100%); } }
+@keyframes tc-fade { from { opacity:0; transform:translateY(8px); } }
+@keyframes tc-stamp { 0% { opacity:0; transform:scale(2.4); } 70% { opacity:1; transform:scale(.94); } 100% { transform:scale(1); } }

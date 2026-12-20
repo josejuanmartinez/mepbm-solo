@@ -16,6 +16,8 @@ describe('map sprite helpers', () => {
       expect(pcArchitecture(scenario, 'n21')).toBe('gondor');
       expect(pcArchitecture(scenario, 'n25')).toBe('eastern');
     }
+    expect(pcArchitecture(early, 'n03')).toBe('eothraim');
+    expect(pcArchitecture(late, 'n03')).toBe('rohan');
     expect(pcArchitecture(early, 'n22')).toBe('harad');
     expect(pcArchitecture(late, 'n22')).toBe('eastern');
     expect(pcArchitecture(early, 'n24')).toBe('common');

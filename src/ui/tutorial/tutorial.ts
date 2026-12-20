@@ -1,4 +1,5 @@
 /** Runs the guided tour: camera, selection, panels and a highlight ring, narrated in the adviser's bubble. */
+import { layoutRect, layoutViewport } from '../fitScreen';
 import type { GameUi } from '../context';
 import { icon } from '../icons';
 import { motion } from '../logic/motion';
@@ -122,12 +123,13 @@ export class Tour {
   }
 
   private placeRing(ring: HTMLElement, el: HTMLElement | null): void {
-    const r = el?.getBoundingClientRect();
+    const r = el ? layoutRect(el) : undefined;
     if (!r || r.width < 2 || r.height < 2) { ring.hidden = true; return; }
     // Keep the whole ring on screen, even around panels as wide as the window.
     const pad = 4, edge = 3;
     const left = Math.max(edge, r.left - pad), top = Math.max(edge, r.top - pad);
-    const right = Math.min(innerWidth - edge, r.right + pad), bottom = Math.min(innerHeight - edge, r.bottom + pad);
+    const view = layoutViewport();
+    const right = Math.min(view.width - edge, r.right + pad), bottom = Math.min(view.height - edge, r.bottom + pad);
     ring.hidden = false;
     Object.assign(ring.style, { left: left + 'px', top: top + 'px', width: right - left + 'px', height: bottom - top + 'px' });
   }

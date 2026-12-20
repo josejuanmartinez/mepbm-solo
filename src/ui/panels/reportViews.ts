@@ -109,6 +109,17 @@ export function renderReportViewer(el: HTMLElement, ui: GameUi, o: ReportViewOpt
     mk('all', 'All', report.entries.length, report.entries.filter((e) => e.success === false).length);
     for (const g of groups) mk(g.section, g.label, g.entries.length, g.failures);
     const body = h('div', 'report-body');
+    if (section==='all') {
+      const key = report.entries.filter(e=>e.category==='combat' || e.success===false || e.category==='event' || e.category==='diplomacy');
+      const digest=h('div','turn-digest',h('strong','','Turn highlights'),
+        h('div','',report.entries.filter(e=>e.success===true).length+' successes   /   '+report.entries.filter(e=>e.success===false).length+' failures   /   '+report.entries.filter(e=>e.category==='intel').length+' intelligence reports'));
+      for(const entry of key.slice(0,3)) {
+        const row=h('p','',entry.text);
+        for (const hex of entry.hexes??[]) row.append(hexLink(hexLabel(hex),()=>o.onHex(hex)));
+        digest.append(row);
+      }
+      body.append(digest);
+    }
     for (const g of groups) {
       if (section !== 'all' && g.section !== section) continue;
       const sec = h('section', 'report-sec', h('h3', '', icon(SECTION_ICONS[g.section]), g.label));

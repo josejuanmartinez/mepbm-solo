@@ -65,10 +65,10 @@ export function portrait(id: string) {
         : fair
           ? '#ffcd72'
           : name === 'errenis'
-            ? ink
+            ? '#251c18'
             : /aragorn|arwen|elrond|thorin/.test(name)
-              ? '#282134'
-              : ['#712f20', '#311b24', '#ae5022', '#382224', '#77452e', '#1c1724', '#785238'][rnd(7)]!;
+              ? '#282321'
+              : ['#712f20', '#311b24', '#ae5022', '#382224', '#77452e', '#211c19', '#785238'][rnd(7)]!;
   const skin =
     complexions[name] ??
     (orc
@@ -130,6 +130,23 @@ export function portrait(id: string) {
   // independently of the background and right-hand equipment.
   ctx.save();
   ctx.translate(canvas.width / 2 - 49, 0);
+  const helmet = role === 'command' && !elf && !woman && index < 0 && !woodlord && !king && !hood;
+  // Tuck the hair under the dome and let it flare out below the hinges.
+  if (helmet) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 77);
+    ctx.lineTo(24, 43);
+    ctx.lineTo(26, 29);
+    ctx.lineTo(49, 12);
+    ctx.lineTo(72, 29);
+    ctx.lineTo(74, 43);
+    ctx.lineTo(98, 77);
+    ctx.lineTo(112, 77);
+    ctx.lineTo(112, 112);
+    ctx.lineTo(0, 112);
+    ctx.clip();
+  }
   // Back hair and high collar
   oval(47, 45, 34, 41, tint(hair, -0.36));
   poly(ink, 15, 37, 77, 31, 86, 80, 107, 99, 112, 112, 0, 112, 0, 87, 11, 72);
@@ -199,20 +216,22 @@ export function portrait(id: string) {
     line(x, 40, x + 8 * d, brow, rugged ? tint(hair, -0.45) : ink, rugged ? 3 : woman ? 1 : 2);
     line(x, 45, x + 9 * d, 43, shade, 3);
 
-    box(Math.min(x, x + 8 * d), 45, 9, 3, '#ffedcd');
-    box(x + 3 * d - 1, 44, 4, 4, ink);
-    box(x + 3 * d, 46, 2, 2, orc ? '#fa5423' : iris);
-    box(x + 3 * d, 45, 1, 1, 'white');
+    poly('#ffedcd', x, 46, x + 7 * d, 44, x + 8 * d, 46, x + 5 * d, 48, x + d, 47);
+    const pupil = x + 4 * d;
+    box(pupil - 2, 44, 5, 4, ink);
+    box(pupil - 1, 46, 3, 2, orc ? '#fa5423' : iris);
+    box(pupil, 45, 1, 2, ink);
     line(x, 45, x + (rugged ? 8 : 10) * d, rugged ? 45 : 43, ink, rugged ? 1 : 2);
-    line(x + d, 48, x + 6 * d, 48, rose);
+    box(pupil - 1, 46, 1, 1, '#fffbea');
+    line(x + 2 * d, 48, x + 6 * d, 48, shade);
   }
   line(49, 46, 47, 53, shade);
   line(47, 54, 52, 54, rose);
-  box(50, 52, 3, 1, '#ffdc9e');
+  box(50, 52, 3, 1, tint(skin, .32));
   poly(woman ? '#a02d4a' : rose, 43, 59, 48, 57, 50, 58, 53, 57, 57, 59, 51, 62, 47, 61);
   line(44, 59, 55, 59, '#581d39');
   if (woman) box(48, 60, 4, 1, tint(skin, 0.15));
-  line(48, 65, 52, 65, '#ffdb98');
+  line(48, 65, 52, 65, tint(skin, .21));
   if (old) {
     line(38, 33, 57, 33, shade);
     line(41, 35, 55, 35, shade);
@@ -221,7 +240,7 @@ export function portrait(id: string) {
   if (!woman && !elf && signature % 7 === 1) line(57, 36, 64, 54, '#98473e');
   ctx.restore();
   // A rounded crown fills the gap between the two side locks.
-  const fringe = index < 0 && !orc && !woodlord;
+  const fringe = index < 0 && !orc && !woodlord && !helmet;
   if (fringe) {
     oval(49, 14, 24, 13, tint(hair, -0.5));
     oval(49, 14, 23, 12, hair);
@@ -240,8 +259,11 @@ export function portrait(id: string) {
                 Math.max(0, y - 54) * 0.27 +
                 (wind * a * a * Math.max(0, y - 52)) / 39),
         );
-        const c =
-          i === 18 ? (d > 0 ? '#ffc478' : '#b96b77') : tint(hair, i % 5 === 2 ? 0.19 : i % 5 === 3 ? -0.1 : -0.38);
+        // Broken glints on the bends, with a dark silhouette against the sky.
+        const glint = Math.max(0, Math.cos(y * .15 + i * .18));
+        const tone = i === 18 ? -.48 : i % 6 === 2 ? .04 + glint * (d > 0 ? .19 : .11)
+          : i % 6 < 2 ? -.32 : -.09;
+        const c = tint(hair, tone);
         if (y > 6) line(prev, y - 1, x, y, c, 2);
         prev = x;
       }
@@ -276,11 +298,12 @@ export function portrait(id: string) {
           const w = Math.round((1 - u) * 7) + 1;
           box(x - w / 2, y - 2, w + 1, 4, tint(hair, -0.44));
           if (i < length - 1) box(x - w / 2, y - 3, w, 4, tint(hair, layer % 2 ? 0.04 : -0.08));
-          if (u > 0.22 && u < 0.56 && layer % 2 === 0) box(x, y - 3, 2, 2, tint(hair, d > 0 ? 0.31 : 0.18));
+          if (u > 0.22 && u < 0.56 && layer % 2 === 0) box(x, y - 3, 2, 2, tint(hair, d > 0 ? 0.17 : 0.09));
         }
       }
     }
   }
+  if (helmet) ctx.restore();
   if (index < 0 && !woman && !elf) {
     line(47, 45, 44, 54, shade);
     line(44, 55, 49, 56, rose);
@@ -290,6 +313,9 @@ export function portrait(id: string) {
       for (const x of [40, 57]) poly(light, x, 62, x + 2, 55, x + 4, 62);
     } else if (woodlord || king || dwarf || old || rnd(4) !== 0 || name === 'aragornii') {
       const end = woodlord ? 104 : king ? 84 : dwarf ? 108 : old ? 100 : 75 + rnd(16);
+      // Fill the jaw beneath the strands so skin never shows through the beard.
+      poly(tint(hair, -.33), 28, 54, 39, 61, 49, 64, 59, 61, 70, 54,
+        65, end - 16, 49, end - 3, 33, end - 16);
       for (let k = -22; k <= 22; k++) {
         const start = 56 + Math.round(7 * Math.cos(k * 0.12)) + rnd(3);
         const length = Math.round(end - Math.abs(k) * 0.7) - rnd(4);
@@ -298,6 +324,7 @@ export function portrait(id: string) {
       for (const d of [-1, 1]) {
         line(49, 56, 49 + d * 11, 59, tint(hair, -0.25), 4);
         line(49 + d * 11, 59, 49 + d * 16, 70, hair, 3);
+        line(49 + d, 57, 49 + d * 10, 60, hair, 2);
         if (dwarf) {
           box(47 + d * 12, 84, 7, 5, gold);
           box(48 + d * 12, 85, 5, 1, light);
@@ -365,22 +392,48 @@ export function portrait(id: string) {
       line(49, 18, 49 + d * 19, 31, trim, 2);
       line(49 + d * 19, 31, 49 + d * 27, 68, cloth, 2);
     }
-  } else if (role === 'command' && !elf && !woman && index < 0) {
+  } else if (helmet) {
     const steel = dwarf ? '#bf7734' : n === 1 ? '#884d31' : '#697998';
-    for (let x = -28; x <= 28; x++) {
-      const y = 5 + Math.round((x * x) / 34),
-        bottom = 34 + Math.floor((x * x) / 145);
-      box(49 + x, y, 1, bottom - y, tint(steel, 0.28 * Math.cos((x - 8) * 0.16)));
-      box(49 + x, bottom - 4, 1, 3, gold);
-      if (x % 6 === 0) box(49 + x, bottom - 3, 1, 1, ink);
+    // Match the face transform while leaving the metal details on the pixel grid.
+    const radius = Math.round(26 * broad);
+    const rim = old ? 33 : dwarf ? 36 : 35;
+    const edge = tint(steel, -.69);
+    const brass = tint(gold, -.45);
+    for (const d of [-1, 1]) {
+      const side = (offset: number) => 49 + d * (radius + offset);
+      // The inner edges turn in below the eyes, then follow the jaw.
+      poly(edge, side(-8), rim, side(1), rim, side(1), 49, side(-6), 65, side(-13), 58, side(-9), 47);
+      poly(steel, side(-7), rim, side(0), rim, side(0), 49, side(-6), 63, side(-12), 58, side(-8), 47);
+      poly(tint(steel, -.35), side(-3), 36, side(0), 37, side(0), 49, side(-6), 63);
+      line(side(-6), 38, side(-7), 48, gold);
+      line(side(-7), 48, side(-10), 57, gold);
+      line(side(-10), 57, side(-6), 61, brass);
+      box(side(-4) - 1, 41, 3, 3, edge);
+      box(side(-4), 41, 1, 2, light);
+    }
+    for (let x = -radius; x <= radius; x++) {
+      const t = x / radius;
+      const y = rim - Math.round((rim - 7) * Math.sqrt(1 - t * t));
+      const bottom = rim + Math.round(5 * t * t);
+      const shine = .3 * Math.cos((t - .33) * 5) - .12 * Math.abs(t);
+      box(49 + x, y, 1, bottom - y + 2, edge);
+      box(49 + x, y + 2, 1, bottom - y - 2, tint(steel, shine));
+      box(49 + x, bottom - 4, 1, 5, brass);
+      box(49 + x, bottom - 3, 1, 3, gold);
+      box(49 + x, bottom - 3, 1, 1, light);
+      if (x % 7 === 0) box(49 + x, bottom - 2, 1, 2, edge);
     }
     for (const d of [-1, 1]) {
-      poly(steel, 49 + d * 28, 33, 49 + d * 21, 38, 49 + d * 16, 54, 49 + d * 22, 64, 49 + d * 30, 48);
-      line(49 + d * 27, 30, 49 + d * 23, 56, gold);
+      line(49 + d * 6, 10, 49 + d * 15, rim - 5, tint(steel, -.45));
+      line(49 + d * 7, 11, 49 + d * 16, rim - 5, tint(steel, .26));
     }
-    line(49, 5, 49, 38, gold, 3);
-    if (dwarf) gem(50, 30, 3);
-    else box(49, 30, 3, 5, light);
+    box(47, 7, 5, rim - 6, brass);
+    box(48, 7, 3, rim - 6, gold);
+    box(50, 8, 1, rim - 9, light);
+    poly(brass, 44, rim - 2, 49, rim - 8, 54, rim - 2, 49, rim + 4);
+    poly(gold, 45, rim - 2, 49, rim - 7, 53, rim - 2, 49, rim + 2);
+    if (dwarf) gem(49, rim - 2, 3);
+    else box(48, rim - 4, 3, 3, light);
   } else if (index < 0 && (elf || woman)) {
     // Diadem and earrings
     for (let d of [-1, 1]) {

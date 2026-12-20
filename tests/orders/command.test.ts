@@ -74,9 +74,21 @@ describe('create army & recruit', () => {
     const s = smallWorld();
     addPc(s, H, 'n01', 'village');
     addArmy(s, 'A', 'n01', H, { heavyInf: stack(10) });
-    const r = run(s, { n01: [o('cmd-A', 'recruit', { troopType: 'levies', count: 300 }), o('cmd-A', 'recruit', { troopType: 'lightInf', count: 100 })] });
-    const results = r.reports.n01!.entries.filter((e) => e.orderCode === 'recruit').map((e) => e.success);
-    expect(results.sort()).toEqual([false, true]);
+    addArmy(s, 'B', 'n01', H, { heavyInf: stack(10) });
+    // village: one army's levies use up most of the points; the other army gets only what is left (rulebook: never more in total)
+    const points = RULES.troops.recruitPointsBySize.village, per = RULES.troops.recruitPoints.levies;
+    const all = Math.floor(points / per);
+    const r = run(s, { n01: [o('cmd-A', 'recruit', { troopType: 'levies', count: all - 10 }), o('cmd-B', 'recruit', { troopType: 'levies', count: all })] });
+    const got = r.reports.n01!.entries.filter((e) => e.orderCode === 'recruit' && e.success).map((e) => Number(e.data?.count));
+    expect(got.reduce((a, b) => a + b, 0)).toBe(all);
+    expect(r.reports.n01!.entries.filter((e) => e.orderCode === 'recruit').every((e) => e.success)).toBe(true);
+    // a third order finds nothing left
+    const s2 = smallWorld();
+    addPc(s2, H, 'n01', 'village');
+    addArmy(s2, 'A', 'n01', H, { heavyInf: stack(10) });
+    addArmy(s2, 'B', 'n01', H, { heavyInf: stack(10) });
+    const r2 = run(s2, { n01: [o('cmd-A', 'recruit', { troopType: 'levies', count: all }), o('cmd-B', 'recruit', { troopType: 'levies', count: 5 })] });
+    expect(r2.reports.n01!.entries.filter((e) => e.orderCode === 'recruit').map((e) => e.success).sort()).toEqual([false, true]);
   });
 
   it('merges recruits with existing stacks (weighted quality)', () => {

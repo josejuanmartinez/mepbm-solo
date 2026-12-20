@@ -679,7 +679,7 @@ const INK = '#22160c';
 const STONE = '#a49c8e';
 const STONE_D = '#6f685d';
 const STONE_L = '#cbc4b6';
-// Roof, facade, trim. Fortification masonry stays independent of culture.
+// Roof, facade, trim. Timber fortifications use the same local materials.
 const architecture = {
   common: ['#a4472b','#e8d6a8','#c79a45'],
   dwarven: ['#546680','#98a5af','#ffaf3c'],
@@ -689,6 +689,7 @@ const architecture = {
   harad: ['#b86842','#cb8657','#f4be80'],
   woodmen: ['#62351f','#ac6b38','#edb568'],
   eastern: ['#fff0cc','#e2c89d','#b63422'],
+  eothraim: ['#d99b40','#a65829','#ffe694'],
   rohan: ['#edb445','#96502a','#ffec93'],
   isengard: ['#273046','#626b77','#e8f4ff'],
   gondor: ['#4468a4','#f3f4ed','#aee1ff'],
@@ -700,7 +701,7 @@ export function pcArchitecture(scenario: string, nation: string | null): Archite
   const late = scenario === '2950';
   switch (nation) {
     case 'n01': return 'woodmen';
-    case 'n03': return 'rohan';
+    case 'n03': return late ? 'rohan' : 'eothraim';
     case 'n05': return late ? 'woodland' : 'common';
     case 'n06': case 'n07': case 'n21': return 'gondor';
     case 'n08': return 'dwarven';
@@ -717,17 +718,22 @@ const THATCH = '#c79a45';
 
 const FORT_LEVEL: Record<Fortification, number> = { none: 0, tower: 1, fort: 2, castle: 3, keep: 4, citadel: 5 };
 
-export function pcSprite(size: PcSize, fort: Fortification, color: string, capital: boolean, R: number, style: Architecture = 'common'): Sprite {
-  const key = `${size}|${fort}|${color}|${capital ? 1 : 0}|${R}|${style}`;
+interface BuildingLayer {
+  id: string;
+  draw: () => { canvas: HTMLCanvasElement; left: number; top: number; width: number; height: number };
+}
+
+export function pcSprite(size: PcSize, fort: Fortification, color: string, capital: boolean, R: number, style: Architecture = 'common', buildings?: BuildingLayer): Sprite {
+  const key = `${buildings?.id ?? ''}|${size}|${fort}|${color}|${capital ? 1 : 0}|${R}|${style}`;
   let s = pcCache.get(key);
   if (!s) {
-    s = paintPc(size, fort, color, capital, R, style);
+    s = paintPc(size, fort, color, capital, R, style, buildings);
     pcCache.set(key, s);
   }
   return s;
 }
 
-function paintPc(size: PcSize, fort: Fortification, color: string, capital: boolean, R: number, style: Architecture): Sprite {
+function paintPc(size: PcSize, fort: Fortification, color: string, capital: boolean, R: number, style: Architecture, buildings?: BuildingLayer): Sprite {
   const W = Math.ceil(R * 1.9);
   const H = Math.ceil(R * 2.6);
   const [cv, ctx] = newCanvas(W, H);
@@ -797,7 +803,7 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
         }
         p.rect(cx,peak-one,one,height*.4,trim);
       }
-      if (style === 'rohan') for (const dir of [-1,1]) {
+      if (style === 'rohan' || style === 'eothraim') for (const dir of [-1,1]) {
         p.rect(cx+dir*one-one,top-one,one*2,one*2,trim);
         p.rect(cx+dir*2*one,top-2*one,one,one,INK);
       }
@@ -805,12 +811,13 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
     if (!plain) p.rect(cx-hw,base,hw*2,one,trim);
   };
 
-  const localMaterial = darkFortress || style === 'woodland' || style === 'woodmen' || style === 'harad' || style === 'eastern';
+  const timber = style === 'woodmen' || style === 'eothraim';
+  const localMaterial = darkFortress || style === 'woodland' || timber || style === 'harad' || style === 'eastern';
   const wallBase = localMaterial ? (style === 'eastern' ? '#95603a' : facade) : STONE;
   const wallDark = localMaterial ? shade(wallBase,-.35) : STONE_D;
   const wallLight = darkFortress ? '#524365' : localMaterial ? shade(wallBase,.32) : STONE_L;
   const logs = (x: number, base: number, w: number, h: number) => {
-    if (style !== 'woodmen') return;
+    if (!timber) return;
     for (let y = base - .65; y > base-h; y -= .7) {
       p.rect(X(x),Y(y),w*u,one,wallDark);
       p.rect(X(x)-one,Y(y),2*one,one,trim);
@@ -836,6 +843,13 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
       p.rect(X(x+w*.4),Y(base-h*.7),one,h*u*.3,trim);
       p.rect(X(x+w*.4),Y(base-h*.65),one,one,'#ffda67');
     }
+    if (timber) {
+      // Open watch platform on timber posts with overhanging pitched eaves.
+      p.rect(X(x-.25), Y(base-h), (w+.5)*u, h*.32*u, INK);
+      for (const dx of [0, w-.3]) p.rect(X(x+dx), Y(base-h), .3*u, h*.36*u, wallLight);
+      cap(X(x+w/2), Y(base-h), (w/2+.55)*u, w*.8*u, tile);
+      return;
+    }
     if (roof) {
       cap(X(x+w/2), Y(base-h), (w/2+.35)*u, w*1.3*u, roof);
       if (!plain) p.rect(X(x+w*.38),Y(base-h*.72),one,h*u*.3,windowColor);
@@ -859,6 +873,16 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
     }
   };
   const wall = (x0: number, x1: number, base: number, h: number): void => {
+    if (timber) {
+      for (let x = x0; x < x1; x += .8) {
+        const y = base - h;
+        p.rect(X(x), Y(y), .81*u, h*u, '#4d291b');
+        p.rect(X(x), Y(y), .54*u, h*u, wallBase);
+        p.tri(X(x+.34), Y(y-.87), Y(y)+one, .4*u, '#eab374', wallBase);
+      }
+      p.rect(X(x0), Y(base-.6), (x1-x0)*u, one, '#5b301c');
+      return;
+    }
     p.rect(X(x0) - one, Y(base - h) - one, (x1 - x0) * u + 2 * one, h * u + 2 * one, INK);
     p.rect(X(x0), Y(base - h), (x1 - x0) * u, h * u, wallBase);
     p.rect(X(x0), Y(base - h * 0.35), (x1 - x0) * u, h * 0.35 * u, wallDark);
@@ -873,7 +897,42 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
   };
 
   let crownAnchor: [number, number] = [0, -4];
-  if (style === 'woodland') {
+  if (buildings) {
+    const layer = buildings.draw();
+    const span = { city: 18, major_town: 17, town: 15, village: 13, camp: 11 }[size];
+    const aspect = layer.width / layer.height;
+    const width = span * Math.min(1, aspect * .94);
+    const height = span * Math.min(.82, 1.15 / aspect);
+    const top = 5 - height;
+    p.oval(ox, Y(4.5), width * u * .48, u * 1.1, '#20172077');
+    ctx.save();
+    // Round off roads, water and hills at the edge of the hex.
+    ctx.beginPath();
+    ctx.ellipse(ox, Y(top + height * .53), width * u * .54, height * u * .57, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(layer.canvas, layer.left, layer.top, layer.width, layer.height,
+      X(-width / 2), Y(top), width * u, height * u);
+    ctx.restore();
+    crownAnchor = [-5.9, -4.4];
+  } else if (timber && size !== 'camp' && size !== 'village') {
+    const wide = size === 'town' ? 5 : size === 'major_town' ? 6 : 7;
+    shadow(wide, 4);
+    for (const d of [-1, 1]) {
+      house(d * 3 - 2, .4, 4, 2.8, 2.7, tile);
+      house(d * (wide - 1.6) - 1.7, 3.5, 3.4, 2.5, 2.2, tile);
+    }
+    const half = style === 'woodmen' ? 3 : 3.8;
+    house(-half, 3.6, half * 2, 5, size === 'town' ? 3.3 : 4.5, tile);
+    for (const d of [-1,1]) {
+      p.rect(X(d * (half-.5)), Y(-1.3), .45*u, 5*u, '#592a1a');
+      p.rect(X(d*1.7-.35), Y(.1), .75*u, 1.15*u, '#ffcb68');
+      if (size === 'city') tower(d * 5 - 1, 2, 2, 6, tile);
+    }
+    p.rect(X(-.95), Y(.6), 1.9*u, 3*u, INK);
+    p.rect(X(-1.3), Y(.3), 2.6*u, .4*u, trim);
+    for (const d of [-1,1]) wall(d < 0 ? -wide : 1.3, d < 0 ? -1.3 : wide, 4.5, 1.6);
+    crownAnchor = [0, -6.5];
+  } else if (style === 'woodland') {
     const rank = { camp: 0, village: 1, town: 2, major_town: 3, city: 4 }[size];
     const deck = 1 - rank * 1.48;
     const spread = 2.4 + rank * .28;
@@ -981,7 +1040,7 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
         if (!plain) p.rect(X(cx-hw*.7),Y(base-hh*.25),hw*u*1.4,one,trim);
         p.tri(X(cx), Y(base - hh * 0.45), Y(base), hw * 0.28 * u, '#3a2614');
       };
-      if (darkFortress || style === 'woodmen' || style === 'harad') {
+      if (darkFortress || timber || style === 'harad') {
         house(1,2.8,3,1.7,1.3,ROOF);
         house(-3.8,3.6,4,2,1.7,ROOF);
       } else {
@@ -990,7 +1049,7 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
       }
       p.rect(X(2.4), Y(3.4), one * 2, one * 2, '#e57b2c');
       p.rect(X(2.4) + one * 0.5, Y(3.4) - one, one, one, '#f4c542');
-      crownAnchor = [-1.4, -.6];
+      crownAnchor = [0, -.6];
       break;
     }
     case 'village': {
@@ -998,7 +1057,7 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
       house(-0.6, 2.4, 3.8, 2.7, 2, THATCH);
       house(-4.8, 3.4, 3.4, 2.3, 1.7, ROOF);
       house(2.6, 3.9, 3, 2.2, 1.6, ROOF);
-      crownAnchor = [1.3, -2.8];
+      crownAnchor = [0, -2.8];
       break;
     }
     case 'town':
@@ -1017,7 +1076,7 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
         tower(-6.6, 4.9, 1.9, 3.6, null);
         tower(4.7, 4.9, 1.9, 3.6, null);
       }
-      crownAnchor = [major ? 1.2 : .2, major ? -8.5 : -7.5];
+      crownAnchor = [0, major ? -8.5 : -7.5];
       break;
     }
     case 'city': {
@@ -1049,15 +1108,24 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
         p.rect(X(-.6),Y(3.2),1.2*u,1.6*u,'#a12419');
         for (const x of [-.38,.15]) p.rect(X(x),Y(3.5),one,1.3*u,trim);
       }
-      crownAnchor = [-0.1, -9.4];
+      crownAnchor = [0, -9.4];
       break;
     }
   }
 
   // Fortification in front of the settlement.
+  // Leave the card gates visible above the fortification marker.
+  if (buildings) {
+    ctx.save();
+    ctx.translate(ox, Y(6));
+    ctx.scale(.86, .57);
+    ctx.translate(-ox, -Y(6));
+  }
   const level = FORT_LEVEL[fort];
   if (level === 1) {
     tower(5.6, 4.2, 1.7, 4.8, null);
+  } else if (level === 2 && timber) {
+    wall(-6.7, 6.7, 5.7, 2);
   } else if (level === 2) {
     for (let x = -6.8; x <= 6.8; x += 0.9) {
       const base = 5.5 - Math.cos((x / 7) * (Math.PI / 2)) * 0.9;
@@ -1072,12 +1140,13 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
     if (level === 5) wall(-6.0, 6.0, 7.4, 0.9);
   }
 
+  if (buildings) ctx.restore();
   if (capital) {
     if (R >= 24) {
       const s = Math.max(1, Math.round(R / 26));
-      p.grid(ICONS.crown, X(crownAnchor[0]) - 6 * s + one, Y(crownAnchor[1]) - 11 * s, s);
+      p.grid(ICONS.crown, Math.round(X(crownAnchor[0]) - 6 * s), Y(crownAnchor[1]) - 11 * s, s);
     } else {
-      const cx = X(crownAnchor[0]) + one;
+      const cx = X(crownAnchor[0]);
       const top = Y(crownAnchor[1]) - 2.6 * u;
       p.rect(cx - 1.5 * u - 1, top - 1, 3 * u + 2, 1.6 * u + 2, INK);
       p.rect(cx - 1.5 * u, top, 3 * u, 1.6 * u, '#f4c542');

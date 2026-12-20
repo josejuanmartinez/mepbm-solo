@@ -86,12 +86,32 @@
 .rs-leader-text > :last-child .rank-symbol, .rs-leader-text > :last-child img { width:14px; height:14px; }
 /* Pixel font runs large: smaller copy, and the sheet scrolls when it still overflows. */
 .realm-copy:has(.nation-sheet) { overflow-y: auto !important; }
-.realm-dialog .realm-copy .nation-sheet p { font-size: clamp(11px,1.45vh,13.5px) !important; }
+.realm-dialog .realm-copy .nation-sheet p { font-size: clamp(15px,1.8vh,18px) !important; }
 .nation-facts h3 { font-size: clamp(12.5px,1.7vh,15px) !important; }
-.nation-facts .fact { font-size: clamp(10.5px,1.35vh,12.5px) !important; min-height: 0 !important; }
-.realm-dialog .realm-copy p { font-size: clamp(13px,1.1vw,16px) !important; }
+.nation-facts .fact { font-size: clamp(14px,1.7vh,16px) !important; min-height: 0 !important; }
+.realm-dialog .realm-copy p { font-size: clamp(15px,1.2vw,18px) !important; }
 /* Leader card: room for long names and three class ranks in the pixel font. */
 .rs-leader { width:132px !important; }
 .rs-leader-text strong { font-size:13px !important; max-width:132px; overflow-wrap:anywhere; }
 .rs-leader-text > :last-child { gap:3px !important; font-size:10px !important; flex-wrap:wrap !important; }
 .rs-leader-text > :last-child .rank-symbol, .rs-leader-text > :last-child img { width:12px !important; height:12px !important; }
+
+.realm-dialog .realm-copy:has(.strategy-lead) { padding:clamp(12px,2vh,24px) 5%; overflow:auto }
+.strategy-row { display:flex; align-items:center; gap:14px; padding:12px 0; border-bottom:1px solid #8e662f66 }
+.strategy-row b { background:#184041; color:#ffdb8d; box-shadow:0 0 0 2px #bf985c; border-radius:50%; min-width:32px; text-align:center; line-height:32px }
+.strategy-row strong { color:#742910; font-size:17px }
+.strategy-row div div,.strategy-lead { font:16px/1.35 Georgia,serif; font-family:Georgia,serif!important; font-size-adjust:none!important; -webkit-font-smoothing:auto }
+.strategy-lead { background:#183738; color:#ffedc8; padding:12px 16px; border-left:4px solid #b9843c }
+.strategy-goal { display:flex; align-items:center; gap:8px; margin:6px 0 }
+.realm-tabs button { font-size:clamp(12px,1.05vw,16px) }
+/* Realm records: ~70% of the original copy size so every tab fits without scrolling (floored at a readable size). */
+.realm-dialog .realm-copy h2 { font-size: clamp(16px,1.3vw,19px) !important; margin-bottom: 6px !important; padding-bottom: 4px !important; }
+.realm-dialog .realm-copy p, .realm-dialog .realm-copy .nation-sheet p { font-size: 14.5px !important; line-height: 1.4 !important; margin: 0 0 8px !important; }
+.realm-dialog .realm-copy p:first-of-type::first-letter, .realm-copy .nation-sheet p::first-letter { font: 3.05em/.82 Georgia, serif !important; font-size-adjust: none !important; margin: 2px 5px 0 0 !important; }
+.realm-dialog .nation-facts h3 { font-size: 13.5px !important; }
+.realm-dialog .nation-facts h3 small { font-size: 12px; }
+.realm-dialog .nation-facts .fact { font-size: 13.5px !important; padding: 1px 2px !important; }
+.realm-dialog .nation-facts .ability .px-icon { width: 16px; height: 16px; }
+.realm-dialog .realm-copy .ability-list .ability { font-size: 13.5px; padding: 6px 8px; }
+.realm-dialog .realm-copy small, .realm-dialog .strategy-row strong, .realm-dialog .strategy-row div div, .realm-dialog .strategy-lead { font-size: 14px !important; }
+.realm-dialog .realm-copy, .realm-dialog .realm-copy:has(.nation-sheet) { overflow-y: auto !important; padding: 14px 20px !important; }

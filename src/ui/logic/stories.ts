@@ -45,8 +45,12 @@ export function autoStory(e:Result,mode:Playback) {
 }
 
 const storageKey='mepbm.playback';
-// Animations are always on: a choice saved by older versions (standard, fast) is no longer read.
+
 let mode:Playback='cinematic';
+try {
+  const saved = localStorage.getItem(storageKey);
+  if (saved==='standard' || saved==='fast') mode=saved;
+} catch { /* Session only */ }
 export function playback() { return mode; }
 export function setPlayback(value:Playback) {
   mode=value;

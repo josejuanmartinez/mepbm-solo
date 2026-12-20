@@ -226,7 +226,10 @@ export function describeSnapshot(state: GameState, snap: IntelSnapshot): string 
     const extra = snap.pc.surveyedTurn ? `, loyalty ${snap.pc.loyalty} on turn ${snap.pc.surveyedTurn}` : '';
     if (snap.pc.output) parts.push('Production on turn ' + snap.pc.output.turn + ' (' +
       Object.entries(snap.pc.output.resources).map(([k,v]) => k + ' ' + v).join(', ') + ')');
-    parts.push(`${snap.pc.name} (${snap.pc.size}, ${snap.pc.fortification}, ${owner}${extra}${snap.pc.hidden ? ', hidden' : ''})`);
+    // Words, not data keys: "major town", and no "none" when there is no fortification.
+    const size = snap.pc.size.replace(/_/g, ' ');
+    const fort = snap.pc.fortification && snap.pc.fortification !== 'none' ? `, ${snap.pc.fortification}` : '';
+    parts.push(`${snap.pc.name} (${size}${fort}, ${owner}${extra}${snap.pc.hidden ? ', hidden' : ''})`);
   }
   for (const a of snap.armies ?? []) parts.push(`army of ${state.nations[a.nationId]?.name ?? a.nationId} (~${a.approxTroops} troops)`);
   const chars = snap.characters ?? [];

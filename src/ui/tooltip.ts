@@ -5,6 +5,7 @@
  * First line = heading; the rest is body text. Amounts of resources, troops, ranks, morale etc.
  * are drawn with their glyphs (appendValues).
  */
+import { layoutPoint, layoutRect, layoutViewport } from './fitScreen';
 import { appendValues } from './panels/resultLine';
 
 const DELAY_MS = 80;
@@ -41,10 +42,10 @@ export function installTooltips(doc: Document = document): () => void {
     return el.dataset.tip ?? '';
   };
   const place = () => {
-    const pad = 14, r = tip.getBoundingClientRect();
-    let left = x + pad, top = y + pad + 6;
-    if (left + r.width > innerWidth - 6) left = Math.max(6, x - r.width - pad);
-    if (top + r.height > innerHeight - 6) top = Math.max(6, y - r.height - pad);
+    const pad = 14, r = layoutRect(tip), view = layoutViewport(), at = layoutPoint({ clientX: x, clientY: y });
+    let left = at.x + pad, top = at.y + pad + 6;
+    if (left + r.width > view.width - 6) left = Math.max(6, at.x - r.width - pad);
+    if (top + r.height > view.height - 6) top = Math.max(6, at.y - r.height - pad);
     tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   };
   const show = () => {
@@ -88,12 +89,26 @@ export function installTooltips(doc: Document = document): () => void {
     x = e.clientX; y = e.clientY;
     if (open) place();
   };
+  const focus = (e:FocusEvent) => {
+    const el = e.target;
+    if (!(el instanceof HTMLElement) || !el.matches(':focus-visible') || !(el.title || el.dataset.tip)) return;
+    hide();
+    target=el;
+    const rect=el.getBoundingClientRect();
+    x=rect.left; y=rect.bottom;
+    timer=window.setTimeout(show,DELAY_MS);
+  };
+  doc.addEventListener('focusin',focus,true);
+  doc.addEventListener('focusout',hide,true);
   doc.addEventListener('pointerover', over, true);
   doc.addEventListener('pointermove', move, { capture: true, passive: true });
   doc.addEventListener('pointerdown', hide, true);
   doc.addEventListener('scroll', hide, true);
   window.addEventListener('blur', hide);
   return () => {
+    hide();
+    doc.removeEventListener('focusin',focus,true);
+    doc.removeEventListener('focusout',hide,true);
     doc.removeEventListener('pointerover', over, true);
     doc.removeEventListener('pointermove', move, true);
     doc.removeEventListener('pointerdown', hide, true);

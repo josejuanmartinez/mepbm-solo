@@ -1,7 +1,8 @@
 ﻿import { type Hex, type HexEdge, type GameState, isWater } from '../../engine/types';
 import { hexToPixel, neighborOffset, parseHexId, type Point } from '../../engine/hex';
 import { HEX_SIZE, worldToScreen, type Camera, type Viewport } from './camera';
-import { dragonSightings, landmarksFor } from './landmarks';
+import { ROAMING_LANDMARKS, dragonSightings, landmarkSprite, landmarksFor, type LandmarkKind } from './landmarks';
+import { artBucket, drawSprite } from './sprites';
 import { flyingDragon } from '../pixelArt/flyingDragon';
 import { edgePts, type LayerFlags } from './renderer';
 import { inDunland, terrainStyle } from './theme';
@@ -50,21 +51,38 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
   const heath = [...landmarksFor(state.scenarioId)].filter(([id,m])=>m.kind==='heathDragon' && !sighted.has(id))
     .map(([id])=>hexToPixel(parseHexId(id),HEX_SIZE));
   const heathCentre = heath.length ? worldToScreen(cam,vp,{ x:heath.reduce((s,p)=>s+p.x,0)/heath.length, y:heath.reduce((s,p)=>s+p.y,0)/heath.length }) : null;
-  // The effects layer sits above the fog of war: the flyers are clipped to the hexes the map admits
-  // (with the fog layer on, only those we can see), so they vanish into the clouds like everything else.
-  const seen = new Path2D();
-  if (heath.length) for (const {c} of tiles) {
-    const p = worldToScreen(cam,vp,c);
-    for (let i=0;i<6;i++) {
-      const ang = Math.PI/180*(60*i-30);
-      const x = p.x+(z+1)*Math.cos(ang), y = p.y+(z+1)*Math.sin(ang);
-      if (i) seen.lineTo(x,y); else seen.moveTo(x,y);
-    }
-    seen.closePath();
-  }
+  // Scenery like every other landmark: the flyers show over the fog of war too.
   const flyers = heathCentre ? heath.map((_,i)=>({
     rx:z*(2.6+i*.9), ry:z*(1.25+i*.35), period:30+i*9, phase:i*2.4, dir:i%2 ? -1 : 1, height:z*(.75+i*.2),
   })) : [];
+  // Mûmakil, caravans and chariots wander their region (one walker per landmark hex): a meandering path
+  // from mixed sine waves, so it never retraces a loop, with grazing stops. Like all scenery they show
+  // over the fog of war.
+  const herds = new Map<LandmarkKind, Point[]>();
+  if (!layers.owners) for (const [id,m] of landmarksFor(state.scenarioId)) {
+    if (m.kind==='heathDragon' || !ROAMING_LANDMARKS.has(m.kind)) continue;
+    const list = herds.get(m.kind) ?? [];
+    list.push(hexToPixel(parseHexId(id),HEX_SIZE));
+    herds.set(m.kind,list);
+  }
+  const PACE: Partial<Record<LandmarkKind, number>> = { mumakil:.22, caravan:.3, chariot:.75 }; // hexes per second
+  const REST: Partial<Record<LandmarkKind, number>> = { mumakil:14, caravan:11 }; // seconds between stops; none for chariots
+  const walkers = [...herds].flatMap(([kind,pts])=>{
+    const cx = pts.reduce((s,p)=>s+p.x,0)/pts.length, cy = pts.reduce((s,p)=>s+p.y,0)/pts.length;
+    const span = Math.max(...pts.map(p=>Math.hypot(p.x-cx,p.y-cy)));
+    const rx = span+.6, ry = .7+span*.25;
+    return pts.map((_,i)=>({ kind, cx, cy, rx, ry, w:(PACE[kind] ?? .3)/rx, rest:REST[kind] ?? 0, seed:i*2.17+kind.length }));
+  });
+  const wander = (w: (typeof walkers)[number], t: number) => {
+    // Warped time: the walker slows to a halt once per `rest` seconds, then sets off again.
+    const s = w.rest ? t - w.rest/(2*Math.PI)*Math.sin(2*Math.PI*t/w.rest) : t;
+    const a = w.w*s, k = w.seed;
+    const x = w.cx + w.rx*(.62*Math.sin(a+k) + .38*Math.sin(2.31*a+k*1.7));
+    const y = w.cy + w.ry*(.58*Math.sin(.83*a+k*2.3) + .42*Math.sin(1.93*a+k*.6));
+    const dx = .62*Math.cos(a+k) + .38*2.31*Math.cos(2.31*a+k*1.7);
+    return { x, y, s, west: dx < 0 };
+  };
+  const size = z*.5, R = artBucket(size);
   return (ctx:CanvasRenderingContext2D,ms:number)=>{
     const t=ms/1000;
     ctx.save();
@@ -88,19 +106,6 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
       const time=t+seed*49;
       ctx.globalAlpha=.88;
       if (pc && !layers.owners) {
-        const px=x+z*.59, py=y-z*.54;
-        const width=Math.round(Math.min(23,z*.32)), height=Math.round(width*.63);
-        dot('#39221a',px-1,py,3,Math.round(z*.49));
-        dot('#ffe687',px-1,py-2,3,3);
-        for(let i=1;i<=width;i++) {
-          const fold=Math.sin(time*5-i*7/width);
-          const top=py+fold*i*.2;
-          const h=height-Math.max(0,i-width*.68);
-          dot('#21182a',px+i,top,1,Math.round(h+2));
-          dot(state.nations[viewer]!.color,px+i,top+1,1,Math.round(h));
-          dot('#ffdc83',px+i,top+1,1,1);
-          if(fold>.55) dot('#fffad54a',px+i,top+2,1,Math.round(h-1));
-        }
         if(z>=48) {
           const step=Math.sin(time*11);
           const vx=x+Math.sin(time*1.35)*z*.26, vy=y+z*.38-Math.abs(step);
@@ -110,6 +115,7 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
           for(const d of [-1,1]) dot('#201b24',vx-1+d*(1+step),vy,2,2);
         }
         if(pc.fortification!=='none') {
+          const px=x+z*.59; // a torch at the walls' right flank
           dot('#ff6722',px,y+2,3,4);
           dot('#ffe294',px+1,y+1+Math.sin(time*9),2,3);
         }
@@ -191,10 +197,27 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
       ctx.globalAlpha=(1-i/16)*Math.sin(Math.PI*meteor/.75);
       dot('#fff8c6',vp.width*.23+meteor*220-i*3,vp.height*.09+meteor*90-i,3,1);
     }
+    if (walkers.length) {
+      ctx.save();
+      ctx.imageSmoothingEnabled=false;
+      ctx.globalAlpha=1;
+      for (const w of walkers) {
+        const m=wander(w,t);
+        const g=worldToScreen(cam,vp,{ x:m.x, y:m.y+.12 });
+        if (g.x<-z*2 || g.x>vp.width+z*2 || g.y<-z*2 || g.y>vp.height+z*2) continue;
+        // Steps follow the distance walked, so the legs rest while the walker stops.
+        const sprite=landmarkSprite(w.kind,R,Math.floor(m.s*(w.kind==='chariot' ? 8 : 4)));
+        ctx.save();
+        ctx.translate(Math.round(g.x),Math.round(g.y));
+        if (m.west) ctx.scale(-1,1); // the sprites face east
+        drawSprite(ctx,sprite,0,0,size);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
     // Heath dragons last: they fly above everything, their shadows sliding over the ground below.
     if (heathCentre) {
       ctx.save();
-      ctx.clip(seen,'nonzero');
       ctx.imageSmoothingEnabled=false;
       const scale=Math.max(.3,z/95);
       for (const f of flyers) {

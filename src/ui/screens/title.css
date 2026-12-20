@@ -328,8 +328,8 @@
 .diff-part { display: inline-flex; align-items: center; gap: 2px; }
 .diff-pill .gtag { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px 0 2px; }
 .diff-pill .gtag .px-icon { width: 13px; height: 13px; }
-.chip-row { display: grid; grid-template-columns: 52px auto auto; justify-content: start; align-items: center; gap: 6px; }
-.chip-label { color: #ffdc89; font-weight: bold; }
+.balance-list .chip-row { display: grid; grid-template-columns: 52px auto auto; justify-content: start; align-items: center; gap: 6px; }
+.balance-list .chip-label { color: #ffdc89; font-weight: bold; }
 .gchip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 3px; border-radius: 10px; background: #2f5a1e; color: #d8f5b0; font-weight: bold; white-space: nowrap; cursor: help; }
 .gchip .px-icon { width: 14px; height: 14px; }
 /* Idle map figure in the corner of each nation card */
@@ -353,3 +353,55 @@
 @media(max-width:720px) {
   .valley { margin:0; width:100%; height:auto; opacity:.7; mask-image:linear-gradient(black,transparent); }
 }
+
+.shield-card { position:relative }
+.start-star { position:absolute; top:2px; right:3px; color:#ffdc62; text-shadow:0 1px 3px #201400; background:#18464a; border-radius:50%; padding:2px 3px; }
+.start-profile { display:flex; gap:10px; align-items:center; background:#143337; color:#ffebc1; padding:7px; margin:6px 0; border:2px ridge #bd984f; line-height:1.55; font-size:13px }
+.start-profile strong { color:#ffd379 }
+.frontier { width:34%; image-rendering:pixelated; border:1px solid #ba9653 }
+.nation-info .ni-capital { max-height:18vh }
+.nation-info .ni-name { font-size:clamp(18px,1.55vw,26px) }
+
+.start-key { margin-left:auto; font-size:12px; color:#225151; letter-spacing:0 }
+.setup-col .step { display:flex; align-items:center; gap:5px; flex-wrap:wrap }
+@media(min-width:901px) and (max-height:820px) {
+  .setup-col .step { margin:2px 0 6px; padding-bottom:4px }
+  .setup-col .tome { padding:8px 10px 8px 14px; gap:3px }
+  .setup-col .tome-title { font-size:24px }
+  .setup-col .tome-list { margin-bottom:8px }
+  .setup-col .options-row { display:flex; flex-wrap:wrap; gap:6px; }
+  .setup-col .ni-left+div { padding:10px; }
+}
+
+/* New Campaign: pixel text at ~75% of the global size (monogram is evened out with font-size-adjust in style.css). */
+.setup-mode .setup-body, .setup-mode .setup-body *, .setup-mode .setup-body *::before, .setup-mode .setup-body *::after,
+.setup-mode .setup-foot * { font-size-adjust: ex-height 0.42 !important; }
+/* Nation panel fits without scrolling: shorter vista, tighter leader row, map card and abilities. */
+.nation-info .ni-capital { max-height:14vh }
+.nation-info .ni-left .ni-leader { padding:5px 10px }
+.nation-info .ni-left .ni-leader .portrait { width:56px; height:56px }
+.setup-col .ni-left+div { padding:8px 12px }
+.nation-info .start-profile { padding:4px; margin:4px 0; line-height:1.35 }
+.nation-info .ni-abilities-head { margin-top:4px; padding-bottom:3px }
+.nation-info .ni-abilities li { padding:3px 0; line-height:1.25 }
+.nation-info .ni-abilities li .px-icon { width:16px; height:16px }
+@media (max-height: 780px) {
+  .nation-info .ni-capital { max-height:10vh }
+  .nation-info .start-profile canvas, .nation-info .start-profile img { max-height:52px; width:auto }
+  .nation-info .ni-abilities li { padding:2px 0 }
+}
+/* Player level (Council level, kept across campaigns): above the main menu and in the New Campaign header. */
+.player-badge { display:flex; align-items:center; gap:12px; padding:6px 12px; margin-bottom:6px; background:#0b1f22cc; border:2px ridge #bd984f; color:#ffe7b0; }
+.pb-level { display:flex; flex-direction:column; line-height:1; }
+.pb-level small { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:#d9bd84; }
+.pb-level strong { font-size:22px; color:#ffd76a; text-shadow:2px 2px 0 #000; }
+.pb-xp { flex:1; display:flex; flex-direction:column; gap:3px; min-width:0; }
+.pb-bar { height:8px; background:#2a1a10; border:1px solid #6d5632; }
+.pb-fill { display:block; height:100%; background:linear-gradient(90deg,#c88a2c,#ffe08a); }
+.pb-xp small { font-size:11px; color:#cfe2dd; }
+.setup-head .spacer { display:flex; justify-content:flex-end; }
+.setup-head .player-badge { margin:0; padding:3px 10px; gap:8px; }
+.setup-head .pb-level strong { font-size:16px; }
+.setup-head .pb-xp { width:110px; flex:none; }
+.player-badge .pb-level strong, .player-badge .pb-xp small { white-space:nowrap; }
+.setup-head .pb-xp { width:130px; }

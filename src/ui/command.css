@@ -49,12 +49,14 @@
 }
 .game .character-profile .cycle-portrait {
   align-self:stretch; height:100%;
-  position:absolute; inset:0 55% 0 0; mask-image:linear-gradient(90deg,black 63%,transparent);
+  position:absolute; inset:0 auto 0 0; mask-image:linear-gradient(90deg,black 63%,transparent);
+  /* keep the face's shape: a wide panel would otherwise crop (zoom) the square portrait */
+  width:auto; aspect-ratio:5/4; max-width:45%;
 }
 .game .character-profile .portrait {
   width:100%; height:100%; border:0; box-shadow:none; background:none;
 }
-.character-profile .portrait img { width:100%; height:100%; left:0; top:0; object-fit:cover; object-position:50% 18%; }
+.character-profile .portrait img { width:100%; height:100%; left:0; top:0; object-fit:cover; object-position:50% 10%; }
 .game .character-profile .oe-name {
   font:normal clamp(21px,1.85vw,34px)/1 var(--font-body);
   overflow-wrap:anywhere; color:#ffe09b; align-self:stretch; position:relative; pointer-events:none;
@@ -151,7 +153,22 @@
   flex:0 0 clamp(268px,22%,365px); min-width:0; display:flex; flex-direction:column;
   border-left:3px ridge #c19b58; color:var(--ink); background:#191416; container-type:size;
 }
-.orders-panel:empty,.game.hide-bottom .orders-panel { display:none; }
+.game.hide-bottom .orders-panel { display:none; }
+.orders-panel .orders-content { flex:1; min-height:0; display:flex; flex-direction:column; }
+/* END TURN is pinned to the bottom of the Orders panel, whatever scrolls above it. */
+.orders-panel .orders-foot { flex:none; padding:8px 10px 10px; border-top:2px ridge #c19b58; background:#140f10; }
+.orders-panel .orders-foot:has(.seal-btn[hidden]) { display:none; }
+.orders-foot .seal-btn {
+  display:flex; align-items:center; justify-content:center; gap:10px; width:100%; height:46px; margin:0;
+  clip-path:none; border-radius:5px; border:2px solid #3a0806; box-shadow:inset 0 1px 0 #ff9c8c66, inset 0 -3px 0 #4a0b07;
+  background:linear-gradient(#c8483b,#8a1f17 60%,#6a130e);
+}
+.orders-foot .seal-btn::before { display:none; }
+.orders-foot .seal-btn > span { display:flex; align-items:center; gap:10px; }
+.orders-foot .seal-btn .px-icon { position:static; transform:none; width:22px; height:22px; }
+.orders-foot .seal-btn .seal-text { position:static; font-size:15px; letter-spacing:.08em; }
+.orders-foot .seal-btn:hover { transform:none; filter:brightness(1.12) drop-shadow(2px 3px 0 rgba(0,0,0,.5)); }
+.orders-foot .seal-btn:active { transform:translateY(1px); }
 .orders-panel .panel-heading { height:42px; padding:0 9px; gap:7px; }
 .orders-panel .orders-body { padding:10px; overscroll-behavior:contain; }
 .orders-panel .command-dock { margin:0 0 12px; }
@@ -205,3 +222,24 @@
 .oe-modes .danger:not(:disabled) { border-color:#a34a37; }
 .oe-modes .btn:disabled { opacity:.48; cursor:not-allowed; }
 .oe-modes .btn span { display:inline-flex; align-items:center; gap:4px; }
+/* Order buttons replace the dropdown: two columns, grouped by section, movement on its own row. */
+.game .orders-panel .quick-orders { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+.game .orders-panel .quick-orders .btn { grid-column:1/-1; }
+.game .orders-panel .quick-section { grid-column:1/-1; margin:5px 0 0; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:#d9bd84; border-bottom:1px solid #8c6a3a88; }
+.game .orders-panel .quick-orders .quick-order { min-height:30px; padding:3px 7px; font-size:12.5px; }
+.game .orders-panel .quick-orders .quick-order > span { gap:6px; text-align:left; line-height:1.1; }
+.game .orders-panel .quick-order[data-skill=agent] { background:linear-gradient(#2f4f6d,#152434); }
+.game .orders-panel .quick-order.guided-slot { outline:2px solid #ffd76a; outline-offset:1px; animation:guided-pulse 1s ease-in-out infinite alternate; }
+@keyframes guided-pulse { to { outline-color:#fff6c8; filter:brightness(1.25); } }
+.game .orders-body .oe-select.oe-static { cursor:default; }
+.game .orders-body .oe-select.oe-static::after { content:none; }
+.oe-empty-note { flex:1; color:#b9a988; font-size:12.5px; font-style:italic; padding:6px 4px; }
+/* Order timing bar beside the slots: dawn at the top (early), dusk at the bottom (later). */
+.order-day { display:flex; gap:6px; align-items:stretch; }
+.order-day > .order-forms { flex:1; min-width:0; }
+.order-day-bar { flex:none; width:20px; display:flex; flex-direction:column; align-items:center; gap:3px; padding:4px 0; }
+.order-day-mark { cursor:help; line-height:0; }
+.order-day-mark .px-icon { width:18px; height:18px; }
+.order-day-line { flex:1; width:4px; min-height:20px; background:linear-gradient(#f4c542,#e57b2c 55%,#5e3a99); border:1px solid #26170c; }
+.order-day:has(.order-forms:empty) .order-day-bar, .order-day:has(.order-forms > .muted) .order-day-bar { display:none; }
+.order-day > .quick-orders { flex:1; min-width:0; }

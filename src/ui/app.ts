@@ -6,9 +6,10 @@
 import { balanceDarkServants } from '../engine/balance';
 import { newGame } from '../engine/data';
 import type { GameState, NationId, ScenarioId } from '../engine/types';
-import { briefing } from './screens/briefing';
+
 import { GameScreen } from './game';
 import { toast } from './modal';
+import { playMusic } from './music';
 import { renderTitleScreen, type Difficulty, type NewGameChoice } from './screens/title';
 import type { SaveFile } from './logic/save';
 
@@ -39,6 +40,7 @@ export function startApp(root: HTMLElement, opts?: AppOptions): App {
 
   const startGame = (state: GameState, difficulty: string | undefined, showLatestReport = false): void => {
     game?.destroy();
+    playMusic('game');
     game = new GameScreen(root, state, {
       ...(difficulty ? { difficulty } : {}),
       showLatestReport,
@@ -65,7 +67,6 @@ export function startApp(root: HTMLElement, opts?: AppOptions): App {
       applyDifficulty(state, c.difficulty);
       state.armyEconomy = { simplified: c.simplifiedArmyEconomy ?? true, difficulty: c.difficulty };
       startGame(state, c.difficulty);
-      if (!opts?.scenarioId && !opts?.nationId && opts?.seed === undefined) briefing(state);
     } catch (e) {
       console.error(e);
       toast(`Cannot start game: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
@@ -75,6 +76,7 @@ export function startApp(root: HTMLElement, opts?: AppOptions): App {
   function showTitle(): void {
     game?.destroy();
     game = null;
+    playMusic('title');
     renderTitleScreen(root, { onNewGame: newFromChoice, onLoad: loadSave });
   }
 

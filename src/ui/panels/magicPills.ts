@@ -1,4 +1,5 @@
 /** Spell and artifact pills for a character (hover: level, proficiency, effects, why an artifact is inert). */
+import { layoutRect, layoutViewport } from '../fitScreen';
 import { artifactUsable, spellLevel, spellRank } from '../../engine/arcana';
 import { weaponPower, wieldedWeapon } from '../../engine/effects';
 import type { Character, GameState, RulesConfig } from '../../engine/types';
@@ -73,16 +74,16 @@ function collapseOverflow(list: HTMLElement): void {
     document.body.append(pop);
     pop.showPopover();
     // Below the pill, or above it when there is no room underneath.
-    const r = more.getBoundingClientRect(), pr = pop.getBoundingClientRect();
-    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - pr.width - 8))}px`;
-    pop.style.top = `${r.bottom + 4 + pr.height > innerHeight ? Math.max(8, r.top - 4 - pr.height) : r.bottom + 4}px`;
+    const r = layoutRect(more), pr = layoutRect(pop), view = layoutViewport();
+    pop.style.left = `${Math.max(8, Math.min(r.left, view.width - pr.width - 8))}px`;
+    pop.style.top = `${r.bottom + 4 + pr.height > view.height ? Math.max(8, r.top - 4 - pr.height) : r.bottom + 4}px`;
   });
   const fit = (): void => {
     more.remove();
     for (const el of list.children) (el as HTMLElement).hidden = false;
     // In the character card the list may use all the height left below it.
     const body = list.closest<HTMLElement>('.character-profile .profile-body');
-    if (body) list.style.maxHeight = `${Math.max(42, Math.floor(body.getBoundingClientRect().bottom - list.getBoundingClientRect().top - 8))}px`;
+    if (body) list.style.maxHeight = `${Math.max(42, Math.floor(layoutRect(body).bottom - layoutRect(list).top - 8))}px`;
     if (list.scrollHeight <= list.clientHeight + 1) return;
     list.append(more);
     // Drop chips from the end until the pill itself fits in the visible rows.

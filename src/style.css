@@ -225,7 +225,7 @@ input[type='checkbox']:checked::after {
 input[type='checkbox']:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 
 /*
- * Pixel font everywhere. Many rules set their own family (font shorthands, Georgia titles), so the
+ * Pixel font by default. Many rules set their own family (font shorthands, Georgia titles), so the
  * face is forced here. monogram has no bold or italic: synthesis is off so nothing gets smeared,
  * and its small x-height (5 of 12 px) is evened out with font-size-adjust (canvas: canvasFont()).
  */
@@ -235,9 +235,30 @@ input[type='checkbox']:focus-visible { outline: 2px solid var(--gold); outline-o
   font-size-adjust: ex-height 0.56 !important;
   -webkit-font-smoothing: none;
 }
+/* Longer passages use a book face. Keep pixel headings and controls. */
+.realm-copy p, .realm-copy .fact, .report-screen .result-detail {
+  font-family: Georgia, serif !important;
+  font-size-adjust: none !important;
+  font-synthesis: auto !important;
+  -webkit-font-smoothing: auto;
+  line-height: 1.48;
+}
+body:has(.report-screen,.modal) .toasts { visibility: hidden; }
 /* The native dropdown list ignores font-size-adjust, so options would show monogram at its raw,
  * tiny x-height: enlarge them by the same ratio (0.56 / monogram's 5:12). */
 select option, select optgroup { font-size: 1.35em; }
 /* monogram runs wider than the old faces: keep short headers on one line, tame long army names. */
 .panel-heading .slot-count { white-space: nowrap; }
 .local-forces .field-army strong { font-size: 15px !important; }
+/* Portrait phones and tablets: ask for landscape instead of squeezing the game. */
+#rotate-device { display:none; }
+@media (orientation: portrait) and (max-width: 1000px) {
+  #rotate-device { position:fixed; inset:0; z-index:1000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    background:#10292b; color:#ffe7b0; text-align:center; padding:24px; }
+  #rotate-device p { margin:0; font-size:26px; color:#ffd76a; text-shadow:2px 2px 0 #000; }
+  #rotate-device small { font-size:15px; color:#cfe2dd; }
+  .rd-phone { width:54px; height:92px; border:5px solid #e0bd88; border-radius:8px; box-shadow:inset 0 -10px 0 #e0bd88;
+    animation:rd-turn 2.2s steps(10) infinite; }
+  @keyframes rd-turn { 0%,25% { transform:rotate(0); } 55%,100% { transform:rotate(-90deg); } }
+  #app { visibility:hidden; }
+}

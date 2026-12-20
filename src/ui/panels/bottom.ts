@@ -1,3 +1,4 @@
+import { layoutRect } from '../fitScreen';
 import { openModal } from '../modal';
 import { button, h } from './dom';
 import './bottom.css';
@@ -59,10 +60,10 @@ export function bottomPages(bottom: HTMLElement) {
         if (body.classList.contains('profile-body') && items.length === 1) continue;
         const groups: HTMLElement[][] = [[]];
         const available = body.clientHeight - parseFloat(getComputedStyle(body).paddingBottom);
-        let origin = body.getBoundingClientRect().top;
+        let origin = layoutRect(body).top;
         const padding = parseFloat(getComputedStyle(body).paddingTop);
         for (const item of items) {
-          const rect = item.getBoundingClientRect();
+          const rect = layoutRect(item);
           if (!rect.height) continue;
           if (rect.bottom - origin > available + .5 && groups.at(-1)!.length) {
             groups.push([]);

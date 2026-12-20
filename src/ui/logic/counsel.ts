@@ -5,7 +5,7 @@ import { bestRecruit, recruitCost } from '../../engine/orders/command';
 import { spendableGold } from '../../engine/economy';
 import { knownSpells } from '../../engine/effects';
 import { armyFoodCapacity, armyFoodNeed, commandedArmy } from '../../engine/army';
-import { expectedGold } from './orderPicker';
+import { expectedGold, projectedEconomy } from './orderPicker';
 import { distanceIds, hexLabel } from '../../engine/hex';
 import { orderTypeOf, validateOrders, type OrderRegistry } from '../../engine/orders';
 import { availableStores } from '../../engine/stores';
@@ -23,6 +23,8 @@ export interface Counsel {
   action: 'focus' | 'expenses' | 'choose' | 'review' | 'encounter' | 'select' | 'show' | 'plan' | 'fix';
   target?: string;
   order?: Order;
+  /** The suggested order as a short label ("Recruit 800 levies"), kept when `button` becomes "Show <name>". */
+  plan?: string;
 }
 
 const UNIT: Record<TroopType,string> = {heavyCav:'heavy cavalry',lightCav:'light cavalry',heavyInf:'heavy infantry',
@@ -103,7 +105,7 @@ export function counsel(state: GameState, rules: RulesConfig, registry: OrderReg
     }
   }
 
-  const { net, gold: projected } = expectedGold(state,rules,registry);
+  const { net, gold: projected } = expectedGold(projectedEconomy(state,rules,registry),rules,registry);
   const reserve = Math.max(0,-net)*rules.ai.reserveTurns + rules.ai.minReserveGold;
   const budget = Math.min(projected,spendableGold(state,me,rules)) - reserve;
   const localOrders = (pcHex:string) => state.pendingOrders.filter(o => state.characters[o.characterId]?.hex === pcHex);
@@ -130,7 +132,7 @@ export function counsel(state: GameState, rules: RulesConfig, registry: OrderReg
         const t = tip(order);
         if (r===row) out.push({...t,action:'plan',order});
         else out.push({...t,body:t.body+' '+r.character.name+' can '+t.button.toLowerCase()+'.',
-          button:'Show '+r.character.name,action:'focus',target:r.character.id,order});
+          plan:t.button,button:'Show '+r.character.name,action:'focus',target:r.character.id,order});
         return true;
       }
       return false;
@@ -140,7 +142,7 @@ export function counsel(state: GameState, rules: RulesConfig, registry: OrderReg
     const lo = Math.max(rules.ai.tax.min,rules.economy.minTaxRate);
 
     // --- Economy -------------------------------------------------------------------------------
-    if ((projected<0 || net<0) && (projected<0 || !pending('market_sell','nation_sell','set_tax'))) {
+    if ((projected<0 || projected+net*rules.ai.reserveTurns<0) && (projected<0 || !pending('market_sell','nation_sell','set_tax'))) {
       const target = projected<0 ? -projected : -net;
       const factor = marketFactor(state,me,'sell');
       const proceeds = (resource: ResourceKind, amount: number) =>
@@ -197,19 +199,17 @@ export function counsel(state: GameState, rules: RulesConfig, registry: OrderReg
             button:'Sell '+best.percent+'% '+resourceName(best.resource)}));
       }
 
-      // 3. Taxes: an emergency rise when reserves cannot ride out the deficit (loyalty or not),
-      //    otherwise one step if the towns are loyal enough to bear it.
+      // Only propose changing national policy for an uncovered, imminent shortfall.
       const perPoint = homes.reduce((sum,p) => sum+rules.production.goldBySize[p.size],0)/100;
-      const hi = runsDry ? Math.min(rules.ai.tax.emergencyMax,rules.economy.maxTaxRate)
-        : Math.min(rules.ai.tax.max,rules.economy.maxTaxRate);
-      const rate = Math.min(hi, runsDry && perPoint>0 ? nation.taxRate+Math.ceil(-net/perPoint) : nation.taxRate+rules.ai.tax.step);
-      const taxed = net<0 && rate>nation.taxRate && !pending('set_tax') && (runsDry || avgLoyalty>=rules.ai.tax.highLoyalty) &&
+      const hi = Math.min(rules.ai.tax.emergencyMax,rules.economy.maxTaxRate);
+      const rate = Math.min(hi,nation.taxRate+Math.ceil(-projected/perPoint));
+      const taxed = !covered && projected<0 && perPoint>0 && rate>nation.taxRate && !pending('set_tax') &&
         offer(capital?.hex,r => order(r,'set_tax',{rate}),
-          () => ({glyph:'gold',title:runsDry ? 'Emergency taxes' : 'Raise taxes',
-            body:said()+(runsDry ? 'At '+rate+'% income covers upkeep, but loyalty will fall.' : 'Towns are loyal enough to bear it.'),
+          () => ({glyph:'gold',title:'Emergency taxes',
+            body:said()+'Review a rise to '+rate+'%. Check the loyalty cost before committing.',
             button:'Raise tax to '+rate+'%'}));
 
-      if (!covered && !taxed)
+      if (!covered && !taxed && projected<0)
         out.push({glyph:'gold',title:'Keep selling',body:said()+'Sell goods or raise taxes to cover it.',
           button:'Show expenses',action:'expenses'});
     }
@@ -258,7 +258,7 @@ export function counsel(state: GameState, rules: RulesConfig, registry: OrderReg
       o.code==='influence_up' && o.params.pcId===p.id)).sort((a,b) => a.loyalty-b.loyalty)[0];
     if (weak) {
       const tip = () => ({glyph:'loyalty' as const,title:weak.name+' · '+weak.loyalty+' loyalty',
-        body:'Disloyal towns produce less and may revolt.',button:'Influence up'});
+        body:'Low loyalty makes a settlement more vulnerable to rival influence.',button:'Influence up'});
       if (!offer(weak.hex,r => order(r,'influence_up',{pcId:weak.id}),tip))
         out.push({...tip(),body:tip().body+' Send an emissary.',button:'Show '+weak.name,action:'show',target:weak.hex});
     }
@@ -305,8 +305,8 @@ export function counsel(state: GameState, rules: RulesConfig, registry: OrderReg
         'Recruit '+count+' '+UNIT[troopType],'recruit',{troopType,count});
     }
   }
-  if (here && here.loyalty < 90)
-    suggest('loyalty',here.name+' · '+here.loyalty+' loyalty','Loyal towns produce more and resist rivals.','Increase loyalty','influence_up',{pcId:here.id});
+  if (here && here.loyalty < rules.ai.lowLoyalty)
+    suggest('loyalty',here.name+' · '+here.loyalty+' loyalty','Low loyalty makes this settlement easier to influence.','Increase loyalty','influence_up',{pcId:here.id});
   if (here?.capital) suggest('shield','Protect '+here.name,'Guard against theft and sabotage.','Guard Location','guard');
   if (army) suggest('swords','Train the army','Improve every eligible troop type for free.','Train Troops','train_troops');
   if (c) {
@@ -319,7 +319,7 @@ export function counsel(state: GameState, rules: RulesConfig, registry: OrderReg
     suggest('agent','Find foreign characters','Search this hex for hidden agents.','Search here','scout_character');
   }
 
-  if (other) tips.push({glyph:'figure',title:other.character.name,body:'Still has a free order slot.',
+  if (other) tips.push({glyph:'figure',title:other.character.name,body:other.character.name + ' has a free order slot.',
     button:'Select character',action:'select',target:other.character.id});
   if (spare && c) tips.push({glyph:'quill',title:c.name+' · '+row.orders.length+'/'+row.slots,
     body:row.orders.length?'Pick another order type.':'Choose an action for this character.',button:'Choose order',action:'choose'});
@@ -341,7 +341,7 @@ export function headroom(state: GameState, rules: RulesConfig, registry: OrderRe
  * others, and nothing that spends gold the treasury cannot spare next turn.
  */
 export function autofill(state: GameState, rules: RulesConfig, registry: OrderRegistry, characterId: string,
-  picks: { code: string; params: Order['params'] }[], limit: number): Order[] {
+  picks: { code: string; params: Order['params'] }[], limit: number, reasons?: Map<string,string>): Order[] {
   const chosen: Order[] = [];
   const types = new Set<string>();
   let s = state;
@@ -359,7 +359,11 @@ export function autofill(state: GameState, rules: RulesConfig, registry: OrderRe
   const rows = ordersSummary(state,registry,rules);
   for (const realm of [true,false])
     for (const tip of counsel(state,rules,registry,rows,characterId,null,realm))
-      if (tip.action==='plan' && tip.order?.characterId===characterId) add(tip.order);
+      if (tip.action==='plan' && tip.order?.characterId===characterId) {
+        const count=chosen.length;
+        add(tip.order);
+        if (chosen.length>count) reasons?.set(tip.order.code,tip.body);
+      }
   for (const p of picks) add({characterId,code:p.code,params:p.params});
   return chosen;
 }

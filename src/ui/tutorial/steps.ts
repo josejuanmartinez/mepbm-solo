@@ -155,21 +155,21 @@ export function tutorialSteps(state: GameState, rules: RulesConfig): TutorialSte
     },
     hero && {
       id: 'orders', glyph: 'quill', title: slots + ' orders per turn',
-      body: 'Fill the empty [Choose order] slots here.',
+      body: 'Click an order button to fill the next free slot.',
       points: [
         `Every character gives up to ${slots} orders a turn (champions ${champ}).`,
         'A character cannot give two orders of the same type (miscellaneous orders excepted).',
-        'Empty slots are allowed.',
-        '[Orders] at the top counts how many are set ([O]).',
+        'Use both slots where possible. Check every character before leaving a slot empty.',
+        'The roster diamonds show filled slots. [Orders] opens the review ([O]).',
       ],
       select: hero.id, spot: '.orders-panel',
     },
     hero && {
       id: 'shortcuts', glyph: 'plus', title: 'Shortcuts and Autofill',
       points: [
-        '[Shortcut buttons] add a common order in one click.',
+        '[Shortcut buttons] list every order this character can give right now.',
         '[Autofill] fills the empty slots, starting with what I advise.',
-        'It never spends gold you cannot spare.',
+        'Review drafts and costs. Use the curved arrow to repeat an eligible order.',
       ],
       select: hero.id, spot: '.quick-orders',
     },
@@ -295,10 +295,10 @@ export function tutorialSteps(state: GameState, rules: RulesConfig): TutorialSte
       tab: 'intel', spot: '.left-panel',
     },
     {
-      id: 'adviser', glyph: 'help', title: 'Ask me',
-      body: 'I am your adviser.',
-      points: ['The first tab is about the selected character.', '[Realm] is about the whole nation.', 'Click my portrait to quiet me.'],
-      spot: '.adviser',
+      id: 'adviser', glyph: 'help', title: 'The Council',
+      body: 'The Council popup lists what to do this turn, from your first order to a full turn. Follow it or ignore it.',
+      points: ['Show me how walks you through a suggested order.', '[Council] hides or shows the popup.', '[Menu] holds Realm records, saving, sound and display.'],
+      spot: '.council-open',
     },
     {
       id: 'report', glyph: 'scroll', title: 'Dispatches',
@@ -315,7 +315,7 @@ export function tutorialSteps(state: GameState, rules: RulesConfig): TutorialSte
     {
       id: 'victory', glyph: 'crown', title: 'Winning',
       body: 'An alliance wins when the other is destroyed or collapses. The standings track every nation. Good luck!',
-      spot: '.standings',
+      spot: '.standings-toggle',
       ...at(home, TOUR_ZOOM.region),
     },
   ];

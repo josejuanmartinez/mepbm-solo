@@ -1,3 +1,5 @@
+import { siteArt } from '../art';
+import { mapBuildings } from '../pixelArt/scenes';
 /**
  * Canvas 2D map renderer. Stateless: draws a Scene with a Camera into a context.
  * Retro campaign-map look: pre-rendered pixel-art terrain tiles (sprites.ts, cached
@@ -37,7 +39,7 @@ import { routePoint } from './route';
 import { HEX_SIZE, visibleHexRange, type Camera, type Viewport } from './camera';
 import { type Sprite, shipSprite, orderedPose, idlePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, fogTile, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
 import { COLORS, canvasFont, terrainArtFor, terrainStyle } from './theme';
-import { LANDMARK_SIZE, dragonSightings, landmarkSprite, landmarksFor, type LandmarkKind } from './landmarks';
+import { LANDMARK_SIZE, ROAMING_LANDMARKS, dragonSightings, landmarkSprite, landmarksFor, type LandmarkKind } from './landmarks';
 
 export interface LayerFlags {
   owners: boolean;
@@ -410,9 +412,10 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const k = size * (LANDMARK_SIZE[kind] ?? 1);
         drawSprite(ctx, landmarkSprite(kind, artBucket(z * dpr * lmScale * k), kind === 'heathDragon' ? frame + v.hex.col : frame), v.c.x + dx, v.c.y + dy, lmScale * k);
       };
-      // The heath dragons fly in the ambience layer when it runs (zoom 22+, motion allowed); else a sprite.
-      const flying = mark?.kind === 'heathDragon' && z >= 22 && !motion.matches;
-      if (mark && !flying && !(dragon && mark.kind === 'heathDragon')) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);
+      // Roaming scenery (heath dragons, mûmakil, caravans, chariots) moves in the ambience layer when it
+      // runs (zoom 22+, motion allowed); else a sprite in its hex.
+      const flying = !!mark && ROAMING_LANDMARKS.has(mark.kind) && z >= 22 && !motion.matches;
+      if (mark && !flying && !(crowded && mark.kind === 'amonSul') && !(dragon && mark.kind === 'heathDragon')) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);
       if (dragon) {
         const shared = crowded || (mark && mark.kind !== 'heathDragon');
         draw('dragon', shared ? .48 : 0, shared ? .36 : .12, shared ? .34 : .5);
@@ -528,7 +531,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     outline(id, 'rgba(26,15,6,0.8)', 7, HEX_SIZE * 0.9);
     outline(id, '#f2c14e', 4, HEX_SIZE * 0.9);
   }
-  outline(scene.selected, 'rgba(26,15,6,0.85)', 6, HEX_SIZE * 0.94);
+  outline(scene.selected, 'rgba(8,24,30,0.94)', 9, HEX_SIZE * 0.97);
+  outline(scene.selected, '#64fff1', 5, HEX_SIZE * 0.97);
   outline(scene.selected, COLORS.selected, 3, HEX_SIZE * 0.94);
   outline(scene.selected, 'rgba(255,246,214,0.9)', 1, HEX_SIZE * 0.94 - 2 * px);
   if (scene.hover !== scene.selected) {
@@ -561,7 +565,10 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         ctx.lineWidth = 2 * px;
         ctx.stroke();
       } else {
-        drawSprite(ctx, pcSprite(pc.size, pc.fortification, color, pc.capital, RS, pcArchitecture(state.scenarioId, pc.nationId)), v.c.x, v.c.y, scale * .9);
+        const style = pcArchitecture(state.scenarioId, pc.nationId);
+        const buildings = mapBuildings(siteArt(pc, state.scenarioId));
+        const sprite = pcSprite(pc.size, pc.fortification, color, pc.capital, RS, style, buildings);
+        drawSprite(ctx, sprite, v.c.x, v.c.y, scale * .9);
       }
     }
     ctx.globalAlpha = 1;
@@ -628,7 +635,9 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const totals: string[] = [];
         if (forces.length > 1) totals.push(forces.length + 'A');
         if (key === LOOSE && loose.length > 1) totals.push('\u00d7' + loose.length); // characters sharing this figure
-        if (totals.length) counts.push({ c: { x, y: y - .98 * size }, text: totals.join('/') }); // above the figure
+        // Above the figure; for a standard, clear of the flag's top (badge is ~20px tall).
+        const lift = forces.length && !sailing ? sprite.oy / sprite.r * size + 11 / z : .98 * size;
+        if (totals.length) counts.push({ c: { x, y: y - lift }, text: totals.join('/') });
         i++;
       }
     }
@@ -642,13 +651,18 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   const marquees: Marquee[] = [];
   if (layers.units && z >= 14) {
     ctx.font = canvasFont(Math.round(Math.min(13, Math.max(10, z * 0.2))));
-    for (const b of counts) countBounds.push(badge(ctx, toScreen(b.c), b.text));
+    for (const b of counts) {
+      const point=toScreen(b.c);
+      if (z<24 && countBounds.some(r=>Math.abs(r.x+r.width/2-point.x)<32 && Math.abs(r.y+r.height/2-point.y)<18)) continue;
+      countBounds.push(badge(ctx,point,b.text));
+    }
   }
-  if (layers.labels && !ownership && z >= 30) {
+  if (layers.labels && !ownership && z >= 22) {
     const fs = Math.round(Math.min(14, Math.max(10, z * 0.2)));
     ctx.font = canvasFont(fs);
     ctx.textBaseline = 'top';
     for (const v of vis) {
+      if (z<36 && v.hex.id!==scene.selected && v.hex.id!==scene.hover && (v.hex.col%2 || v.hex.row%2)) continue;
       // The lower corners of the two hexes above can contain ownership captions.
       if (layers.pcs && z >= 40 && z < 72) {
         const col = v.hex.col + (v.hex.row & 1);

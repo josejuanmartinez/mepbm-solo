@@ -177,9 +177,12 @@ const createArmy: OrderDefinition = {
     const count = num(order.params.count);
     if (!type) return errors;
     if (count < hire.minTroops) errors.push(`an army needs at least ${hire.minTroops} troops`);
+    // The PC's recruits are shared by every army this turn; a later order takes what is left (rulebook 400s/770).
+    const cap = recruitableAt(rules, pc, type);
     const left = recruitableAt(rules, pc, type, scratchNum(ctx.turn, RECRUITED(pc.id)));
-    if (count > left) errors.push(`${pc.name} can raise only ${left} ${type} this turn`);
-    const miss = missingFor(state, nationId, hireCost(state, rules, type, count), pc.hex, rules, !ctx.turn);
+    if (count > cap) errors.push(`${pc.name} can raise only ${cap} ${type} this turn`);
+    else if (Math.min(count, left) < hire.minTroops && count >= hire.minTroops) errors.push(`${pc.name} has only ${left} ${type} left to raise this turn`);
+    const miss = missingFor(state, nationId, hireCost(state, rules, type, Math.min(count, left)), pc.hex, rules, !ctx.turn);
     if (miss.length) errors.push(`not enough: ${miss.join(', ')}`);
     return errors;
   },
@@ -188,7 +191,7 @@ const createArmy: OrderDefinition = {
     const c = ctx.character;
     const pc = pcAt(state, c.hex)!;
     const type = str(order.params.troopType) as TroopType;
-    const count = num(order.params.count);
+    const count = Math.min(num(order.params.count), recruitableAt(rules, pc, type, scratchNum(ctx, RECRUITED(pc.id))));
     const cost = hireCost(state, rules, type, count);
     pay(state, nationId, cost, pc.hex, rules);
     const { id, name } = nextArmyIdentity(state, nationId);
@@ -342,9 +345,12 @@ const recruit: OrderDefinition = {
     if (!pc) return errors;
     const type = str(order.params.troopType) as TroopType;
     const count = num(order.params.count);
+    // The PC's recruits are shared by every army this turn; a later order takes what is left (rulebook 400s).
+    const cap = recruitableAt(ctx.rules, pc, type);
     const left = recruitableAt(ctx.rules, pc, type, scratchNum(ctx.turn, RECRUITED(pc.id)));
-    if (count > left) errors.push(`${pc.name} can raise only ${left} more ${type} this turn (${pc.size}: ${ctx.rules.troops.recruitPointsBySize[pc.size]} recruitment points, ${ctx.rules.troops.recruitPoints[type]} per troop)`);
-    const miss = missingFor(ctx.state, ctx.nationId, recruitCost(ctx.state, ctx.rules, type, count), pc.hex, ctx.rules, !ctx.turn);
+    if (count > cap) errors.push(`${pc.name} can raise only ${cap} more ${type} this turn (${pc.size}: ${ctx.rules.troops.recruitPointsBySize[pc.size]} recruitment points, ${ctx.rules.troops.recruitPoints[type]} per troop)`);
+    else if (count > 0 && left === 0) errors.push(`${pc.name} has no ${type} left to raise this turn`);
+    const miss = missingFor(ctx.state, ctx.nationId, recruitCost(ctx.state, ctx.rules, type, Math.min(count, left)), pc.hex, ctx.rules, !ctx.turn);
     if (miss.length) errors.push(`not enough: ${miss.join(', ')}`);
     return errors;
   },
@@ -352,7 +358,7 @@ const recruit: OrderDefinition = {
     const army = commandedArmy(ctx.state, ctx.character)!;
     const pc = pcAt(ctx.state, army.hex)!;
     const type = str(order.params.troopType) as TroopType;
-    const count = num(order.params.count);
+    const count = Math.min(num(order.params.count), recruitableAt(ctx.rules, pc, type, scratchNum(ctx, RECRUITED(pc.id))));
     const cost = recruitCost(ctx.state, ctx.rules, type, count);
     pay(ctx.state, ctx.nationId, cost, army.hex, ctx.rules);
     const stats = ctx.rules.command.recruitStats[type];

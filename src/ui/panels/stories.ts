@@ -103,6 +103,17 @@ function film(state:GameState,e:ResultSource) {
   const prison=kind==='execution'||kind==='escape';
   const stealth=kind==='theft'||kind==='infiltration'||kind==='kidnap';
   const base=kind==='diplomacy'||prison ? hall(state,target,prison) : setting(state,hex);
+  // Scouting: whoever was found (foreign armies and characters in the scouted hexes) steps out of the scene.
+  const found:{nation:string;person?:Character;army:boolean}[]=[];
+  if(kind==='scout' && !failed) for(const h of e.hexes ?? []) {
+    const snap=state.intel[state.playerNationId]?.[h];
+    for(const a of snap?.armies ?? []) if(a.nationId!==state.playerNationId) found.push({nation:a.nationId,army:true});
+    for(const ch of snap?.characters ?? []) if(ch.nationId!==state.playerNationId) {
+      const person=state.characters[ch.id];
+      found.push({nation:ch.nationId,army:false,...(person?{person}:{})});
+    }
+  }
+  const shown=found.slice(0,4);
   return panorama(title,(ctx,t)=>{
     ctx.drawImage(base,0,0);
     if(kind==='trade'){
@@ -267,6 +278,10 @@ function film(state:GameState,e:ResultSource) {
       if(v>0&&!failed) sparks(ctx,287,78,t);
       return;
     }
+    // Guard Location: the population centre being guarded stands behind the guard
+    const guarded=code==='guard' ? state.pcs[state.hexes[hex ?? '']?.pcId ?? ''] : undefined;
+    if(guarded) drawSprite(ctx,pcSprite(guarded.size,guarded.fortification,state.nations[guarded.nationId ?? '']?.color ?? '#aa8050',
+      guarded.capital,64,pcArchitecture(state.scenarioId,guarded.nationId)),392,72,82);
     hero();
     if(kind==='treasure') {
       chest(ctx,340,132,u===1&&!failed);
@@ -274,8 +289,18 @@ function film(state:GameState,e:ResultSource) {
         box(ctx,'#56eacf',333,102-35*v,14,14);
         sparks(ctx,340,102-35*v,t);
       }
+    } else if(guarded) {
+      if(u===1&&!failed) sparks(ctx,x+30,92,t,gold,14);
     } else if(kind==='scout') {
       if(u===1) for(let i=0;i<4;i++) box(ctx,gold,265+i*19,102-i*8,12,2);
+      // Found units appear one after another on the far side, facing the scout.
+      shown.forEach((f,i)=>{
+        if(u<1 || v<i*.18) return;
+        const px=330+i*58, py=f.army?136:128;
+        actor(ctx,state,f.nation,px,py,t+i,{left:true,banner:f.army,size:f.army?72:60,...(f.person?{person:f.person}:{})});
+        if(v<i*.18+.15) sparks(ctx,px,py-40,t,gold,10);
+      });
+      if(u===1 && found.length>shown.length) box(ctx,gold,540,92,6,6);
     } else {
       const hue=failed?'#ef6040':'#72faff';
       sparks(ctx,x+25,95,t,hue,12+u*12);

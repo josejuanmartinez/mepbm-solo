@@ -157,7 +157,7 @@ const TROOP_SHORT: Record<TroopType, string> = { heavyCav: 'heavy cavalry', ligh
 /**
  * The army's name from its make-up: the nation's name for its largest troop type (ties: heavier
  * type first), then the other types present by the nation's troop names, largest first
- * ("Woodman horsemen with maces, plus Woodman archers with long bows & ...").
+ * ("Woodman horsemen with maces. Woodman archers with long bows & ...").
  * Null when the nation has no troop names.
  */
 export function troopArmyName(state: GameState, army: Army): string | null {
@@ -174,7 +174,7 @@ export function troopArmyName(state: GameState, army: Army): string | null {
   const rest = present.slice(1).map((x) => clean(x.t) ?? TROOP_SHORT[x.t]);
   if (!rest.length) return main;
   const tail = rest.length === 1 ? rest[0] : rest.length === 2 ? `${rest[0]} & ${rest[1]}` : `${rest[0]}, ${rest[1]} & more`;
-  return `${main}, plus ${tail}`;
+  return `${main}. ${tail}`;
 }
 
 /** Name every army of a nation with troop names after its largest troop type. */

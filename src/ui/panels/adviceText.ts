@@ -76,7 +76,7 @@ const UI_PILLS: Record<string, { glyph?: IconName; look: 'btn' | 'top' | 'seal' 
   Report: { glyph: 'scroll', look: 'top', target: '[data-tour="report"]' },
   Roster: { glyph: 'figure', look: 'top', target: '.roster-toggle' },
   Menu: { look: 'top' },
-  'Choose order': { look: 'slot', target: '.oe-slot.empty .oe-select' },
+  'Choose order': { look: 'slot', target: '.quick-orders' },
   Tab: { look: 'key', label: 'TAB', target: '.cycle-key' },
   'Shift+Tab': { look: 'key', label: 'SHIFT+TAB', target: '.cycle-prev' },
   Q: { look: 'key' }, R: { look: 'key' }, O: { look: 'key' }, Esc: { look: 'key', label: 'ESC' },

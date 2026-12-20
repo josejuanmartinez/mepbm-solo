@@ -1,3 +1,12 @@
+import { layoutRect, layoutViewport } from './fitScreen';
+import { CouncilDock } from './panels/councilDock';
+import { OrderGuide } from './panels/orderGuide';
+import { roster,planning,planOrder } from './logic/deeds';
+import { briefing } from './screens/briefing';
+import { playTurnCard } from './screens/turnCard';
+import { familyByCode } from './logic/orderFamilies';
+import { councilLevel, loadCouncilXp, saveCouncilXp, taskXp } from './logic/councilLevel';
+import { nextTask } from './logic/councilTasks';
 import { Adviser } from './panels/adviser';
 import { SelectionVoice } from './voices';
 import { bottomPages } from './panels/bottom';
@@ -7,9 +16,12 @@ import { showEncounter } from './panels/encounter';
 import { encounterTitle } from '../engine/encounters';
 import { nationShield } from './heraldry';
 import { knownPcAt } from './map/renderer';
+import { openGameMenu, sizePanels } from './panels/settings';
+import { prepareRoutines } from './logic/routines';
+import './council.css';
 import { playback } from './logic/stories';
-import { settlementScene, courtScene } from './panels/scenery';
-import { setNationGlyphs } from './panels/resultLine';
+import { settlementScene, courtScene, councilTable } from './panels/scenery';
+import { glyphLine, setNationGlyphs } from './panels/resultLine';
 /**
  * Main game screen: top bar, left tabs (Nation/Characters/Armies/Intel), the
  * Canvas map, bottom panel (hex info + order editor), orders summary, end turn,
@@ -21,7 +33,7 @@ import { applyLetters } from '../engine/ai/requests';
 import { callKey, openAllyCall, openLetterAt, openLetterComposer, pendingCalls, type LetterHost } from './panels/letters';
 import { renderStandings } from './panels/standings';
 import { turnResultCards } from './logic/turnResults';
-import { expectedGold } from './logic/orderPicker';
+import { expectedGold, orderName, projectedEconomy } from './logic/orderPicker';
 import { promptOffers } from './panels/offers';
 import { getDefaultRegistry, type OrderRegistry } from '../engine/orders';
 import { RULES } from '../engine/rules';
@@ -38,7 +50,8 @@ import type { GameUi } from './context';
 import { icon, RESOURCE_ICONS, type IconName } from './icons';
 import { commandedArmy } from '../engine/army';
 import { rankSymbol } from './panels/widgets';
-import { onSoundChange, setSoundEnabled, sfx, soundEnabled } from './sound';
+
+import { onSoundChange, sfx } from './sound';
 import { canAct, nextInCycle, orderProgress, ordersSummary } from './logic/orders';
 import { matchShortcut, type ShortcutAction } from './logic/shortcuts';
 import type { SaveFile } from './logic/save';
@@ -103,9 +116,12 @@ export class GameScreen implements GameUi, LetterHost {
   private readonly hexInfo = h('div', 'hex-info');
   private readonly hexChars = h('div', 'hex-chars');
   private readonly editorEl = h('div', 'order-editor');
+  private readonly dock: CouncilDock;
+  private readonly guide: OrderGuide;
   private readonly editor: OrderEditor;
   private readonly adviser: Adviser;
   private readonly ordersBtn: HTMLButtonElement;
+  private readonly roll=h('div','roster-strip');
   private readonly sealBtn: HTMLButtonElement;
   private reportEl: HTMLElement | null = null;
   private closeEnd: (() => void) | null = null;
@@ -132,18 +148,18 @@ export class GameScreen implements GameUi, LetterHost {
     this.state = state;
     setNationGlyphs(state);
     const mapHost = h('div', 'map-host');
-    const orders = h('aside', 'orders-panel');
+    // The panel content is rebuilt per character; the END TURN footer stays pinned below it.
+    const ordersContent = h('div', 'orders-content');
+    const ordersFoot = h('div', 'orders-foot');
+    const orders = h('aside', 'orders-panel', ordersContent, ordersFoot);
     orders.setAttribute('aria-label', 'Character orders');
     const table = h('div', 'map-table', h('div', 'map-row', mapHost, orders), this.bottom);
     this.ordersBtn = button('Orders', 'btn', () => this.openOrdersSummary(), 'Orders summary (O)');
     this.ordersBtn.dataset.tour = 'orders';
     this.sealBtn = button(h('span', '', icon('hourglass'), h('span', 'seal-text', 'END TURN')), 'seal-btn no-sfx', () => void this.endTurnFlow(), 'Seal the orders and end the turn (Ctrl+Enter)');
     this.sealBtn.setAttribute('aria-label', 'End turn');
-    const soundBtn = button(icon(soundEnabled() ? 'soundOn' : 'soundOff'), 'btn icon', () => setSoundEnabled(!soundEnabled()), 'Sound effects on/off');
-    this.cleanups.push(onSoundChange((on) => {
-      if (!on) this.voice.stop();
-      soundBtn.replaceChildren(icon(on ? 'soundOn' : 'soundOff'));
-    }));
+    ordersFoot.append(this.sealBtn);
+    this.cleanups.push(onSoundChange((on) => { if (!on) this.voice.stop(); }));
     const reportBtn = button(h('span', '', icon('scroll'), ' Report'), 'btn', () => this.openReport(), 'Latest turn dispatches (R)');
     reportBtn.dataset.tour = 'report';
     const top = h(
@@ -152,15 +168,12 @@ export class GameScreen implements GameUi, LetterHost {
       button(h('span', '', icon('figure'), h('span', 'roster-label', ' Roster')), 'btn roster-toggle', () => this.toggle('left'), 'Toggle roster and nation panels (Q)'),
       this.topInfo,
       h('div', 'topbar-spacer'),
+      button('Council','btn council-open',()=>this.dock.toggle(),'Show or minimize the Council: what to do this turn'),
       this.ordersBtn,
       reportBtn,
-      button(icon('chest'), 'btn icon', () => this.openSaveMenu(), 'Save / load (Ctrl+S)'),
-      soundBtn,
-      button(icon('help'), 'btn icon', () => this.openHelp(), 'Keyboard shortcuts (?)'),
-      button('Menu', 'btn', () => void this.quit(), 'Back to the title screen (Esc)'),
+      button('Menu', 'btn', () => this.openMenu(), 'Realm records, save/load, sound, music and display (Esc)'),
       button(icon('menu'), 'btn icon', () => this.toggle('bottom'), 'Toggle bottom panel (E)'),
       this.gameOverPlaque,
-      this.sealBtn,
     );
     this.gameOverPlaque.type = 'button';
     this.gameOverPlaque.title = 'The war is over: show the outcome';
@@ -183,6 +196,7 @@ export class GameScreen implements GameUi, LetterHost {
       this.cycleBar, this.orderSection, this.hexSection,
     );
     this.shell = h('div', 'app-shell game hide-left', top, h('main', 'game-main', this.left, table));
+    sizePanels(this.shell);
     root.replaceChildren(this.shell);
 
     this.cleanups.push(bottomPages(this.bottom));
@@ -196,7 +210,13 @@ export class GameScreen implements GameUi, LetterHost {
       return h('div', 'living-inspection', pc ? settlementScene(this.state, pc, hex) : null, info);
     });
     // Allied hints: a stack of letters; each one opens / closes its hint on the map.
-    mapHost.append(this.hintTray, this.standings);
+    const overview = button('Ranks & prices', 'btn standings-toggle', () => {
+      this.standings.hidden = !this.standings.hidden;
+      overview.setAttribute('aria-expanded', String(!this.standings.hidden));
+    }, 'Toggle top nations and caravan prices');
+    this.standings.hidden = true;
+    overview.setAttribute('aria-expanded', 'false');
+    mapHost.append(this.hintTray, overview, this.standings);
     this.map.onHintsChange = () => this.renderHintTray();
     renderLayersPanel(layers, this.map);
     renderLegend(legend);
@@ -219,25 +239,24 @@ export class GameScreen implements GameUi, LetterHost {
       owners.setAttribute('aria-pressed', String(on));
     }, 'Show settlement owners in place of units');
     owners.setAttribute('aria-pressed', 'false');
-    mapHost.append(legendStrip, h('div', 'atlas-controls', layersMenu, legendBtn, owners));
-    this.editor = new OrderEditor(this.editorEl, orders, this, direction => this.run(direction));
+    const mode = h('select','btn atlas-mode');
+    mode.setAttribute('aria-label','Map view');
+    for (const name of ['Campaign','Military','Terrain','Political']) mode.add(new Option(name,name));
+    mode.onchange=()=>{
+      const terrain=mode.value==='Terrain', political=mode.value==='Political';
+      this.map.setLayers({owners:political,pcs:!terrain,units:!terrain,grid:!terrain,allyPlans:!terrain&&!political,labels:mode.value==='Military'});
+      owners.setAttribute('aria-pressed',String(political));
+    };
+    owners.addEventListener('click',()=>{
+      mode.value=this.map.getLayers().owners?'Political':'Campaign';
+      this.map.setLayers({pcs:true,units:true});
+    });
+    mapHost.append(legendStrip, h('div', 'atlas-controls', layersMenu, legendBtn, owners, mode));
+    this.dock=new CouncilDock(mapHost);
+    this.dock.setRealm(this.roll);
+    this.guide=new OrderGuide(this,this.dock.guideHost,()=>this.openOrdersSummary());
+    this.editor = new OrderEditor(this.editorEl, ordersContent, this, this.guide, direction => this.run(direction));
     this.adviser = new Adviser(mapHost,this,{
-      expenses: () => this.topInfo.querySelector<HTMLElement>('.gold-total')?.focus(),
-      choose: () => {
-        const input = orders.querySelector<HTMLButtonElement>('.oe-slot.empty .oe-select');
-        input?.scrollIntoView({block:'nearest'});
-        input?.click();
-      },
-      fix: code => {
-        const mine = this.state.pendingOrders.filter(o => o.characterId === this.selectedChar);
-        const slot = orders.querySelectorAll<HTMLElement>('.oe-slot')[mine.findIndex(o => o.code === code)];
-        slot?.scrollIntoView({block:'nearest'});
-        const pick = slot?.querySelector<HTMLButtonElement>('.oe-pick-map');
-        if (pick) pick.click();
-        else slot?.querySelector<HTMLElement>('.oe-params input,.oe-params select,.oe-select')?.focus();
-      },
-      encounter: () => showEncounter(this, () => this.renderProgress()),
-      review: () => this.openOrdersSummary(),
       openTab: (tab) => this.setTab(tab),
       showPanel: (side) => this.shell.classList.remove(`hide-${side}`),
       alliedPlans: (open) => this.tourAlliedPlans(open),
@@ -275,7 +294,7 @@ export class GameScreen implements GameUi, LetterHost {
         t = window.setTimeout(() => {
           if (stopped || this.selectedChar !== first.id) return;
           this.map.centerOn(first.hex, openZoom, 1200);
-          this.voice.select(first, state.scenarioId);
+          this.voice.select(first, state.scenarioId, state.turn);
         }, 700);
       };
       t = window.setTimeout(glide, 300);
@@ -283,6 +302,7 @@ export class GameScreen implements GameUi, LetterHost {
     }
     if (state.gameOver) this.openEndScreen();
     else if (opts.showLatestReport && state.history.length) this.openReport();
+    else if (!state.history.length) briefing(state, () => this.adviser.startTour());
     if (!state.gameOver) this.promptOffers();
   }
 
@@ -350,7 +370,7 @@ export class GameScreen implements GameUi, LetterHost {
       if (this.hex) this.showHex(this.hex);
       return;
     }
-    if (this.selectedChar !== c.id && !this.state.gameOver) this.voice.select(c, this.state.scenarioId);
+    if (this.selectedChar !== c.id && !this.state.gameOver) this.voice.select(c, this.state.scenarioId, this.state.turn);
     this.lastCharacter = this.selectedChar = c.id;
     this.hex = c.hex;
     if (centre) this.map.centerOn(c.hex);
@@ -399,14 +419,30 @@ export class GameScreen implements GameUi, LetterHost {
   private renderProgress(): void {
     const rows = ordersSummary(this.state, this.registry, this.rules);
     const progress = orderProgress(rows);
-    this.adviser.update(rows,this.hex);
+    const capacity=roster(rows);
+    const current=capacity.active.find(r=>r.character.id===this.selectedChar);
+    const chips=h('div','slot-chips');
+    for(const r of capacity.active) {
+      const bad=r.orders.some(o=>o.errors.length);
+      const label=r.character.name+' '+r.orders.length+' of '+r.slots+(bad?' - invalid':'');
+      const chip=button(r.character.name,'slot-chip',()=>this.selectCharacter(r.character.id,true),label);
+      chip.setAttribute('aria-label',label);
+      chip.setAttribute('aria-pressed',String(r===current));
+      for(let j=0;j<r.slots;j++)chip.append(h('i',r.orders[j]?.errors.length?'bad':r.orders[j]?'set':''));
+      chips.append(chip);
+    }
+    this.roll.replaceChildren(chips);
+    const chosen=chips.querySelector<HTMLElement>('[aria-pressed=true]');
+    if(chosen)chips.scrollTop=chosen.offsetTop-chips.clientHeight/2;
+    this.renderTodo();
+    this.roll.hidden=!!this.state.gameOver;
     const review = button(progress.ready + ' of ' + progress.total + ' characters ready', 'progress-review', () => this.openOrdersSummary(), 'Review orders (O)');
     const meter = h('span', 'ready-meter');
     meter.setAttribute('aria-hidden', 'true');
     for (let i = 0; i < progress.total; i++) meter.append(h('i', i < progress.ready ? 'ready' : ''));
     review.prepend(meter);
     const notes = [];
-    if (progress.missing) notes.push(progress.missing + (progress.missing === 1 ? ' order left' : ' orders left'));
+    if (progress.missing) notes.push(progress.missing + (progress.missing === 1 ? ' unused slot' : ' unused slots'));
     if (progress.invalid) notes.push(progress.invalid + ' invalid');
     const status = h('div', 'cycle-status', review, h('span', '', notes.join(' / ')));
     status.setAttribute('aria-live', 'polite');
@@ -433,10 +469,13 @@ export class GameScreen implements GameUi, LetterHost {
     }
     // Orders no longer complete: the finish dialog may be offered again (see nextCharacter).
     if (!progress.complete) this.completeSeen = '';
-    this.ordersBtn.replaceChildren(icon('quill'), ' Orders ' + progress.ready + '/' + progress.total);
+    this.ordersBtn.replaceChildren(icon('quill'), ' Orders');
     if (progress.complete) this.ordersBtn.append(icon('check', 'sm'));
     this.ordersBtn.classList.toggle('warn', !progress.complete);
-    this.sealBtn.classList.toggle('ready', progress.complete && !this.state.gameOver);
+    // Highlight End Turn once every character has at least one (valid) order; empty second slots are allowed.
+    const active = rows.filter(r => canAct(r.character));
+    const everyone = active.length > 0 && active.every(r => r.orders.length > 0) && !progress.invalid;
+    this.sealBtn.classList.toggle('ready', everyone && !this.state.gameOver);
   }
 
   /** Turn whose finish dialog was offered by tabbing on ('' = not offered since orders were last incomplete). */
@@ -511,7 +550,7 @@ export class GameScreen implements GameUi, LetterHost {
       this.announcedCalls = this.state.turn;
       const names = [...new Set(calls.map((x) => this.state.nations[x.nationId]?.name ?? x.nationId))];
       const who = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
-      setTimeout(() => toast(`${who} ask${names.length > 1 ? '' : 's'} for your help. Open the red HELP letter${calls.length > 1 ? 's' : ''} at the top of the map.`, 'info', 7000), 600);
+      setTimeout(() => toast(`${who} ask${names.length > 1 ? '' : 's'} for your help. Open the red HELP letter${calls.length > 1 ? 's' : ''} at the top of the map.`, 'info', 7000, { center: true }), 600);
     }
     if (canWrite) {
       const write = button(h('span', '', icon('quill', 'sm'), ' Write'), 'btn letter-write', () => openLetterComposer(this), 'Write to an ally: click a place on the map (or right-click any hex) to ask them to march there, bring their company or join yours');
@@ -644,8 +683,8 @@ export class GameScreen implements GameUi, LetterHost {
       pop.append(list);
       // The top bar scrolls horizontally (clipping overflow), so the popover is fixed-positioned.
       const place = (): void => {
-        const r = p.getBoundingClientRect();
-        pop.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 250))}px`;
+        const r = layoutRect(p);
+        pop.style.left = `${Math.max(4, Math.min(r.left, layoutViewport().width - 250))}px`;
         pop.style.top = `${r.bottom}px`;
       };
       p.addEventListener('mouseenter', place);
@@ -653,7 +692,7 @@ export class GameScreen implements GameUi, LetterHost {
       p.append(pop);
       res.append(p);
     }
-    const next = expectedGold(s, this.rules, this.registry);
+    const next = expectedGold(projectedEconomy(s,this.rules,this.registry), this.rules, this.registry);
     const gold = h('span', 'plaque gold-total', icon('gold'), String(n?.gold ?? 0), h('span', `gold-next ${next.gold < 0 ? 'neg' : ''}`, `→ ${next.gold}`));
     gold.tabIndex = 0;
     gold.setAttribute('aria-label', `Gold ${n?.gold ?? 0}, expected next turn ${next.gold}`);
@@ -687,7 +726,7 @@ export class GameScreen implements GameUi, LetterHost {
 
   /** Hover breakdown of the treasury: tax per PC, upkeep by item and every pending order's gold. */
   private goldPopover(anchor: HTMLElement, now: number, next: ReturnType<typeof expectedGold>): HTMLElement {
-    const s = this.state;
+    const s = projectedEconomy(this.state,this.rules,this.registry);
     const n = s.nations[s.playerNationId];
     const f = economyForecast(s, s.playerNationId, this.rules);
     const row = (label: string, v: number, onClick?: () => void): HTMLElement => {
@@ -709,8 +748,8 @@ export class GameScreen implements GameUi, LetterHost {
       section('Upkeep', -f.upkeep, upRows),
       section('Orders this turn', -next.orders, orderRows));
     const place = (): void => {
-      const r = anchor.getBoundingClientRect();
-      pop.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - 300))}px`;
+      const r = layoutRect(anchor);
+      pop.style.left = `${Math.max(4, Math.min(r.left, layoutViewport().width - 300))}px`;
       pop.style.top = `${r.bottom}px`;
     };
     anchor.addEventListener('mouseenter', place);
@@ -772,6 +811,139 @@ export class GameScreen implements GameUi, LetterHost {
 
   // ----------------------------------------------------------------- dialogs
 
+  /** This turn's suggestions, ticked off as orders are drafted; the list keeps earlier items so progress shows. */
+  private todoMemo: { turn: number; orders: Order[] } = { turn: 0, orders: [] };
+  /** Open to-do items of the last render, by key: one that is done now plays its exit. */
+  private todoOpen = new Map<string, HTMLElement>();
+  /** To-do keys already rewarded this turn (undoing and redoing an order earns nothing). */
+  private todoCredited = new Set<string>();
+  private councilSpeaker: string | undefined;
+  private renderTodo(): void {
+    const { state, rules, registry } = this;
+    if (state.gameOver) { this.dock.setTodo([]); return; }
+    const { progress, realm, tasks } = planning(this);
+    if (this.todoMemo.turn !== state.turn) {
+      this.todoMemo = { turn: state.turn, orders: [] };
+      this.todoOpen.clear();
+      this.todoCredited.clear();
+      this.dock.setScene(councilTable(state, progress.active.map(r => r.character), () => this.councilSpeaker));
+    }
+    const memo = this.todoMemo.orders;
+    const pending = (o: Order) => state.pendingOrders.some(p => p.code === o.code && p.characterId === o.characterId);
+    // Up to 4 open suggestions; a finished one leaves room for another, until there are no more this turn.
+    for (const o of [...tasks, ...realm.flatMap(t => t.order ?? [])])
+      if (!memo.some(m => m.code === o.code && m.characterId === o.characterId) && memo.filter(m => !pending(m)).length < 4 && !pending(o)) memo.push(o);
+    // Detail = the action itself as glyph pills (e.g. "Recruit [troops 800]"); the counsel's prose is the hover tooltip.
+    // Finished items leave the list: one that was open last render turns green and folds away (dock.celebrate).
+    const open = new Map<string, HTMLElement>(), finished = new Set<string>();
+    const item = (key: string, done: boolean, title: string, detail: string, action?: HTMLElement, why?: string): HTMLElement | null => {
+      if (done) { finished.add(key); return null; }
+      const li = h('li', 'todo-item', h('span', 'todo-mark', '\u25cb'),
+        h('div', 'todo-text', h('strong', '', title), detail ? glyphLine('small', '', detail) : null), action ?? null);
+      if (why) li.title = why;
+      open.set(key, li);
+      return li;
+    };
+    // Level 1: the basic order steps. Level 2+: harder tasks (tactics, building, then victory goals).
+    const level = councilLevel(loadCouncilXp()).level;
+    const items = [level <= 1 ? this.orderStep(progress, item, memo, finished) : this.taskStep(level, progress, item, finished)];
+    for (const order of memo) {
+      const info = registry.info(order.code, rules);
+      const who = state.characters[order.characterId];
+      if (!info || !who) continue;
+      const done = pending(order);
+      const tip = realm.find(t => t.order?.code === order.code && t.order.characterId === order.characterId);
+      items.push(item('order:' + order.characterId + ':' + order.code, done, who.name + ': ' + (familyByCode.get(order.code)?.name ?? orderName(info)), tip ? tip.plan ?? (tip.action === 'plan' ? tip.button : '') : '',
+        button('Show me how', 'btn primary', () => { this.dock.show(); this.guide.start(order.characterId, order); }), tip?.body));
+    }
+    for (const tip of realm.filter(t => !t.order && t.target).slice(0, 2)) {
+      const target = tip.target!;
+      items.push(item('tip:' + tip.title, false, tip.title, '', button(tip.button, 'btn', () =>
+        tip.action === 'select' ? this.selectCharacter(target, true) : this.showHex(target, true)), tip.body));
+    }
+    const next = memo.find(o => !state.pendingOrders.some(p => p.code === o.code && p.characterId === o.characterId));
+    this.councilSpeaker = next?.characterId ?? progress.unfinished[0];
+    let cheers = 0, earned = 0;
+    for (const [key, li] of this.todoOpen) if (finished.has(key) && !open.has(key)) {
+      this.dock.celebrate(li); cheers++;
+      // Harder tasks are worth more: tier 2 = 2, tier 3 = 3, victory goals = 4; the rest 1.
+      if (!this.todoCredited.has(key)) { this.todoCredited.add(key); earned += taskXp(key); }
+    }
+    if (earned) saveCouncilXp(loadCouncilXp() + earned);
+    const leveled = this.dock.setXp(loadCouncilXp());
+    if (leveled) sfx('fanfare'); else if (cheers) sfx('done');
+    this.todoOpen = open;
+    this.dock.setTodo(items.filter((x): x is HTMLElement => !!x));
+  }
+
+  /** One task from the Council's tier for this level; when none fits, "Finish all turn orders". */
+  private taskStep(level: number, progress: ReturnType<typeof roster>,
+    item: (key: string, done: boolean, title: string, detail: string, action?: HTMLElement, why?: string) => HTMLElement | null,
+    finished: Set<string>): HTMLElement | null {
+    const { task, finished: done } = nextTask(this.state, level, (codes, extra) => planOrder(this, codes, extra));
+    for (const id of done) finished.add(id);
+    if (!task || !task.order) {
+      if (progress.complete) finished.add('step:all');
+      return item('step:all', progress.complete, 'Finish all turn orders', progress.used + ' of ' + progress.slots + ' set',
+        button('Next', 'btn', () => this.run('nextIdle'), 'Next character without orders'));
+    }
+    const order = task.order;
+    const label = ['', '', 'Tactics', 'Building', 'Intrigue', 'War', 'Victory goal'][task.tier] ?? '';
+    if (task.action === 'letter') return item(task.id, false, task.title, label + ': write to an ally',
+      button('Write letter', 'btn primary', () => document.querySelector<HTMLButtonElement>('.letter-write')?.click()));
+    const who = this.state.characters[order.characterId];
+    return item(task.id, false, task.title, label + ': ' + (who?.name ?? ''),
+      button('Show me how', 'btn primary', () => { this.dock.show(); this.guide.start(order.characterId, order); }));
+  }
+
+  /** The orders checklist, basic to advanced, one step at a time: one order to a commander, then two,
+   *  then two to a mage, an emissary and an agent, then every slot. Roles nobody has are skipped. */
+  private orderStep(progress: ReturnType<typeof roster>,
+    item: (key: string, done: boolean, title: string, detail: string, action?: HTMLElement, why?: string) => HTMLElement | null,
+    memo: Order[], finished: Set<string>): HTMLElement | null {
+    const kinds = ['command', 'mage', 'emissary', 'agent'] as const;
+    const noun = { command: 'commander', mage: 'mage', emissary: 'emissary', agent: 'agent' } as const;
+    const main = (r: (typeof progress.active)[number]) => kinds.reduce((a, k) => r.character.ranks[k] > r.character.ranks[a] ? k : a, kinds[0]);
+    const pool = (k: (typeof kinds)[number]) => {
+      const lead = progress.active.filter(r => main(r) === k);
+      return (lead.length ? lead : progress.active.filter(r => r.character.ranks[k] > 0))
+        .sort((a, b) => b.character.ranks[k] - a.character.ranks[k]);
+    };
+    const steps = ([['command', 1], ['command', 2], ['mage', 2], ['emissary', 2], ['agent', 2]] as const)
+      .map(([k, n]) => ({ k, n, rows: pool(k) })).filter(s => s.rows.length);
+    const total = steps.length + 1;
+    const at = steps.findIndex(s => !s.rows.some(r => r.orders.length >= Math.min(s.n, r.slots)));
+    steps.forEach((s, i) => { if (at < 0 || i < at) finished.add('step:' + s.k + s.n); });
+    if (at < 0 || progress.complete)
+      return item('step:all', progress.complete, 'Finish all turn orders', 'Step ' + total + ' of ' + total + ': ' + progress.used + ' of ' + progress.slots + ' set',
+        button('Next', 'btn', () => this.run('nextIdle'), 'Next character without orders'));
+    const s = steps[at]!;
+    // Prefer whoever is closest to finishing the step (e.g. the commander who already has 1 order).
+    const free = s.rows.filter(r => r.orders.length < r.slots).sort((a, b) => b.orders.length - a.orders.length);
+    const pending = (o: Order) => this.state.pendingOrders.some(p => p.code === o.code && p.characterId === o.characterId);
+    // Walk through a suggested order for one of them when there is one; otherwise just pick the character.
+    const target = free[0] ?? s.rows[0]!;
+    // Only an order of this step's own kind (a command order for "a commander"), for that same character.
+    const kindOf = (o: Order) => this.registry.info(o.code, this.rules)?.requiredRank?.kind;
+    const order = memo.find(o => !pending(o) && o.characterId === target.character.id && kindOf(o) === s.k);
+    const who = target;
+    const an = /^[aeiou]/.test(noun[s.k]) ? 'an ' : 'a ';
+    return item('step:' + s.k + s.n, false, 'Give ' + s.n + ' order' + (s.n > 1 ? 's' : '') + ' to ' + an + noun[s.k], 'Step ' + (at + 1) + ' of ' + total + ': ' + who.character.name,
+      button('Show me how', 'btn primary', () => {
+        this.dock.show();
+        this.guide.start(who.character.id, order, s.k);
+      }));
+  }
+
+  private openMenu(): void {
+    openGameMenu(this.shell, {
+      briefing: () => briefing(this.state, () => this.adviser.startTour()),
+      save: () => this.openSaveMenu(),
+      help: () => this.openHelp(),
+      quit: () => void this.quit(),
+    });
+  }
+
   private openOrdersSummary(): void {
     const body = h('div', 'summary-wrap');
     const m = openModal('Orders summary', body, [{ label: 'Close' }], { wide: true });
@@ -781,8 +953,9 @@ export class GameScreen implements GameUi, LetterHost {
         this.selectCharacter(id, true);
       });
       const progress = orderProgress(ordersSummary(this.state, this.registry, this.rules));
-      const head = h('div', 'summary-head muted', `${progress.ready}/${progress.total} ready | ${progress.missing} missing | ${r.idle} without orders · ${r.issues} order(s) with problems`);
-      body.prepend(head);
+      const head = h('div', 'summary-head muted', `${progress.ready}/${progress.total} ready | ${progress.missing} unused slots | ${r.idle} without orders · ${r.issues} order(s) with problems`);
+      const cash = expectedGold(projectedEconomy(this.state,this.rules,this.registry),this.rules,this.registry);
+      body.prepend(head,h('div','review-cash'+(cash.gold<0?' deficit':''),'Income after upkeep '+cash.net.toLocaleString()+'   /   Net order cost '+cash.orders.toLocaleString()+'   /   Projected treasury '+cash.gold.toLocaleString()+' gold'+(cash.gold<0?' - Shortfall. Review spending before sealing.':'')));
     };
     draw();
   }
@@ -839,18 +1012,34 @@ export class GameScreen implements GameUi, LetterHost {
     if (this.map.isPicking()) this.map.cancelPick();
     const rows = ordersSummary(this.state, this.registry, this.rules);
     const progress = orderProgress(rows);
+    const forecast=expectedGold(projectedEconomy(this.state,this.rules,this.registry),this.rules,this.registry);
     const msg = h(
       'div', '',
+      h('div','review-cash'+(forecast.gold<0?' deficit':''),'Projected treasury '+forecast.gold.toLocaleString()+' gold'+(forecast.gold<0?' - Review spending before sealing.':'')),
       progress.complete
-        ? h('div', 'finish-ready-msg', icon('check'), h('span', '', `All ${progress.total} orders set. Seal turn ${this.state.turn}?`))
+        ? h('div', 'finish-ready-msg', icon('check'), h('span', '', `All ${progress.total} characters ready. Seal turn ${this.state.turn}?`))
         : h('p', '', 'Finish turn ' + this.state.turn + ' with the current orders?'),
       progress.missing ? h('p', 'warn', progress.missing + (progress.missing === 1 ? ' slot will remain empty.' : ' slots will remain empty.')) : null,
       progress.invalid ? h('p', 'warn', progress.invalid + (progress.invalid === 1 ? ' invalid order may fail.' : ' invalid orders may fail.')) : null,
       this.state.encounters?.[this.state.playerNationId] && !this.state.pendingOrders.some((o) => o.code === 'respond_encounter')
         ? h('p', 'warn', 'No encounter response. Your party will withdraw.') : null,
-      h('p', 'muted', 'The AI will play the other nations.'),
     );
-    if (!(await confirmDialog('End turn', msg, 'Seal orders'))) return;
+    if(progress.missing || progress.invalid) {
+      const {idle,slots,used}=roster(rows);
+      msg.prepend(h('h3','',used+' of '+slots+' slots assigned'),
+        h('p','',idle+' characters without orders. Use both slots where possible and check extra champion slots. Unused actions are lost this turn.'));
+      const seal=await new Promise<boolean>(resolve=>{
+        openModal('Orders outstanding',msg,[
+          {label:'Continue planning',primary:true,onClick:()=>{
+            const id=progress.unfinished[0];
+            if(id)this.selectCharacter(id,true);
+          }},
+          {label:'Review orders',onClick:()=>this.openOrdersSummary()},
+          {label:'Seal orders',danger:true,onClick:()=>{resolve(true);}},
+        ],{onClose:()=>resolve(false)});
+      });
+      if(!seal)return;
+    } else if (!(await confirmDialog('End turn', msg, 'Seal orders'))) return;
     this.busy = true;
     this.adviser.root.hidden = true;
     sfx('seal');
@@ -864,6 +1053,8 @@ export class GameScreen implements GameUi, LetterHost {
       const res = endTurn(this.state, bots, { rules: this.rules, registry: this.registry });
       const before = this.state;
       this.state = res.state;
+      const stopped = prepareRoutines(this.state,this.rules,this.registry);
+      if (stopped.length) toast('Routine stopped. Check orders for ' + stopped.join(', '),'info',12000);
       setNationGlyphs(this.state);
       this.map.setState(this.state);
       autosave(this.state, this.opts.difficulty);
@@ -884,7 +1075,7 @@ export class GameScreen implements GameUi, LetterHost {
     } finally {
       hide();
       this.busy = false;
-      this.adviser.root.hidden = false;
+      this.adviser.root.hidden = !this.adviser.root.classList.contains('touring');
     }
     renderStandings(this.standings, this.state, this.rules); // now settled: animate the rank changes
     if (this.state.gameOver) {
@@ -892,7 +1083,8 @@ export class GameScreen implements GameUi, LetterHost {
       return;
     }
     sfx('fanfare');
-    toast('Turn ' + this.state.turn + ' begins. Press R for dispatches.', 'info');
+    await playTurnCard(document.body, this.state);
+    toast('Press R for the dispatches.', 'info', 3000);
     this.promptOffers();
     this.selectTurnCharacter();
   }
@@ -942,7 +1134,7 @@ export class GameScreen implements GameUi, LetterHost {
       } else if (!this.busy && !typing) {
         // nothing left to close: Esc opens the menu
         e.preventDefault();
-        void this.quit();
+        this.openMenu();
       }
       return;
     }

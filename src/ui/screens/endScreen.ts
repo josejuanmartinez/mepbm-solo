@@ -10,6 +10,7 @@ import { ALLIANCE_ICON, icon } from '../icons';
 import { endSummary } from '../logic/endgame';
 import { ALLIANCE_LABELS } from '../logic/nation';
 import { h } from '../panels/dom';
+import { playMusic } from '../music';
 import { sfx } from '../sound';
 import './end.css';
 
@@ -127,6 +128,7 @@ export function showEndScreen(state: GameState, o: EndScreenOptions): () => void
   document.body.append(root);
   root.querySelector<HTMLButtonElement>('.end-foot .btn.primary')?.focus();
   sfx(sum.outcome === 'defeat' ? 'error' : 'fanfare');
+  playMusic('end');
   return close;
 }
 

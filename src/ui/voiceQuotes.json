@@ -1,0 +1,1405 @@
+{
+  "_comment": "Voice lines, all rendered offline by scripts/gen-voice-quotes.ps1 (Windows speech + ffmpeg). lines: a people's short lines -> public/voices/<bank>-<i>.mp3. quotes: named characters (first selection each turn) -> public/voices/q/<slug>.mp3.",
+  "lines": {
+    "human": [
+      "At your service.",
+      "What is required?",
+      "I am ready."
+    ],
+    "lady": [
+      "At your service.",
+      "What is required?",
+      "I am ready."
+    ],
+    "dunedain": [
+      "I keep watch.",
+      "The road is known.",
+      "Give me your word."
+    ],
+    "dwarf": [
+      "Aye, what work?",
+      "Name the road.",
+      "My axe is ready."
+    ],
+    "elf": [
+      "I hear you.",
+      "Speak, and I shall heed.",
+      "The stars are watchful."
+    ],
+    "elfmaid": [
+      "I hear you.",
+      "Speak, and I shall heed.",
+      "The stars are watchful."
+    ],
+    "elflord": [
+      "What counsel do you seek?",
+      "The realm is under my care.",
+      "Speak; I shall consider it."
+    ],
+    "beorning": [
+      "Speak plainly.",
+      "The wild is listening.",
+      "I am no tame hound."
+    ],
+    "wildman": [
+      "I hear the hills.",
+      "Show me the trail.",
+      "We move unseen."
+    ],
+    "easterling": [
+      "The host awaits.",
+      "Name our road.",
+      "Your command is heard."
+    ],
+    "southron": [
+      "I await the command.",
+      "The sun is high.",
+      "My spear is ready."
+    ],
+    "orc": [
+      "What now?",
+      "Give the word.",
+      "Who do we hunt?"
+    ],
+    "nazgul": [
+      "We hear.",
+      "The hunt continues.",
+      "None shall escape."
+    ],
+    "saruman": [
+      "Speak. I am listening.",
+      "My counsel is not lightly set aside.",
+      "All proceeds according to design."
+    ]
+  },
+  "quotes": {
+    "Elrond": {
+      "voice": "elflord",
+      "text": "My counsel carries the weight of ages."
+    },
+    "Elladan": {
+      "voice": "elf",
+      "text": "We must ride swiftly against the shadows."
+    },
+    "Elrohir": {
+      "voice": "elf",
+      "text": "Our blades shall sing for our kin."
+    },
+    "Glorfindel": {
+      "voice": "elf",
+      "text": "While I stand no shadow shall pass."
+    },
+    "Erestor": {
+      "voice": "elf",
+      "text": "Wisdom lights the darkest paths."
+    },
+    "Lomelinde": {
+      "voice": "elfmaid",
+      "text": "My song weaves tales of lost times."
+    },
+    "Celedhring": {
+      "voice": "elf",
+      "text": "The stars whisper my name."
+    },
+    "Cirdan": {
+      "voice": "elflord",
+      "text": "Even the sea listens when I speak."
+    },
+    "Lanthir": {
+      "voice": "elf",
+      "text": "I keep watch on the eastern road."
+    },
+    "Galadriel": {
+      "voice": "elfmaid",
+      "text": "My gaze unsettles the proud."
+    },
+    "Celeborn": {
+      "voice": "elflord",
+      "text": "No shadow lingers in Lothlórien's light."
+    },
+    "Thranduil": {
+      "voice": "elflord",
+      "text": "My pride is my winter crown."
+    },
+    "Legolas": {
+      "voice": "elf",
+      "text": "My arrows find their mark in darkness."
+    },
+    "Galdor": {
+      "voice": "elf",
+      "text": "We speak for the ancient woods."
+    },
+    "Gimli": {
+      "voice": "dwarf",
+      "text": "My axe stands ready for my kin."
+    },
+    "Balin": {
+      "voice": "dwarf",
+      "text": "I bear the patient fire of Durin."
+    },
+    "Gloin": {
+      "voice": "dwarf",
+      "text": "I still hear the mountain calling."
+    },
+    "Thrain": {
+      "voice": "dwarf",
+      "text": "My fate lies bound to Erebor's gold."
+    },
+    "Theoden": {
+      "voice": "human",
+      "text": "The heart must lead the way."
+    },
+    "Eomer": {
+      "voice": "human",
+      "text": "While I live no shadow takes Rohan."
+    },
+    "Eowyn": {
+      "voice": "lady",
+      "text": "I will stand against the darkness."
+    },
+    "Erkenbrand": {
+      "voice": "human",
+      "text": "The Westfold shield-wall shall rise again."
+    },
+    "Boromir": {
+      "voice": "human",
+      "text": "Despair shall not turn me from duty."
+    },
+    "Faramir": {
+      "voice": "human",
+      "text": "No victory is worth the innocent's blood."
+    },
+    "Imrahil": {
+      "voice": "human",
+      "text": "I bring the sea-wind of Dol Amroth."
+    },
+    "Halbarad": {
+      "voice": "dunedain",
+      "text": "With Aragorn I stand against the shadow."
+    },
+    "Ohtar": {
+      "voice": "elf",
+      "text": "I keep the long watch in silence."
+    },
+    "Din Ohtar": {
+      "voice": "easterling",
+      "text": "I choose honor against the shadows."
+    },
+    "Tharudan": {
+      "voice": "elf",
+      "text": "My oath stays clean as my blade."
+    },
+    "Tros Hesnef": {
+      "voice": "easterling",
+      "text": "Wisdom and courage guide my blade."
+    },
+    "Bain": {
+      "voice": "human",
+      "text": "I rebuilt the town my father saved."
+    },
+    "Beorn": {
+      "voice": "beorning",
+      "text": "The wild edge is mine to keep."
+    },
+    "Grimbeorn": {
+      "voice": "beorning",
+      "text": "I guard with a bear's patience."
+    },
+    "Beoraborn": {
+      "voice": "beorning",
+      "text": "The North's stubborn blood runs in me."
+    },
+    "Waulfa": {
+      "voice": "beorning",
+      "text": "Earth's strength flows through my veins."
+    },
+    "Murazor": {
+      "voice": "nazgul",
+      "text": "I am Sauron's shadow and his sword."
+    },
+    "Khamul": {
+      "voice": "nazgul",
+      "text": "Fear is my weapon."
+    },
+    "Adunaphel": {
+      "voice": "nazgul",
+      "text": "I herald the long night."
+    },
+    "Akhorahil": {
+      "voice": "nazgul",
+      "text": "The whispers of darkness guide my hand."
+    },
+    "Dendra Dwar": {
+      "voice": "nazgul",
+      "text": "I wield dread like a sword."
+    },
+    "Hoarmurath": {
+      "voice": "nazgul",
+      "text": "My darkness shall consume you."
+    },
+    "Ji Indur": {
+      "voice": "nazgul",
+      "text": "I claim power for my master."
+    },
+    "Ren the Unclean": {
+      "voice": "nazgul",
+      "text": "Serving the Eye means embracing filth."
+    },
+    "Uvatha": {
+      "voice": "nazgul",
+      "text": "I carve through fear and flame."
+    },
+    "Saruman the White": {
+      "voice": "saruman",
+      "text": "I lead the Council against the Shadow."
+    },
+    "Gothmog": {
+      "voice": "orc",
+      "text": "I am the darkness that devours hope."
+    },
+    "Morlammen": {
+      "voice": "easterling",
+      "text": "Rhûn's stars now shine for the dead."
+    },
+    "Herumor": {
+      "voice": "easterling",
+      "text": "The shadows are my allies."
+    },
+    "Angulion": {
+      "voice": "easterling",
+      "text": "I rise from despair like a storm."
+    },
+    "Araudagul": {
+      "voice": "easterling",
+      "text": "My will commands the tide."
+    },
+    "Enion": {
+      "voice": "wildman",
+      "text": "In silence I weave my foes' fate."
+    },
+    "Ethacali": {
+      "voice": "easterling",
+      "text": "I wear the shadows as my cloak."
+    },
+    "Urzahil": {
+      "voice": "orc",
+      "text": "My strength waits in the mountain shadows."
+    },
+    "Adumir": {
+      "voice": "southron",
+      "text": "Old shadows haunt the paths I tread."
+    },
+    "Broggha": {
+      "voice": "wildman",
+      "text": "Even stars dare not shine near me."
+    },
+    "Gorthog": {
+      "voice": "orc",
+      "text": "Iron and wrath shall be my legacy."
+    },
+    "Bolg": {
+      "voice": "orc",
+      "text": "I will crush their bones underfoot."
+    },
+    "Shagrat": {
+      "voice": "orc",
+      "text": "Filth is my badge of mastery."
+    },
+    "Ugluk": {
+      "voice": "orc",
+      "text": "The scent of blood drives us onward!"
+    },
+    "Bugrug": {
+      "voice": "orc",
+      "text": "Stack the stone higher, maggots!"
+    },
+    "Bulrakur": {
+      "voice": "orc",
+      "text": "My stones remember every skull I cracked."
+    },
+    "Bill Ferny": {
+      "voice": "human",
+      "text": "I trade in malice and deceit."
+    },
+    "Angamaite": {
+      "voice": "southron",
+      "text": "A true blade needs a true heart."
+    },
+    "Arfanhil": {
+      "voice": "wildman",
+      "text": "From ashes rises the fire of vengeance."
+    },
+    "Avas of Igath": {
+      "voice": "easterling",
+      "text": "In battle I find my true purpose."
+    },
+    "Itana Ovan": {
+      "voice": "lady",
+      "text": "I only continue what the sands demand."
+    },
+    "Vulmek": {
+      "voice": "easterling",
+      "text": "The desert respects only the unkillable."
+    },
+    "Kav Makow": {
+      "voice": "easterling",
+      "text": "The desert whispers its secrets to me."
+    },
+    "Sangarunya": {
+      "voice": "southron",
+      "text": "True strength lies in the heart."
+    },
+    "Mauhir": {
+      "voice": "wildman",
+      "text": "I am the blade that strikes first."
+    },
+    "Seammu": {
+      "voice": "wildman",
+      "text": "I am the storm's fury."
+    },
+    "Giordia": {
+      "voice": "lady",
+      "text": "Men believe my borrowed truths."
+    },
+    "Aonghas": {
+      "voice": "wildman",
+      "text": "The shadowed vale shall know my wrath."
+    },
+    "Daonghlas": {
+      "voice": "wildman",
+      "text": "Their walls stand on our fathers' ground."
+    },
+    "Braega": {
+      "voice": "beorning",
+      "text": "My strength is the bond of kin."
+    },
+    "Bork": {
+      "voice": "beorning",
+      "text": "I bought my lessons dear."
+    },
+    "Beneoracer": {
+      "voice": "beorning",
+      "text": "My spear guards the forest roads."
+    },
+    "Odagus": {
+      "voice": "beorning",
+      "text": "The woods hide my warriors well."
+    },
+    "Guntram": {
+      "voice": "beorning",
+      "text": "I move unseen beneath the leaves."
+    },
+    "Bornbeneor": {
+      "voice": "beorning",
+      "text": "Our halls stand firm in forest shade."
+    },
+    "Chilperic": {
+      "voice": "beorning",
+      "text": "I carry the words of my people."
+    },
+    "Osric": {
+      "voice": "beorning",
+      "text": "I hunt what hunts my kin."
+    },
+    "Barlin": {
+      "voice": "human",
+      "text": "The North remembers its oaths."
+    },
+    "Eoder": {
+      "voice": "human",
+      "text": "My horsemen ride at dawn."
+    },
+    "Frumgara": {
+      "voice": "human",
+      "text": "I lead the free folk north."
+    },
+    "Dudannis": {
+      "voice": "human",
+      "text": "I hear every whisper in the North."
+    },
+    "Beawynn": {
+      "voice": "lady",
+      "text": "I read the signs in the stars."
+    },
+    "Gaerendil": {
+      "voice": "human",
+      "text": "The river lands look to me."
+    },
+    "Jirfelien": {
+      "voice": "human",
+      "text": "My words open stubborn gates."
+    },
+    "Odagavia": {
+      "voice": "human",
+      "text": "My shield wall never breaks."
+    },
+    "Leofigild": {
+      "voice": "human",
+      "text": "The plains thunder with my riders."
+    },
+    "Thuidimer": {
+      "voice": "human",
+      "text": "Wagons and horses move at my word."
+    },
+    "Aluiric": {
+      "voice": "human",
+      "text": "My lance is ready for the charge."
+    },
+    "Atagavia": {
+      "voice": "human",
+      "text": "The open grass is my fortress."
+    },
+    "Athaulf": {
+      "voice": "human",
+      "text": "I ride where the wind rides."
+    },
+    "Gisulf": {
+      "voice": "human",
+      "text": "My clan follows me into battle."
+    },
+    "Mahrcared": {
+      "voice": "human",
+      "text": "Horse and rider move as one."
+    },
+    "Uirdiks": {
+      "voice": "human",
+      "text": "I know the old plains charms."
+    },
+    "Alquawen": {
+      "voice": "lady",
+      "text": "I walk unseen in the king's service."
+    },
+    "Minastir": {
+      "voice": "dunedain",
+      "text": "Fornost shall not fall while I live."
+    },
+    "Morwen": {
+      "voice": "lady",
+      "text": "I hold the northern line."
+    },
+    "Argeleb": {
+      "voice": "dunedain",
+      "text": "I am heir to the northern crown."
+    },
+    "Bondan": {
+      "voice": "dunedain",
+      "text": "My blade guards the last northern realm."
+    },
+    "Marl Tarma": {
+      "voice": "dunedain",
+      "text": "I keep the hills of Arthedain."
+    },
+    "Meneldir": {
+      "voice": "dunedain",
+      "text": "The North Downs stand watchful."
+    },
+    "Sarkar": {
+      "voice": "dunedain",
+      "text": "I scout the borders of the king."
+    },
+    "Hallas": {
+      "voice": "dunedain",
+      "text": "Cardolan endures through every storm."
+    },
+    "Aethelan": {
+      "voice": "dunedain",
+      "text": "I strike where the enemy sleeps."
+    },
+    "Earnil": {
+      "voice": "dunedain",
+      "text": "The barrows hold no fear for me."
+    },
+    "Echorion": {
+      "voice": "dunedain",
+      "text": "My banner rises over Tharbad."
+    },
+    "Finduilas III": {
+      "voice": "lady",
+      "text": "Old lore lights my way."
+    },
+    "Imlach": {
+      "voice": "dunedain",
+      "text": "I guard the southern fords."
+    },
+    "Lanaigh": {
+      "voice": "dunedain",
+      "text": "My people trust my sword."
+    },
+    "Pelendur": {
+      "voice": "dunedain",
+      "text": "I will restore what was lost."
+    },
+    "Elatar": {
+      "voice": "human",
+      "text": "Osgiliath's walls answer to me."
+    },
+    "Tarondor": {
+      "voice": "human",
+      "text": "The White Tree shall bloom again."
+    },
+    "Alandur": {
+      "voice": "human",
+      "text": "My knights hold the great river."
+    },
+    "Caranthir": {
+      "voice": "human",
+      "text": "I ride for the glory of Gondor."
+    },
+    "Telumehtar": {
+      "voice": "human",
+      "text": "I will drive the corsairs from Umbar."
+    },
+    "Vagaig": {
+      "voice": "human",
+      "text": "My company marches at first light."
+    },
+    "Veantur": {
+      "voice": "human",
+      "text": "My ships know every coast."
+    },
+    "Vinyaran": {
+      "voice": "human",
+      "text": "Gondor's strength is in my hand."
+    },
+    "Marahil": {
+      "voice": "human",
+      "text": "I speak for the southern fiefs."
+    },
+    "Argirion": {
+      "voice": "human",
+      "text": "The coast is under my watch."
+    },
+    "Baranor": {
+      "voice": "human",
+      "text": "My shield shall not break."
+    },
+    "Belechael": {
+      "voice": "human",
+      "text": "I keep Pelargir safe."
+    },
+    "Camlin": {
+      "voice": "human",
+      "text": "The plains of Lebennin answer my call."
+    },
+    "Celdrahil": {
+      "voice": "human",
+      "text": "My spears guard the southern border."
+    },
+    "Dunsul": {
+      "voice": "human",
+      "text": "The sea wind fills my sails."
+    },
+    "Saerol": {
+      "voice": "human",
+      "text": "I study the lore of Numenor."
+    },
+    "Falin": {
+      "voice": "dwarf",
+      "text": "Stone and steel never betray me."
+    },
+    "Thrar III": {
+      "voice": "dwarf",
+      "text": "My hammer rings for Durin's folk."
+    },
+    "Threlin": {
+      "voice": "dwarf",
+      "text": "Deep halls hold deep secrets."
+    },
+    "Azaghal": {
+      "voice": "dwarf",
+      "text": "I fear no fire nor foe."
+    },
+    "Bain I": {
+      "voice": "dwarf",
+      "text": "The mines yield to my will."
+    },
+    "Fulla III": {
+      "voice": "dwarf",
+      "text": "My clan's gold is well guarded."
+    },
+    "Gain I": {
+      "voice": "dwarf",
+      "text": "Every tunnel leads me home."
+    },
+    "Thelor II": {
+      "voice": "dwarf",
+      "text": "I carve every grudge in stone."
+    },
+    "Taurnil": {
+      "voice": "elf",
+      "text": "The forest moves with me."
+    },
+    "Amroth": {
+      "voice": "elf",
+      "text": "The golden wood is my home."
+    },
+    "Nimrodel": {
+      "voice": "elfmaid",
+      "text": "The waters sing my name."
+    },
+    "Ringlin": {
+      "voice": "elf",
+      "text": "I weave the songs of power."
+    },
+    "Gildor": {
+      "voice": "elf",
+      "text": "I wander beneath the ancient stars."
+    },
+    "Gaerdae": {
+      "voice": "elf",
+      "text": "The light of the Eldar guides me."
+    },
+    "Durkarian": {
+      "voice": "easterling",
+      "text": "Angmar's cold runs in my veins."
+    },
+    "Dancu": {
+      "voice": "orc",
+      "text": "I bring the winter war."
+    },
+    "Ashdurbuk Zalg": {
+      "voice": "orc",
+      "text": "My blade drinks deep."
+    },
+    "Cykur": {
+      "voice": "orc",
+      "text": "The Iron Crown commands me."
+    },
+    "Rogrog": {
+      "voice": "orc",
+      "text": "Smash them all!"
+    },
+    "Ulrac": {
+      "voice": "orc",
+      "text": "I lead the hill trolls south."
+    },
+    "Lhachglin": {
+      "voice": "easterling",
+      "text": "I speak the tongue of dragons."
+    },
+    "Duran": {
+      "voice": "easterling",
+      "text": "The dragons obey my call."
+    },
+    "Maben": {
+      "voice": "easterling",
+      "text": "Fire answers my spells."
+    },
+    "Orduclax": {
+      "voice": "orc",
+      "text": "My sorcery burns bright and cruel."
+    },
+    "Urgubal": {
+      "voice": "orc",
+      "text": "My axe hungers for the fight."
+    },
+    "Wodurishak": {
+      "voice": "orc",
+      "text": "Gold and blood are my reward."
+    },
+    "Ashburgnul": {
+      "voice": "orc",
+      "text": "My curses bite like wolves."
+    },
+    "Krusnak": {
+      "voice": "orc",
+      "text": "Release the hounds!"
+    },
+    "Borhan": {
+      "voice": "easterling",
+      "text": "I track my prey by scent."
+    },
+    "Gurthlug": {
+      "voice": "orc",
+      "text": "The pack runs at my heel."
+    },
+    "Kaldurmeir": {
+      "voice": "orc",
+      "text": "No enemy escapes my wolves."
+    },
+    "Tonn Varthkur": {
+      "voice": "orc",
+      "text": "I lead the howling host."
+    },
+    "Gontran": {
+      "voice": "easterling",
+      "text": "I trade in secrets and shadows."
+    },
+    "Kadida": {
+      "voice": "easterling",
+      "text": "My dagger finds the gaps in armor."
+    },
+    "Erennis": {
+      "voice": "lady",
+      "text": "I hide in plain sight."
+    },
+    "Ar-Gular": {
+      "voice": "easterling",
+      "text": "Storms gather at my word."
+    },
+    "Grasty": {
+      "voice": "orc",
+      "text": "My warband marches to the mountains."
+    },
+    "Shoglic": {
+      "voice": "orc",
+      "text": "Clouds hide my dark rites."
+    },
+    "Gastmorgath": {
+      "voice": "orc",
+      "text": "I see without eyes."
+    },
+    "Leardinoth": {
+      "voice": "easterling",
+      "text": "My spells blind the wise."
+    },
+    "Mardrash": {
+      "voice": "orc",
+      "text": "The dark arts obey me."
+    },
+    "Morarthdur": {
+      "voice": "orc",
+      "text": "I bind the minds of men."
+    },
+    "Naldurgarth": {
+      "voice": "orc",
+      "text": "Blindness is my greatest gift."
+    },
+    "Pochak": {
+      "voice": "orc",
+      "text": "I march where my master points."
+    },
+    "Gaurhir": {
+      "voice": "easterling",
+      "text": "The frost obeys my command."
+    },
+    "Virsh": {
+      "voice": "easterling",
+      "text": "I strike in the frozen night."
+    },
+    "Abdahkil": {
+      "voice": "easterling",
+      "text": "My spells freeze the blood."
+    },
+    "Baltab": {
+      "voice": "easterling",
+      "text": "Winter marches with my army."
+    },
+    "Hukor": {
+      "voice": "orc",
+      "text": "The ice will claim them all."
+    },
+    "Khathog": {
+      "voice": "orc",
+      "text": "Cold is the master of all."
+    },
+    "Ashturg": {
+      "voice": "orc",
+      "text": "Revenge waits patiently."
+    },
+    "Gargal": {
+      "voice": "orc",
+      "text": "I strike without warning."
+    },
+    "Thergor": {
+      "voice": "orc",
+      "text": "My knife is silent."
+    },
+    "Fuinur": {
+      "voice": "easterling",
+      "text": "I remember every wrong."
+    },
+    "Ingar": {
+      "voice": "easterling",
+      "text": "Vengeance rides with me."
+    },
+    "Malezar": {
+      "voice": "easterling",
+      "text": "My magic speaks in whispers."
+    },
+    "Skargnakh": {
+      "voice": "orc",
+      "text": "Burn everything!"
+    },
+    "Nazog": {
+      "voice": "orc",
+      "text": "Smoke hides my passing."
+    },
+    "Rozilan": {
+      "voice": "easterling",
+      "text": "Flame dances at my fingertips."
+    },
+    "Shogmog": {
+      "voice": "orc",
+      "text": "My warriors march through fire."
+    },
+    "Uklurg": {
+      "voice": "orc",
+      "text": "Ash marks my path."
+    },
+    "Uthmag": {
+      "voice": "orc",
+      "text": "I call the fire from below."
+    },
+    "Goldwine Frec": {
+      "voice": "easterling",
+      "text": "My riders cover the wide lands."
+    },
+    "Hargrog": {
+      "voice": "orc",
+      "text": "No road is too long for me."
+    },
+    "Drurgandra": {
+      "voice": "easterling",
+      "text": "I ride ahead of the storm."
+    },
+    "Viosiol": {
+      "voice": "easterling",
+      "text": "My spells ride the wind."
+    },
+    "Feagwath": {
+      "voice": "easterling",
+      "text": "Dark wisdom shapes my will."
+    },
+    "Carrog": {
+      "voice": "orc",
+      "text": "I serve the Shadow with sorcery."
+    },
+    "Tormog": {
+      "voice": "orc",
+      "text": "I report every move you make."
+    },
+    "Bolvag": {
+      "voice": "orc",
+      "text": "My magic withers the land."
+    },
+    "Herudor": {
+      "voice": "easterling",
+      "text": "I command in the Dark Lord's name."
+    },
+    "Miruimor": {
+      "voice": "easterling",
+      "text": "My power grows with the dark."
+    },
+    "Eadur": {
+      "voice": "southron",
+      "text": "The sea belongs to Umbar."
+    },
+    "Mireadur": {
+      "voice": "southron",
+      "text": "My fleet strikes without mercy."
+    },
+    "Teldumeir": {
+      "voice": "southron",
+      "text": "I plunder every coast."
+    },
+    "Faltur": {
+      "voice": "southron",
+      "text": "The tides obey my ships."
+    },
+    "Meriot": {
+      "voice": "southron",
+      "text": "I curse the ships of Gondor."
+    },
+    "Sangahyando": {
+      "voice": "southron",
+      "text": "Umbar's revenge sails with me."
+    },
+    "Carlon": {
+      "voice": "southron",
+      "text": "My spears are many as the sand."
+    },
+    "Haruth Ramam": {
+      "voice": "southron",
+      "text": "The desert tribes follow me."
+    },
+    "Shabla": {
+      "voice": "southron",
+      "text": "The sun grants me power."
+    },
+    "Yezmin": {
+      "voice": "lady",
+      "text": "My caravan knows every oasis."
+    },
+    "Ejenna": {
+      "voice": "lady",
+      "text": "I read fate in the stars."
+    },
+    "Ossim Rallah": {
+      "voice": "southron",
+      "text": "Harad's great beasts march for me."
+    },
+    "Shamara Katub": {
+      "voice": "lady",
+      "text": "Old desert magic flows in me."
+    },
+    "Ulfacs": {
+      "voice": "southron",
+      "text": "I bring war from the south."
+    },
+    "Raonull": {
+      "voice": "wildman",
+      "text": "The hills are ours again."
+    },
+    "Urdrek": {
+      "voice": "wildman",
+      "text": "I will take back our land."
+    },
+    "Elharian": {
+      "voice": "wildman",
+      "text": "The old hill spirits answer me."
+    },
+    "Eribhen": {
+      "voice": "wildman",
+      "text": "My charms protect the clans."
+    },
+    "Ulf Dilan": {
+      "voice": "wildman",
+      "text": "Dunland remembers every insult."
+    },
+    "Paddro": {
+      "voice": "wildman",
+      "text": "Rhudaur bows to no king."
+    },
+    "Sispar": {
+      "voice": "wildman",
+      "text": "My hillmen hold the high passes."
+    },
+    "Valadan": {
+      "voice": "wildman",
+      "text": "I raid when the moon is dark."
+    },
+    "Briam": {
+      "voice": "wildman",
+      "text": "The valleys know my war cry."
+    },
+    "Marendil": {
+      "voice": "wildman",
+      "text": "I am the true lord of Rhudaur."
+    },
+    "Gorovod": {
+      "voice": "easterling",
+      "text": "The steppe spirits speak through me."
+    },
+    "Huz of Amov": {
+      "voice": "easterling",
+      "text": "My horde covers the plains."
+    },
+    "Nazrog": {
+      "voice": "easterling",
+      "text": "The east wind carries my host."
+    },
+    "Ovatha II": {
+      "voice": "easterling",
+      "text": "My clan rules the eastern lands."
+    },
+    "Hos Harf": {
+      "voice": "easterling",
+      "text": "I call the storms of the East."
+    },
+    "Urdrath": {
+      "voice": "easterling",
+      "text": "My magic breaks the western lines."
+    },
+    "Bornebeneor": {
+      "voice": "beorning",
+      "text": "I keep the old forest halls."
+    },
+    "Bard I": {
+      "voice": "human",
+      "text": "My arrow never misses."
+    },
+    "Girion II": {
+      "voice": "human",
+      "text": "Dale shall rise in glory again."
+    },
+    "Koldana": {
+      "voice": "human",
+      "text": "My warriors guard the lake."
+    },
+    "Kynoden": {
+      "voice": "human",
+      "text": "I watch the roads to the lake."
+    },
+    "Marcatio": {
+      "voice": "human",
+      "text": "Trade and steel keep Dale strong."
+    },
+    "Montieff": {
+      "voice": "human",
+      "text": "I bring the word of Dale."
+    },
+    "Swithwulf": {
+      "voice": "human",
+      "text": "My spear defends the free North."
+    },
+    "Elfhelm": {
+      "voice": "human",
+      "text": "My riders are swift and sure."
+    },
+    "Elfhild": {
+      "voice": "lady",
+      "text": "I keep the old ways of Rohan."
+    },
+    "Eomund": {
+      "voice": "human",
+      "text": "The eastern plains are my charge."
+    },
+    "Widfara": {
+      "voice": "human",
+      "text": "I know where the wind blows."
+    },
+    "Arador": {
+      "voice": "dunedain",
+      "text": "The Rangers guard the North in secret."
+    },
+    "Aragorn II": {
+      "voice": "dunedain",
+      "text": "I am the heir of Isildur."
+    },
+    "Elboron": {
+      "voice": "dunedain",
+      "text": "I walk the wild unseen."
+    },
+    "Encalion": {
+      "voice": "dunedain",
+      "text": "The old lore of Numenor guides me."
+    },
+    "Meneldir II": {
+      "voice": "dunedain",
+      "text": "I keep watch from the shadows."
+    },
+    "Argaldor": {
+      "voice": "elf",
+      "text": "The trees whisper warnings to me."
+    },
+    "Camthalion": {
+      "voice": "elf",
+      "text": "My bow sings in the forest."
+    },
+    "Dorlas": {
+      "voice": "elf",
+      "text": "I guard the woodland paths."
+    },
+    "Lindal": {
+      "voice": "elf",
+      "text": "I move like wind through leaves."
+    },
+    "Anborn": {
+      "voice": "human",
+      "text": "My arrows strike from the forest shade."
+    },
+    "Denethor II": {
+      "voice": "human",
+      "text": "I see further than you know."
+    },
+    "Ecthelion I": {
+      "voice": "human",
+      "text": "Minas Tirith shall stand."
+    },
+    "Goromil": {
+      "voice": "human",
+      "text": "Ancient wisdom guides my hand."
+    },
+    "Adrahil II": {
+      "voice": "human",
+      "text": "Dol Amroth's swans fly with me."
+    },
+    "Angbor": {
+      "voice": "human",
+      "text": "Lamedon will answer the call."
+    },
+    "Duinhir": {
+      "voice": "human",
+      "text": "My archers come from the mountain vales."
+    },
+    "Finduilas": {
+      "voice": "lady",
+      "text": "I speak for Dol Amroth."
+    },
+    "Golasgil": {
+      "voice": "human",
+      "text": "The western coast stands with Gondor."
+    },
+    "Lothiriel": {
+      "voice": "lady",
+      "text": "Peace is my strongest weapon."
+    },
+    "Dain II": {
+      "voice": "dwarf",
+      "text": "The Iron Hills march with me."
+    },
+    "Dis": {
+      "voice": "lady",
+      "text": "I guard the heritage of Durin."
+    },
+    "Groin": {
+      "voice": "dwarf",
+      "text": "My forge never cools."
+    },
+    "Thorin Oakenshield": {
+      "voice": "dwarf",
+      "text": "I will reclaim the Lonely Mountain."
+    },
+    "Feamire": {
+      "voice": "elfmaid",
+      "text": "My words bring peace among the elves."
+    },
+    "Galandeor": {
+      "voice": "elf",
+      "text": "I guard the Grey Havens."
+    },
+    "Helkama": {
+      "voice": "elf",
+      "text": "Starlight strengthens my spells."
+    },
+    "Tathar": {
+      "voice": "elf",
+      "text": "My blade is old but sharp."
+    },
+    "Ascarnil": {
+      "voice": "elf",
+      "text": "The Noldor do not forget."
+    },
+    "Ciridan": {
+      "voice": "elf",
+      "text": "I wield the lore of elder days."
+    },
+    "Pelnimloth": {
+      "voice": "elfmaid",
+      "text": "The light of the West fills me."
+    },
+    "Anglach": {
+      "voice": "easterling",
+      "text": "My spells chill the heart."
+    },
+    "Ashdurgnul": {
+      "voice": "orc",
+      "text": "I curse the free peoples."
+    },
+    "Blogath": {
+      "voice": "orc",
+      "text": "Dark sorcery is my craft."
+    },
+    "Guarthoth": {
+      "voice": "orc",
+      "text": "The will of Angmar is mine."
+    },
+    "Gashbuz": {
+      "voice": "orc",
+      "text": "My blade is wet with blood."
+    },
+    "Grashukh": {
+      "voice": "orc",
+      "text": "We march for the dragons."
+    },
+    "Ogrod": {
+      "voice": "orc",
+      "text": "Crush them under our boots!"
+    },
+    "Rogatha": {
+      "voice": "easterling",
+      "text": "Dragonfire answers my summons."
+    },
+    "Skauril": {
+      "voice": "easterling",
+      "text": "I wield the dragon's ancient power."
+    },
+    "Daumdorut": {
+      "voice": "orc",
+      "text": "My wolves hunger for battle."
+    },
+    "Kruxtogg": {
+      "voice": "orc",
+      "text": "The pack never sleeps."
+    },
+    "Rashkuk": {
+      "voice": "orc",
+      "text": "I hunt with the hounds of Sauron."
+    },
+    "Errenis": {
+      "voice": "lady",
+      "text": "My voice turns enemies into friends."
+    },
+    "Gulthum": {
+      "voice": "orc",
+      "text": "I summon the dark clouds."
+    },
+    "Lairathim": {
+      "voice": "easterling",
+      "text": "I listen at every door."
+    },
+    "Uthlug": {
+      "voice": "orc",
+      "text": "My knife works best at night."
+    },
+    "Zaken": {
+      "voice": "easterling",
+      "text": "I steal what others guard."
+    },
+    "Magergoth": {
+      "voice": "orc",
+      "text": "Darkness shows me the truth."
+    },
+    "Storlaga": {
+      "voice": "easterling",
+      "text": "My spells cloud the mind."
+    },
+    "Uthcu": {
+      "voice": "orc",
+      "text": "My blind master guides my sword."
+    },
+    "Kathog": {
+      "voice": "orc",
+      "text": "Ice and shadow are my servants."
+    },
+    "Lugronk": {
+      "voice": "orc",
+      "text": "The frozen north marches with me."
+    },
+    "Muranog": {
+      "voice": "orc",
+      "text": "My army brings the endless winter."
+    },
+    "Ulzog": {
+      "voice": "orc",
+      "text": "My heart is colder than steel."
+    },
+    "Shebbin Vur": {
+      "voice": "easterling",
+      "text": "I speak softly and strike hard."
+    },
+    "Zokhad": {
+      "voice": "orc",
+      "text": "My poison works in silence."
+    },
+    "Snaga": {
+      "voice": "orc",
+      "text": "Fire and blood for the King!"
+    },
+    "Mornadak": {
+      "voice": "easterling",
+      "text": "I ride the endless roads."
+    },
+    "Azgurath": {
+      "voice": "orc",
+      "text": "The Dark Tower gives my orders."
+    },
+    "Celedhrin": {
+      "voice": "elf",
+      "text": "I serve the Shadow with elven skill."
+    },
+    "Grishnak": {
+      "voice": "orc",
+      "text": "I will find what you are hiding."
+    },
+    "Allurac": {
+      "voice": "southron",
+      "text": "The waves carry my fleet."
+    },
+    "Alukhor": {
+      "voice": "southron",
+      "text": "I sink ships in the night."
+    },
+    "Bragolmaite": {
+      "voice": "southron",
+      "text": "The gold of Umbar flows to me."
+    },
+    "Earnil II": {
+      "voice": "southron",
+      "text": "My sails darken the horizon."
+    },
+    "Gedron": {
+      "voice": "southron",
+      "text": "I raid the coasts of Gondor."
+    },
+    "Telkurhao": {
+      "voice": "southron",
+      "text": "My crew fears nothing."
+    },
+    "Vargaelas": {
+      "voice": "southron",
+      "text": "I am the terror of the sea."
+    },
+    "Hesnef": {
+      "voice": "easterling",
+      "text": "My chariots crush all before them."
+    },
+    "Hurdriak": {
+      "voice": "easterling",
+      "text": "The Wainriders ride again."
+    },
+    "Huz III": {
+      "voice": "easterling",
+      "text": "My clan commands the eastern steppe."
+    },
+    "Juganoth": {
+      "voice": "easterling",
+      "text": "My warriors stand like iron."
+    },
+    "Kav Makow I": {
+      "voice": "easterling",
+      "text": "The sands of the East obey me."
+    },
+    "Meonid Ito": {
+      "voice": "easterling",
+      "text": "The eastern gods speak to me."
+    },
+    "Rof Paku": {
+      "voice": "easterling",
+      "text": "I call down the steppe storms."
+    },
+    "Usriev": {
+      "voice": "easterling",
+      "text": "My horsemen sweep the plains."
+    },
+    "Calmuad": {
+      "voice": "wildman",
+      "text": "I speak for the hill clans."
+    },
+    "Jeroibha": {
+      "voice": "wildman",
+      "text": "The horse lords stole our land."
+    },
+    "Sibroc": {
+      "voice": "wildman",
+      "text": "I slip past every guard."
+    },
+    "Solofhen": {
+      "voice": "wildman",
+      "text": "The hill spirits heed my call."
+    },
+    "Tunghaib": {
+      "voice": "wildman",
+      "text": "My charms bind our enemies."
+    },
+    "Durbuhuk": {
+      "voice": "orc",
+      "text": "The White Hand marks my shield."
+    },
+    "Grima Wormtongue": {
+      "voice": "human",
+      "text": "Every king listens to my whispers."
+    },
+    "Lugdush": {
+      "voice": "orc",
+      "text": "We march for Isengard!"
+    },
+    "Curuband": {
+      "voice": "easterling",
+      "text": "The Variags fear my sorcery."
+    },
+    "Kionid II": {
+      "voice": "easterling",
+      "text": "Khand rides to war."
+    },
+    "Ovatha IV": {
+      "voice": "easterling",
+      "text": "My blood is the blood of kings."
+    },
+    "Urig": {
+      "voice": "easterling",
+      "text": "My axe settles every quarrel."
+    }
+  }
+}

@@ -30,6 +30,7 @@ import type {
   RulesConfig,
   Spell,
 } from '../../engine/types';
+import { PHASES } from '../../engine/types';
 
 // ---------------------------------------------------------------------------
 // Order catalogue for a character
@@ -428,11 +429,19 @@ export function orderSequence(registry: OrderRegistry, code: string): number {
   return def ? registry.sequence(def) : Infinity;
 }
 
-/** A character's pending orders re-sorted by order number (stable); other characters untouched. */
+/** Where an order falls in the turn, as the engine runs it (turn.ts): phase, then priority, then order number. */
+export function compareOrderTiming(registry: OrderRegistry, a: string, b: string): number {
+  const da = registry.get(a), db = registry.get(b);
+  if (!da || !db) return (da ? 0 : 1) - (db ? 0 : 1);
+  return PHASES.indexOf(da.phase) - PHASES.indexOf(db.phase) || (da.priority ?? 0) - (db.priority ?? 0) ||
+    registry.sequence(da) - registry.sequence(db);
+}
+
+/** A character's pending orders re-sorted by when they resolve (stable); other characters untouched. */
 export function sortCharacterOrders(pending: readonly Order[], characterId: CharacterId, registry: OrderRegistry): Order[] {
   const mine = characterOrders(pending, characterId)
     .map((o, i) => ({ o, i }))
-    .sort((a, b) => orderSequence(registry, a.o.code) - orderSequence(registry, b.o.code) || a.i - b.i)
+    .sort((a, b) => compareOrderTiming(registry, a.o.code, b.o.code) || a.i - b.i)
     .map((x) => x.o);
   return [...pending.filter((o) => o.characterId !== characterId), ...mine];
 }

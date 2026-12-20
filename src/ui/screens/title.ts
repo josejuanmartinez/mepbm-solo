@@ -1,3 +1,4 @@
+import { councilLevel, loadCouncilXp } from '../logic/councilLevel';
 import { livingPlace } from '../pixelArt/livingPlace';
 import { RULES } from '../../engine/rules';
 /**
@@ -11,6 +12,7 @@ import { nationArt } from '../art';
 import { portrait } from '../panels/portraits';
 import { rankChips } from '../panels/widgets';
 import { ALLIANCES } from '../../engine/types';
+import { opening, preview } from './opening';
 import { abilityText, scenarioAbilities } from '../../engine/abilities';
 import { shieldSvg } from '../heraldry';
 import { abilityIcon, ALLIANCE_ICON, icon } from '../icons';
@@ -19,6 +21,7 @@ import { AUTOSAVE_SLOT, listSlots, readSlot, type SaveFile } from '../logic/save
 import { toast } from '../modal';
 import { h } from '../panels/dom';
 import { getStore, importSaveFile, openSaveMenu, slotDescription } from '../saveMenu';
+import { musicEnabled, onMusicChange, setMusicEnabled } from '../music';
 import { onSoundChange, setSoundEnabled, sfx, soundEnabled } from '../sound';
 import { startTitleScene } from './titleScene';
 import { characterSprite, idlePose, unitLook } from '../map/sprites';
@@ -192,7 +195,7 @@ function emblem(): HTMLElement {
   return box;
 }
 
-function menuItem(iconName: 'crown' | 'hourglass' | 'chest' | 'scroll' | 'soundOn' | 'soundOff', label: string, sub: string | null, onClick: () => void): HTMLButtonElement {
+function menuItem(iconName: 'crown' | 'hourglass' | 'chest' | 'scroll' | 'soundOn' | 'soundOff' | 'musicOn' | 'musicOff', label: string, sub: string | null, onClick: () => void): HTMLButtonElement {
   const b = h('button', 'menu-item', h('span', 'mi-icon', icon(iconName)), h('span', 'mi-text', h('span', 'mi-label', label), sub ? h('span', 'mi-sub', sub) : null));
   b.type = 'button';
   b.addEventListener('click', onClick);
@@ -218,6 +221,13 @@ function renderMenu(o: TitleOptions, onNew: () => void): HTMLElement {
     const l = soundItem.querySelector('.mi-label');
     if (l) l.textContent = `Sound: ${on ? 'On' : 'Off'}`;
   });
+  const musicItem = menuItem(musicEnabled() ? 'musicOn' : 'musicOff', `Music: ${musicEnabled() ? 'On' : 'Off'}`, null, () => setMusicEnabled(!musicEnabled()));
+  const unsubMusic = onMusicChange((on) => {
+    if (!musicItem.isConnected) return unsubMusic();
+    musicItem.querySelector('.mi-icon')?.replaceChildren(icon(on ? 'musicOn' : 'musicOff'));
+    const l = musicItem.querySelector('.mi-label');
+    if (l) l.textContent = `Music: ${on ? 'On' : 'Off'}`;
+  });
   const items = [
     menuItem('crown', 'New Campaign', null, () => {
       sfx('open');
@@ -230,10 +240,23 @@ function renderMenu(o: TitleOptions, onNew: () => void): HTMLElement {
       if (f) o.onLoad(f);
     }),
     soundItem,
+    musicItem,
   ];
   // Continue first when there is a campaign to continue.
   if (auto?.meta) items.splice(0, 2, cont, items[0]!);
-  return h('nav', 'main-menu', ...items);
+  return h('nav', 'main-menu', playerBadge(), ...items);
+}
+
+/** The player's level: the Council level, earned across every campaign (councilLevel.ts). */
+export function playerBadge(): HTMLElement {
+  const xp = loadCouncilXp();
+  const { level, into, need } = councilLevel(xp);
+  const fill = h('span', 'pb-fill');
+  fill.style.width = Math.round(100 * into / need) + '%';
+  const badge = h('div', 'player-badge', h('span', 'pb-level', h('small', '', 'Player'), h('strong', '', 'Level ' + level)),
+    h('span', 'pb-xp', h('span', 'pb-bar', fill), h('small', '', into + ' / ' + need + ' to level ' + (level + 1))));
+  badge.title = 'Your level grows as you complete Council suggestions, in every campaign. Total: ' + xp + ' XP.';
+  return badge;
 }
 
 function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
@@ -295,7 +318,12 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
         const b = h('button', `shield-card${n.id === nationId ? ' selected' : ''}`, sh, h('span', 'shield-name', n.name), h('span', 'shield-short', n.short));
         sh.append(idleFigure(n.color, n.id, scenarioId));
         b.type = 'button';
-        b.title = n.description ?? n.name;
+        const profile = opening(scenarioId,n.id);
+        b.title = [n.name,profile.style,profile.difficulty].join(' / ');
+        if (profile.recommended) {
+          b.append(h('span','start-star','\u2605'));
+          b.title += ' / Recommended first campaign';
+        }
         b.addEventListener('click', () => {
           nationId = n.id;
           sfx('select');
@@ -332,6 +360,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
           'div',
           '',
           h('div', 'ni-name', sel.name),
+          preview(scenarioId,sel.id),
           h('div', 'ni-side', icon(ALLIANCE_ICON[sel.alliance]), ` ${ALLIANCE_LABELS[sel.alliance]}${sel.committedAlliance ? ` — committed to ${ALLIANCE_LABELS[sel.committedAlliance]}` : ''}`),
           sel.description ? h('div', 'ni-desc', sel.description) : null,
           ...(() => {
@@ -383,7 +412,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
   return h(
     'section',
     'campaign-setup',
-    h('div', 'setup-head', back, h('h2', '', 'New Campaign'), h('span', 'spacer')),
+    h('div', 'setup-head', back, h('h2', '', 'New Campaign'), h('span', 'spacer', playerBadge())),
     h(
       'div',
       'setup-body',
@@ -430,7 +459,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
               line('Taxes', chip('loyalty', `-${tax}%`, `Taxes cost ${tax}% less loyalty`)));
           })()),
       ),
-      h('div', 'setup-col nations-col', h('h3', 'step', h('span', 'step-no', '2'), 'Nation'), nationHost),
+      h('div', 'setup-col nations-col', h('h3', 'step', h('span', 'step-no', '2'), 'Nation',h('small','start-key','\u2605 Recommended first campaign')), nationHost),
       nationInfo,
     ),
     h('div', 'setup-foot', start),

@@ -3,7 +3,7 @@
  * Off by default; the choice is remembered in localStorage.
  */
 
-export type Sfx = 'click' | 'select' | 'open' | 'seal' | 'error' | 'fanfare';
+export type Sfx = 'click' | 'select' | 'open' | 'seal' | 'error' | 'fanfare' | 'done';
 
 const KEY = 'mepbm.sound';
 let enabled: boolean | null = null;
@@ -58,6 +58,12 @@ const SOUNDS: Record<Sfx, Note[]> = {
     [220, 0, 0.08, 'square', 0.06],
     [165, 0.09, 0.12, 'square', 0.06],
   ],
+  /** A council to-do item completed: a quick rising chime. */
+  done: [
+    [784, 0, 0.06, 'square', 0.045],
+    [1175, 0.06, 0.06, 'square', 0.045],
+    [1568, 0.12, 0.16, 'triangle', 0.06],
+  ],
   fanfare: [
     [523, 0, 0.1, 'square', 0.05],
     [659, 0.1, 0.1, 'square', 0.05],
@@ -66,12 +72,27 @@ const SOUNDS: Record<Sfx, Note[]> = {
   ],
 };
 
+/** The shared AudioContext (sound effects and music), created on first use; null without WebAudio. */
+export function audioContext(): AudioContext | null {
+  if (ac) return ac;
+  if (typeof window === 'undefined') return null;
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+  ac = new Ctor();
+  // Browsers start audio suspended until a user gesture: resume on the first one.
+  const wake = (): void => {
+    if (ac?.state === 'suspended') void ac.resume();
+  };
+  window.addEventListener('pointerdown', wake, { capture: true });
+  window.addEventListener('keydown', wake, { capture: true });
+  return ac;
+}
+
 export function sfx(kind: Sfx): void {
   if (!soundEnabled()) return;
   try {
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
-    ac ??= new Ctor();
+    const ac = audioContext();
+    if (!ac) return;
     if (ac.state === 'suspended') void ac.resume();
     const t0 = ac.currentTime + 0.01;
     for (const [freq, start, dur, type = 'square', gain = 0.06] of SOUNDS[kind]) {

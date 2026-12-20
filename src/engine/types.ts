@@ -883,6 +883,9 @@ export interface GameState {
   playerNationId: NationId;
   /** Player's orders being edited for the current turn. */
   pendingOrders: Order[];
+  /** Optional player instructions, reapplied as editable drafts after resolution. */
+  routines?: Record<CharacterId, { role: string; orders: Order[] }>;
+  interruptedOrders?: Record<CharacterId, string[]>;
   /** Per-nation intel snapshots (fog of war memory). */
   intel: Record<NationId, IntelMap>;
   /** Last confirmed observation per viewer and foreign character, independent of terrain memory. */
