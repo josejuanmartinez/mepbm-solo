@@ -18,9 +18,9 @@ const palettes: Record<Terrain, string[]> = {
   coastalWaters: ['#437fa4','#ffcb88','#806d86','#4b5c72','#339498','#1d5469','#91ebe0'],
 };
 
-export function surface() {
+export function surface(width = W) {
   const canvas = document.createElement('canvas');
-  canvas.width = W;
+  canvas.width = width;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
@@ -33,8 +33,9 @@ export function box(ctx: Brush, color: string, x: number, y: number, w: number, 
 }
 
 // Render the scenery once. The seed belongs to this hex, independent of game RNG.
-export function landscape(terrain: Terrain, hex: string) {
-  const ctx = surface();
+export function landscape(terrain: Terrain, hex: string, width = W) {
+  const ctx = surface(width);
+  const density = width/W;
   let seed = [...hex].reduce((a,c) => a * 31 + c.charCodeAt(0), 1);
   const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const [sky,haze,far,near,ground,shade,light] = palettes[terrain] as [string,string,string,string,string,string,string];
@@ -45,15 +46,15 @@ export function landscape(terrain: Terrain, hex: string) {
   skyFill.addColorStop(0,sky);
   skyFill.addColorStop(1,haze);
   ctx.fillStyle = skyFill;
-  ctx.fillRect(0,0,W,80);
-  const sun = 165 + Math.floor(rand()*230);
+  ctx.fillRect(0,0,width,80);
+  const sun = Math.floor(width/2 - 115 + rand()*230);
   for (let y=-17; y<=17; y++) {
     const dx = Math.round(Math.sqrt(289-y*y));
     box(ctx,barren ? '#ff8b38' : '#fff3bb',sun-dx,36+y,dx*2,1);
   }
   ctx.globalAlpha = .43;
-  for (let i=0; i<20; i++) {
-    const x = rand()*W, y = 8+rand()*39;
+  for (let i=0; i<20*density; i++) {
+    const x = rand()*width, y = 8+rand()*39;
     for (let j=0; j<5; j++) box(ctx,barren ? near : haze,x+rand()*36,y-j*2,64-j*11,2);
   }
   ctx.globalAlpha = 1;
@@ -61,7 +62,7 @@ export function landscape(terrain: Terrain, hex: string) {
     const high = mountains || barren;
     const step = high ? 46 : 84;
     let left = 60;
-    for (let x=0; x<W; x+=step) {
+    for (let x=0; x<width; x+=step) {
       const right = 57 + 12*layer - rand()*(high ? 47 : terrain === 'hills' ? 32 : 20);
       for (let j=0; j<step; j++) {
         const t = high ? j/step : ease(j/step);
@@ -74,11 +75,11 @@ export function landscape(terrain: Terrain, hex: string) {
     }
   }
   if (coast || sea) {
-    box(ctx,coast ? '#37899b' : ground,0,59,W,22);
-    for (let i=0; i<105; i++) box(ctx,'#aedfd6',rand()*W,60+rand()*19,rand()*13,1);
+    box(ctx,coast ? '#37899b' : ground,0,59,width,22);
+    for (let i=0; i<105*density; i++) box(ctx,'#aedfd6',rand()*width,60+rand()*19,rand()*13,1);
   } else if (!dunes) {
-    for (let i=0; i<(woods ? 230 : 60); i++) {
-      const x = Math.floor(rand()*W), height = 4+Math.floor(rand()*(woods ? 46 : 12));
+    for (let i=0; i<(woods ? 230 : 60)*density; i++) {
+      const x = Math.floor(rand()*width), height = 4+Math.floor(rand()*(woods ? 46 : 12));
       const color = i%3 ? shade : near;
       box(ctx,color,x,76-height,2,height);
       if (barren) continue;
@@ -88,17 +89,33 @@ export function landscape(terrain: Terrain, hex: string) {
       }
     }
   }
-  box(ctx,ground,0,76,W,H-76);
-  for (let i=0; i<520; i++) {
-    const y = 76+rand()*82, x = rand()*W;
+  box(ctx,ground,0,76,width,H-76);
+  for (let i=0; i<520*density; i++) {
+    const y = 76+rand()*82, x = rand()*width;
     ctx.globalAlpha = .2+rand()*.45;
     box(ctx,i%3 ? shade : light,x,y,(sea ? 18 : 8)*rand()+1,y>124 ? 2 : 1);
     if (!sea && !dunes && i%5 === 0) box(ctx,shade,x+1,y-2,1,3);
   }
   ctx.globalAlpha = 1;
+  if (dunes && width>W) {
+    for(let ridge=0;ridge<3;ridge++) {
+      const phase=rand()*6;
+      const sunlit=['#eeab56','#d98440','#b45930'][ridge]!;
+      const dark=['#c36a3a','#a54c32','#753135'][ridge]!;
+      for(let x=0;x<width;x++) {
+        const wave=phase+x/(45+ridge*13);
+        const y=Math.round(87+ridge*27+13*Math.sin(wave)+5*Math.sin(2*wave));
+        // A slanting slip face follows each crest down to the next valley.
+        const depth=Math.max(0, Math.round(25*(-.15-Math.cos(wave))));
+        box(ctx,sunlit,x,y,1,H-y);
+        if(depth) box(ctx,dark,x,y,1,depth);
+        box(ctx,depth?'#dd834b':'#ffd179',x,y,1,1);
+      }
+    }
+  }
   // Dark foreground silhouettes frame the armies.
-  for (let i=0; i<W; i+=2) {
-    const height = rand()*5 + Math.max(0, 1-Math.min(i,W-i)/95)*rand()*16;
+  for (let i=0; i<width; i+=2) {
+    const height = rand()*5 + Math.max(0, 1-Math.min(i,width-i)/95)*rand()*16;
     box(ctx,shade,i,H-height,2,height);
   }
   return ctx.canvas;

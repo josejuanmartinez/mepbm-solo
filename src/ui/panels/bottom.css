@@ -64,3 +64,16 @@
 .game .deck-body .unit .hbar-seg { width:3px; }
 .game .bottom-panel .deck-tabs ~ .character-profile .cycle-portrait { max-width:175px; }
 .game .bottom-panel .deck-tabs ~ .character-profile .oe-head { padding-left:min(41%,155px); }
+
+/* Unoccupied terrain spans the available deck. The text stays on a compact plate. */
+.empty-hex { position:relative; isolation:isolate; min-height:125px; padding:9px; color:#fff1cf; }
+.empty-hex .hex-landscape { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; image-rendering:pixelated; z-index:-1; }
+.empty-hex > :is(.hex-head,.hex-region,.fog-note,.kv) {
+  width:fit-content; max-width:100%; background:#170f19df; border:1px solid #ca9f5a;
+  color:#fff1cf; padding:5px 9px; margin:0 0 4px; text-shadow:1px 1px #150f11;
+}
+.empty-hex .hex-head { flex-wrap:wrap; gap:5px 12px; }
+.empty-hex .climate-tag { opacity:1; }
+.game .bottom-panel .deck-body:has(> .empty-hex) { padding:0; }
+.game .bottom-panel .deck-body > .empty-hex { min-height:100%; }
+.game .hex-summary:has(.empty-hex) .hex-chars:empty { display:none; }

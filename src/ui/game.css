@@ -1110,11 +1110,12 @@ img[src^="data:image/"], .shield image { image-rendering: pixelated; }
 .game .order-editor .local-forces, .game .pc-name .settlement img,
 .realm-view, .ni-left, .duel-art, img.full-art { image-rendering: auto; }
 body:has(.march-guard[open]) .standings { visibility: hidden; }
-/* merged allied hint: one bubble, every nation's shield, no names */
+/* merged allied hint: one bubble, every nation's badge, no names */
 .speech-bubble.group-hint { flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .speech-shields { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 230px; }
 .speech-shields .speech-shield { width: 26px; height: 30px; display: inline-block; }
-.speech-shields
+.speech-shield > .nation-badge { width:16px; height:16px; margin:2px; }
+.speech-shields .speech-shield > .nation-badge { width:24px; height:24px; }
 /* letter widget pinned beside a hex */
 .map-anchors { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 9; }
 .map-anchor { position: absolute; left: 0; top: 0; pointer-events: auto; }
@@ -1125,7 +1126,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .letter-card-body { display: flex; flex-direction: column; gap: 6px; padding: 7px; }
 .letter-allies { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 3px; justify-items: center; }
 .letter-ally { padding: 1px; background: none; border: 2px solid transparent; cursor: pointer; }
-.letter-ally .nation-badge { width: 34px; height:34px; display: block; }
+.letter-ally .nation-badge { width:30px; height:30px; display:block; margin:3px; }
 .letter-ally.on { border-color: #a8231a; background: #fff4d6; box-shadow: 0 0 0 1px #a8231a; }
 .letter-ally:not(.on):not(:disabled):hover { background: #fff4d680; }
 .letter-anyone { grid-column: 1 / -1; justify-self: stretch; padding: 4px 8px; font: bold 12px var(--font-ui); color: #2d1a0c; border-color: #b08a52; background: #f3e3bc; }
@@ -1304,7 +1305,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .tt-pc { display: flex; align-items: center; gap: 7px; margin-top: 5px; padding-top: 5px; border-top: 1px solid #c9a24f44; color: inherit; }
 .tt-shield { position: relative; display: inline-grid; place-items: center; width: 26px; height: 30px; flex: none; }
 
-.tt-shield.unknown { background: #5a4630; border: 1px solid #c9a24f; border-radius: 0 0 50% 50%; color: #ffd76a; font: 700 15px var(--font-ui); height: 26px; }
+.tt-shield.unknown { background: #5a4630; border: 1px solid #c9a24f; border-radius: 50%; color: #ffd76a; font: 700 15px var(--font-ui); height: 26px; }
 .tt-pc-name { display: flex; flex-direction: column; line-height: 1.15; }
 .tt-pc-name b { font: 15px var(--font-display); color: #ffe7a8; }
 .tt-owner { font-size: 12px; color: #cdb88e; }
@@ -1313,6 +1314,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .tt-chip-num { font: 700 13px var(--font-ui); color: #ffd76a; }
 .tt-armies { display: flex; align-items: center; gap: 4px; margin-top: 5px; padding-top: 5px; border-top: 1px solid #c9a24f44; }
 .tt-armies .tt-shield { width: 22px; height: 26px; }
+.tt-shield > .nation-badge { width:100%; height:auto; aspect-ratio:1; margin:0; }
 .tt-count { position: absolute; right: -6px; bottom: -3px; font: 700 11px var(--font-ui); color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
 .tt-fog { display: flex; align-items: center; gap: 4px; color: #b9a684; margin-top: 4px; }
 .tt-fog .px-icon { width: 14px; height: 14px; }
@@ -1355,7 +1357,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .nc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 .nc-card { margin: 0; background: #f3e6c4; border: 1px solid #c9a868; border-radius: 4px; padding: 6px; }
 .nc-head { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
-.nc-head .inline-shield, .nc-head svg { width: 18px; height: 20px; }
+.nc-head .nation-badge { width:18px; height:18px; }
 .nc-svg { width: 100%; height: auto; display: block; }
 .nc-axis { stroke: #7a644066; stroke-width: 1; }
 .nc-threshold { stroke: #7a6440; stroke-width: 1; stroke-dasharray: 4 3; }
@@ -1425,7 +1427,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .tab.active { flex-grow: 3; }
 .tab-label { overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 400px) { .tab:not(.active) .tab-label { display: none; } }
-/* Letter card: the neutrals' label and Progress button sit on their own line above the shields. */
+/* Letter card: the neutrals' label and Progress button sit on their own line above the badges. */
 .letter-neutrals-head { grid-column: 1 / -1; justify-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .letter-neutrals-head .letter-sep { margin: 0; }
 .letter-neutrals-head .letter-progress { height: 22px; padding: 0 7px; font-size: 11px; }

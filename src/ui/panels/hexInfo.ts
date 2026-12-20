@@ -5,6 +5,8 @@ import { RULES } from '../../engine/rules';
 import { RESOURCE_KINDS } from '../../engine/types';
 import { ALLIANCE_ICON, FORT_ICONS, PC_SIZE_ICONS, RESOURCE_ICONS, TERRAIN_ICONS, icon } from '../icons';
 import { ALLIANCE_LABELS, armySide, showMapCharacter, storesByPc } from '../logic/nation';
+import { landscape } from './landscape';
+import { terrainArtFor } from '../map/theme';
 import { nationBadge } from '../heraldry';
 import { armyPortrait, portrait, settlement } from './portraits';
 /** Side panel describing the selected hex (only what the viewer can see). */
@@ -230,5 +232,14 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
     container.replaceChildren(head, overview);
     if (details.childElementCount) container.append(details);
   }
-  if (!known && !armies.length && !chars.length && !sightings.length && !o.allyMarks?.length) container.append(h('p', 'muted', seen ? 'Nothing of note here.' : 'No information.'));
+  if (!known && !armies.length && !chars.length && !sightings.length && !o.allyMarks?.length) {
+    const art = landscape(terrainArtFor(state.scenarioId,hex),hex.id,1920);
+    art.className='hex-landscape';
+    art.setAttribute('aria-hidden','true');
+    const vista=h('div','empty-hex',art);
+    for(const child of Array.from(container.children)) {
+      if (!child.classList.contains('info-sec')) vista.append(child);
+    }
+    container.prepend(vista);
+  }
 }

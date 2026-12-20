@@ -178,7 +178,7 @@ body:has(.order-guide:not([hidden])) .voice-bubble { display:none; }
 /* Beginning of a game: the Council pulses and a tag points at it until the player uses it. */
 .council-dock.beaconed { animation:dock-beacon 1.3s steps(13) infinite; }
 @keyframes dock-beacon { 50% { box-shadow:0 0 0 4px #ffd76a, 0 0 26px 6px #ffcf55; } }
-.dock-beacon { position:absolute; left:calc(100% + 14px); top:46px; z-index:4; width:190px; padding:8px 10px; pointer-events:none;
+.dock-beacon { position:fixed; z-index:2; width:190px; padding:8px 10px; pointer-events:auto;
   background:#2a160bf2; border:3px double #ffd76a; color:#ffe7a6; box-shadow:3px 3px 0 #000; animation:dock-tag .9s steps(9) infinite alternate; }
 .dock-beacon::before { content:''; position:absolute; left:-14px; top:14px; border:7px solid transparent; border-right-color:#ffd76a; }
 .dock-beacon strong { display:block; font-size:17px; color:#ffd76a; text-transform:uppercase; letter-spacing:.08em; }
@@ -222,3 +222,10 @@ body:has(.adviser.touring) .council-dock.beaconed { animation:none; }
 .portrait[data-condition=captive] img { filter:sepia(.7) brightness(.75); }
 .portrait[data-condition=wounded] img { box-shadow:inset 0 0 0 2px #e86542; outline:2px solid #e86542; outline-offset:-3px; }
 .portrait[data-condition=hidden] img { filter:saturate(.6) hue-rotate(15deg); }
+
+/* Start-here spotlight: everything but the Council is dimmed until acknowledged. */
+.dock-spotlight { position:fixed; inset:0; z-index:900; pointer-events:none; }
+.dock-shade { position:absolute; inset:0; background:rgba(8,5,2,.62); pointer-events:auto; animation:dock-shade-in .5s ease-out; }
+@keyframes dock-shade-in { from { opacity:0; } }
+.dock-beacon-ok { margin-top:8px; padding:3px 14px; }
+body:has(.overlay) .dock-spotlight, body:has(.adviser.touring) .dock-spotlight { display:none; }

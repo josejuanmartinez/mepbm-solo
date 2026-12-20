@@ -117,6 +117,7 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
       const left = lettersLeft(state, id, rules);
       const b = button(nationBadge(n.color, id, state.scenarioId), 'letter-ally' + (id === to ? ' on' : ''), () => { to = id; render(); },
         `${n.name}: ${left} letter${left === 1 ? '' : 's'} left this turn`);
+      b.setAttribute('aria-label',n.name);
       b.disabled = left <= 0;
       toRow.append(b);
     }
@@ -130,6 +131,7 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
         const left = courtLettersLeft(state, id, rules);
         const b = button(nationBadge(n.color, id, state.scenarioId), 'letter-ally neutral' + (id === to ? ' on' : ''), () => { to = id; render(); },
           `${n.name} (neutral): court them with gifts. ${left} letter${left === 1 ? '' : 's'} left this turn`);
+        b.setAttribute('aria-label',n.name);
         b.disabled = left <= 0;
         neutralRow.append(b);
       }

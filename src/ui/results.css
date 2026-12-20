@@ -61,7 +61,7 @@ dialog.march-guard::backdrop { background:transparent; }
 .sighted-army svg { width: 32px; height: 36px; }
 /* the dispatch stands beside its hex (positioned by replay.ts) */
 .march-guard .dispatch { position: fixed; right: auto; top: 0; left: 0; width: min(400px, calc(100% - 28px)); max-height: min(60dvh, 460px); }
-.sighted-army { justify-content: center; } .sighted-army .nation-badge { width: 44px; height:44px; } .sighted-army
+.sighted-army { justify-content: center; } .sighted-army .nation-badge { width: 44px; height:44px; }
 
 /* ---- Combat viewer (panels/combatView.ts) ---- */
 .combat-overlay { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; background: radial-gradient(#0b0705aa, #050302ee); padding: 2vh 2vw; }
@@ -151,7 +151,7 @@ dialog.march-guard::backdrop { background:transparent; }
 .dispatch.compact .march-actions button { padding:2px 8px; font-size:11px; min-width:0; }
 .dispatch.compact .march-actions button:first-child, .dispatch.compact .march-actions button:nth-child(2) { display:none; }
 .dispatch.compact .sighted-army { display:flex; align-items:center; gap:6px; padding:0; margin:0; }
-.dispatch.compact .sighted-army .nation-badge, .dispatch.compact .sighted-army .px-icon { width:22px; height:26px; }
+.dispatch.compact .sighted-army .nation-badge, .dispatch.compact .sighted-army .px-icon { width:22px; height:22px; }
 .dispatch.compact .dispatch-hex, .dispatch.compact .dispatch-count { font-size:11px; }
 .cv-troop { grid-template-columns: 18px minmax(96px, auto) 1fr auto; }
 .cv-troop > span:nth-child(2) { white-space: nowrap; }

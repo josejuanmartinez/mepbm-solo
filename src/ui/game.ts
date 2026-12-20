@@ -328,7 +328,7 @@ export class GameScreen implements GameUi, LetterHost {
       const inside = p.x > p.rect.left && p.x < p.rect.right && p.y > p.rect.top && p.y < p.rect.bottom;
       bubble.style.visibility = inside ? 'visible' : 'hidden';
       let top = p.y - p.radius * .75;
-      const hint = this.dock.root.querySelector('.dock-beacon')?.getBoundingClientRect();
+      const hint = document.querySelector('.dock-spotlight .dock-beacon')?.getBoundingClientRect();
       if (hint && p.x - 12 < hint.right && p.x + bubble.offsetWidth > hint.left &&
           top > hint.top && top - bubble.offsetHeight < hint.bottom) {
         top = hint.bottom + bubble.offsetHeight + 6;

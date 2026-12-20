@@ -1,5 +1,6 @@
 import {button,h} from './dom';
 import {councilLevel} from '../logic/councilLevel';
+import {layoutRect,layoutViewport} from '../fitScreen';
 
 /**
  * The Council: one small popup on the map, always there, that can be minimized.
@@ -35,16 +36,38 @@ export class CouncilDock {
   }
 
   /** Beginning of a game: ring the popup and point at it ("Start here") until the player uses it. */
+  private spot:HTMLElement|null=null;
+  /**
+   * "Start here": dims the whole screen except the Council, with a note beside it, until the
+   * player clicks "Got it", clicks the dimmed screen, or uses the Council.
+   */
   beacon(on:boolean){
-    this.root.querySelector('.dock-beacon')?.remove();
+    this.spot?.remove();
+    this.spot=null;
     this.root.classList.toggle('beaconed',on);
     if(!on)return;
     if(this.root.classList.contains('compact'))this.setCompact(false);
-    const tag=h('div','dock-beacon',h('strong','','Start here'),h('span','','Your Council suggests what to do each turn.'));
+    const shade=h('div','dock-shade');
+    const tag=h('div','dock-beacon',h('strong','','Start here'),h('span','','Your Council suggests what to do each turn.'),
+      button('Got it','btn primary dock-beacon-ok',()=>this.beacon(false)));
     tag.setAttribute('role','note');
-    this.root.append(tag);
+    const spot=h('div','dock-spotlight',shade,tag);
+    this.spot=spot;
+    document.body.append(spot);
+    shade.addEventListener('pointerdown',()=>this.beacon(false));
     const off=()=>{this.beacon(false);this.root.removeEventListener('pointerdown',off,true);};
     this.root.addEventListener('pointerdown',off,true);
+    // Follow the Council if it moves or resizes; the hole is cut with an even-odd clip path.
+    const place=()=>{
+      if(this.spot!==spot)return;
+      const r=layoutRect(this.root), v=layoutViewport(), pad=6;
+      const l=r.left-pad, t=r.top-pad, rr=r.right+pad, b=r.bottom+pad;
+      shade.style.clipPath=`path(evenodd, "M0 0H${v.width}V${v.height}H0Z M${l} ${t}H${rr}V${b}H${l}Z")`;
+      tag.style.left=`${rr+14}px`;
+      tag.style.top=`${t+40}px`;
+      requestAnimationFrame(place);
+    };
+    place();
   }
 
   /** Where the step-by-step order guide lives. */
