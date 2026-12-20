@@ -48,6 +48,13 @@ export function inAngmar(scenario: string, hex: Pick<Hex, 'col' | 'row'>): boole
   return x >= 15 && x <= 23 && y >= 2 && y <= 7;
 }
 
+/** Dunland, west of the Misty Mountains' southern end (displayed 1415 to 2020: Larach Duhnnan, Wularan, Treforn). */
+export function inDunland(scenario: string, hex: Pick<Hex, 'col' | 'row'>): boolean {
+  if (scenario !== '1650' && scenario !== '2950') return false;
+  const x = hex.col + 1, y = hex.row + 1;
+  return x >= 14 && x <= 20 && y >= 15 && y <= 20;
+}
+
 /** The wastes north of Angmar's mountains (displayed 1501 to 3103, above the range on row 04). */
 function northOfAngmar(scenario: string, hex: Pick<Hex, 'col' | 'row'>): boolean {
   if (scenario !== '1650' && scenario !== '2950') return false;
@@ -73,7 +80,7 @@ export function snowfall(state: Pick<GameState, 'turn' | 'scenarioId' | 'scenari
 
 export const REGION_COLORS: Partial<Record<TerrainStyle, string>> = {
   lorien: '#e5b533', fangorn: '#37522b', mirkwood: '#234b42', rohan: '#c4ae53',
-  shire: '#89b453', lonePeak: '#d3e2e8', ash: '#51474d', volcano: '#ff7223', marshes: '#365759',
+  shire: '#89b453', lonePeak: '#b6bb67', ash: '#51474d', volcano: '#ff7223', marshes: '#365759',
 };
 
 /** Flat terrain colours (minimap, legend swatches); the map itself uses the pixel tiles in sprites.ts. */

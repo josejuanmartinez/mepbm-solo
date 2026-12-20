@@ -427,7 +427,8 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
   box-shadow: 0 0 0 2px #e6b964, 5px 8px 18px #130a03aa;
   font: 14px var(--font-ui); max-height: min(550px, 100dvh - 16px);
 }
-.order-menu:popover-open { display: flex; flex-direction: column; }
+.order-menu:popover-open { display: flex; flex-direction: column; overflow: visible; }
+.order-menu .order-list { min-height: 0; }
 .order-list { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 30px; }
 .order-option { width: 100%; padding: 7px 9px; background: transparent; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .order-option.current { background: #edd194; }
@@ -437,7 +438,11 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
 .order-price { font-size: 13px; gap: 7px; }
 .order-price > span { gap: 2px; }
 .order-price:empty { display: none; }
-.order-hint { padding: 8px; border-top: 2px solid #956032; background: #edd7a8; height: 54px; flex: none; overflow: auto; font-size: 14px; }
+/* The description sits beside the menu (to its left: the orders panel is on the right), so its
+   length never resizes the list under the pointer. */
+.order-hint { position: absolute; right: calc(100% + 6px); bottom: -3px; width: 300px; box-sizing: border-box; padding: 10px; font-size: 14px;
+  background: #edd7a8; color: #311d10; border: 3px double #633a1c; box-shadow: 0 0 0 2px #e6b964, 5px 8px 18px #130a03aa; }
+.order-hint:empty { display: none; }
 .order-hint.blocked { color: #831e13; }
 
 /* Campaign table */
@@ -1193,7 +1198,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .pp-trigger { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; min-height: 30px; cursor: pointer; }
 .pp-caret { margin-left: auto; color: #6b4a22; }
 .pp-list { position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 2px); max-height: 280px; overflow: auto; display: flex; flex-direction: column; gap: 3px; padding: 4px; background: #f3e6c4; border: 2px solid #8a6630; box-shadow: 0 6px 18px #0008; }
-.pp-option { display: flex; align-items: center; text-align: left; border: 0; background: none; padding: 2px 6px; cursor: pointer; border-radius: 10px; }
+.pp-option { color: #2b1d0e; display: flex; align-items: center; text-align: left; border: 0; background: none; padding: 2px 6px; cursor: pointer; border-radius: 10px; }
 .pp-option:hover, .pp-option:focus-visible { background: #c9a24f40; }
 .pp-option.current { background: #c9a24f66; }
 .pp-option.locked { opacity: .5; cursor: not-allowed; }
@@ -1240,9 +1245,12 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .oe-desc .glyph-row-line:first-of-type { margin-top: 5px; }
 .oe-desc .glyph-row-line > .result-stat:first-child { min-width: 112px; }
 /* Keep the dropdown caret on the order button's line (label shrinks/wraps inside instead). */
-.game .oe-select { flex-wrap: nowrap; align-items: center; }
-.game .oe-select .order-label { flex: 1 1 auto; min-width: 0; }
-.game .oe-select::after { flex: none; margin-left: 6px; }
+/* The name never shrinks below its longest word: when the price pills do not fit beside it,
+   they wrap onto their own line instead of being drawn over the text. */
+.game .oe-select { flex-wrap: wrap; align-items: center; row-gap: 3px; }
+.game .oe-select .order-label { flex: 1 1 auto; min-width: min-content; }
+.game .oe-select { position: relative; padding-right: 20px; }
+.game .oe-select::after { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); }
 .game .oe-select .order-price { flex: none; white-space: nowrap; }
 .game .oe-select .order-price > span { white-space: nowrap; }
 /* Allied plans in the hex panel: who is coming, with class levels, health or troops. */
@@ -1359,3 +1367,25 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
   position:absolute; right:calc(100% + 3px); width:86px; height:40px;
   pointer-events:none; image-rendering:pixelated; filter:drop-shadow(0 2px 2px #160f19aa);
 }
+/* Our armies in the hex panel, and an army we only travel with, select their commander. */
+.unit.pickable, .field-army.pickable { cursor: pointer; }
+.unit.pickable:hover, .unit.pickable:focus-visible { background: #c9a24f33; outline: none; }
+.field-army.pickable:hover { filter: brightness(1.08); }
+.side-glyph { width: 18px; height: 18px; }
+.side-glyph svg { width: 100%; height: 100%; }
+.pp-heading { position: sticky; top: -4px; z-index: 1; margin: 2px -4px 0; padding: 3px 8px; font: 12px var(--font-ui); color: #ffe7a4; background: linear-gradient(#684123,#422513); }
+.order-menu.hint-right .order-hint { right: auto; left: calc(100% + 6px); }
+.order-hint .order-outcome { display: block; white-space: normal; overflow-wrap: anywhere; margin-top: 6px; }
+/* Recruit/Hire troop list: affordable count and cost per troop. */
+.recruit-note { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 12px; color: #5d3b1c; }
+.recruit-note b.none { color: #9b2a1c; }
+.recruit-note .unit-price .oo-pill b::before { content: ''; }
+.res-choice { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.res-choice .up-to { margin-left: 6px; font-size: 12px; color: #5d3b1c; }
+.res-choice .up-to.none { color: #9b2a1c; }
+.tt-landmark { margin-top: 3px; color: #f3e2b4; font: italic 13px/1.2 var(--font-ui); text-shadow: 0 1px 0 #000; }
+.res-choice .each-price { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; font-size: 12px; color: #5d3b1c; }
+/* Victory conditions: glyph + sentence with the targets in pills (panels/ivcLine.ts). */
+.ivc-line { display: inline-flex; align-items: flex-start; gap: 6px; }
+.ivc-line .ivc-glyph { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.ivc-pill { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; margin: 0 1px; border-radius: 9px; background: #c9a24f40; border: 1px solid #8a663066; white-space: nowrap; font-weight: 600; cursor: help; }

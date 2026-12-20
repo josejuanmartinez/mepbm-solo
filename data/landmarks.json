@@ -5,14 +5,8 @@
       "kind": "argonath",
       "name": "The Argonath",
       "hexes": [
-        "2619"
-      ]
-    },
-    {
-      "kind": "carrock",
-      "name": "The Carrock",
-      "hexes": [
-        "2609"
+        "2619",
+        "2719"
       ]
     },
     {
@@ -41,7 +35,9 @@
       "name": "Webs of Southern Mirkwood",
       "hexes": [
         "2814",
-        "3015"
+        "3015",
+        "2714",
+        "2815"
       ]
     },
     {
@@ -199,6 +195,21 @@
       ],
       "scenarios": [
         "2950"
+      ]
+    },
+    {
+      "kind": "ents",
+      "name": "Ents of Fangorn",
+      "hexes": [
+        "2317",
+        "2416"
+      ]
+    },
+    {
+      "kind": "gollumLake",
+      "name": "Gollum's cave",
+      "hexes": [
+        "2310"
       ]
     }
   ]

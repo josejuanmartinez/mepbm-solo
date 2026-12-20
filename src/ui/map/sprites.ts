@@ -186,7 +186,7 @@ const GROUNDS: Partial<Record<TerrainStyle, [string,string,string]>> = {
   shire: ['#749c48','#93af50','#b1c762'],
   rohan: ['#a69b44','#c1ad4f','#ddc56c'],
   ash: ['#44383b','#58484a','#67544e'],
-  lonePeak: ['#688383','#87999a','#b5bfb3'],
+  lonePeak: ['#a3af5b','#b6bb67','#c6c673'], // Erebor rises alone from the plains
   marshes: ['#324746','#40594e','#506956'],
   volcano: ['#351f27','#48272b','#6d3025'],
 };

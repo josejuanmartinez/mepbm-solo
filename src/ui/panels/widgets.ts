@@ -1,8 +1,9 @@
 /** Small retro widgets shared by panels: rank chips, segmented health bar, resource label. */
 import { effectiveRank } from '../../engine/effects';
-import { RANK_KINDS, TROOP_TYPES, type Army, type Character, type GameState, type RankKind, type ResourceKind, type TroopType } from '../../engine/types';
+import { RANK_KINDS, TROOP_TYPES, type Army, type Character, type GameState, type RankKind, type ResourceKind } from '../../engine/types';
 import { artUrl } from '../art';
 import { icon, RESOURCE_ICONS, TROOP_ICONS } from '../icons';
+import { troopTitle } from '../logic/nation';
 import { h } from './dom';
 
 export const RANK_TITLES: Record<RankKind, string> = { command: 'Command', agent: 'Agent', emissary: 'Emissary', mage: 'Mage' };
@@ -43,7 +44,6 @@ export function healthBar(v: number): HTMLElement {
   return h('span', 'hbar-wrap', icon('heart', 'sm', `Health ${v}`), bar);
 }
 
-export const TROOP_TITLES: Record<TroopType, string> = { heavyCav: 'Heavy cavalry', lightCav: 'Light cavalry', heavyInf: 'Heavy infantry', lightInf: 'Light infantry', archers: 'Archers', levies: 'Men-at-arms' };
 
 /** Troop stacks as glyph + count chips. */
 export function troopChips(a: Pick<Army, 'troops'>): HTMLElement {
@@ -52,7 +52,7 @@ export function troopChips(a: Pick<Army, 'troops'>): HTMLElement {
     const n = a.troops[t]?.count ?? 0;
     if (!n) continue;
     const chip = h('span', 'troop-chip', icon(TROOP_ICONS[t], 'sm'), String(n));
-    chip.title = `${TROOP_TITLES[t]}: ${n}`;
+    chip.title = `${n} \u00d7 ${troopTitle(t)}`;
     el.append(chip);
   }
   if (!el.childNodes.length) el.append('no troops');

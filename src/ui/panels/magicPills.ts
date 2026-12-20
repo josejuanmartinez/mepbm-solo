@@ -14,7 +14,7 @@ export function magicPills(state: GameState, c: Character, rules: RulesConfig, o
   if (!c.spells.length && !c.artifacts.length) return null;
   const weapon = wieldedWeapon(state, c);
   const weapons = c.artifacts.filter((id) => weaponPower(state, id) > 0);
-  return h('div', 'oe-spells', ...c.spells.map((id) => {
+  const list = h('div', 'oe-spells', ...c.spells.map((id) => {
           const sp = state.spells[id];
           const chip = h('span', 'spell-chip', icon('mage', 'sm'), sp?.name ?? id, h('small', '', `Lv${spellLevel(c, id, rules)} ${spellRank(c, id)}%`));
           chip.title = `${sp?.name ?? id}: level ${spellLevel(c, id, rules)}, ${spellRank(c, id)}% proficiency`
@@ -44,4 +44,68 @@ export function magicPills(state: GameState, c: Character, rules: RulesConfig, o
             + (zero.length ? `\nNo effect for ${c.name}: a ${zero.join('/')} rank of 0 cannot be raised by an artifact. Give it to a character with that skill (Transfer Artifact) to use it.` : '');
           return chip;
         }));
+  collapseOverflow(list);
+  return list;
+}
+
+/**
+ * Where CSS caps the list's height (the narrow character card), chips that do not fit are
+ * hidden behind a "+N more" pill. Clicking it opens a floating panel (a popover, so the card's
+ * own height cannot clip it) holding those chips; they return to the list when it closes.
+ */
+function collapseOverflow(list: HTMLElement): void {
+  const more = h('button', 'spell-chip more-chip');
+  more.type = 'button';
+  const pop = h('div', 'oe-spells spell-popover');
+  pop.popover = 'auto';
+  pop.addEventListener('toggle', (ev) => {
+    if ((ev as ToggleEvent).newState === 'open') return;
+    // Put the chips back in order, then hide again whatever does not fit.
+    for (const el of [...pop.children]) list.insertBefore(el, more.isConnected ? more : null);
+    pop.remove();
+    fit();
+  });
+  more.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const hidden = [...list.children].filter((el) => el !== more && (el as HTMLElement).hidden) as HTMLElement[];
+    if (!hidden.length) return;
+    for (const el of hidden) { el.hidden = false; pop.append(el); }
+    document.body.append(pop);
+    pop.showPopover();
+    // Below the pill, or above it when there is no room underneath.
+    const r = more.getBoundingClientRect(), pr = pop.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - pr.width - 8))}px`;
+    pop.style.top = `${r.bottom + 4 + pr.height > innerHeight ? Math.max(8, r.top - 4 - pr.height) : r.bottom + 4}px`;
+  });
+  const fit = (): void => {
+    more.remove();
+    for (const el of list.children) (el as HTMLElement).hidden = false;
+    // In the character card the list may use all the height left below it.
+    const body = list.closest<HTMLElement>('.character-profile .profile-body');
+    if (body) list.style.maxHeight = `${Math.max(42, Math.floor(body.getBoundingClientRect().bottom - list.getBoundingClientRect().top - 8))}px`;
+    if (list.scrollHeight <= list.clientHeight + 1) return;
+    list.append(more);
+    // Drop chips from the end until the pill itself fits in the visible rows.
+    const chips = [...list.children].filter((el) => el !== more) as HTMLElement[];
+    let hidden = 0;
+    for (let i = chips.length - 1; i > 0 && list.scrollHeight > list.clientHeight + 1; i--) {
+      chips[i]!.hidden = true;
+      hidden++;
+      more.textContent = `+${hidden} more`;
+    }
+    more.title = chips.filter((el) => el.hidden).map((el) => el.textContent).join('\n');
+  };
+  // Re-fit when the width or the card's height changes (hiding chips changes the list's own height).
+  let size = '';
+  const refit = (): void => {
+    const body = list.closest<HTMLElement>('.profile-body');
+    const key = `${list.clientWidth}x${body?.clientHeight ?? 0}`;
+    if (key === size) return;
+    size = key;
+    fit();
+  };
+  const ro = new ResizeObserver(refit);
+  ro.observe(list);
+  // The card's height is known once the list is in the page.
+  requestAnimationFrame(() => { const body = list.closest('.profile-body'); if (body) ro.observe(body); refit(); });
 }

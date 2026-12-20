@@ -95,6 +95,8 @@ export function pillPicker(opts: {
   cands: Candidate[];
   value: string;
   optional: boolean;
+  /** Label of the empty choice of an optional parameter (default "none / default"). */
+  emptyLabel?: string;
   render: (c: Candidate) => HTMLElement | null;
   onPick: (value: string) => void;
 }): HTMLElement {
@@ -104,7 +106,7 @@ export function pillPicker(opts: {
   const list = h('div', 'pp-list');
   list.hidden = true;
   const labelFor = (c: Candidate | undefined): HTMLElement => {
-    if (!c) return h('span', 'muted', opts.optional ? '\u2014 none / default \u2014' : '\u2014 choose \u2014');
+    if (!c) return h('span', 'muted', opts.optional ? `\u2014 ${opts.emptyLabel ?? 'none / default'} \u2014` : '\u2014 choose \u2014');
     return opts.render(c) ?? h('span', '', c.label);
   };
   const current = opts.cands.find((c) => c.value === opts.value);
@@ -129,7 +131,10 @@ export function pillPicker(opts: {
     none.onclick = () => choose('');
     list.append(none);
   }
+  let heading: string | undefined;
   for (const c of opts.cands) {
+    if (c.heading && c.heading !== heading) list.append(h('div', 'pp-heading', c.heading));
+    heading = c.heading;
     const row = h('button', 'pp-option' + (c.value === opts.value ? ' current' : '') + (c.unavailable ? ' locked' : ''), labelFor(c));
     row.type = 'button';
     if (c.depth) row.style.paddingLeft = 6 + c.depth * 14 + 'px';

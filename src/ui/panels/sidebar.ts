@@ -1,4 +1,5 @@
 import { nationShield } from '../heraldry';
+import { ivcLine } from './ivcLine';
 import { armyPortrait, portrait, settlement } from './portraits';
 /** Left sidebar tabs: Nation, Characters, Armies, Intel. */
 import { SCENARIOS } from '../../engine/data';
@@ -20,7 +21,7 @@ import {
   victoryByAlliance,
 } from '../logic/nation';
 import { nationRankings } from '../../engine/victory';
-import { ivcStatus, ivcText } from '../../engine/ivc';
+import { ivcStatus } from '../../engine/ivc';
 import { abilityText } from '../../engine/abilities';
 import { offerView, visibleOffers } from './offers';
 import { victoryConditionTexts, victoryRows } from '../logic/endgame';
@@ -179,7 +180,7 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
           'ul',
           'ivc-list',
           ...statuses.map(({ c, s }) =>
-            h('li', `ivc ${s.met ? 'met' : 'unmet'}`, h('span', 'ivc-mark', s.met ? '✓' : '·'), h('span', 'ivc-text', ivcText(c)), h('span', 'ivc-progress', s.progress), h('span', 'ivc-pts', `${pts} VP`)),
+            h('li', `ivc ${s.met ? 'met' : 'unmet'}`, h('span', 'ivc-mark', s.met ? '✓' : '·'), h('span', 'ivc-text', ivcLine(state, id, c)), h('span', 'ivc-progress', s.progress), h('span', 'ivc-pts', `${pts} VP`)),
           ),
         ),
         h('div', 'muted small', `Each condition still met when the war ends adds ${pts} VP. They are not counted in the running total until then.`),

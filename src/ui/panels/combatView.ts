@@ -11,7 +11,7 @@ import { hexLabel } from '../../engine/hex';
 import { battlefield } from './battlefield';
 import { nationShield } from '../heraldry';
 import { icon, TROOP_ICONS } from '../icons';
-import { TROOP_LABELS } from '../logic/nation';
+import { TROOP_LABELS, troopTitle } from '../logic/nation';
 import { h, button } from './dom';
 import { portrait } from './portraits';
 
@@ -43,7 +43,7 @@ function troopRows(army: CombatViewArmy): { el: HTMLElement; set: (t: number) =>
     const num = h('b', 'cv-num', fmt(before));
     const bar = h('i', 'cv-bar-fill');
     const row = h('div', 'cv-troop', icon(TROOP_ICONS[t], 'sm'), h('span', '', TROOP_LABELS[t]), h('span', 'cv-bar', bar), h('span', 'cv-num-wrap', num, h('small', '', ' / ' + fmt(before))));
-    row.title = `${TROOP_LABELS[t]}\n${fmt(before)} before, ${fmt(army.after[t] ?? 0)} after`;
+    row.title = `${troopTitle(t)}\n${fmt(before)} before, ${fmt(army.after[t] ?? 0)} after`;
     rows.push({ type: t, el: row, num, bar });
     el.append(row);
   }

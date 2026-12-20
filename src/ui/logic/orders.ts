@@ -1,4 +1,4 @@
-import { allianceText } from './nation';
+import { allianceText, TROOP_LABELS } from './nation';
 /**
  * Pure order-editor helpers (no DOM): which orders a character may pick, the
  * candidate values for entity parameters, route previews for movement orders,
@@ -8,6 +8,7 @@ import { allianceText } from './nation';
 import { commandedArmy, disbandsArmy, prospectiveArmy } from '../../engine/army';
 import { artifactLocation, knownSpells, spellDifficulty, spellPrerequisite } from '../../engine/effects';
 import { researchBlocks } from '../../engine/arcana';
+import { relationChangeBlock } from '../../engine/orders/admin';
 import { distanceIds, hexLabel } from '../../engine/hex';
 import { armyStepCost, relationToward, characterRoute, characterStepCost, findRoute, planArmyMove, planRoute, type StepCost } from '../../engine/movement';
 import { validateOrders } from '../../engine/orders/validate';
@@ -105,6 +106,14 @@ export function ordersForCharacter(
       if (isArmyMove(info.code) && !willCommand) unavailable = commands ? (disbandsArmy(state, c) ? 'the army is disbanded this turn: use Move Character' : 'hands over command this turn') : 'requires an army commander';
       if (info.code === 'disband_army' && !c.armyId) unavailable = 'not with an army';
       if (['attack_army', 'attack_pc', 'destroy_pc', 'defend', 'transfer_command'].includes(info.code) && !commands) unavailable = 'requires an army commander';
+      if (info.code === 'attack_army' && commands) {
+        // Only with an army to fight: one in the hex now, unless the army marches elsewhere first.
+        const army = commandedArmy(state, c)!;
+        const marches = state.pendingOrders.some((o) => o.characterId === c.id && isArmyMove(o.code));
+        const foes = Object.values(state.armies).some((a) => a.hex === army.hex && a.nationId !== army.nationId && armyTroopCount(a) > 0 &&
+          relationToward(state, army.nationId, a.nationId) <= RULES.combat.attackMaxRelation);
+        if (!marches && !foes) unavailable = 'no enemy army at this hex';
+      }
       const company = c.companyLeaderId === c.id || state.pendingOrders.some(o => o.characterId === c.id && o.code === 'create_company');
       if (info.code === 'move_company' && !company) unavailable = 'requires a company commander';
       if (info.code === 'move_character' && company) unavailable = 'use Move Company';
@@ -143,6 +152,26 @@ export interface Candidate {
   context?: string;
   /** Hex to centre on when previewing this candidate. */
   hex?: HexId;
+  /** Section heading (spell family); a header row is drawn where it changes. */
+  heading?: string;
+}
+
+/** Spell families shown as sections in spell lists, in display order, by spell list. */
+const SPELL_FAMILIES: [family: string, lists: string[]][] = [
+  ['Healing', ['Healing Mastery', 'Healing Ways']],
+  ['Protection', ['Barrier Mastery', 'Resistance Mastery']],
+  ['Army combat', ['Fire Mastery', 'Word Mastery', 'Wind Mastery', 'Dark Summons']],
+  ['Movement', ['Movement Mastery', 'Return Mastery', 'Teleport Mastery']],
+  ['Scrying', ['Perceptions', 'Scrying', 'Hidden Visions']],
+  ['Lore', ['Divinations', 'Artifact Lore']],
+  ['Curses', ['Spirit Mastery']],
+  ['Conjuring', ['Conjuring Ways']],
+];
+
+export function spellFamily(s: Spell): { family: string; rank: number } {
+  const list = s.list ?? s.school;
+  const i = SPELL_FAMILIES.findIndex(([, lists]) => lists.includes(list));
+  return i < 0 ? { family: 'Other', rank: SPELL_FAMILIES.length } : { family: SPELL_FAMILIES[i]![0], rank: i };
 }
 
 export interface CandidateContext {
@@ -172,10 +201,11 @@ const byDistanceThenLabel =
 const humanize = (s: string): string => s.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (x) => x.toUpperCase());
 
 /** Display label for an enum value. */
-const EDGE_ARROWS: Record<string, string> = { NE: '\u2197', E: '\u2192', SE: '\u2198', SW: '\u2199', W: '\u2190', NW: '\u2196' };
+export const EDGE_WORDS: Record<string, string> = { NE: 'North-east', E: 'East', SE: 'South-east', SW: 'South-west', W: 'West', NW: 'North-west' };
 
 export function enumLabel(value: string): string {
-  return EDGE_ARROWS[value.toUpperCase()] ?? (value === 'rare' ? 'Mithril' : humanize(value));
+  const troop = TROOP_LABELS[value as keyof typeof TROOP_LABELS];
+  return troop ?? EDGE_WORDS[value.toUpperCase()] ?? (value === 'rare' ? 'Mithril' : humanize(value));
 }
 
 const STATUS_NOTE: Record<Character['status'], string> = { active: '', hidden: ', hidden', captive: ', captive', dead: ', dead' };
@@ -293,7 +323,9 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
       for (const n of Object.values(state.nations)) {
         if (n.eliminated || !okOwner(n.id)) continue;
         const side = allianceText(n);
-        out.push({ value: n.id, label: `${n.name} (${side})` });
+        const delta = ctx.orderCode === 'upgrade_relations' ? 1 : ctx.orderCode === 'downgrade_relations' ? -1 : 0;
+        const why = delta ? relationChangeBlock(state, ctx.nationId, n.id, delta) : null;
+        out.push({ value: n.id, label: `${n.name} (${side})`, ...(why ? { unavailable: why } : {}) });
       }
       return out.sort((a, b) => a.value.localeCompare(b.value));
     }
@@ -324,8 +356,9 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
       const known = new Set(knownSpells(state, me));
       if (ctx.orderCode === 'cast_spell') {
         return Object.values(state.spells).filter((s) => known.has(s.id))
-          .map((s) => ({ value: s.id, label: `${s.name} (${s.school}${s.cost.gold ? `, ${s.cost.gold} gold` : ''})` }))
-          .sort((a, b) => a.label.localeCompare(b.label));
+          .map((s) => ({ s, f: spellFamily(s) }))
+          .sort((a, b) => a.f.rank - b.f.rank || a.s.name.localeCompare(b.s.name))
+          .map(({ s, f }) => ({ value: s.id, heading: f.family, label: `${s.name}${s.cost.gold ? ` (${s.cost.gold} gold)` : ''}` }));
       }
       // Research: a tree per spell list (easy, then average, then hard). Known spells stay in as greyed
       // parents so every indented spell sits under its own list; others carry why they are locked.
@@ -352,8 +385,8 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
           ];
           return { s, depth, c: { value: s.id, label: `${s.name} (${spellDifficulty(s)}, ${s.requiredRank.kind} ${s.requiredRank.min})`, depth, group: listOf(s), ...(why.length ? { unavailable: why.join('; ') } : {}) } };
         })
-        .sort((a, b) => (a.s.list ?? a.s.school).localeCompare(b.s.list ?? b.s.school) || a.depth - b.depth || a.s.name.localeCompare(b.s.name))
-        .map((x) => x.c);
+        .sort((a, b) => spellFamily(a.s).rank - spellFamily(b.s).rank || (a.s.list ?? a.s.school).localeCompare(b.s.list ?? b.s.school) || a.depth - b.depth || a.s.name.localeCompare(b.s.name))
+        .map((x) => ({ ...x.c, heading: spellFamily(x.s).family }));
     }
     default:
       return null;

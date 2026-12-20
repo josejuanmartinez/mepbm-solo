@@ -389,6 +389,28 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     if (z >= 10) for (const cr of crossings) drawCrossing(ctx, cr.mid, cr.dir, cr.kind, px);
   }
 
+  const lmScale = iconScale(z);
+  // 5b. Landmarks (visual only) and dragons where our characters last met one, drawn beneath the
+  // fog of war so the clouds cover them. Beside a settlement they shrink into the lower-left corner.
+  if (!ownership && z >= 9) {
+    const marks = landmarksFor(state.scenarioId);
+    const dragons = dragonSightings(state);
+    const frame = tick & 3;
+    for (const v of vis) {
+      const mark = marks.get(v.hex.id);
+      const dragon = dragons.has(v.hex.id);
+      if (!mark && !dragon) continue;
+      const crowded = layers.pcs && knownPcAt(scene, v.hex) !== null;
+      const draw = (kind: LandmarkKind, dx: number, dy: number, size: number): void => {
+        if (tick && ANIMATED_LANDMARKS.has(kind)) animated = true;
+        const k = size * (LANDMARK_SIZE[kind] ?? 1);
+        drawSprite(ctx, landmarkSprite(kind, artBucket(z * dpr * lmScale * k), frame), v.c.x + dx, v.c.y + dy, lmScale * k);
+      };
+      if (mark) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);
+      if (dragon) draw('dragon', mark || crowded ? .48 : 0, mark || crowded ? .36 : .12, mark || crowded ? .34 : .5);
+    }
+  }
+
   // 6. Fog of war: cloudy parchment over unobserved hexes.
   if (layers.fog) {
     const fog = fogTile(R);
@@ -407,7 +429,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       // the neighbour across this side, tinted as ground the enemy cannot leave by
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       ctx.beginPath();
-      hexPath(ctx, { x: c.x + mid.x * SQRT3, y: c.y + mid.y * SQRT3 }, .92);
+      // the edge midpoint lies halfway to the neighbour's centre
+      hexPath(ctx, { x: c.x + mid.x * 2, y: c.y + mid.y * 2 }, .92);
       ctx.fillStyle = '#c0392b26';
       ctx.fill();
       ctx.beginPath();
@@ -505,29 +528,6 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   const scale = iconScale(z);
   const RS = artBucket(z * dpr * scale);
 
-  // 6b. Landmarks (visual only) and dragons where our characters last met one. Geography is
-  // common knowledge, so landmarks show through the fog, faded. Beside a settlement they shrink
-  // into the lower-left corner.
-  if (!ownership && z >= 9) {
-    const marks = landmarksFor(state.scenarioId);
-    const dragons = dragonSightings(state);
-    const frame = tick & 3;
-    for (const v of vis) {
-      const mark = marks.get(v.hex.id);
-      const dragon = dragons.has(v.hex.id);
-      if (!mark && !dragon) continue;
-      const crowded = layers.pcs && knownPcAt(scene, v.hex) !== null;
-      ctx.globalAlpha = layers.fog && !scene.visible[v.hex.id] ? .78 : 1;
-      const draw = (kind: LandmarkKind, dx: number, dy: number, size: number): void => {
-        if (tick && ANIMATED_LANDMARKS.has(kind)) animated = true;
-        const k = size * (LANDMARK_SIZE[kind] ?? 1);
-        drawSprite(ctx, landmarkSprite(kind, artBucket(z * dpr * scale * k), frame), v.c.x + dx, v.c.y + dy, scale * k);
-      };
-      if (mark) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);
-      if (dragon) draw('dragon', mark || crowded ? .48 : 0, mark || crowded ? .36 : .12, mark || crowded ? .34 : .5);
-    }
-    ctx.globalAlpha = 1;
-  }
   if (layers.pcs || ownership) {
     for (const v of vis) {
       const pc = knownPcAt(scene, v.hex);

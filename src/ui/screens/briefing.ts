@@ -5,7 +5,7 @@ import type { GameState } from '../../engine/types';
 import { ALLIANCE_LABELS } from '../logic/nation';
 import { victoryConditionTexts } from '../logic/endgame';
 import { abilityText } from '../../engine/abilities';
-import { ivcStatus, ivcText } from '../../engine/ivc';
+import { ivcStatus } from '../../engine/ivc';
 import { h } from '../panels/dom';
 import { openModal } from '../modal';
 import { abilityIcon, ALLIANCE_ICON, icon, PC_SIZE_ICONS, TROOP_ICONS } from '../icons';
@@ -13,7 +13,8 @@ import { scenarioLeader } from '../../engine/data';
 import { PC_SIZES, RANK_KINDS, TROOP_TYPES } from '../../engine/types';
 import { portrait } from '../panels/portraits';
 import { rankChips, rankSymbol } from '../panels/widgets';
-import { TROOP_LABELS } from '../logic/nation';
+import { troopTitle } from '../logic/nation';
+import { ivcLine } from '../panels/ivcLine';
 
 import profiles from '../../../data/nation-profiles.json';
 import { artUrl, hostArt, nationArt } from '../art';
@@ -49,7 +50,7 @@ function realmSummary(state: GameState, id: string): HTMLElement {
     h('div','rs-rows',
       row('Settlements', pcs.length, ...sizes.map(([z,n]) => chip(icon(PC_SIZE_ICONS[z],'sm'), n, SIZE_NAMES[z]!))),
       row('Characters', chars.length, ...classes.map(([k,n]) => chip(rankSymbol(k), n, RANK_NAMES[k] + ' (a character may hold several classes)'))),
-      row(armies.length === 1 ? 'Army' : 'Armies', armies.length, ...troops.map(([t,n]) => chip(icon(TROOP_ICONS[t],'sm'), n, TROOP_LABELS[t]))),
+      row(armies.length === 1 ? 'Army' : 'Armies', armies.length, ...troops.map(([t,n]) => chip(icon(TROOP_ICONS[t],'sm'), n, troopTitle(t)))),
       troopTotal ? h('div','rs-foot', troopTotal.toLocaleString() + ' troops under arms') : null));
 }
 
@@ -87,7 +88,7 @@ export function briefing(state: GameState) {
           h('h3','','Abilities'),
           (n.ivcs ?? []).map(c => {
             const s = ivcStatus(state,id,c);
-            const cell = h('div','fact ivc ' + (s.met ? 'met' : 'unmet'),h('span','ivc-mark',s.met ? '\u2713' : '\u00b7'),h('span','',ivcText(c)));
+            const cell = h('div','fact ivc ' + (s.met ? 'met' : 'unmet'),h('span','ivc-mark',s.met ? '\u2713' : '\u00b7'),ivcLine(state,id,c));
             cell.title = s.progress;
             return cell;
           }),

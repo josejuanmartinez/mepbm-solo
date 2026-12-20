@@ -433,3 +433,39 @@ Keep handoff notes ≤ 15 lines.
 
 ### Scrolling settlement names
 - A name too long for its plate is not cut with "…" while the map animates: `renderMap` returns `marquees` (CSS-px boxes) and `MapEffects` draws them each frame, clipped, holding 1.4 s then gliding left in a loop. With reduced motion (tick 0) the renderer falls back to "…".
+
+### Order fixes (caravans, influence, manoeuvres, relations, pill lists)
+- Transport by Caravans crashed the editor: its product list includes `gold`, which had no `RESOURCE_ICONS` entry. `resourceChoice` handles gold itself.
+- `OrderDefinition.hidden`: still executes but `registry.list()` leaves it out. `influence_pc` is hidden (Influence Up/Down replace it; old saves, bots and tests still use it).
+- Optional params can name their empty choice: `emptyLabel(code, param)` in orderEditor ("Whole Army" for train_troops troopType), passed to `pillPicker({ emptyLabel })`.
+- 180/185 relations (admin.ts): allies (same allegiance) can only be upgraded, the opposing allegiance only downgraded; if either side is an uncommitted neutral, any level. User decision (not the rulebook's friendly/hated limits).
+- `.pp-option` sets its own dark text colour (buttons inherited white).
+
+### UI batch: defend, glyphs, spell families, army clicks, ents, order hints
+- Stand and Defend overlay: tinted neighbours were placed at edge-midpoint x sqrt3 (1.5 R); the neighbour centre is midpoint x 2. Side choices are words with a mini hex (`sideGlyph`), not arrows.
+- Enum params whose values are all troop types or hex sides use `pillPicker` with glyphs (`enumGlyph` in orderEditor); `enumLabel` gives full troop names ("Heavy cavalry").
+- `Candidate.heading` draws section rows in `pillPicker`; spells get families from `SPELL_FAMILIES` (orders.ts, by spell list) for Cast and Research.
+- Attack Enemy or Nation: empty choice reads "All enemies at hex"; unavailable when the commander's army has no army move this turn and no army it may attack in its hex.
+- Clicking our army in the hex panel (`onSelectCharacter`) or the army card of an army we only travel with selects its commander.
+- Character card: army line clamped to 2 lines (explanation in tooltip); spell/artifact pills capped at 2 rows with a "+N more" toggle (`collapseOverflow` in magicPills.ts).
+- Order menu: the description is an absolutely positioned panel beside the menu (`.order-hint`, flips right via `.hint-right`), so its length never resizes the list (that caused hover flicker). Popovers default to overflow:auto; `.order-menu` sets visible.
+- Landmark `ents` at 2317/2416 (Fangorn), size .8.
+- Relation orders: `relationChangeBlock` (admin.ts) is shared by validation and the UI nation list, which shows blocked nations as locked.
+- Order picker button: the name keeps `min-width: min-content` and the row wraps, so price pills drop to their own line instead of overlapping the text; the caret is absolutely positioned.
+- Recruit/Hire troop list: each type shows "up to N" (`recruitMax`: stores, treasury, PC points) and the cost of one troop (`recruitNote` in orderEditor).
+- Product lists (`resourceChoice`) show "up to N": PC stores for Sell to Caravans and caravan transport (origin PC), the nation for Nation Sell and Nation Transport (other unbesieged PCs), treasury after fee for caravan gold, treasury and caravan stock for buying.
+- Lonely Mountain (lonePeak style): ground and region colour are the plains colours; only the peak keeps snow.
+- Landmarks and dragon sightings are drawn before the fog of war (renderer step 5b), so the fog clouds cover them.
+- Landmark `gollumLake` ("Gollum's cave") at 2310, the mountain hex below Goblin-gate: cave mouth, dark lake, boat, blinking eyes.
+- Hex hover tooltip (MapView.updateTooltip) lists landmark names, special peaks (`PEAK_NAMES`: Caradhras, The Lonely Mountain, Mount Doom) and dragon sightings.
+- Carrock landmark removed (the PC is there). Argonath: one king per hex, 2619 and 2719, either side of the Anduin.
+- Ruins of Khazad-dûm (2950): animated red fire glow and embers in the gate. Ents animated (sway, raised branches, stepping, blinking).
+- Forest birds over Dunland (`inDunland` in theme.ts, displayed 1415-2020) are drawn black, in flocks of 6 instead of 3: the crebain.
+- Pick Up Food defaults to all the food in the stores at the army's PC, capped by what the army can still carry (`defaultParams`).
+- Choice notes read "max N" (not "up to N"); Purchase from Caravans shows the unit price as a gold glyph + "N each".
+- vite.config.ts: `cacheDir` is `node_modules/.vite-test` under Vitest. The dev server's lock in node_modules/.vite made every suite fail with "reading 'config'" while `npm run dev` ran.
+- "+N more" opens a popover (`.spell-popover`) holding the hidden chips (moved, so listeners stay), returned on close. Esc with any popover open no longer opens the game menu. In the character card the list's max-height is the space left down to the card's bottom; the head aligns to the top.
+- Troop tooltips (`troopTitle` in logic/nation.ts): attack (strength), defence (constitution), best/worst tactic, on troop chips, army stacks, troop pickers, combat view and briefing.
+- Mûmakil animated (legs, rocking body, trunk, ear, pennant).
+- Victory conditions render via `ivcLine` (panels/ivcLine.ts): glyph per kind, targets in pills; briefing and sidebar.
+- `ivcLine(state, me, cond)`: pills show only the target; hovering gives its state (town owner unless hidden, our artifact holder or "whereabouts unknown", character alive/dead and nation, progress). Webs also at 2714 and 2815.

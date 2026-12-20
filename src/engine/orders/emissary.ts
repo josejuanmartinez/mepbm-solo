@@ -95,6 +95,8 @@ const influencePc: OrderDefinition = {
   code: 'influence_pc',
   phase: 'emissary',
   name: 'Influence Population Center',
+  // Superseded by Influence Up / Influence Down (same effects); kept so old saves still run.
+  hidden: true,
   description: 'Own PC (520, automatic): loyalty +1-10, emissary rank +1-5. Other PC (525): loyalty -5-15 and emissary rank +1-10 on success; at loyalty 15 or less the PC may come over to us. Fails while armies of a nation that dislikes or hates us are present.',
   requiredRank: rank(E.influence.minRank),
   experience: null,
@@ -150,6 +152,7 @@ const influencePc: OrderDefinition = {
 const influenceUp: OrderDefinition = {
   ...influencePc,
   code: 'influence_up',
+  hidden: false,
   name: 'Influence Up',
   description: 'Own PC (automatic): loyalty +1-10, emissary rank +1-5. You may give it at a PC that is not yet yours, if you expect to take it earlier this turn; it fails if the PC is not yours when the emissary acts.',
   execute(ctx, order): OrderResult {
@@ -162,6 +165,7 @@ const influenceUp: OrderDefinition = {
 const influenceDown: OrderDefinition = {
   ...influencePc,
   code: 'influence_down',
+  hidden: false,
   name: 'Influence Down',
   description: 'Another nation\'s or a free PC: loyalty -5-15 and emissary rank +1-10 on success; at loyalty 15 or less the PC may come over to us. Fails while armies of a nation that dislikes or hates us are present.',
   validate(ctx, order) {

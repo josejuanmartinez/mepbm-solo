@@ -29,7 +29,8 @@ import { MapEffects } from './MapEffects';
 import { pickHex } from './picking';
 import { DEFAULT_LAYERS, knownPcAt, renderMap, type LayerFlags, type Scene } from './renderer';
 import { FORT_ICONS, PC_SIZE_ICONS, TERRAIN_ICONS, icon, type IconName } from '../icons';
-import { MAP_FONTS, TERRAIN_LABELS } from './theme';
+import { MAP_FONTS, TERRAIN_LABELS, terrainStyle } from './theme';
+import { dragonSightings, landmarksFor } from './landmarks';
 import { shieldSvg } from '../heraldry';
 import { rankSymbol } from '../panels/widgets';
 import { allyHintGroups, groupHintText, type AllyMark, type AllyPlans, type AllyRoute } from '../logic/allyPlans';
@@ -53,6 +54,9 @@ const MINIMAP_W = 160;
 const MINIMAP_H = 124; // pointy-top 44x39 map is ~1.33:1
 const PAN_SPEED = 700; // CSS px per second for keyboard panning
 const DRAG_THRESHOLD = 4;
+
+/** Special terrain styles that are themselves famous places. */
+const PEAK_NAMES: Partial<Record<string, string>> = { caradhras: 'Caradhras', lonePeak: 'The Lonely Mountain', volcano: 'Mount Doom' };
 
 export class MapView {
   readonly root: HTMLElement;
@@ -861,6 +865,14 @@ export class MapView {
     title.children[1]!.textContent = hexLabel(h.id);
     title.children[2]!.textContent = TERRAIN_LABELS[h.terrain];
     this.tooltip.append(title);
+    // Named places drawn on the map (visual only): landmarks, special peaks, dragon sightings.
+    const places = [landmarksFor(st.scenarioId).get(h.id)?.name, PEAK_NAMES[terrainStyle(st.scenarioId, h)],
+      dragonSightings(st).has(h.id) ? 'A dragon was seen here' : undefined].filter((x): x is string => !!x);
+    for (const name of places) {
+      const line = el('div', 'tt-landmark');
+      line.textContent = name;
+      this.tooltip.append(line);
+    }
     if (pc) {
       const line = el('div', 'tt-pc');
       if (pc.ownerKnown && pc.nationId) line.append(shield(pc.nationId, nationName(st, pc.nationId)));

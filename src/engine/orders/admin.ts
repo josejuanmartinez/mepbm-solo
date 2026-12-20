@@ -208,9 +208,28 @@ const allegiance = (state: GameState, id: NationId): string => {
 };
 
 /**
+ * Why `nationId` may not move its relation to `target` by `delta` (null when it may).
+ * Neutrals (uncommitted, on either side) may be set to any level; otherwise allies may only be
+ * warmed to and opponents only cooled towards. Shared with the UI's nation list.
+ */
+export function relationChangeBlock(state: GameState, nationId: NationId, target: NationId, delta: -1 | 1): string | null {
+  const t = state.nations[target];
+  if (!t) return null;
+  const next = (state.nations[nationId]?.relations[target] ?? 0) + delta;
+  if (next > 2) return `We are already friendly towards ${t.name}.`;
+  if (next < -2) return `We already hate ${t.name}.`;
+  const mine = allegiance(state, nationId);
+  const theirs = allegiance(state, target);
+  if (mine === 'neutral' || theirs === 'neutral') return null;
+  if (mine === theirs && delta < 0) return `${t.name} is our ally: relations with allies cannot be worsened.`;
+  if (mine !== theirs && delta > 0) return `${t.name} serves the other side: relations with opponents cannot be improved.`;
+  return null;
+}
+
+/**
  * 180 Upgrade / 185 Downgrade Relations (command, easy): from the capital, one level up or
- * down; success by command rank (rules.command.relations). Friendly only toward the own
- * allegiance, hated only toward other allegiances.
+ * down; success by command rank (rules.command.relations). Allies can only be upgraded, the
+ * opposing allegiance only downgraded; with an uncommitted neutral (either side) anything goes.
  */
 function adjustRelations(delta: -1 | 1): OrderDefinition {
   return {
@@ -219,22 +238,16 @@ function adjustRelations(delta: -1 | 1): OrderDefinition {
     phase: 'admin',
     requiredRank: { kind: 'command', min: RULES.command.relations.minRank },
     description: delta > 0
-      ? 'From your capital: improve your relation to another nation by one level (hated, disliked, neutral, tolerant, friendly). Friendly only with your own allegiance. Success by command rank.'
-      : 'From your capital: worsen your relation to another nation by one level (friendly, tolerant, neutral, disliked, hated). Hated only toward other allegiances. Success by command rank.',
+      ? 'From your capital: improve your relation to another nation by one level (hated, disliked, neutral, tolerant, friendly). Not toward the opposing allegiance; with neutrals any level. Success by command rank.'
+      : 'From your capital: worsen your relation to another nation by one level (friendly, tolerant, neutral, disliked, hated). Not toward your allies; with neutrals any level. Success by command rank.',
     params: [{ name: 'nationId', type: 'nationId', owner: 'other', label: 'Nation' }],
     validate({ state, nationId, character }, order) {
       if (capitalOf(state, nationId)?.hex !== character.hex) return ['The character must be at the national capital.'];
       const target = str(order.params.nationId);
       const t = state.nations[target];
       if (!t) return [];
-      const value = (state.nations[nationId]!.relations[target] ?? 0) as Relation;
-      const next = value + delta;
-      if (next > 2) return [`We are already friendly towards ${t.name}.`];
-      if (next < -2) return [`We already hate ${t.name}.`];
-      const same = allegiance(state, nationId) === allegiance(state, target);
-      if (next === 2 && !same) return [`Only nations of our own allegiance can be friends (${t.name} is ${relationLabel(value)}).`];
-      if (next === -2 && same) return [`Only nations of other allegiances can be hated (${t.name} is ${relationLabel(value)}).`];
-      return [];
+      const why = relationChangeBlock(state, nationId, target, delta);
+      return why ? [why] : [];
     },
     execute(ctx, order) {
       const target = ctx.state.nations[str(order.params.nationId)]!;

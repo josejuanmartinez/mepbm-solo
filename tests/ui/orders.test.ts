@@ -83,9 +83,13 @@ describe('param candidates', () => {
     const nations = paramCandidates(ctx, { name: 'nationId', type: 'nationId', owner: 'other' })!;
     expect(nations.length).toBeGreaterThan(0);
     expect(nations.some((n) => n.value === 'n01')).toBe(false);
+    // opponents are listed but locked for an upgrade
+    const side = (id: string) => s.nations[id]!.committedAlliance ?? s.nations[id]!.alliance;
+    const foe = nations.find((n) => side(n.value) !== side('n01') && side(n.value) !== 'neutral' && side('n01') !== 'neutral');
+    if (foe) expect(foe.unavailable).toMatch(/opponents cannot be improved/);
     const e = paramCandidates(ctx, { name: 'troopType', type: 'enum', values: ['heavyCav', 'hit_and_run'] })!;
     expect(e).toEqual([
-      { value: 'heavyCav', label: 'Heavy Cav' },
+      { value: 'heavyCav', label: 'Heavy cavalry' },
       { value: 'hit_and_run', label: 'Hit and run' },
     ]);
     expect(paramCandidates(ctx, { name: 'hex', type: 'hexId' })).toBeNull();

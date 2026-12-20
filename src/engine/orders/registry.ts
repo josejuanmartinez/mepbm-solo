@@ -110,6 +110,8 @@ export interface OrderDefinition {
   priority?: number;
   /** Rank the ordering character needs. */
   requiredRank?: RankRequirement;
+  /** Still executes (old saves, bots, tests) but is not offered in order lists. */
+  hidden?: boolean;
   /** Only champions may issue it. */
   championOnly?: boolean;
   /**
@@ -266,9 +268,9 @@ export class OrderRegistry {
     return info;
   }
 
-  /** All enabled orders' metadata, in registration order. */
+  /** All enabled, offered orders' metadata, in registration order. */
   list(rules: RulesConfig): OrderInfo[] {
-    return [...this.defs.values()].filter((d) => !this.isDisabled(d)).map((d) => this.info(d.code, rules)!);
+    return [...this.defs.values()].filter((d) => !this.isDisabled(d) && !d.hidden).map((d) => this.info(d.code, rules)!);
   }
 
   /** Handlers of a phase/stage, sorted by priority then id. */

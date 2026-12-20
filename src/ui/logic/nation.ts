@@ -5,7 +5,7 @@ import { darkBenefits } from '../../engine/balance';
 import { armyFoodNeed } from '../../engine/army';
 import { nationIncome, nationUpkeep, pcProduction, taxLoyaltyDelta } from '../../engine/economy';
 import { hexLabel } from '../../engine/hex';
-import { characterLimitForTurn } from '../../engine/rules';
+import { characterLimitForTurn, RULES } from '../../engine/rules';
 import { armyTroopCount } from '../../engine/state';
 import { RESOURCE_KINDS, TROOP_TYPES, type Alliance, type Army, type Character, type GameState, type NationId, type PopulationCenter, type ResourceKind, type RulesConfig } from '../../engine/types';
 
@@ -120,6 +120,13 @@ export const TROOP_LABELS: Record<(typeof TROOP_TYPES)[number], string> = {
   archers: 'Archers',
   levies: 'Levies',
 };
+
+/** Tooltip for a troop type: attack (strength) and defence (constitution) per troop, best and worst tactics. */
+export function troopTitle(t: (typeof TROOP_TYPES)[number], rules: RulesConfig = RULES): string {
+  const c = rules.combat.troops[t], tac = rules.combat.troopTactics[t];
+  const name = (x: string): string => x.replace(/_/g, ' ');
+  return `${TROOP_LABELS[t]}: attack ${c.strength}, defence ${c.constitution} per troop. Best tactic ${name(tac.best)}, worst ${name(tac.worst)}.`;
+}
 
 export const TROOP_SHORT: Record<(typeof TROOP_TYPES)[number], string> = {
   heavyCav: 'HC',

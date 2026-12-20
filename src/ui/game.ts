@@ -187,7 +187,7 @@ export class GameScreen implements GameUi, LetterHost {
     setCharacterView((c) => characterSheet(this.state, c, this.state.playerNationId, this.rules));
     setPcView((hex) => {
       const info = h('div', 'pc-popup-info');
-      renderHexInfo(info, { inspection: true, state: this.state, viewer: this.state.playerNationId, visible: this.visible(), hex, allyMarks: this.plans.marks[hex] ?? [] });
+      renderHexInfo(info, { inspection: true, state: this.state, viewer: this.state.playerNationId, visible: this.visible(), hex, allyMarks: this.plans.marks[hex] ?? [], onSelectCharacter: (id) => this.selectCharacter(id, true) });
       const pc = knownPcAt({ state: this.state, viewer: this.state.playerNationId, visible: this.visible() }, this.state.hexes[hex]!);
       return h('div', 'living-inspection', pc ? settlementScene(this.state, pc, hex) : null, info);
     });
@@ -673,7 +673,7 @@ export class GameScreen implements GameUi, LetterHost {
   }
 
   private renderHex(): void {
-    renderHexInfo(this.hexInfo, { state: this.state, viewer: this.state.playerNationId, visible: this.visible(), hex: this.hex, allyMarks: this.hex ? this.plans.marks[this.hex] ?? [] : [] });
+    renderHexInfo(this.hexInfo, { state: this.state, viewer: this.state.playerNationId, visible: this.visible(), hex: this.hex, allyMarks: this.hex ? this.plans.marks[this.hex] ?? [] : [], onSelectCharacter: (id) => this.selectCharacter(id, true) });
     const summary = h('div', 'hex-summary', h('h3', '', 'Hex'));
     for (const item of Array.from(this.hexInfo.children)) {
       if (!item.classList.contains('info-sec')) summary.append(item);
@@ -870,6 +870,7 @@ export class GameScreen implements GameUi, LetterHost {
     }
     if (action === 'close') {
       if (this.map.isPicking()) return; // MapView cancels the pick
+      if (document.querySelector(':popover-open')) return; // the browser closes the open popover
       if (closeTopModal()) e.preventDefault();
       else if (this.reportEl) {
         this.reportEl.remove();

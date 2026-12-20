@@ -10,9 +10,9 @@ import { armyPortrait, portrait } from './portraits';
  * generated from the registry's param schema (map picking for hexes/paths,
  * dropdowns for entities), live validation and a movement route preview.
  */
-import { commandedArmy, disbandsArmy } from '../../engine/army';
-import { bestRecruit, maxRecruit, recruitableAt } from '../../engine/orders/command';
-import { pcProduction, spendableGold } from '../../engine/economy';
+import { armyFoodCapacity, commandedArmy, disbandsArmy } from '../../engine/army';
+import { bestRecruit, hireCost, maxRecruit, recruitableAt, recruitCost } from '../../engine/orders/command';
+import { pcProduction, pcUnderSiege, spendableGold } from '../../engine/economy';
 import { buyCost, sellProceeds } from '../../engine/market';
 import { availableStores } from '../../engine/stores';
 import { nationSide } from '../../engine/odds';
@@ -50,7 +50,7 @@ import { climateAt } from '../../engine/calendar';
 import { appendFeatures, pcOwnerTag, settlementHeading } from './hexInfo';
 import { artUrl, hostArt } from '../art';
 import { isWater, TROOP_TYPES } from '../../engine/types';
-import { armySide, armyLine, TROOP_LABELS } from '../logic/nation';
+import { armySide, armyLine, TROOP_LABELS, troopTitle } from '../logic/nation';
 import { type IconName, ALLIANCE_ICON, icon, PHASE_ICONS, RESOURCE_ICONS, TROOP_ICONS } from '../icons';
 import { button, h, hexLink } from './dom';
 import { healthBar, rankChips, rankSymbol, RESOURCE_LABELS } from './widgets';
@@ -74,6 +74,33 @@ const phaseSymbol = (phase: Phase, title?: string): HTMLElement => {
   if (title) img.title = title;
   return img;
 };
+
+/** What leaving an optional parameter empty means, where "none / default" would be unclear. */
+function emptyLabel(code: string, param: string): string | undefined {
+  if (code === 'train_troops' && param === 'troopType') return 'Whole Army';
+  if (code === 'attack_army' && param === 'nationId') return 'All enemies at hex';
+  return undefined;
+}
+
+const EDGE_ORDER = ['ne', 'e', 'se', 'sw', 'w', 'nw'];
+
+/** A pointy-top hex with one side drawn thick and red (side order as engine/hex.ts: 0 = NE). */
+function sideGlyph(side: string): HTMLElement {
+  const k = EDGE_ORDER.indexOf(side);
+  const pts = Array.from({ length: 6 }, (_, i) => [6 + 5 * Math.cos(Math.PI / 3 * i - Math.PI / 6), 6 + 5 * Math.sin(Math.PI / 3 * i - Math.PI / 6)] as const);
+  const [a, b] = [pts[(k + 5) % 6]!, pts[k]!];
+  const span = h('span', 'px-icon sm side-glyph');
+  span.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true"><polygon points="${pts.map((p) => p.map((n) => n.toFixed(2)).join(',')).join(' ')}" fill="#e9d6a8" stroke="#6b4a22" stroke-width="1"/>`
+    + (k >= 0 ? `<line x1="${a[0].toFixed(2)}" y1="${a[1].toFixed(2)}" x2="${b[0].toFixed(2)}" y2="${b[1].toFixed(2)}" stroke="#c0392b" stroke-width="2.4" stroke-linecap="round"/>` : '') + '</svg>';
+  return span;
+}
+
+/** Glyph maker for enum values that have one (troop types, hex sides), else null. */
+function enumGlyph(values: readonly string[]): ((v: string) => HTMLElement) | null {
+  if (values.length && values.every((v) => v in TROOP_ICONS)) return (v) => icon(TROOP_ICONS[v as keyof typeof TROOP_ICONS], 'sm');
+  if (values.length && values.every((v) => EDGE_ORDER.includes(v))) return sideGlyph;
+  return null;
+}
 
 export class OrderEditor {
   /** Show choices that cannot be used now (greyed out), e.g. spells still locked behind others. */
@@ -223,11 +250,18 @@ export class OrderEditor {
         h('strong','',army.name),
         h('div','char-line',icon('army','sm'),line.total + ' troops',icon('boot','sm'),armyAllowance(state,army,[],false,rules) + ' MP'),
         h('div','army-stacks', ...TROOP_TYPES.filter(k => army.troops[k]?.count).map(k =>
-          h('span','', icon(TROOP_ICONS[k],'sm'), TROOP_LABELS[k],h('b','',String(army.troops[k]!.count))))),
+          Object.assign(h('span','', icon(TROOP_ICONS[k],'sm'), TROOP_LABELS[k],h('b','',String(army.troops[k]!.count))), { title: troopTitle(k, rules) }))),
         h('div','char-line',icon('flag','sm'),'Morale ' + army.morale, icon('food','sm'), 'Food ' + army.food +
           (line.foodTurns === null ? '' : ' (' + line.foodTurns + ' turns)')));
       if (army.navy) panel.append(h('div','',army.navy.warships + ' warships / ' + army.navy.transports + ' transports'));
       if (army.dragon) panel.append(h('strong','',army.dragon.name + ' through turn ' + army.dragon.throughTurn));
+      // Travelling with someone else's army: the card leads to its commander.
+      const leader = army.commanderId !== c.id && army.nationId === state.playerNationId ? state.characters[army.commanderId] : undefined;
+      if (leader) {
+        panel.classList.add('pickable');
+        panel.title = `Select ${leader.name}, its commander`;
+        panel.addEventListener('click', () => this.ui.selectCharacter(leader.id, true));
+      }
       forces.append(panel);
     }
     for (const other of present) {
@@ -382,9 +416,12 @@ export class OrderEditor {
     const army = c.armyId ? state.armies[c.armyId] : undefined;
     if (army) {
       const cmdr = state.characters[army.commanderId];
-      const line = army.commanderId === c.id
-        ? h('div', 'oe-attached', icon('army', 'sm'), h('span', '', 'Commands ', h('b', '', army.name), '. The army marches only on its own movement orders.'))
-        : h('div', 'oe-attached', icon('army', 'sm'), h('span', '', 'Travels with ', h('b', '', army.name), cmdr ? ` (${cmdr.name})` : '', '. Moves with the army unless given Move Character or Leave Army.'));
+      // The explanation goes in the tooltip: the line must stay short beside spells and artifacts.
+      const own = army.commanderId === c.id;
+      const line = own
+        ? h('div', 'oe-attached', icon('army', 'sm'), h('span', '', 'Commands ', h('b', '', army.name)))
+        : h('div', 'oe-attached', icon('army', 'sm'), h('span', '', 'Travels with ', h('b', '', army.name), cmdr ? ` (${cmdr.name})` : ''));
+      line.title = own ? 'The army marches only on its own movement orders.' : 'Moves with the army unless given Move Character or Leave Army.';
       return line;
     }
     const lead = c.companyLeaderId ? state.characters[c.companyLeaderId] : undefined;
@@ -543,6 +580,8 @@ export class OrderEditor {
         setTimeout(drain, 30);
       });
       menu.showPopover();
+      // The description goes beside the menu: on the left unless there is no room there.
+      menu.classList.toggle('hint-right', menu.getBoundingClientRect().left < 320);
       select.setAttribute('aria-expanded', 'true');
       (list.querySelector<HTMLButtonElement>('.current') ?? list.querySelector('button'))?.focus();
     });
@@ -676,6 +715,16 @@ export class OrderEditor {
       if ((stores[k] ?? 0) > 0) Object.assign(out, { resource: k, amount: stores[k]! });
     }
     if (info.code === 'nation_sell') out.percent = 100;
+    if (info.code === 'pick_up_food') {
+      // All the food in the stores here, as far as the army can carry it.
+      const army = commandedArmy(this.ui.state, c);
+      if (army) {
+        const stock = availableStores(this.ui.state, c.nationId, army.hex, 'food', this.ui.rules);
+        const room = Math.max(0, armyFoodCapacity(army, this.ui.rules) - army.food);
+        const n = Math.min(stock, room);
+        if (n > 0) out.amount = n;
+      }
+    }
     if (info.code === 'recruit' || info.code === 'create_army') {
       const lim = this.recruitLimits(c, undefined, info.code === 'create_army');
       const best = lim && bestRecruit(this.ui.state, c.nationId, lim.pc, this.ui.rules, lim.gold, lim.usedPoints);
@@ -697,6 +746,19 @@ export class OrderEditor {
     return lim ? maxRecruit(this.ui.state, c.nationId, lim.pc, type, this.ui.rules, lim.gold, lim.usedPoints) : null;
   }
 
+  /** For a troop type in the Recruit/Hire list: how many the stores and treasury allow now, and the cost of one troop. */
+  private recruitNote(c: Character, order: Order, type: TroopType): HTMLElement {
+    const { state, rules } = this.ui;
+    const max = this.recruitMax(c, order, type);
+    const cap = this.recruitCap(c, order, type);
+    const unit = order.code === 'create_army' ? hireCost(state, rules, type, 1) : recruitCost(state, rules, type, 1);
+    const each = priceIcons(unit);
+    each.classList.add('unit-price');
+    const note = h('span', 'recruit-note', h('b', max ? '' : 'none', max === null ? '' : max ? `max ${fmt(max)}` : 'insufficient resources'), each);
+    note.title = `${max === null ? 'Cannot recruit here.' : `With the stores here and the treasury: at most ${fmt(max)} (this PC can raise ${fmt(cap)} this turn).`}\nCost per troop shown.`;
+    return note;
+  }
+
   /** Most troops of `type` the PC itself can raise this turn (recruitment points only, ignoring gold and materials). */
   private recruitCap(c: Character, order: Order, type: TroopType): number {
     const lim = this.recruitLimits(c, order, order.code === 'create_army');
@@ -704,10 +766,42 @@ export class OrderEditor {
   }
 
   /** One product in a resource list: glyph, name and (for sales) the revenue range, (for buys) the unit price. */
-  private resourceChoice(c: Character, order: Order, k: ResourceKind): HTMLElement {
+  private resourceChoice(c: Character, order: Order, k: ResourceKind | 'gold'): HTMLElement {
+    // Transport by Caravans also offers gold, which is not a stored product.
     const { state, rules } = this.ui;
     const me = c.nationId;
+    /** "up to N": the most this order can move or trade, and where that limit comes from. */
+    const upTo = (n: number, where: string): HTMLElement => {
+      const b = h('b', 'up-to' + (n > 0 ? '' : ' none'), n > 0 ? ` max ${fmt(n)}` : ' none available');
+      b.title = `Most allowed: ${fmt(n)} (${where})`;
+      return b;
+    };
+    if (k === 'gold') {
+      // Treasury to treasury; the fee is taken on top when the treasury can pay it.
+      const fee = rules.economy.transport.feePercent;
+      const gold = spendableGold(state, me, rules);
+      return h('span', 'res-choice', icon('gold', 'sm'), ' Gold', order.code === 'caravan_transport' ? upTo(Math.floor((gold * 100) / (100 + fee)), 'treasury, after the fee') : null);
+    }
     const el = h('span', 'res-choice', icon(RESOURCE_ICONS[k], 'sm'), ' ' + RESOURCE_LABELS[k]);
+    if (order.code === 'nation_transport') {
+      const dest = String(order.params.pcId ?? '');
+      const total = Object.values(state.pcs).filter((p) => p.nationId === me && p.id !== dest && !pcUnderSiege(state, p, rules))
+        .reduce((sum, p) => sum + (p.stores?.[k] ?? 0), 0);
+      el.append(upTo(total, 'all your other population centres not under siege'));
+    } else if (order.code === 'caravan_transport') {
+      const from = state.pcs[String(order.params.fromPcId ?? '')];
+      if (from) el.append(upTo(from.stores?.[k] ?? 0, `stores of ${from.name}`));
+    } else if (order.code === 'market_buy') {
+      // As many as the treasury pays for and the caravans carry.
+      const gold = spendableGold(state, me, rules);
+      const f0 = marketFactor(state, me, 'buy');
+      let lo = 0, hi = state.market.stock[k];
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (Math.ceil(buyCost(state.market, k, mid) * f0) <= gold) lo = mid; else hi = mid - 1;
+      }
+      el.append(upTo(lo, 'treasury and caravan stock'));
+    }
     const f = marketFactor(state, me, order.code === 'market_buy' ? 'buy' : 'sell');
     let note = '';
     if (order.code === 'market_sell' || order.code === 'nation_sell') {
@@ -731,9 +825,12 @@ export class OrderEditor {
         : order.params.resource === k ? Math.min(qty, Number(order.params.amount ?? qty)) : qty;
       const lo = Math.floor(sellProceeds(rules, state.market, k, now) * f);
       const hi = Math.floor(sellProceeds(rules, state.market, k, qty) * f);
-      note = qty <= 0 ? ' (none to sell)' : lo === hi ? ` (${fmt(hi)} gold)` : ` (${fmt(lo)}\u2013${fmt(hi)} gold)`;
+      el.append(upTo(qty, order.code === 'nation_sell' ? 'all your population centres' : 'stores of this population centre'));
+      note = qty <= 0 ? '' : lo === hi ? ` (${fmt(hi)} gold)` : ` (${fmt(lo)}\u2013${fmt(hi)} gold)`;
     } else if (order.code === 'market_buy') {
-      note = ` (${fmt(Math.ceil(buyCost(state.market, k, 1) * f))} gold each)`;
+      const each = h('span', 'each-price', icon('gold', 'sm'), ` ${fmt(Math.ceil(buyCost(state.market, k, 1) * f))} each`);
+      each.title = 'Gold per unit';
+      el.append(each);
     }
     if (note) el.append(h('span', 'muted small', note));
     return el;
@@ -948,8 +1045,21 @@ export class OrderEditor {
           : withTreeParents(cands, (x) => !x.context && (!x.unavailable || x.value === value));
         // Products: a glyph per resource and, for sales, what selling would bring in.
         if (spec.type === 'enum' && spec.name === 'resource') {
-          field.append(pillPicker({ cands: shown, value: typeof value === 'string' ? value : '', optional: !!spec.optional,
-            render: (cand) => this.resourceChoice(c, order, cand.value as ResourceKind),
+          field.append(pillPicker({ cands: shown, value: typeof value === 'string' ? value : '', optional: !!spec.optional, emptyLabel: emptyLabel(order.code, spec.name),
+            render: (cand) => this.resourceChoice(c, order, cand.value as ResourceKind | 'gold'),
+            onPick: (v) => this.update(c, slot, { [spec.name]: v || undefined }) }));
+          break;
+        }
+        // Troop types get their glyph, hex sides a little hex with the side marked.
+        const glyph = spec.type === 'enum' ? enumGlyph(spec.values ?? []) : null;
+        if (glyph) {
+          field.append(pillPicker({ cands: shown, value: typeof value === 'string' ? value : '', optional: !!spec.optional, emptyLabel: emptyLabel(order.code, spec.name),
+            render: (cand) => {
+              const el = h('span', 'res-choice', glyph(cand.value), ' ' + cand.label);
+              if (cand.value in TROOP_ICONS) el.title = troopTitle(cand.value as TroopType, this.ui.rules);
+              if (spec.name === 'troopType' && (order.code === 'recruit' || order.code === 'create_army')) el.append(this.recruitNote(c, order, cand.value as TroopType));
+              return el;
+            },
             onPick: (v) => this.update(c, slot, { [spec.name]: v || undefined }) }));
           break;
         }
@@ -963,7 +1073,7 @@ export class OrderEditor {
             toggle.append(cb, ` Show all (${locked.length} locked)`);
             field.append(toggle);
           }
-          field.append(pillPicker({ cands: shown, value: typeof value === 'string' ? value : '', optional: !!spec.optional,
+          field.append(pillPicker({ cands: shown, value: typeof value === 'string' ? value : '', optional: !!spec.optional, emptyLabel: emptyLabel(order.code, spec.name),
             render: (cand) => candidatePill(state, this.ui.rules, c, spec, cand),
             onPick: (v) => this.update(c, slot, { [spec.name]: v || undefined }) }));
           const chosenP = cands.find((x) => x.value === value);
@@ -972,7 +1082,7 @@ export class OrderEditor {
           break;
         }
         const sel = h('select', 'input');
-        sel.append(new Option(spec.optional ? '— none / default —' : '— choose —', ''));
+        sel.append(new Option(spec.optional ? `— ${emptyLabel(order.code, spec.name) ?? 'none / default'} —` : '— choose —', ''));
         for (const cand of shown) {
           const indent = cand.depth ? '\u00a0\u00a0'.repeat(cand.depth) + '\u2514 ' : '';
           const opt = new Option(indent + cand.label + (cand.unavailable ? ' \u2014 locked' : ''), cand.value);

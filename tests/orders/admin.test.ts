@@ -22,19 +22,23 @@ describe('admin orders', () => {
     const s = fresh();
     s.nations.n01!.relations.n11 = -2;
     const rel = (code: string, nationId = 'n11') => ({ characterId: 'c0101', code, params: { nationId } });
-    const up = run(s, [rel('180')], SURE).state;
-    expect(up.nations.n01!.relations.n11).toBe(-1);
-    expect(run(up, [rel('185')], SURE).state.nations.n01!.relations.n11).toBe(-2);
+    s.nations.n01!.relations.n11 = -1;
+    expect(run(s, [rel('185')], SURE).state.nations.n01!.relations.n11).toBe(-2);
+    s.nations.n01!.relations.n11 = -2;
     const check = (st: GameState, o: Order) => validateOrder(st, 'n01', o, opts).join();
     expect(check(s, rel('185'))).toMatch(/already hate/);
-    // an opposing nation can be made tolerant but never friendly
-    s.nations.n01!.relations.n11 = 1;
-    expect(check(s, rel('180'))).toMatch(/own allegiance/);
-    // a same-allegiance nation starts tolerant: one step to friendly, never hated
+    // an opposing nation can never be improved
+    expect(check(s, rel('180'))).toMatch(/opponents cannot be improved/);
+    // a same-allegiance nation starts tolerant: one step to friendly, never worsened
     expect(s.nations.n01!.relations.n02).toBe(RULES.setup.relations.sameAlliance);
     expect(run(s, [rel('180', 'n02')], SURE).state.nations.n01!.relations.n02).toBe(2);
-    s.nations.n01!.relations.n02 = -1;
-    expect(check(s, rel('185', 'n02'))).toMatch(/other allegiances/);
+    expect(check(s, rel('185', 'n02'))).toMatch(/allies cannot be worsened/);
+    // an uncommitted neutral: any level, both ways
+    const neutral = Object.keys(s.nations).find((id) => s.nations[id]!.alliance === 'neutral' && !s.nations[id]!.committedAlliance)!;
+    s.nations.n01!.relations[neutral] = 1;
+    expect(check(s, rel('180', neutral))).toBe('');
+    s.nations.n01!.relations[neutral] = -1;
+    expect(check(s, rel('185', neutral))).toBe('');
     const away = run(s, [{ characterId: 'c0103', code: '300', params: { rate: 99 } }]);
     expect(away.state.nations.n01!.taxRate).toBe(s.nations.n01!.taxRate);
   });

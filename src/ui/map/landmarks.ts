@@ -11,20 +11,20 @@ import type { GameState, HexId } from '../../engine/types';
 import { Px, newCanvas, rand, type Sprite } from './sprites';
 
 export type LandmarkKind =
-  | 'argonath' | 'carrock' | 'eyrie' | 'pathOfDead' | 'erech' | 'webs' | 'ruinsTharbad' | 'hobbiton'
+  | 'argonath' | 'eyrie' | 'pathOfDead' | 'erech' | 'webs' | 'ruinsTharbad' | 'hobbiton'
   | 'rhosgobel' | 'beorn' | 'deadFaces' | 'barrows' | 'elvenShips' | 'ruinsFornost' | 'ruinsAnnuminas' | 'ruinsMoria'
   | 'mumakil' | 'caravan' | 'chariot' | 'amonSul' | 'trollCave' | 'whiteTowers' | 'ruinsEregion' | 'lake' | 'ruinsErebor'
-  | 'dragon';
+  | 'ents' | 'gollumLake' | 'dragon';
 
 export interface Landmark { kind: LandmarkKind; name: string }
 
 interface LandmarkEntry { kind: string; name: string; hexes: string[]; scenarios?: string[] }
 
 /** Kinds whose sprite changes with the map's animation tick (4 frames). */
-export const ANIMATED_LANDMARKS: ReadonlySet<LandmarkKind> = new Set<LandmarkKind>(['eyrie', 'pathOfDead', 'deadFaces', 'elvenShips', 'chariot', 'webs', 'dragon', 'lake']);
+export const ANIMATED_LANDMARKS: ReadonlySet<LandmarkKind> = new Set<LandmarkKind>(['eyrie', 'pathOfDead', 'deadFaces', 'elvenShips', 'chariot', 'webs', 'dragon', 'lake', 'gollumLake', 'ruinsMoria', 'ents', 'mumakil']);
 
 /** Drawn smaller than a hex (fraction of the normal landmark size). */
-export const LANDMARK_SIZE: Partial<Record<LandmarkKind, number>> = { beorn: .4, rhosgobel: .4, trollCave: .6 };
+export const LANDMARK_SIZE: Partial<Record<LandmarkKind, number>> = { beorn: .4, rhosgobel: .4, trollCave: .6, ents: .8, gollumLake: .7 };
 
 /** Joverseer label XXYY to the 0-based hex id "col,row". */
 export function labelToHexId(label: string): HexId {
@@ -260,7 +260,6 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
   // ------------------------------------------------------------- the places
   switch (kind) {
     case 'argonath': {
-      pool(X(0), Y(5), 6 * u, 1.8 * u, frame);
       const Hs = 14 * u, base = Y(4.6);
       const king = (cx: number): void => {
         const ped = base - Hs * .12, waist = base - Hs * .55, shoulder = base - Hs * .76, crown = base - Hs * .97;
@@ -298,26 +297,8 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
           p.rect(cx + k * cw * .75, cy0 - ph2, Math.max(1, u * .5), ph2, STONE[k < 0 ? 0 : 2]);
         }
       };
-      king(X(-3.4));
-      king(X(3.4));
-      break;
-    }
-    case 'carrock': {
-      pool(X(0), Y(5), 8 * u, 2.2 * u, 0);
-      const top = Y(-6), base = Y(4.6);
-      for (let y = Math.round(top); y <= base; y++) {
-        const t = (y - top) / (base - top), hw = u * (4.2 + 1.8 * t + .4 * Math.sin(t * 9)), c = X(.3 * Math.sin(t * 4));
-        const l = Math.round(c - hw), r = Math.round(c + hw);
-        p.rect(l - 1, y, r - l + 3, 1, INK);
-        for (let x = l; x <= r; x++) {
-          const f = (x - c) / hw + (rnd() - .5) * .1;
-          p.rect(x, y, 1, 1, t < .07 ? (rnd() < .4 ? '#7d9446' : '#c9b98f') : f < -.55 ? '#c4b49a' : f < -.05 ? '#9b8b76' : f < .5 ? '#6f685d' : '#4c4a4b');
-        }
-      }
-      p.rect(X(-4.4), top - 1, 8.8 * u, 1, INK);
-      // the great steps Beorn cut up its face
-      for (let k = 0; k < 6; k++) p.rect(X(-2.6 + (k % 2) * 1.8), Y(3.6 - k * 1.6), 1.6 * u, Math.max(1, u * .4), '#e2d2ae');
-      if (big) { p.rect(X(.8), Y(-7.2), u * .4, u * 1.2, '#ff9c25'); p.rect(X(.9), Y(-6.8), Math.max(1, u * .2), u * .6, '#ffe46a'); }
+      // One king per hex: the Pillars of the Kings stand on either side of the Anduin (2619, 2719).
+      king(X(0));
       break;
     }
     case 'eyrie': {
@@ -461,6 +442,35 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       for (const rx of [-5, 4.8]) { p.oval(X(rx), Y(5.4), u * .7, u * .45, '#c9b08a'); p.rect(X(rx + .4), Y(4.5), Math.max(1, u * .2), u * .6, '#c9b08a'); }
       break;
     }
+    case 'ents': {
+      // Two shepherds of the trees: bark bodies, branch arms, leafy crowns. They sway, lift their
+      // branches in turn, shift their weight from root to root and blink slowly.
+      const BARK: Ramp = ['#d2ad78', '#b08656', '#8c653e', '#6c4b2c', '#4a321d'];
+      const LEAF: Ramp = ['#d4e77a', '#b0cf58', '#8fb444', '#6f9436', '#4f7027'];
+      p.oval(X(0), Y(6), 7 * u, 1.2 * u, '#2a3a1c');
+      ([[-2.2, 1, -1, 0], [2.8, .8, 1, 2]] as const).forEach(([ex, h, lean, phase]) => {
+        const f = (frame + phase) & 3;
+        const sway = [0, .35, 0, -.35][f]! * h;            // crown and trunk top
+        const lift = [0, .8, 1.4, .8][f]! * u * h;          // the raised branch rises and falls
+        const step = [0, .25, 0, -.25][f]! * u * h;         // weight on one root, then the other
+        const g = Y(5.8), top = g - 10 * u * h, w = 1.1 * u * h;
+        const cx = X(ex + lean * .3 + sway);
+        limb(X(ex - .9 * h), g - Math.max(0, step), X(ex - .4 * h), g - 3.2 * u * h, w * .6, BARK);
+        limb(X(ex + .9 * h), g - Math.max(0, -step), X(ex + .4 * h), g - 3.2 * u * h, w * .6, BARK);
+        limb(X(ex), g - 3 * u * h, cx, top + 2.4 * u * h, w, BARK);
+        const up = (side: number): number => Math.sign(side) === lean ? .6 * u * h - lift : 3 * u * h;
+        const hands = [-(2.8 - lean), 2.8 + lean];
+        for (const hx of hands) limb(cx + (hx < 0 ? -.6 : .6) * u * h, top + 4 * u * h, cx + hx * u * h, top + up(hx), w * .4, BARK);
+        ball(cx, top + 1.4 * u * h, 2.2 * u * h, 1.7 * u * h, LEAF);
+        for (const hx of hands) p.oval(cx + hx * u * h, top + up(hx) - .4 * u * h, u * .7 * h, u * .5 * h, LEAF[2]);
+        // deep-set green eyes (shut for a moment now and then) and a mossy beard
+        const fy = top + 3.4 * u * h;
+        if (f !== 3) { dot(cx - .45 * u * h, fy, '#c8f27a'); dot(cx + .45 * u * h, fy, '#c8f27a'); }
+        else p.rect(cx - .6 * u * h, fy, 1.2 * u * h, 1, '#3b2a18');
+        p.rect(cx - .5 * u * h, fy + u * .8 * h, u * h, 1.4 * u * h, '#6f8f45');
+      });
+      break;
+    }
     case 'beorn': {
       p.oval(X(0), Y(5), 8 * u, 1.6 * u, '#7f9f47');
       // the long timber hall
@@ -594,12 +604,20 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       p.rect(X(-3.4) - 1, Y(0), 6.8 * u + 2, 5 * u, INK);
       p.oval(X(0), Y(0), 3 * u, 3 * u, '#07060a');
       p.rect(X(-3), Y(0), 6 * u, 5 * u, '#07060a');
+      // Fire deep in the dark: a red glow rising from the depths, pulsing, with flickering embers.
+      const pulse = [.55, .8, 1, .75][frame]!;
+      for (const [ry, col, a] of [[4.2, '#5a0d06', .9], [3.2, '#9a1c0a', .75], [2.2, '#e0461a', .6], [1.2, '#ffb347', .45]] as const) {
+        ctx.globalAlpha = a * pulse;
+        p.oval(X(0), Y(5), 2.8 * u * (ry / 4.2), ry * u, col);
+      }
+      ctx.globalAlpha = 1;
+      p.rect(X(-3.4) - 1, Y(5), 6.8 * u + 2, 2 * u, INK);
+      for (let i = 0; i < (big ? 5 : 2); i++) dot(X(-2 + ((i * 7 + frame * 3) % 9) / 2.2), Y(4.4 - ((i * 5 + frame * 2) % 7) * .5), i % 2 ? '#ffd27a' : '#ff6a2a');
       column(X(-4.2), Y(-3.4), Y(5), () => u * .8, GREY, .5);
       column(X(4.2), Y(1), Y(5), () => u * .8, GREY, .5);
       p.rect(X(3.4), Y(1) - u, 1.6 * u, u, GREY[2]);
       inkPoly([[X(5.2), Y(5)], [X(8.6), Y(4)], [X(8.8), Y(5)], [X(5.4), Y(5.8)]], GREY[1]);
       rubble(X(0), Y(5.2), big ? 10 : 4, GREY);
-      dot(X(-.6), Y(-1.4), '#cfe6ff'); dot(X(.8), Y(-1), '#cfe6ff');
       break;
     }
     case 'ruinsErebor': {
@@ -618,24 +636,32 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       break;
     }
     case 'mumakil': {
-      const mk = (cx: number, base: number, s: number): void => {
+      // A war-oliphaunt plodding along: legs lifting in turn, the body rocking, the trunk
+      // swinging, the ear flapping and the pennant on the tower streaming.
+      const mk = (cx0: number, base: number, s: number): void => {
         const k = (v: number): number => v * u * s;
-        for (const lx of [-3.4, -1.4, 1.8, 3.6]) column(cx + k(lx), base - k(4.6), base, () => k(.75), ELEPHANT, .1);
-        ball(cx, base - k(5.6), k(5), k(2.8), ELEPHANT);
-        ball(cx + k(4.6), base - k(6.6), k(1.8), k(1.9), ELEPHANT);
-        ball(cx + k(3.8), base - k(6.6), k(1.1), k(1.5), ELEPHANT);
-        limb(cx + k(5.8), base - k(5.8), cx + k(6.6), base - k(2.4), Math.max(1, k(.45)), ELEPHANT);
-        limb(cx + k(6.6), base - k(2.4), cx + k(7.4), base - k(1.6), Math.max(1, k(.4)), ELEPHANT);
-        for (const ty of [0, .5]) { line(cx + k(5.4), base - k(5.2 - ty), cx + k(7.6), base - k(4.4 - ty), INK, Math.max(2, Math.round(k(.5)))); line(cx + k(5.4), base - k(5.2 - ty), cx + k(7.6), base - k(4.4 - ty), '#f3ecd8', Math.max(1, Math.round(k(.3)))); }
-        dot(cx + k(5.4), base - k(7.4), INK);
+        const bob = [0, .3, 0, .3][frame]!, swing = [0, .6, 1, .6][frame]!;
+        const cx = cx0 + k([0, .2, .4, .2][frame]!);
+        const top = base - k(bob);
+        ([-3.4, -1.4, 1.8, 3.6] as const).forEach((lx, i) => {
+          const lift = (i + frame) % 2 ? k(.6) : 0;
+          column(cx + k(lx), top - k(4.6), base - lift, () => k(.75), ELEPHANT, .1);
+        });
+        ball(cx, top - k(5.6), k(5), k(2.8), ELEPHANT);
+        ball(cx + k(4.6), top - k(6.6), k(1.8), k(1.9), ELEPHANT);
+        ball(cx + k(3.8 - (frame & 1) * .3), top - k(6.6), k(1.1), k(1.5 + (frame & 1) * .2), ELEPHANT);
+        limb(cx + k(5.8), top - k(5.8), cx + k(6.6 + swing * .4), top - k(2.4 + swing * .3), Math.max(1, k(.45)), ELEPHANT);
+        limb(cx + k(6.6 + swing * .4), top - k(2.4 + swing * .3), cx + k(7.4 + swing), top - k(1.6 + swing * .8), Math.max(1, k(.4)), ELEPHANT);
+        for (const ty of [0, .5]) { line(cx + k(5.4), top - k(5.2 - ty), cx + k(7.6), top - k(4.4 - ty), INK, Math.max(2, Math.round(k(.5)))); line(cx + k(5.4), top - k(5.2 - ty), cx + k(7.6), top - k(4.4 - ty), '#f3ecd8', Math.max(1, Math.round(k(.3)))); }
+        dot(cx + k(5.4), top - k(7.4), INK);
         // the war-tower on its back
-        p.rect(cx - k(3.2) - 1, base - k(11.6) - 1, k(5.2) + 2, k(3.6) + 2, INK);
-        p.rect(cx - k(3.2), base - k(11.6), k(5.2), k(3.6), TIMBER[2]);
-        p.rect(cx - k(3.6), base - k(8.4), k(6), k(1.4), '#a83224');
-        p.rect(cx - k(3.6), base - k(8.4), k(6), Math.max(1, k(.35)), '#e8b84a');
-        for (const f of [-2, -.2]) figure(cx + k(f), base - k(11.4), k(2.2), '#c0702e', '#8a5a3a');
-        line(cx + k(1.4), base - k(14.4), cx + k(1.4), base - k(11), '#5a3a1e');
-        p.rect(cx + k(1.4), base - k(14.4), k(1.4), k(.8), '#a83224');
+        p.rect(cx - k(3.2) - 1, top - k(11.6) - 1, k(5.2) + 2, k(3.6) + 2, INK);
+        p.rect(cx - k(3.2), top - k(11.6), k(5.2), k(3.6), TIMBER[2]);
+        p.rect(cx - k(3.6), top - k(8.4), k(6), k(1.4), '#a83224');
+        p.rect(cx - k(3.6), top - k(8.4), k(6), Math.max(1, k(.35)), '#e8b84a');
+        for (const f of [-2, -.2]) figure(cx + k(f), top - k(11.4), k(2.2), '#c0702e', '#8a5a3a');
+        line(cx + k(1.4), top - k(14.4), cx + k(1.4), top - k(11), '#5a3a1e');
+        p.rect(cx + k(1.4), top - k(14.4), k([1.4, 1.8, 1.2, 1.6][frame]!), k(.8), '#a83224');
       };
       mk(X(-.8), Y(5.6), 1);
       break;
@@ -746,6 +772,22 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       pool(X(0), Y(2.6), 6.2 * u, 3 * u, frame);
       for (let i = 0; i < (big ? 10 : 4); i++) { const rx = X(-6 + rnd() * 12); p.rect(rx, Y(5.4) - u * 1.2, Math.max(1, u * .2), 1.2 * u, '#3f5a2a'); }
       if (frame % 2 && big) dot(X(-1.4), Y(1.6), '#ffffff');
+      break;
+    }
+    case 'gollumLake': {
+      // A cave mouth in the mountain side, a black underground lake, a little boat and two pale eyes.
+      const ROCK: Ramp = ['#a39a8c', '#867d70', '#6a6257', '#4f4840', '#38332d'];
+      ball(X(0), Y(1.6), 7 * u, 5 * u, ROCK);
+      p.oval(X(0), Y(2.6), 5 * u + 1, 3.6 * u + 1, INK);
+      p.oval(X(0), Y(2.6), 5 * u, 3.6 * u, '#0d1114');
+      // the lake, faintly lit at the mouth
+      p.oval(X(0), Y(4.2), 4.2 * u, 1.6 * u, '#14242c');
+      p.oval(X(-.6), Y(4), 2.4 * u, .7 * u, '#1f3a45');
+      if (big) for (const rx of [-2.4, .8, 2.6]) p.rect(X(rx + (frame & 1) * .3), Y(4.4), Math.max(1, u * .6), 1, '#3f6a78');
+      // Gollum's boat
+      p.rect(X(1), Y(3.6), 1.6 * u, Math.max(1, u * .4), '#5a4a32');
+      // pale eyes, blinking now and then
+      if (frame !== 3) { dot(X(-1.2), Y(2), '#d8f0a0'); dot(X(-.6), Y(2), '#d8f0a0'); }
       break;
     }
     case 'dragon': {

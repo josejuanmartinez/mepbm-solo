@@ -15,7 +15,7 @@ import {
   nationName,
   type HexSet,
 } from '../../engine/state';
-import type { Hex, EdgeFeature, GameState, HexEdge, HexId, NationId } from '../../engine/types';
+import type { Hex, EdgeFeature, GameState, HexEdge, HexId, NationId, CharacterId } from '../../engine/types';
 import { type KnownPc, FORT_LABELS, knownPcAt, PC_SIZE_LABELS, TERRAIN_LABELS } from '../map';
 import { h, swatch } from './dom';
 import { healthBar, rankChips, rankSymbol, statChips, troopChips } from './widgets';
@@ -50,6 +50,8 @@ export interface HexInfoOptions {
   hex: HexId | null;
   /** Allied plans touching this hex (letters drawn on the map). */
   allyMarks?: readonly AllyMark[];
+  /** Clicking one of our armies selects its commander. */
+  onSelectCharacter?: (id: CharacterId) => void;
 }
 
 export function appendFeatures(container: HTMLElement, hex: Hex): void {
@@ -163,6 +165,14 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
       if (cmd) item.append(h('div', 'unit-sub', icon('command', 'sm'), `Commander: ${cmd.name}`));
       if (a.dragon) item.append(h('div', 'unit-sub', 'Dragon: ' + a.dragon.name + (own ? ' through turn ' + a.dragon.throughTurn : '')));
       if (own && a.navy) item.append(h('div', 'unit-sub', `Fleet: ${a.navy.warships} warships, ${a.navy.transports} transports`));
+      const pick = o.onSelectCharacter;
+      if (own && pick && state.characters[a.commanderId]) {
+        item.classList.add('pickable');
+        item.tabIndex = 0;
+        item.title = `Select ${state.characters[a.commanderId]!.name}`;
+        item.addEventListener('click', () => pick(a.commanderId));
+        item.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(a.commanderId); } });
+      }
       sec.append(item);
     }
     container.append(sec);

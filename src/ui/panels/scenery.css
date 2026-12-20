@@ -34,3 +34,17 @@
   }
 }
 .preview-choices { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 16px; }
+
+/* Beside the portrait and scene the middle column is narrow: keep the army line to two lines
+   and let many spells/artifacts scroll inside two rows instead of being cut off. */
+.character-profile .oe-attached > span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.character-profile .oe-spells { max-height:42px; overflow:hidden; }
+/* Name at the top, spells and artifacts filling the rest of the card. */
+.game .character-profile .oe-head { align-content:start; }
+.oe-spells .more-chip { cursor:pointer; color:#ffe3a2; background:#392514; border-color:#ac8440; }
+.oe-spells .spell-chip[hidden] { display:none; }
+.character-profile .oe-spells .spell-chip { padding:0 4px; }
+
+/* "+N more" opens the rest of the spells and artifacts in a floating panel. */
+.spell-popover:popover-open { position:fixed; inset:auto; margin:0; display:flex; flex-wrap:wrap; gap:3px 5px; max-width:340px; max-height:60vh; overflow:auto;
+  padding:8px; background:#1d1426f2; border:1px solid #8e6bb6; box-shadow:0 6px 18px #000a; }

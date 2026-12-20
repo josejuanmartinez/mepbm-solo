@@ -2,7 +2,7 @@
 import { neighborOffset, type Point } from '../../engine/hex';
 import { worldToScreen, type Camera, type Viewport } from './camera';
 import { edgePts, type LayerFlags } from './renderer';
-import { terrainStyle } from './theme';
+import { inDunland, terrainStyle } from './theme';
 
 // Built only for tiles already admitted by the map's visibility and layer filters.
 export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {hex:Hex;c:Point}[], layers:LayerFlags) {
@@ -12,19 +12,21 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
   const ruins = new Set(state.history.at(-1)?.entries.filter(e=>e.data?.pcFall && e.data.destroyed).map(e=>e.hexes?.[0]));
   const mounted = new Set(Object.values(state.armies).filter(a=>a.nationId===viewer&&(a.troops.heavyCav?.count||a.troops.lightCav?.count)).map(a=>a.hex));
   const places: (Point & { seed:number; pc:GameState['pcs'][string] | undefined;
-    birds:boolean; volcano:boolean; dragon:boolean; horse:boolean; rubble:boolean })[] = [];
+    birds:boolean; crebain:boolean; volcano:boolean; dragon:boolean; horse:boolean; rubble:boolean })[] = [];
   const streams: { a:Point; b:Point; seed:number; shore:boolean; fall:boolean | undefined }[] = [];
   for (const {hex,c} of tiles) {
     const seed = ((hex.col*71+hex.row*103)%119)/119;
     const site = hex.pcId && layers.pcs ? state.pcs[hex.pcId] : undefined;
     const pc = site && site.nationId===viewer ? site : undefined;
     const birds = hex.terrain==='forest' && seed<.29;
+    // The crebain of Dunland: black birds, spies of Saruman.
+    const crebain = birds && inDunland(state.scenarioId,hex);
     const volcano = terrainStyle(state.scenarioId,hex)==='volcano';
     const dragon = encounter?.stage==='dragon' && encounter.hex===hex.id;
     const horse = layers.units && mounted.has(hex.id) && !isWater(hex.terrain);
     const rubble = layers.pcs && ruins.has(hex.id);
     if (pc || birds || volcano || dragon || horse || rubble) {
-      places.push({ ...worldToScreen(cam,vp,c), seed, pc, birds, volcano, dragon, horse, rubble });
+      places.push({ ...worldToScreen(cam,vp,c), seed, pc, birds, crebain, volcano, dragon, horse, rubble });
     }
     for (let i=0;i<6;i++) {
       const edge=i as HexEdge;
@@ -59,7 +61,7 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
         if(fall) dot('#b5fbff',x+j,y+(t*22+j)%8,1,4);
       }
     }
-    for(const {x,y,seed,pc,birds,volcano,dragon,horse,rubble} of places) {
+    for(const {x,y,seed,pc,birds,crebain,volcano,dragon,horse,rubble} of places) {
       const time=t+seed*49;
       ctx.globalAlpha=.88;
       if (pc && !layers.owners) {
@@ -136,13 +138,14 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
         }
       }
       ctx.globalAlpha=.95;
-      if (birds && time%9<5) for(let j=0;j<3;j++) {
+      if (birds && time%9<5) for(let j=0;j<(crebain?6:3);j++) {
         const bx=x+z*((time%9)*.54-1.3)-j*12, by=y-z*.43+Math.sin(j*4)*6;
-        dot('#241c29',bx,by,3,3);
+        const ink = crebain ? '#050407' : '#241c29';
+        dot(ink,bx,by,3,3);
         for(const d of [-1,1]) for(let k=1;k<=2;k++) {
           const wing=by+Math.sin(time*8+j)*k*1.6;
-          dot('#241c29',bx+2*d*k,wing,3,3);
-          dot('#fff4cb',bx+2*d*k,wing,3,1);
+          dot(ink,bx+2*d*k,wing,3,3);
+          if (!crebain) dot('#fff4cb',bx+2*d*k,wing,3,1);
         }
       }
       if(dragon) {
