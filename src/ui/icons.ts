@@ -395,6 +395,21 @@ export const ICONS = {
     '............',
     '............',
   ],
+  /** Open chest heaped with coins: taxes. */
+  taxes: [
+    '..kkkkkkkk..',
+    '.kbbbbbbbbk.',
+    '.kBBBBBBBBk.',
+    '.kwyyYyywyk.',
+    'kyyYyywyyYyk',
+    'kkkkkyykkkkk',
+    'kbbbkyykbbbk',
+    'kbbbBkkBbbbk',
+    'kbbbBbbBbbbk',
+    'kbbbBbbBbbbk',
+    'kkkkkkkkkkkk',
+    '............',
+  ],
   plus: [
     '............',
     '....kkkk....',

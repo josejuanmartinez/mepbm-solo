@@ -9,6 +9,7 @@
  * PCs, armies, characters, count badges + hex labels, highlights/selection/hover,
  * settlement names, vignette.
  */
+import { motion } from '../logic/motion';
 import { knownCommander } from '../../engine/intel';
 import { nationLogo } from '../heraldry';
 import { artUrl } from '../art';
@@ -36,7 +37,7 @@ import { routePoint } from './route';
 import { HEX_SIZE, visibleHexRange, type Camera, type Viewport } from './camera';
 import { type Sprite, shipSprite, orderedPose, idlePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, fogTile, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
 import { COLORS, canvasFont, terrainArtFor, terrainStyle } from './theme';
-import { ANIMATED_LANDMARKS, LANDMARK_SIZE, dragonSightings, landmarkSprite, landmarksFor, type LandmarkKind } from './landmarks';
+import { LANDMARK_SIZE, dragonSightings, landmarkSprite, landmarksFor, type LandmarkKind } from './landmarks';
 
 export interface LayerFlags {
   owners: boolean;
@@ -80,6 +81,8 @@ export interface Scene {
   focusedCharacter?: string | null;
   /** Ordered hexes for the movement ribbon. */
   highlightPath?: HexId[];
+  /** Unordered hexes to point out (guided tour): each gets a gold outline, never a route. */
+  marks?: HexId[];
   /** Stand and Defend preview: the guarded hex sides of an army's hex (0=NE .. 5=NW). */
   guardSides?: { hex: HexId; sides: number[] } | null;
   liveRoute?: boolean;
@@ -90,7 +93,8 @@ export interface Scene {
   allyRoutes?: { path: HexId[]; color: string; army: boolean; previous?: HexId[] }[];
   allyMarks?: Record<HexId, { letter: string; color: string; text: string; mover?: 'army' | 'character'; characterId?: string; arrives?: boolean }[]>;
   /** An army march being animated: its standard is drawn only by the moving sprite. */
-  marching?: { nationId: NationId; hexes: HexId[] } | null;
+  /** Armies being animated along their routes: their static standards hide at both ends. */
+  marching?: { nationId: NationId; hexes: HexId[] }[] | null;
 }
 
 /** A PC as the viewer knows it (live if visible, else last-known intel snapshot). */
@@ -402,12 +406,17 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       if (!mark && !dragon) continue;
       const crowded = layers.pcs && knownPcAt(scene, v.hex) !== null;
       const draw = (kind: LandmarkKind, dx: number, dy: number, size: number): void => {
-        if (tick && ANIMATED_LANDMARKS.has(kind)) animated = true;
+        if (tick) animated = true;
         const k = size * (LANDMARK_SIZE[kind] ?? 1);
-        drawSprite(ctx, landmarkSprite(kind, artBucket(z * dpr * lmScale * k), frame), v.c.x + dx, v.c.y + dy, lmScale * k);
+        drawSprite(ctx, landmarkSprite(kind, artBucket(z * dpr * lmScale * k), kind === 'heathDragon' ? frame + v.hex.col : frame), v.c.x + dx, v.c.y + dy, lmScale * k);
       };
-      if (mark) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);
-      if (dragon) draw('dragon', mark || crowded ? .48 : 0, mark || crowded ? .36 : .12, mark || crowded ? .34 : .5);
+      // The heath dragons fly in the ambience layer when it runs (zoom 22+, motion allowed); else a sprite.
+      const flying = mark?.kind === 'heathDragon' && z >= 22 && !motion.matches;
+      if (mark && !flying && !(dragon && mark.kind === 'heathDragon')) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);
+      if (dragon) {
+        const shared = crowded || (mark && mark.kind !== 'heathDragon');
+        draw('dragon', shared ? .48 : 0, shared ? .36 : .12, shared ? .34 : .5);
+      }
     }
   }
 
@@ -515,6 +524,10 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   };
   ctx.save();
   ctx.lineJoin = 'miter';
+  for (const id of scene.marks ?? []) {
+    outline(id, 'rgba(26,15,6,0.8)', 7, HEX_SIZE * 0.9);
+    outline(id, '#f2c14e', 4, HEX_SIZE * 0.9);
+  }
   outline(scene.selected, 'rgba(26,15,6,0.85)', 6, HEX_SIZE * 0.94);
   outline(scene.selected, COLORS.selected, 3, HEX_SIZE * 0.94);
   outline(scene.selected, 'rgba(255,246,214,0.9)', 1, HEX_SIZE * 0.94 - 2 * px);
@@ -561,7 +574,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     for (const v of vis) {
       const march = scene.marching;
       const armies = (scene.armiesByHex[v.hex.id] ?? []).filter(a => isArmyVisible(a, scene.viewer, scene.visible) &&
-        !(march && march.nationId === a.nationId && march.hexes.includes(v.hex.id)));
+        !march?.some((m) => m.nationId === a.nationId && m.hexes.includes(v.hex.id)));
       const chars = (scene.charsByHex[v.hex.id] ?? []).filter(c => showMapCharacter(c, scene.viewer));
       if (!armies.length && !chars.length) continue;
       // Characters without command get their own figure, so selecting one never

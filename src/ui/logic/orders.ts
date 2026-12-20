@@ -5,7 +5,7 @@ import { allianceText, TROOP_LABELS } from './nation';
  * pending-order bookkeeping and the turn-sheet summary. Unit-tested in
  * tests/ui/orders.test.ts.
  */
-import { commandedArmy, disbandsArmy, prospectiveArmy } from '../../engine/army';
+import { commandedArmy, disbandsArmy, prospectiveArmy, willLeadCompany } from '../../engine/army';
 import { artifactLocation, knownSpells, spellDifficulty, spellPrerequisite } from '../../engine/effects';
 import { researchBlocks } from '../../engine/arcana';
 import { relationChangeBlock } from '../../engine/orders/admin';
@@ -101,11 +101,11 @@ export function ordersForCharacter(
       if (['market_buy', 'market_sell'].includes(info.code) && pc?.nationId !== c.nationId) unavailable = 'requires your settlement';
       if (info.code === 'nation_sell' && !(pc?.nationId === c.nationId && pc.capital)) unavailable = 'requires your capital';
       if (['join_army', 'leave_army', 'create_army'].includes(info.code) && commands) unavailable = 'already commands an army';
-      // A commander may always move alone (leaving the army); one about to take command marches with the army instead.
-      if (info.code === 'move_character' && willCommand && !commands) unavailable = 'takes command of an army this turn: use Move Army';
+      // Resolve command after pending hires, disbands and handovers.
+      if (info.code === 'move_character' && willCommand) unavailable = 'use Move Army or transfer command first';
       if (isArmyMove(info.code) && !willCommand) unavailable = commands ? (disbandsArmy(state, c) ? 'the army is disbanded this turn: use Move Character' : 'hands over command this turn') : 'requires an army commander';
       if (info.code === 'disband_army' && !c.armyId) unavailable = 'not with an army';
-      if (['attack_army', 'attack_pc', 'destroy_pc', 'defend', 'transfer_command'].includes(info.code) && !commands) unavailable = 'requires an army commander';
+      if (['attack_army', 'attack_pc', 'destroy_pc', 'defend'].includes(info.code) && !commands) unavailable = 'requires an army commander';
       if (info.code === 'attack_army' && commands) {
         // Only with an army to fight: one in the hex now, unless the army marches elsewhere first.
         const army = commandedArmy(state, c)!;
@@ -114,7 +114,9 @@ export function ordersForCharacter(
           relationToward(state, army.nationId, a.nationId) <= RULES.combat.attackMaxRelation);
         if (!marches && !foes) unavailable = 'no enemy army at this hex';
       }
-      const company = c.companyLeaderId === c.id || state.pendingOrders.some(o => o.characterId === c.id && o.code === 'create_company');
+      if (info.code === 'transfer_command' && !commands && c.companyLeaderId !== c.id)
+        unavailable = 'requires an army or company commander';
+      const company = willLeadCompany(state, c);
       if (info.code === 'move_company' && !company) unavailable = 'requires a company commander';
       if (info.code === 'move_character' && company) unavailable = 'use Move Company';
       if (info.code === 'leave_army' && !c.armyId) unavailable = 'not travelling with an army';
@@ -245,8 +247,12 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
       const local = isLocalTarget(ctx.orderCode, spec);
       for (const c of Object.values(state.characters)) {
         if (local && c.hex !== me.hex) continue;
-        if (ctx.orderCode === 'join_company' && (c.hex !== me.hex || (c.companyLeaderId !== c.id &&
-          !state.pendingOrders.some(o => o.characterId === c.id && o.code === 'create_company')))) continue;
+        if (ctx.orderCode === 'join_company' && (c.hex !== me.hex || !willLeadCompany(state,c))) continue;
+        if (ctx.orderCode === 'transfer_command') {
+          if (c.hex !== me.hex || !c.ranks.command || !canAct(c)) continue;
+          if (me.companyLeaderId === me.id ? c.armyId || (c.companyLeaderId && c.companyLeaderId !== c.id && c.companyLeaderId !== me.id)
+            : commandedArmy(state,c) || c.companyLeaderId === c.id) continue;
+        }
         if (c.id === me.id || c.status === 'dead' || !okOwner(c.nationId)) continue;
         const own = c.nationId === nationId;
         if (!own && !isCharacterVisible(c, nationId, visible, state)) continue;
@@ -480,7 +486,7 @@ export function previewRoute(state: GameState, c: Character, order: Order, rules
   if (isArmyMove(order.code) && !disbandsArmy(state, c)) {
     const army = prospectiveArmy(state, c);
     if (!army) return { route: [c.hex], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance: 0, outOfPoints: false, error: `${c.name} does not command an army` };
-    const plan = planArmyMove(state, army, { ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), forced: order.code === 'force_march' || order.params.forcedMarch === true }, rules);
+    const plan = planArmyMove(state, army, { ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), evasive: order.params.evasive === true, forced: order.code === 'force_march' || order.params.forcedMarch === true }, rules);
     if (typeof plan === 'string') return { route: [army.hex, ...(path ?? (dest ? [dest] : []))], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance: 0, outOfPoints: false, error: plan };
     return {
       route: [army.hex, ...plan.route],

@@ -1,28 +1,99 @@
-import { REPLAY_HEX_MS } from './map/route';
 import { motion } from './logic/motion';
 import type { Scene } from './logic/replay';
-import type { MapView } from './map/MapView';
+import type { MapView, MarchMove } from './map/MapView';
 import { h } from './panels/dom';
 import { renderResult } from './panels/resultLine';
 import { autoStory, playback } from './logic/stories';
-import { watchStory } from './panels/stories';
 import { showCombatView } from './panels/combatView';
-import { nationShield } from './heraldry';
-import { ALLIANCE_ICON, icon } from './icons';
+import { icon } from './icons';
 import { hexLabel } from '../engine/hex';
-import type { GameState } from '../engine/types';
+import type { GameState, ReportEntry } from '../engine/types';
 import './results.css';
 
 export async function playScenes(map: MapView, host: HTMLElement, scenes: Scene[], state?: GameState) {
   const mode = playback();
   if (mode === 'fast') return;
   const animate = !motion.matches;
-  // National decisions and the new season need no public map coordinate.
+  // National decisions and the new season need no public map coordinate: one board at the end.
   const extras = state?.history.at(-1)?.entries.filter(e => !e.hexes?.length && autoStory(e,mode)) ?? [];
-  if (!scenes.length) {
-    if (state && animate) for(const e of extras) if(await watchStory(state,e,true)) break;
-    return;
+  const guard = h('dialog', 'march-guard');
+  guard.style.setProperty('--map-top', host.getBoundingClientRect().top + 'px');
+  document.body.append(guard);
+  guard.showModal();
+  let stopped = false;
+  // Esc cuts the playback short at any stage (the combat and story viewers handle their own keys).
+  const escape = (e: KeyboardEvent) => {
+    if (document.querySelector('.combat-overlay,.story-dialog[open]')) return;
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    stopped = true;
+    map.stopMarches();
+    finishResults?.();
+  };
+  let finishResults: (() => void) | null = null;
+  window.addEventListener('keydown', escape, true);
+  try {
+    // 1. Every move of the turn at once: no panel, no buttons, one camera framing.
+    const marches = scenes.filter(s => !s.flash && s.path.length > 1);
+    if (animate && marches.length) {
+      const view = map.saveCamera();
+      await map.animateMarches(marches.map((s): MarchMove => ({
+        hexes: s.path,
+        army: !!s.army,
+        owner: s.army ?? state?.playerNationId ?? '',
+        moverId: s.sighted ? undefined : s.moverId,
+        warship: s.warship,
+        anonymous: !!s.sighted && !s.sighted.nationId,
+      })));
+      // Back to where the player was looking before the dispatches start.
+      map.restoreCamera(view);
+    }
+    // 2. Results, hex by hex. A march of ours with something to tell (blocked, failed) reports at its last hex.
+    // Sightings of foreign armies only ever play in the movement phase.
+    const results = scenes.flatMap((s): Scene[] => {
+      if (s.flash) return [s];
+      if (s.sighted) return [];
+      const moves = !!s.entries?.length && s.entries.every(e => Array.isArray(e.data?.path));
+      if (!moves) return [s];
+      const plain = s.entries!.every(e => !e.combat && e.success !== false);
+      return plain ? [] : [{ ...s, path: [s.path.at(-1)!] }];
+    });
+    if (!stopped && results.length) await showResults(map, guard, results, state, animate, (f) => { finishResults = f; });
+    if (!stopped && state && animate && extras.length) {
+      guard.close();
+      await storyBoard(state, extras);
+    }
+  } finally {
+    window.removeEventListener('keydown', escape, true);
+    map.stopMarches();
+    guard.close();
+    guard.remove();
+    map.setHighlight([]);
   }
+}
+
+/** One dialog for the results without a place (season, national decisions), their scenes side by side with the text. */
+function storyBoard(state: GameState, entries: ReportEntry[]): Promise<void> {
+  const rows = h('div', 'dispatch-results');
+  rows.append(...entries.map(e => renderResult(e)));
+  const close = h('button', 'btn primary', 'Continue');
+  const dialog = h('dialog', 'story-dialog story-board', h('h2', '', state.history.at(-1)?.entries.find(e => e.data?.newSeason) ? 'A new season' : 'Tidings'), rows, h('footer', '', close));
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    const done = () => { clearTimeout(timer); dialog.close(); dialog.remove(); resolve(); };
+    const timer = window.setTimeout(done, Math.min(14000, 6000 + entries.length * 2000));
+    close.onclick = done;
+    dialog.addEventListener('cancel', ev => { ev.preventDefault(); done(); });
+    // Reading or touching the board keeps it open.
+    dialog.addEventListener('pointerdown', () => clearTimeout(timer), { once: true });
+    dialog.showModal();
+    close.focus();
+  });
+}
+
+async function showResults(map: MapView, guard: HTMLDialogElement, scenes: Scene[], state: GameState | undefined, animate: boolean,
+  onFinish: (finish: () => void) => void) {
   const prev = h('button', 'btn', 'Back'), pause = h('button', 'btn', 'Pause');
   const next = h('button', 'btn primary', 'Next >'), skip = h('button', 'btn', 'Skip all');
   const heading = h('header', 'dispatch-heading');
@@ -35,12 +106,9 @@ export async function playScenes(map: MapView, host: HTMLElement, scenes: Scene[
     h('div', 'march-actions', prev, pause, next, skip));
   // A manually opened scene must not advance the underlying map dispatch.
   rows.addEventListener('click',e=>{
-    if((e.target as Element).closest('.cv-watch')) { paused=true; schedule(); }
+    if((e.target as Element).closest('.cv-watch,.result-film')) { paused=true; schedule(); }
   },true);
-  const guard = h('dialog', 'march-guard', panel);
-  guard.style.setProperty('--map-top', host.getBoundingClientRect().top + 'px');
-  document.body.append(guard);
-  guard.showModal();
+  guard.append(panel);
   let index = 0, paused = false, timer = 0, duration = 0;
   // The panel stands beside the scene's hex (right of it when there is room, else left), following the camera.
   let anchorHex: string | null = null, frame = 0;
@@ -56,9 +124,9 @@ export async function playScenes(map: MapView, host: HTMLElement, scenes: Scene[
     panel.style.left = Math.round(left) + 'px';
     panel.style.top = Math.round(top) + 'px';
   };
-  let skipAll = false;
   let finish!: () => void;
   const done = new Promise<void>(resolve => { finish = resolve; });
+  onFinish(() => finish());
   function schedule() {
     clearTimeout(timer);
     pause.textContent = paused ? 'Resume' : 'Pause';
@@ -69,13 +137,15 @@ export async function playScenes(map: MapView, host: HTMLElement, scenes: Scene[
     if (i >= scenes.length) return finish();
     index = i;
     const scene = scenes[i]!;
+    prev.disabled = i === 0;
+    meter.value = i + 1;
     if (scene.flash) {
       // A quick sweep over every encounter hex: no text, no pause.
       const hexes = scene.flash;
       heading.replaceChildren(h('div', 'sighted-army', icon('eye', 'sm'), h('span', '', `${hexes.length} encounter${hexes.length === 1 ? '' : 's'} \u2014 see the report`)), h('span', 'dispatch-count', (i + 1) + ' / ' + scenes.length));
       rows.replaceChildren();
       panel.classList.add('compact');
-      meter.value = i + 1;
+      panel.classList.remove('has-films');
       const step = 450;
       hexes.forEach((hx, k) => window.setTimeout(() => {
         if (index !== i) return;
@@ -87,75 +157,56 @@ export async function playScenes(map: MapView, host: HTMLElement, scenes: Scene[
       schedule();
       return;
     }
-    const path = scene.path;
-    const target = path[path.length - 1]!;
+    const target = scene.path[scene.path.length - 1]!;
     const entries = scene.entries ?? [{ text: scene.text }];
     const pc = state?.hexes[target]?.pcId;
     const place = pc && state?.pcs[pc]?.nationId === state?.playerNationId ? state?.pcs[pc]?.name : undefined;
     const summary = entries.length > 1 ? entries.length + ' results' :
       scene.title === 'Event' ? 'Dispatch' : scene.title;
     heading.replaceChildren(h('div', '', h('span', 'dispatch-hex', 'HEX ' + hexLabel(target)),
-      h('h2', '', scene.sighted ? 'Army on the march' : place && entries.length > 1 ? place + ' / ' + summary : place ?? summary)), h('span', 'dispatch-count', (i + 1) + ' / ' + scenes.length));
-    meter.value = i + 1;
-    prev.disabled = i === 0;
-    // Plain marches (ours or foreign) need no dispatch: the map shows the move; a slim strip names whose it is.
-    // Any plain move of ours, army or character (the entry carries its path): no dispatch, just the strip.
-    const ownMarch = !scene.sighted && path.length > 1 && !!scene.entries?.length && scene.entries.every((e) => Array.isArray(e.data?.path) && !e.combat && e.success !== false);
-    const seen = scene.sighted ?? (ownMarch && state ? { nationId: state.playerNationId, side: state.nations[state.playerNationId]?.alliance ?? 'neutral' } : undefined);
-    if (seen) {
-      // A foreign army on the march: no dispatch text, just whose standard it is.
-      const n = seen.nationId && state ? state.nations[seen.nationId] : undefined;
-      const badge = n && state ? nationShield(n.color, n.id, state.scenarioId) : icon(ALLIANCE_ICON[seen.side], 'lg');
-      badge.title = n ? n.name : seen.side === 'free' ? 'Free peoples' : seen.side === 'dark' ? 'Dark servants' : 'Neutral';
-      rows.replaceChildren();
-      // Minimal strip: the map shows the march; we only name whose standard it is.
-      heading.replaceChildren(h('div', 'sighted-army', badge, icon(scene.army || !ownMarch ? 'army' : 'figure', 'sm')), h('span', 'dispatch-count', (i + 1) + ' / ' + scenes.length));
-    } else rows.replaceChildren(...entries.map(e => renderResult(e, scene.entries ? undefined : scene.title)));
-    panel.classList.toggle('compact', !!seen);
+      h('h2', '', place && entries.length > 1 ? place + ' / ' + summary : place ?? summary)), h('span', 'dispatch-count', (i + 1) + ' / ' + scenes.length));
+    // Each result with a scene plays it in a second column of its own row, all at once.
+    rows.replaceChildren(...entries.map(e => renderResult(e, scene.entries ? undefined : scene.title)));
+    const films = animate && !!rows.querySelector('.result-film');
+    panel.classList.remove('compact');
+    panel.classList.toggle('has-films', films);
     rows.scrollTop = 0;
     map.select(target);
     anchorHex = target;
-    // Close enough to read hex numbers; single-hex events zoom in further.
-    map.centerOn(path[0]!, Math.max(map.getCamera().zoom, path.length > 1 ? 56 : 72));
-    map.setHighlight(path);
-    map.animateMarch(path, !!scene.army, scene.army, true, scene.sighted ? undefined : scene.moverId, { warship: scene.warship, ...(seen ? { speed: 3, anonymous: !seen.nationId } : {}) });
-    // sighted armies play three times faster
-    duration = seen ? Math.max(1400, ((path.length - 1) * REPLAY_HEX_MS + 1800) / 3) : Math.max(4200, scene.text.split(/\s+/).length * 320) + (path.length - 1) * REPLAY_HEX_MS;
-    // Long dispatches wait for the reader; plain marches always play on.
-    if (path.length < 2 && rows.scrollHeight > rows.clientHeight + 24) paused = true;
+    map.centerOn(target, Math.max(map.getCamera().zoom, 72));
+    map.setHighlight([target]);
+    duration = Math.max(films ? 5600 : 4200, scene.text.split(/\s+/).length * 320);
+    // Long dispatches wait for the reader.
+    if (rows.scrollHeight > rows.clientHeight + 24) paused = true;
     schedule();
-    if (!seen && state && watched !== i && scene.entries?.some(e => e.combat || (animate && autoStory(e,mode)))) {
+    // Battles and duels keep their own full screen.
+    const battles = state ? scene.entries?.filter(e => e.combat) ?? [] : [];
+    if (battles.length && watched !== i) {
       watched = i;
       clearTimeout(timer);
-      const queue = scene.entries;
       void (async () => {
-        for (const e of queue) {
-          if (index!==i || !guard.open) return;
-          if (e.combat) await showCombatView(state,e.combat);
-          else if (animate && autoStory(e,mode) && await watchStory(state,e,true)) {
-            skipAll = true;
-            finish();
-            return;
-          }
+        for (const e of battles) {
+          if (index !== i || !guard.open) return;
+          await showCombatView(state!, e.combat!);
         }
-        if (index===i && guard.open) schedule();
+        if (index === i && guard.open) schedule();
       })().catch(error => { console.error(error); finish(); });
     }
   }
   let watched = -1;
   next.onclick = () => show(index + 1);
   prev.onclick = () => { paused = true; show(index - 1); };
-  skip.onclick = () => { skipAll=true; finish(); };
+  skip.onclick = () => finish();
   pause.onclick = () => { paused = !paused; schedule(); };
   rows.onscroll = () => { if (rows.scrollTop && !paused) { paused = true; schedule(); } };
   const key = (e: KeyboardEvent) => {
     if (document.querySelector('.combat-overlay,.story-dialog[open]')) return; // the combat viewer handles its own keys
+    if (e.key === 'Escape') return; // playScenes ends the playback
     e.stopImmediatePropagation();
     if (e.key === 'Tab' || ['PageDown', 'PageUp', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     if (e.target instanceof HTMLButtonElement && ['Enter',' '].includes(e.key)) return;
     e.preventDefault();
     if (e.repeat) return;
-    if (e.key === 'Escape') skip.click();
     if (e.key === 'ArrowLeft') prev.click();
     if (e.key.toLowerCase() === 'p') pause.click();
     if (['ArrowRight', 'Enter', ' '].includes(e.key)) next.click();
@@ -166,16 +217,10 @@ export async function playScenes(map: MapView, host: HTMLElement, scenes: Scene[
     place();
     rows.focus({ preventScroll: true });
     await done;
-    if (!skipAll && state && animate) {
-      panel.hidden = true;
-      for(const e of extras) if(await watchStory(state,e,true)) break;
-    }
   } finally {
     clearTimeout(timer);
     cancelAnimationFrame(frame);
     window.removeEventListener('keydown', key, true);
-    guard.close();
-    guard.remove();
-    map.setHighlight([]);
+    panel.remove();
   }
 }

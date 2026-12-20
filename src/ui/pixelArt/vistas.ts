@@ -9,6 +9,7 @@ const landmarks: Record<string, number> = {
   dolamroth: 7,
   tharbad: 5,
   khazaddum: 8,
+  erebor: 8,
   azanulinbardum: 8,
   annuminas: 4,
   fornosterain: 4,
@@ -403,8 +404,15 @@ export function vista(
     box(180, 79, 201, 2, light);
     box(180, 85, 201, 2, '#674b3e');
   } else if (n === 8 && landmark) {
-    // A gate cut directly into a stepped mountainside.
-    for (const d of [-1, 1])
+    // A single dominant summit above Erebor's gate.
+    if (key === 'erebor') {
+      poly('#43465c',145,120,280,2,414,120);
+      poly('#84839b',145,120,280,2,253,84);
+      poly('#60637d',280,2,327,76,290,64,270,115);
+      poly('#e8effa',231,45,280,2,332,48,294,28,301,43,275,24,257,42,261,27);
+      for (const d of [-1,1]) for (let j=0;j<7;j++)
+        line(280+d*(26+j*6),42+j*4,280+d*(55+j*9),114,'#36374c',2);
+    } else for (const d of [-1, 1])
       for (let i = 0; i < 5; i++) {
         const x = 280 + d * (18 + i * 24),
           y = 4 + i * 12 + rnd(12);

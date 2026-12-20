@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { armyLandPoints } from '../src/engine/army';
 import { hexLabel } from '../src/engine/hex';
-import { armyStepCost, characterStepCost, findRoute, landStepCost, planRoute } from '../src/engine/movement';
+import { evasionChance, planArmyMove, armyStepCost, characterStepCost, findRoute, landStepCost, planRoute } from '../src/engine/movement';
 import { createRegistry, movementModule, OrderRegistry, validateOrder } from '../src/engine/orders';
 import { RULES } from '../src/engine/rules';
 import { resolveTurn } from '../src/engine/turn';
@@ -140,6 +140,33 @@ describe('army movement allowance', () => {
 });
 
 describe('blocking and passage', () => {
+  it('charges twice the rounded unfed cost and scales evasion by rank and size', () => {
+    const s = smallWorld();
+    const a = addArmy(s,'A','n01',h(0),{heavyInf:stack(100)});
+    a.food = 0;
+    const plan = planArmyMove(s,a,{path:[h(1)],forced:false,evasive:true},RULES);
+    expect(plan).toMatchObject({fullCost:2*armyStepCost(s,a,h(0),h(1),RULES)!});
+    expect(evasionChance(85,a)).toBeGreaterThan(evasionChance(40,a));
+    const chance = evasionChance(85,a);
+    a.troops.heavyInf!.count = 4000;
+    expect(evasionChance(85,a)).toBeLessThan(chance);
+  });
+
+  it('evasion can pass a guarded fort but never the same-hex stand', () => {
+    const s = smallWorld();
+    setRelation(s,'n01','n11',-2);
+    const a = addArmy(s,'A','n01',h(0),{heavyCav:stack(100)});
+    s.characters[a.commanderId]!.ranks.command = 100;
+    const foe = addArmy(s,'E','n11',h(1),{heavyInf:stack(300)});
+    addPc(s,h(1),'n11','town','fort');
+    const orders = {n01:[moveArmy(s,'A',{path:[h(1),h(2)],evasive:true})],
+      n11:[{characterId:foe.commanderId,code:'stand_and_defend',params:{side:'e'}}]};
+    const full = {rules:RULES,registry:createRegistry()};
+    expect(resolveTurn(s,orders,full).state.armies.A!.hex).toBe(h(2));
+    foe.hex = s.characters[foe.commanderId]!.hex = h(0);
+    expect(resolveTurn(s,orders,full).state.armies.A!.hex).toBe(h(0));
+  });
+
   it('stops on entering a hex with a hostile army; both sides are informed', () => {
     const s = smallWorld();
     setRelation(s, 'n01', 'n11', -2);
@@ -294,17 +321,17 @@ describe('characters', () => {
     expect(p.state.characters.x!.hex).toBe(h(0));
   });
 
-  it('commanders may leave by move_character; join and leave armies', () => {
+  it('commanders cannot move alone; members leave by moving independently', () => {
     const s = smallWorld();
     const a = addArmy(s, 'A', 'n01', h(0), { heavyInf: stack(100) });
     addCharacter(s, 'x', 'n01', h(0));
-    expect(validateOrder(s, 'n01', { characterId: a.commanderId, code: 'move_character', params: { destination: h(1) } }, opts)).toEqual([]);
+    expect(validateOrder(s, 'n01', { characterId: a.commanderId, code: 'move_character', params: { destination: h(1) } }, opts).join()).toMatch(/Move Army/);
     const r = run(s, { n01: [{ characterId: 'x', code: 'join_army', params: { armyId: 'A' } }, moveArmy(s, 'A', { destination: h(2) })] });
     expect(r.state.characters.x!.armyId).toBe('A');
     expect(r.state.characters.x!.hex).toBe(h(2));
-    const r2 = run(r.state, { n01: [{ characterId: 'x', code: 'leave_army', params: {} }, moveArmy(r.state, 'A', { destination: h(4) })] });
+    const r2 = run(r.state, { n01: [{ characterId: 'x', code: 'move_character', params: { destination: h(1) } }, moveArmy(r.state, 'A', { destination: h(4) })] });
     expect(r2.state.characters.x!.armyId).toBeUndefined();
-    expect(r2.state.characters.x!.hex).toBe(h(2));
+    expect(r2.state.characters.x!.hex).toBe(h(1));
     expect(r2.state.armies.A!.hex).toBe(h(4));
     expect(validateOrder(s, 'n01', { characterId: a.commanderId, code: 'leave_army', params: {} }, opts).join()).toMatch(/transfer command/);
   });

@@ -280,7 +280,7 @@ const scoutHex: OrderDefinition = {
   code: 'scout_hex',
   phase: 'postCombat',
   name: 'Scout Hex',
-  description: 'Scout local production, settlements and military forces.',
+  description: 'Inspect local settlement details, production and armies. Does not reveal characters.',
   requiredRank: rank(A.scoutHex.minRank),
   params: [],
   validate: scoutLand,
@@ -289,7 +289,7 @@ const scoutHex: OrderDefinition = {
     const victim = pcAt(ctx.state, hex)?.nationId ?? null;
     const res = attempt(ctx, { code: 'scout_hex', action: ctx.rules.agent.scoutHex, victim: victim === ctx.nationId ? null : victim, hex, difficulty: 0, what: `scout ${hexLabel(hex)}` });
     if (!res.success) return failed(ctx, res, `scout ${hexLabel(hex)}`, [hex]);
-    const snap = snapshotHex(ctx.state, hex, ctx.nationId, ctx.rules, { includeHidden: true, details: false, production: true, source: 'scout' });
+    const snap = snapshotHex(ctx.state, hex, ctx.nationId, ctx.rules, { includeHidden: true, details: true, production: true, source: 'scout' });
     recordIntel(ctx.state, ctx.nationId, snap);
     ctx.report(ctx.nationId, { category: 'intel', text: `Scouting report for ${hexLabel(hex)}: ${describeSnapshot(ctx.state, snap)}.`, hexes: [hex], data: { intel: true } });
     return { success: true, text: `scouted ${hexLabel(hex)} (chance ${res.chance}%).`, hexes: [hex], data: { chance: res.chance } };

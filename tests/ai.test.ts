@@ -132,6 +132,48 @@ describe('bot behaviour in small worlds', () => {
     const o = generateNationOrders(s, 'n01');
     expect(o).toContainEqual({ characterId: 'e1', code: 'influence_up', params: { pcId: pc.id } });
   });
+
+  const companyWorld = () => {
+    const s = smallWorld();
+    addPc(s, '1,1', 'n01', 'town').capital = true;
+    const target = addPc(s, '3,1', 'n11', 'village');
+    target.loyalty = 30;
+    const res = s.nations.n01!.resources;
+    for (const k of Object.keys(res) as (keyof typeof res)[]) res[k] = 0;
+    addCharacter(s, 'a0', 'n01', '1,1', 30); // the capital's steward: market and court orders
+    const e1 = addCharacter(s, 'e1', 'n01', '1,1', 30);
+    const e2 = addCharacter(s, 'e2', 'n01', '1,1', 0);
+    e1.ranks.emissary = 60;
+    e2.ranks.emissary = 60;
+    return { s, target };
+  };
+
+  it('emissaries form a company at a safe PC of ours and travel to the target together', () => {
+    const { s, target } = companyWorld();
+    const o = generateNationOrders(s, 'n01');
+    expect(o).toContainEqual({ characterId: 'e1', code: 'create_company', params: {} });
+    expect(o).toContainEqual({ characterId: 'e2', code: 'join_company', params: { characterId: 'e1' } });
+    expect(o.some((x) => x.characterId === 'e1' && x.code === 'move_company')).toBe(true);
+    expect(o.some((x) => x.characterId === 'e2' && x.code === 'move_character')).toBe(false);
+    let state = resolveTurn(s, { n01: o }).state;
+    expect(state.characters.e2!.hex).toBe(state.characters.e1!.hex);
+    expect(state.characters.e2!.companyLeaderId).toBe('e1');
+    for (let t = 0; t < 3 && state.characters.e1!.hex !== target.hex; t++) state = resolveTurn(state, { n01: generateNationOrders(state, 'n01') }).state;
+    expect(state.characters.e1!.hex).toBe(target.hex);
+    expect(state.characters.e2!.hex).toBe(target.hex);
+    const work = generateNationOrders(state, 'n01');
+    expect(work.filter((x) => x.code === 'influence_down').map((x) => x.characterId).sort()).toEqual(['e1', 'e2']);
+    expect(work.some((x) => x.code === 'move_company' || x.code === 'move_character')).toBe(false);
+  });
+
+  it('without a commander or a safe rally point, emissaries go separately', () => {
+    const { s } = companyWorld();
+    s.characters.e1!.ranks.command = 0;
+    expect(generateNationOrders(s, 'n01').some((x) => x.code === 'create_company')).toBe(false);
+    const { s: t } = companyWorld();
+    addArmy(t, 'x1', 'n11', '2,1', { heavyInf: stack(50) });
+    expect(generateNationOrders(t, 'n01').some((x) => x.code === 'create_company')).toBe(false);
+  });
 });
 
 describe('difficulty income bonus', () => {

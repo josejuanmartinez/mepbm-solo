@@ -36,6 +36,21 @@ function world(): GameState {
 }
 
 describe('companies across allied nations', () => {
+  it('passes company command before movement and keeps the original leader with the group', () => {
+    const s = world();
+    const first = char(s,'first','n01','2,2');
+    const next = char(s,'next','n01','2,2');
+    const friend = char(s,'friend','n02','2,2');
+    setRelation(s,'n01','n02',2);
+    first.companyLeaderId = next.companyLeaderId = friend.companyLeaderId = first.id;
+    const give = o(first.id,'transfer_command',{characterId:next.id});
+    const travel = o(next.id,'move_company',{destination:'6,2'});
+    s.pendingOrders = [give,travel];
+    expect(validateOrder(s,'n01',travel,{rules:R,registry:reg})).toEqual([]);
+    const r = run(s,{n01:[give,travel]});
+    for (const id of ['first','next','friend']) expect(r.state.characters[id]).toMatchObject({hex:'6,2',companyLeaderId:'next'});
+  });
+
   it('an allied character joins only when both nations are friendly, and moves with the company', () => {
     const s = world();
     char(s, 'l1', 'n01', '2,2');

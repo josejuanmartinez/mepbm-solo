@@ -564,7 +564,7 @@ describe('ranks, healing and ids', () => {
   });
 });
 
-it('separates PC surveys from passive sightings and dates each discovery',()=>{
+it('includes a full PC survey in Inspect Hex and dates each discovery',()=>{
   const s=world();
   const pc=addPc(s,'4,4','n11');
   char(s,'spy','n01',pc.hex);
@@ -572,7 +572,7 @@ it('separates PC surveys from passive sightings and dates each discovery',()=>{
   expect(scout('scout_area').intel.n01![pc.hex]!.pc?.output).toBeUndefined();
   const terrain=scout('scout_hex').intel.n01![pc.hex]!.pc!;
   expect(terrain.output?.resources.food).toBeGreaterThan(0);
-  expect(terrain.loyalty).toBeUndefined();
+  expect(terrain.loyalty).toBe(pc.loyalty);
   const surveyed=scout('scout_pc');
   surveyed.pcs[pc.id]!.loyalty=11;
   surveyed.pcs[pc.id]!.production={food:0};

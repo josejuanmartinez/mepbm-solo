@@ -716,6 +716,7 @@
     "bridgeThreatRadius": 3,
     "influenceRankBySize": { "camp": 10, "village": 20, "town": 35, "major_town": 50, "city": 65 },
     "emissaryCompany": 3,
+    "companyRallyTurns": 1,
     "curseCompany": 3,
     "artifactLeadTurns": 8,
     "threatenMinChance": 50

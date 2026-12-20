@@ -114,7 +114,7 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
   if (known) {
     const live = hex.pcId ? state.pcs[hex.pcId] : undefined;
     const own = live?.nationId === viewer;
-    const sec = h('section', 'info-sec', h('h3', '', 'Population centre'));
+    const sec = h('section', 'info-sec pc-sec', h('h3', '', 'Population centre'));
     const title = settlementHeading(state, known, hex.id, !o.inspection);
     if (o.inspection) sec.classList.add('pc-overview');
     sec.append(title, row('Owner', known.ownerKnown ? pcOwnerTag(state, known.nationId) : 'Unknown owner'));

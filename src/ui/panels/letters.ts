@@ -1,3 +1,4 @@
+import { willLeadCompany } from '../../engine/army';
 /**
  * Letters to and from allies (DOM). The engine side is engine/ai/requests.ts.
  *  - openLetterAt / openLetterComposer: a widget pinned beside a hex (right-click a hex, or Write
@@ -51,7 +52,7 @@ const CLASS_LABEL: Record<CompanyClass, string> = { agent: 'Agent', emissary: 'E
 function myCommanders(state: GameState) {
   const me = state.playerNationId;
   return Object.values(state.characters).filter((c) => c.nationId === me && (c.status === 'active' || c.status === 'hidden') &&
-    (c.companyLeaderId === c.id || state.pendingOrders.some((o) => o.characterId === c.id && o.code === 'create_company')));
+    willLeadCompany(state,c));
 }
 
 /** "Write" without a place: pick the hex on the map, then open the letter beside it. */
@@ -122,7 +123,8 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
     // Neutrals on a row of their own: a letter to them carries gifts, not a request.
     const neutralRow = h('div', 'letter-allies letter-neutrals');
     if (neutrals.length) {
-      neutralRow.append(h('span', 'letter-sep', 'Neutrals'));
+      const head = h('div', 'letter-neutrals-head', h('span', 'letter-sep', 'Neutrals'));
+      neutralRow.append(head);
       for (const id of neutrals) {
         const n = state.nations[id]!;
         const left = courtLettersLeft(state, id, rules);
@@ -131,7 +133,7 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
         b.disabled = left <= 0;
         neutralRow.append(b);
       }
-      neutralRow.append(button(h('span', '', icon('scroll', 'sm'), ' Progress'), 'btn small letter-progress', () => {
+      head.append(button(h('span', '', icon('scroll', 'sm'), ' Progress'), 'btn small letter-progress', () => {
         const chart = neutralProgressChart(state, rules);
         if (chart) openModal('Winning the neutrals', chart, [{ label: 'Close' }], { wide: true });
       }, 'How close each neutral is to joining our side or the rival side, turn by turn'));

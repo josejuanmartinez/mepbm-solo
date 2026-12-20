@@ -1538,6 +1538,8 @@ export interface AiRules {
   influenceRankBySize: Record<PcSize, Percent>;
   /** Emissaries sent together to wear down one PC; mages sent together to curse one target. */
   emissaryCompany: number;
+  /** Turns of travel an emissary may spend reaching a safe rally PC to form a company. */
+  companyRallyTurns: number;
   curseCompany: number;
   /** Located artifacts are followed up for this many turns. */
   artifactLeadTurns: number;

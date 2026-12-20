@@ -410,7 +410,7 @@ const nationSell: OrderDefinition = {
 // ---------------------------------------------------------------------------
 
 /** Units moved and units lost to the fee when `qty` leaves a store holding `stock`: the fee is taken extra if available, otherwise out of the amount. */
-function withFee(qty: number, stock: number, feePercent: number): { taken: number; delivered: number; fee: number } {
+export function withFee(qty: number, stock: number, feePercent: number): { taken: number; delivered: number; fee: number } {
   const fee = Math.ceil((qty * feePercent) / 100);
   return stock >= qty + fee ? { taken: qty + fee, delivered: qty, fee } : { taken: qty, delivered: qty - fee, fee };
 }

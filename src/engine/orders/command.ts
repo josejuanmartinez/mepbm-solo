@@ -34,7 +34,7 @@ import { desert, goldShort, pcUnderSiege, spendableGold } from '../economy';
 import { ability, costPercent, hasAbility, recruitTrainingFloor } from '../abilities';
 import { addStores, availableStores, missingStores, takeStores } from '../stores';
 import { hexLabel } from '../hex';
-import { armyTroopCount, pcAt } from '../state';
+import { armyTroopCount, pcAt, isCharacterFree } from '../state';
 import {
   PC_SIZES,
   RESOURCE_KINDS,
@@ -226,24 +226,43 @@ const transferCommand: OrderDefinition = {
   phase: 'recruitment',
   priority: -10,
   name: 'Transfer Command',
-  description: 'Hand command of the army to another own character in the same hex. The old commander stays with the army.',
+  description: 'Give another commander of your nation here control of your company or army. You stay with the group unless you move separately.',
   params: [{ name: 'characterId', type: 'characterId', owner: 'own', label: 'New commander' }],
   validate(ctx, order) {
+    const t = ctx.state.characters[str(order.params.characterId)];
+    if (ctx.character.companyLeaderId === ctx.character.id) {
+      if (!t || t.id === ctx.character.id || t.nationId !== ctx.nationId || t.hex !== ctx.character.hex ||
+          !isCharacterFree(t) || t.ranks.command < ctx.rules.command.minCommandRank)
+        return ['Choose another available commander of your nation here'];
+      if (t.armyId) return ['The new company commander must not be with an army'];
+      if (t.companyLeaderId && t.companyLeaderId !== ctx.character.id && t.companyLeaderId !== t.id)
+        return ['Already travelling with another company'];
+      const size = Object.values(ctx.state.characters).filter(m => isCharacterFree(m) &&
+        (m.id === t.id || m.companyLeaderId === ctx.character.id || m.companyLeaderId === t.id)).length;
+      return size > ctx.rules.companies.maxMembers ? ['The combined company would be too large'] : [];
+    }
     const { army, errors } = needArmy(ctx, false);
     if (!army) return errors;
-    const t = ctx.state.characters[str(order.params.characterId)];
     if (!t) return errors;
     if (t.id === ctx.character.id) errors.push('choose another character');
     if (t.hex !== army.hex) errors.push(`${t.name} is not with ${army.name}`);
     if (t.status !== 'active' && t.status !== 'hidden') errors.push(`${t.name} cannot take command (${t.status})`);
     if (t.ranks.command < ctx.rules.command.minCommandRank) errors.push(`${t.name} needs command rank ${ctx.rules.command.minCommandRank}`);
+    if (t.companyLeaderId === t.id) errors.push('A company commander cannot take army command');
     const other = commandedArmy(ctx.state, t);
     if (other) errors.push(`${t.name} already commands ${other.name}`);
     return errors;
   },
   execute(ctx, order) {
-    const army = commandedArmy(ctx.state, ctx.character)!;
     const t = ctx.state.characters[str(order.params.characterId)]!;
+    if (ctx.character.companyLeaderId === ctx.character.id) {
+      for (const m of Object.values(ctx.state.characters)) {
+        if (m.companyLeaderId === ctx.character.id) m.companyLeaderId = t.id;
+      }
+      t.companyLeaderId = t.id;
+      return {success:true, text:t.name + ' takes command of the company.'};
+    }
+    const army = commandedArmy(ctx.state, ctx.character)!;
     army.commanderId = t.id;
     t.armyId = army.id;
     return { success: true, text: `${t.name} takes command of ${army.name}.`, armyId: army.id };

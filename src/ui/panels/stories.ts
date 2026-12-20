@@ -1,10 +1,11 @@
+import { flyingDragon } from '../pixelArt/flyingDragon';
 import { caravan, cargoOf } from '../pixelArt/caravan';
 import { motion } from '../logic/motion';
 import { isWater, FORTIFICATIONS, type Fortification, PC_SIZES, type Character, type GameState, type PcSize } from '../../engine/types';
 import { resultLine, type ResultSource } from '../logic/resultLine';
 import { playback, setPlayback, storyOf, type Playback } from '../logic/stories';
 import { shipSprite, drawSprite, pcArchitecture, pcSprite } from '../map/sprites';
-import { actor, chest, clamp, dragon, flame, hall, panorama, seasonalAir, setting, sparks, standard } from './scenery';
+import { actor, chest, clamp, flame, hall, panorama, seasonalAir, setting, sparks, standard } from './scenery';
 import { box } from './landscape';
 import { button, h } from './dom';
 
@@ -24,7 +25,7 @@ function ruins(ctx:Brush,t:number) {
 function creature(ctx:Brush,stage:string,title:string,t:number) {
   if(stage==='dragon') {
     for(let i=0;i<64;i++) box(ctx,i%2?gold:'#d98722',336+i*1.7,119-Math.sin(i*.05)*9+Math.sin(i*9)*4,6,6);
-    dragon(ctx,395,102+Math.sin(t*3)*3,t,2.4);
+    flyingDragon(ctx,t+1.6,393+27*Math.cos(t*1.6),64+10*Math.sin(t*2),1.85,-1);
   } else if(/spider/i.test(title)) {
     const y=50+Math.sin(t*2)*28;
     box(ctx,'#e1e9e9',382,0,1,y);
@@ -75,6 +76,9 @@ export function encounterScene(state:GameState,hex:string,person:Character|undef
     if ((response==='recruit'||response==='offer')&&!failed&&outcome>.6) standard(ctx,445,100,t,state.nations[state.playerNationId]!.color);
   }).canvas;
 }
+
+/** The small animated scene of one result (560×158 canvas), shown beside its line in report panels. */
+export function storyFilm(state:GameState,e:ResultSource) { return film(state,e); }
 
 function film(state:GameState,e:ResultSource) {
   const kind=storyOf(e), d=e.data, code=e.orderCode ?? '';

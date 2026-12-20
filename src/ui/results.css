@@ -165,3 +165,23 @@ dialog.march-guard::backdrop { background:transparent; }
 .combat-view:not(.settled) .cv-roster .cv-fate .portrait { filter: none; }
 .encounter-stakes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0 8px; }
 .stake-pill { background: #fff8e6; border: 1px solid #d8bd88; border-radius: 9px; padding: 0 7px; font-size: 12px; }
+
+/* A result with an animated scene: the text on the left, the scene in a second column. */
+.result-line.has-film { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,42%); column-gap:10px; align-items:start; }
+.result-line.has-film > * { grid-column:1; }
+.result-line.has-film > .result-film { grid-column:2; grid-row:1 / span 6; }
+.result-film { display:block; width:100%; aspect-ratio:560/158; padding:0; border:0; background:#16121e; cursor:zoom-in; }
+.result-film .story-canvas { pointer-events:none; }
+.result-film:focus-visible { outline:2px solid #f6cb73; outline-offset:1px; }
+@media (max-width:560px) {
+  .result-line.has-film { grid-template-columns:1fr; }
+  .result-line.has-film > .result-film { grid-column:1; grid-row:auto; margin-top:6px; }
+}
+/* With scenes the dispatch beside the hex widens to fit its second column. */
+.march-guard .dispatch.has-films { width:min(680px, calc(100% - 28px)); max-height:min(72dvh, 560px); }
+/* Results without a place (season, national decisions) after the dispatches: one board, scenes beside the text. */
+.story-board { width:min(820px,94vw); }
+.story-board .dispatch-results { max-height:65dvh; }
+.story-board .result-line { color:#f0e2c7; background:#172125; border-bottom-color:#b1965f55; --accent:#99c4dd; }
+.story-board .result-line:nth-child(even) { background:#10191d; }
+.story-board .result-action { color:#ffda8b; }

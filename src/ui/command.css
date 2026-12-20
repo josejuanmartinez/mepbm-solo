@@ -166,7 +166,7 @@
 .orders-panel .oe-slot-no { width:22px; height:22px; }
 .orders-panel .muted { color:#dfc185; }
 .orders-panel .oe-slot .muted { color:var(--ink-soft); }
-@container (max-height:590px) {
+@container (max-height:900px) {
   .game .orders-panel .orders-body:has(.oe-slot:not(.empty)) .quick-orders {
     grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;
   }
@@ -197,3 +197,11 @@
 .topbar .season[data-season="Summer"] { color: #ffe083; }
 .topbar .season[data-season="Autumn"] { color: #ffaf71; }
 .topbar .season[data-season="Winter"] { color: #ade1ff; }
+
+/* Each selection edits the same slot using that mode's original order form. */
+.oe-modes { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
+.oe-modes .btn { flex:1 0 auto; max-width:100%; min-height:30px; white-space:normal; }
+.oe-modes .btn[aria-pressed=true] { color:#fff5cb; background:#504126; border-color:#cda04d; box-shadow:inset 0 -2px #eac57c; }
+.oe-modes .danger:not(:disabled) { border-color:#a34a37; }
+.oe-modes .btn:disabled { opacity:.48; cursor:not-allowed; }
+.oe-modes .btn span { display:inline-flex; align-items:center; gap:4px; }

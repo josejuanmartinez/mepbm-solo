@@ -1,3 +1,4 @@
+import { Adviser } from './panels/adviser';
 import { SelectionVoice } from './voices';
 import { bottomPages } from './panels/bottom';
 import { setCharacterView, setPcView } from './panels/portraits';
@@ -6,7 +7,6 @@ import { showEncounter } from './panels/encounter';
 import { encounterTitle } from '../engine/encounters';
 import { nationShield } from './heraldry';
 import { knownPcAt } from './map/renderer';
-import { animationPanel, playbackOptions } from './panels/stories';
 import { playback } from './logic/stories';
 import { settlementScene, courtScene } from './panels/scenery';
 import { setNationGlyphs } from './panels/resultLine';
@@ -104,6 +104,7 @@ export class GameScreen implements GameUi, LetterHost {
   private readonly hexChars = h('div', 'hex-chars');
   private readonly editorEl = h('div', 'order-editor');
   private readonly editor: OrderEditor;
+  private readonly adviser: Adviser;
   private readonly ordersBtn: HTMLButtonElement;
   private readonly sealBtn: HTMLButtonElement;
   private reportEl: HTMLElement | null = null;
@@ -135,6 +136,7 @@ export class GameScreen implements GameUi, LetterHost {
     orders.setAttribute('aria-label', 'Character orders');
     const table = h('div', 'map-table', h('div', 'map-row', mapHost, orders), this.bottom);
     this.ordersBtn = button('Orders', 'btn', () => this.openOrdersSummary(), 'Orders summary (O)');
+    this.ordersBtn.dataset.tour = 'orders';
     this.sealBtn = button(h('span', '', icon('hourglass'), h('span', 'seal-text', 'END TURN')), 'seal-btn no-sfx', () => void this.endTurnFlow(), 'Seal the orders and end the turn (Ctrl+Enter)');
     this.sealBtn.setAttribute('aria-label', 'End turn');
     const soundBtn = button(icon(soundEnabled() ? 'soundOn' : 'soundOff'), 'btn icon', () => setSoundEnabled(!soundEnabled()), 'Sound effects on/off');
@@ -142,6 +144,8 @@ export class GameScreen implements GameUi, LetterHost {
       if (!on) this.voice.stop();
       soundBtn.replaceChildren(icon(on ? 'soundOn' : 'soundOff'));
     }));
+    const reportBtn = button(h('span', '', icon('scroll'), ' Report'), 'btn', () => this.openReport(), 'Latest turn dispatches (R)');
+    reportBtn.dataset.tour = 'report';
     const top = h(
       'header',
       'topbar',
@@ -149,7 +153,7 @@ export class GameScreen implements GameUi, LetterHost {
       this.topInfo,
       h('div', 'topbar-spacer'),
       this.ordersBtn,
-      button(h('span', '', icon('scroll'), ' Report'), 'btn', () => this.openReport(), 'Latest turn dispatches (R)'),
+      reportBtn,
       button(icon('chest'), 'btn icon', () => this.openSaveMenu(), 'Save / load (Ctrl+S)'),
       soundBtn,
       button(icon('help'), 'btn icon', () => this.openHelp(), 'Keyboard shortcuts (?)'),
@@ -196,18 +200,54 @@ export class GameScreen implements GameUi, LetterHost {
     this.map.onHintsChange = () => this.renderHintTray();
     renderLayersPanel(layers, this.map);
     renderLegend(legend);
-    const atlas = () => h('div', 'atlas-settings', playbackOptions(), layers, h('h3', '', 'Legend'), legend);
+    // Layers: a small menu that opens on hover or focus. Legend: its own horizontal strip along the map's foot.
+    const layersMenu = h('div', 'layers-menu',
+      button(h('span', '', icon('eye', 'sm'), ' Layers'), 'btn atlas-btn', () => layersMenu.classList.toggle('open'), 'Map layers'),
+      h('div', 'layers-pop', layers));
+    layersMenu.addEventListener('mouseleave', () => layersMenu.classList.remove('open'));
+    const legendStrip = h('section', 'legend-strip', button(icon('close', 'sm'), 'btn small icon legend-close', () => toggleLegend(false), 'Close the legend'), legend);
+    legendStrip.hidden = true;
+    const legendBtn = button(h('span', '', icon('scroll', 'sm'), ' Legend'), 'btn atlas-btn', () => toggleLegend(legendStrip.hidden !== false), 'Map legend');
+    legendBtn.setAttribute('aria-pressed', 'false');
+    const toggleLegend = (on: boolean): void => {
+      legendStrip.hidden = !on;
+      legendBtn.setAttribute('aria-pressed', String(on));
+    };
     const owners = button(h('span', '', icon('shield', 'sm'), ' Owners'), 'btn owners-btn', () => {
       const on = !this.map.getLayers().owners;
       this.map.setLayers({ owners: on });
       owners.setAttribute('aria-pressed', String(on));
     }, 'Show settlement owners in place of units');
     owners.setAttribute('aria-pressed', 'false');
-    mapHost.append(h('div', 'atlas-controls',
-      button(h('span', '', icon('eye', 'sm'), ' Map layers'), 'btn atlas-btn', () => openModal('Map layers', atlas()), 'Map layers and legend'),
-      owners,
-      button('\u25b6 Animations', 'btn atlas-btn', () => openModal('Animations', animationPanel(this.state)))));
+    mapHost.append(legendStrip, h('div', 'atlas-controls', layersMenu, legendBtn, owners));
     this.editor = new OrderEditor(this.editorEl, orders, this, direction => this.run(direction));
+    this.adviser = new Adviser(mapHost,this,{
+      expenses: () => this.topInfo.querySelector<HTMLElement>('.gold-total')?.focus(),
+      choose: () => {
+        const input = orders.querySelector<HTMLButtonElement>('.oe-slot.empty .oe-select');
+        input?.scrollIntoView({block:'nearest'});
+        input?.click();
+      },
+      fix: code => {
+        const mine = this.state.pendingOrders.filter(o => o.characterId === this.selectedChar);
+        const slot = orders.querySelectorAll<HTMLElement>('.oe-slot')[mine.findIndex(o => o.code === code)];
+        slot?.scrollIntoView({block:'nearest'});
+        const pick = slot?.querySelector<HTMLButtonElement>('.oe-pick-map');
+        if (pick) pick.click();
+        else slot?.querySelector<HTMLElement>('.oe-params input,.oe-params select,.oe-select')?.focus();
+      },
+      encounter: () => showEncounter(this, () => this.renderProgress()),
+      review: () => this.openOrdersSummary(),
+      openTab: (tab) => this.setTab(tab),
+      showPanel: (side) => this.shell.classList.remove(`hide-${side}`),
+      alliedPlans: (open) => this.tourAlliedPlans(open),
+      letter: (hex) => {
+        // Guided tour: show the letter card at a place, or close it (null).
+        document.querySelector<HTMLButtonElement>('.letter-card .letter-close')?.click();
+        if (hex && this.allies().length) openLetterAt(this, hex);
+      },
+    });
+    this.cleanups.push(() => this.adviser.destroy());
     this.map.destinationPreview = (from, to, banner) =>
       this.busy || this.reportEl || hasOpenModal() ? null : this.editor.previewDestination(from, to, banner);
     this.cleanups.push(this.map.onHexClick((hex) => { this.map.unanchor(); this.showHex(hex, false); }));
@@ -248,6 +288,7 @@ export class GameScreen implements GameUi, LetterHost {
 
   /** Speech bubble over a character while their voice line plays; follows the camera. */
   private speak(c: Character, text: string): void {
+    if (this.adviser?.root.classList.contains('touring')) return; // the tour's bubble has the floor
     document.querySelector('.voice-bubble')?.remove();
     const bubble = document.createElement('div');
     bubble.className = 'voice-bubble';
@@ -358,6 +399,7 @@ export class GameScreen implements GameUi, LetterHost {
   private renderProgress(): void {
     const rows = ordersSummary(this.state, this.registry, this.rules);
     const progress = orderProgress(rows);
+    this.adviser.update(rows,this.hex);
     const review = button(progress.ready + ' of ' + progress.total + ' characters ready', 'progress-review', () => this.openOrdersSummary(), 'Review orders (O)');
     const meter = h('span', 'ready-meter');
     meter.setAttribute('aria-hidden', 'true');
@@ -436,6 +478,26 @@ export class GameScreen implements GameUi, LetterHost {
 
   currentHex(): HexId | null {
     return this.hex;
+  }
+
+  /** Guided tour: unfold the allied plans and open the first letter (open), or put them back as they were. */
+  private tourPlans: { unfolded: boolean; opened: boolean } | null = null;
+  private tourAlliedPlans(open: boolean): void {
+    const list = this.hintTray.querySelector<HTMLElement>('.hint-letters');
+    const toggle = this.hintTray.querySelector<HTMLButtonElement>('.hint-tray-label');
+    const first = list?.querySelector<HTMLButtonElement>('.hint-letter');
+    if (open) {
+      if (!list || !toggle || !first || this.tourPlans) return;
+      this.tourPlans = { unfolded: list.hidden === true, opened: !first.classList.contains('open') };
+      if (list.hidden) toggle.click();
+      if (!first.classList.contains('open')) first.click();
+      return;
+    }
+    const was = this.tourPlans;
+    this.tourPlans = null;
+    if (!was) return;
+    if (was.opened && first?.classList.contains('open')) first.click();
+    if (was.unfolded && list && !list.hidden) toggle?.click();
   }
 
   private renderHintTray(): void {
@@ -790,6 +852,7 @@ export class GameScreen implements GameUi, LetterHost {
     );
     if (!(await confirmDialog('End turn', msg, 'Seal orders'))) return;
     this.busy = true;
+    this.adviser.root.hidden = true;
     sfx('seal');
     const hide = playback()==='fast' ? () => {} : showTurnResolution(this.state.turn);
     try {
@@ -821,6 +884,7 @@ export class GameScreen implements GameUi, LetterHost {
     } finally {
       hide();
       this.busy = false;
+      this.adviser.root.hidden = false;
     }
     renderStandings(this.standings, this.state, this.rules); // now settled: animate the rank changes
     if (this.state.gameOver) {

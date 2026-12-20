@@ -152,7 +152,9 @@ export function answerLetter(state: GameState, orders: readonly Order[], req: Le
 
   if (req.kind === 'send_gold') {
     // Rulebook 948: gold goes treasury to treasury, sent by a character at the ally's capital.
-    if (nationSide(state, mine) === null || nationSide(state, req.to) !== nationSide(state, mine)) return no('Gold passes only between sworn allies of the Free Peoples or of the Dark Servants.');
+    const mySide = nationSide(state, mine);
+    if (mySide === null) return no('You are sworn to neither alliance, and our gold goes only to sworn allies.');
+    if (nationSide(state, req.to) !== mySide) return no(`We are not sworn to the ${mySide === 'free' ? 'Free Peoples' : 'Dark Servants'}, and our gold goes only to sworn allies.`);
     const asked = Math.max(0, Math.floor(req.amount ?? 0));
     const from = capitalOf(state, req.to);
     const dest = capitalOf(state, mine);

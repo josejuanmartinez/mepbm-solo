@@ -13,7 +13,7 @@ import {
   unitLook,
 } from '../map/sprites';
 import { landscape } from '../panels/landscape';
-import { dragon } from '../panels/scenery';
+import { flyingDragon } from './flyingDragon';
 
 export const colors = (
   '#725035 #245434 #295072 #336b44 #344778 #258076 #264a81 #204269 #a44c22 #42744c #346192 ' +
@@ -66,8 +66,27 @@ export function device(name: string) {
     oval(24, 24, 11, 11, '#e8492d');
     oval(24, 24, 8, 8, gold);
   } else if (name === 'bear') {
-    oval(23, 28, 10, 8, gold);
-    for (let i = 0; i < 4; i++) oval(11 + i * 8, i === 0 || i === 3 ? 17 : 12, 3, 5, light);
+    // The Woodmen's bear paw: a broad heel pad and four toe pads fanned above it, each toe tipped with
+    // a curved claw; inked outline, warm fur-brown fill, a lit upper edge and a shaded lower one.
+    const fill = '#c8843a', dark = '#7f4a1f', lit = '#f4c771', claw = '#f6efd6';
+    const toes: [number, number, number][] = [[10, 21, -1], [19, 14, -.35], [29, 14, .35], [38, 21, 1]];
+    // claws first (the toes overlap their roots)
+    for (const [x, y, d] of toes) {
+      poly(ink, x - 3, y - 2, x + 3, y - 2, x + d * 5 + 1, y - 11, x + d * 5 - 1, y - 11);
+      poly(claw, x - 2, y - 3, x + 2, y - 3, x + d * 5, y - 10);
+    }
+    for (const [x, y] of toes) oval(x, y, 5, 6, ink);
+    // heel pad: two lobes and a rounded point, outlined
+    for (const [x, y, w, hgt] of [[17, 33, 8, 7], [31, 33, 8, 7], [24, 36, 9, 7], [24, 30, 10, 6]] as const) oval(x, y, w + 1, hgt + 1, ink);
+    for (const [x, y, w, hgt] of [[17, 33, 8, 7], [31, 33, 8, 7], [24, 36, 9, 7], [24, 30, 10, 6]] as const) oval(x, y, w, hgt, dark);
+    for (const [x, y, w, hgt] of [[17, 32, 7, 5], [31, 32, 7, 5], [24, 34, 8, 5], [24, 29, 9, 4]] as const) oval(x, y, w, hgt, fill);
+    oval(19, 28, 4, 1, lit);
+    oval(29, 28, 4, 1, lit);
+    for (const [x, y] of toes) {
+      oval(x, y, 4, 5, dark);
+      oval(x, y - 1, 3, 4, fill);
+      box(x - 2, y - 4, 2, 2, lit);
+    }
   } else if (name === 'elk' || name === 'mumakil') {
     for (const d of [-1, 1]) {
       if (name === 'elk') {
@@ -262,7 +281,7 @@ export function illustration(group: string, id: string) {
     soldier(163, 143, 128, 'n12', false, true);
     star(126, 107, 8);
   } else if (/scatha|glaurung|lamthanc|smaug|slyardach/.test(name)) {
-    dragon(ctx, 127, 122, rnd(5), 2.3);
+    flyingDragon(ctx, 1.3, 127, 79, 2.1, -1);
     for (let i = 0; i < 90; i++) box(68 + rnd(102), 124 + rnd(15), 3, 2, i % 2 ? gold : light);
   } else if (/spider|ungoliant|shelob/.test(name)) {
     for (let j = 0; j < 12; j++) line(124, 67, j * 24, j % 2 ? 0 : 157, '#fffbdd66');

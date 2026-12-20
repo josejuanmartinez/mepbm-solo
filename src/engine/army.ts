@@ -184,3 +184,14 @@ export function refreshArmyNames(state: GameState): void {
     if (n) a.name = n;
   }
 }
+
+/** Company orders are planned before movement, after changes of command. */
+export function willLeadCompany(state: GameState, c: Character): boolean {
+  const leads = c.companyLeaderId === c.id;
+  return state.pendingOrders.some(o =>
+    (o.code === 'create_company' && o.characterId === c.id) ||
+    (o.code === 'transfer_command' && o.params.characterId === c.id &&
+      state.characters[o.characterId]?.companyLeaderId === o.characterId)) ||
+    (leads && !state.pendingOrders.some(o => o.characterId === c.id &&
+      (o.code === 'transfer_command' || o.code === 'disband_company')));
+}

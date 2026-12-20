@@ -22,10 +22,11 @@
 import { darkBenefits } from '../balance';
 import { hasAbility } from '../abilities';
 import { isWater } from '../types';
-import { armyCharacters, armyFoodNeed, commandedArmy, disbandsArmy, estimateTroops, prospectiveArmy, SCRATCH_DISBANDED } from '../army';
+import { armyCharacters, armyFoodNeed, commandedArmy, disbandsArmy, estimateTroops, prospectiveArmy, willLeadCompany, SCRATCH_DISBANDED } from '../army';
 import { detachCharacter } from '../combat';
 import { edgeBetween, hexLabel, parseHexId } from '../hex';
-import { blocksMovement, characterRoute, fortificationStops, planArmyMove, relationToward } from '../movement';
+import { effectiveRank } from '../effects';
+import { evasionChance, blocksMovement, characterRoute, fortificationStops, planArmyMove, relationToward } from '../movement';
 import { killCharacter, SCRATCH_COMBAT_INTENTS, type CombatIntent } from '../combat';
 import { nationSide } from '../odds';
 import { armyTroopCount, isCharacterFree, isArmyVisible, visibleHexes } from '../state';
@@ -48,6 +49,7 @@ export interface MoveIntent {
   allowance: number;
   outOfPoints: boolean;
   forced: boolean;
+  evasive?: boolean;
   /** Final hex of the full requested route. */
   goal: HexId;
 }
@@ -119,15 +121,17 @@ const moveCharacter: OrderDefinition = {
   code: 'move_character',
   phase: 'movement',
   name: 'Move Character',
-  description: 'Move up to 12 hexes between land locations. Terrain does not affect distance. The character leaves any army they travel with; a commander hands the army to the best other commander there (or leaves it leaderless).',
+  description: 'Move up to 12 hexes between land locations. Terrain does not affect distance. Members leave their army or company. Commanders must move with their group.',
   params: [{ name: 'destination', type: 'hexId', label: 'Destination' }],
   validate({ state, rules, character, turn }: OrderValidationContext, order) {
-    const leader = character.companyLeaderId === character.id;
+    const leader = leadsCompany(state,character,turn);
     if (order.code === 'move_company') {
-      const forming = !turn && state.pendingOrders.some(o => o.characterId === character.id && o.code === 'create_company');
-      if (!leader && !forming) return ['Requires a company commander'];
+      if (!leader) return ['Requires a company commander'];
       if (turn && !followers(state, character).length) return ['No one joined the company'];
-    } else if (leader) return ['Use Move Company'];
+    } else {
+      if (leader) return ['Use Move Company'];
+      if (turn ? commandedArmy(state,character) : prospectiveArmy(state,character)) return ['Use Move Army or transfer command first'];
+    }
     if (isWater(state.hexes[character.hex]?.terrain)) return [`${character.name} is at sea`];
     const plan = planCharacter(state, character, order, rules);
     return typeof plan === 'string' ? [plan] : [];
@@ -138,15 +142,15 @@ const moveCharacter: OrderDefinition = {
     if (typeof plan === 'string') return { success: false, text: plan };
     const from = c.hex;
     const party = order.code === 'move_company' ? followers(ctx.state, c) : [];
-    if (!party.length) delete c.companyLeaderId;
     let left = '';
+    if (!party.length && c.companyLeaderId) {
+      delete c.companyLeaderId;
+      left = ' (left the company)';
+    }
     if (c.armyId) {
       const army = ctx.state.armies[c.armyId];
-      const commanded = army?.commanderId === c.id;
-      // A commander who moves alone leaves the army: the best other commander there takes over.
-      detachCharacter(ctx.state, c, ctx.rules);
-      const next = army && commanded && army.commanderId !== c.id ? ctx.state.characters[army.commanderId] : undefined;
-      left = ` (left ${army?.name ?? 'the army'}${commanded ? next ? `; ${next.name} takes command` : '; it is left without a commander' : ''})`;
+      detachCharacter(ctx.state,c,ctx.rules);
+      left = ' (left ' + (army?.name ?? 'the army') + ')';
     }
     c.hex = plan.route[plan.route.length - 1]!;
     for (const member of party) member.hex = c.hex;
@@ -164,10 +168,10 @@ const moveCharacter: OrderDefinition = {
 // move_army
 // ---------------------------------------------------------------------------
 
-function armyRequest(order: Order): { destination?: HexId; path?: HexId[]; forced: boolean } {
+function armyRequest(order: Order): { destination?: HexId; path?: HexId[]; forced: boolean; evasive: boolean } {
   const path = strList(order.params.path);
   const dest = str(order.params.destination);
-  return { ...(path ? { path } : {}), ...(dest ? { destination: dest } : {}), forced: order.code === 'force_march' || order.params.forcedMarch === true };
+  return { ...(path ? { path } : {}), ...(dest ? { destination: dest } : {}), evasive: order.params.evasive === true, forced: order.code === 'force_march' || order.params.forcedMarch === true };
 }
 
 /** A commander whose army is disbanded this turn (planned, or done in the recruitment phase). */
@@ -191,6 +195,7 @@ const moveArmy: OrderDefinition = {
   params: [
     { name: 'destination', type: 'hexId', optional: true, label: 'Destination' },
     { name: 'path', type: 'hexPath', optional: true, label: 'Path' },
+    { name: 'evasive', type: 'boolean', optional: true, label: 'Move evasively' },
     { name: 'forcedMarch', type: 'boolean', optional: true, label: 'Forced march' },
   ],
   validate(ctx, order) {
@@ -226,7 +231,7 @@ const moveArmy: OrderDefinition = {
       steps: plan.steps,
       allowance: plan.allowance,
       outOfPoints: plan.outOfPoints,
-      forced: req.forced,
+      forced: req.forced, evasive: req.evasive,
       goal: plan.route[plan.route.length - 1]!,
     });
     ctx.scratch[SCRATCH_INTENTS] = intents;
@@ -250,6 +255,13 @@ export function resolveArmyMovement(ctx: TurnContext): void {
   const intents = (ctx.scratch[SCRATCH_INTENTS] as MoveIntent[] | undefined) ?? [];
   if (intents.length === 0) return;
   const movers = ctx.rng.shuffle(intents.filter((i) => state.armies[i.armyId]));
+  const chances = new Map<string, number>();
+  const slips = new Map<string, HexId[]>();
+  for (const m of movers) {
+    const c = state.characters[m.characterId];
+    if (m.evasive && c) chances.set(m.armyId, evasionChance(effectiveRank(state,c,'command'),state.armies[m.armyId]!));
+  }
+  const avoids = (id: string) => chances.has(id) && ctx.rng.chance(chances.get(id)!);
   const pos: Record<string, HexId> = {};
   for (const a of Object.values(state.armies)) pos[a.id] = a.hex;
   const taken: Record<string, HexId[]> = {};
@@ -309,7 +321,10 @@ export function resolveArmyMovement(ctx: TurnContext): void {
         delete pos[sa.id];
         continue;
       }
-      return { blocked: sa.id }; // rulebook 840: always succeeds against non-evasive movement
+      // Order 840 always pins a smaller force that started here. A passing
+      // army already rolled to evade this garrison on entering the hex.
+      if (m.start !== from && slips.get(m.armyId)?.includes(from)) continue;
+      return { blocked: sa.id };
     }
     return { blocked: null };
   };
@@ -351,12 +366,17 @@ export function resolveArmyMovement(ctx: TurnContext): void {
         continue;
       }
     }
+    const fortified = fortificationStops(state, hex, m.nationId, rules);
+    if (!last && (hostile.length || fortified) && avoids(m.armyId)) {
+      slips.set(m.armyId, [...(slips.get(m.armyId) ?? []), hex]);
+      continue;
+    }
     if (hostile.length > 0) {
       halted[m.armyId] = { kind: 'enemy', hex, others: hostile };
       for (const id of hostile) if (moverIdx[id] !== undefined && !halted[id]) halted[id] = { kind: 'pinned', hex, by: m.armyId };
       continue;
     }
-    if (fortificationStops(state, hex, m.nationId, rules)) halted[m.armyId] = { kind: 'fort', hex, pcId: state.hexes[hex]!.pcId! };
+    if (fortified) halted[m.armyId] = { kind: 'fort', hex, pcId: state.hexes[hex]!.pcId! };
   }
 
   for (const o of overruns) {
@@ -411,6 +431,7 @@ export function resolveArmyMovement(ctx: TurnContext): void {
     }
     const pushed = (forced[m.armyId] ?? []).map((f) => `forced its way past ${f.others.map((id) => state.armies[id] ? `an army of ${nationName(state.armies[id]!.nationId)}` : 'an army').join(', ')} at ${hexLabel(f.hex)}`);
     const crushed = overruns.filter((o) => o.by === m.armyId).map((o) => `overran ${o.victims.map((v) => `${v.name} of ${nationName(v.nationId)} (${v.troops} troops${v.dead.length ? '; ' + v.dead.join(', ') + ' slain' : ''})`).join(', ')} at ${hexLabel(o.hex)}`);
+    if (slips.has(m.armyId)) pushed.push('evaded opposition at ' + labels(slips.get(m.armyId)!));
     if (pushed.length || crushed.length) why = [...crushed, ...pushed, why].join('; ');
     ctx.report(m.nationId, {
       category: 'movement',
@@ -418,7 +439,7 @@ export function resolveArmyMovement(ctx: TurnContext): void {
       hexes: path,
       armyId: a.id,
       characterId: m.characterId,
-      data: { path, stopped: h ? h.kind : m.outOfPoints ? 'points' : 'arrived', forced: m.forced },
+      data: { path, stopped: h ? h.kind : m.outOfPoints ? 'points' : 'arrived', forced: m.forced, ...(m.evasive ? { evasive: true, evaded: slips.get(m.armyId) ?? [] } : {}) },
     });
   }
 
@@ -435,6 +456,7 @@ export function resolveArmyMovement(ctx: TurnContext): void {
     const visible = visibleHexes(state, nationId, rules);
     for (const a of moved) {
       if (a.nationId === nationId || encountered.has(`${nationId}|${a.id}`) || !isArmyVisible(a, nationId, visible)) continue;
+      if (avoids(a.id)) continue;
       ctx.report(nationId, {
         category: 'intel',
         text: `An army of ${nationName(a.nationId)} (~${estimateTroops(a, rules)} troops) was sighted at ${hexLabel(a.hex)}.`,
@@ -514,7 +536,7 @@ function cleanCompanies(ctx: TurnContext) {
 
 /** Will the commander have a company this turn (formed already, or forming in the player's pending orders)? */
 function leadsCompany(state: GameState, l: Character, turn: unknown): boolean {
-  return l.companyLeaderId === l.id || (!turn && state.pendingOrders.some(o => o.characterId === l.id && o.code === 'create_company'));
+  return turn ? l.companyLeaderId === l.id : willLeadCompany(state,l);
 }
 
 const companies: OrderDefinition[] = [

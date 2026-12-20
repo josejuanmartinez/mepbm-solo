@@ -84,6 +84,8 @@ import {
 import { costTo, cutRoute, flood, moveGraph, routeTo, type Flood, type MoveGraph } from './graph';
 
 type Cost = { gold: number } & Partial<Resources>;
+/** Where an emissary heads; claim `company:<hex>` marks a foreign PC worth working on together. */
+type EmissaryTarget = { hex: HexId; score: number; claim?: string };
 
 const SIZE_VALUE: Record<PopulationCenter['size'], number> = { camp: 1, village: 2, town: 3, major_town: 4, city: 5 };
 /** Recruiting preference (first affordable type wins). */
@@ -1226,6 +1228,7 @@ export class NationBot {
   }
 
   private planCharacters(): void {
+    this.planCompanies();
     for (const c of this.chars) {
       this.pickUpArtifact(c);
       if (this.busy.has(c.id) || commandedArmy(this.state, c)) continue;
@@ -1371,10 +1374,30 @@ export class NationBot {
     const stay = this.emissaryAct(c);
     if (stay || this.slotsLeft(c) <= 0) return;
     const e = this.rules.emissary;
+    let best = this.emissaryTarget(c);
+    if (!best && this.spendable() >= e.camp.cost * 2 && c.ranks.emissary >= e.camp.minRank) {
+      const site = this.campSite(this.charFlood(c));
+      if (site) best = { hex: site, score: 1 };
+    }
+    if (best) {
+      const target: EmissaryTarget = best;
+      if (target.claim?.startsWith('company:')) this.joinCompany(target.claim);
+      else {
+        this.claimed.add(`emissary:${target.hex}`);
+        if (target.claim) this.claimed.add(target.claim);
+      }
+      // Alone on the road: it works on the PC's loyalty (a real company is formed in planCompanies).
+      this.moveCharacterToward(c, target.hex, 'emissary');
+    } else this.idle(c);
+  }
+
+  /** The best PC for this emissary to work on (own PCs to steady, foreign ones to wear down), or null. */
+  private emissaryTarget(c: Character): EmissaryTarget | null {
+    const e = this.rules.emissary;
     const ai = this.rules.ai;
     const f = this.charFlood(c);
     const pts = this.rules.movement.characterPoints;
-    let best: { hex: HexId; score: number; claim?: string } | null = null;
+    let best: EmissaryTarget | null = null;
     const consider = (hex: HexId, value: number, claim?: string): void => {
       if (this.claimed.has(`emissary:${hex}`) || (claim && this.claimed.has(claim))) return;
       if (claim?.startsWith('company:') && (this.companyFull(claim, ai.emissaryCompany) || this.dangerous(hex))) return;
@@ -1401,20 +1424,107 @@ export class NationBot {
       if (owner === null && this.side) consider(pc.hex, value + 0.5, `company:${pc.hex}`);
       else if (owner && this.isEnemy(owner) && !pc.capital && this.estimate(pc).loyalty <= 60) consider(pc.hex, value, `company:${pc.hex}`);
     }
-    if (!best && this.spendable() >= e.camp.cost * 2 && c.ranks.emissary >= e.camp.minRank) {
-      const site = this.campSite(f);
-      if (site) best = { hex: site, score: 1 };
-    }
-    if (best) {
-      const target: { hex: HexId; score: number; claim?: string } = best;
-      if (target.claim?.startsWith('company:')) this.joinCompany(target.claim);
-      else {
-        this.claimed.add(`emissary:${target.hex}`);
-        if (target.claim) this.claimed.add(target.claim);
-      }
-      this.moveCharacterToward(c, target.hex, target.claim?.startsWith('company:') ? 'company' : 'emissary');
-    } else this.idle(c);
+    return best;
   }
+
+  /** May this character take part in an emissary company (as planCharacters would make it an emissary)? */
+  private companyEmissary(c: Character): boolean {
+    if (this.busy.has(c.id) || c.armyId || c.companyLeaderId || commandedArmy(this.state, c)) return false;
+    if (this.slotsLeft(c) <= 0) return false;
+    const role = this.roleOf(c);
+    return role === 'emissary' || (role !== 'agent' && role !== 'mage' && c.ranks.emissary >= this.rules.emissary.influence.minRank);
+  }
+
+  /** A hex of ours where a company may gather: our own PC, no enemy army on or next to it, nor a known enemy character. */
+  private safeRally(hex: HexId): boolean {
+    return pcAt(this.state, hex)?.nationId === this.nationId && !this.dangerous(hex);
+  }
+
+  /**
+   * Emissary companies (745-820): emissaries bound for the same foreign PC gather at a safe
+   * PC of ours, form a company under one with Command, and travel together; they arrive on
+   * the same turn and wear the loyalty down from the next emissary phase. Without a
+   * commander or a safe rally point within rules.ai.companyRallyTurns they go separately
+   * (emissary()). Companies already formed march on, work their PC, or disband when no
+   * safe target is left.
+   */
+  private planCompanies(): void {
+    const ai = this.rules.ai;
+    const reach = this.rules.movement.characterPoints * ai.companyRallyTurns;
+    // 1. Companies already formed.
+    for (const lead of this.chars) {
+      if (lead.companyLeaderId !== lead.id || this.busy.has(lead.id)) continue;
+      const members = this.chars.filter((m) => m.id !== lead.id && m.companyLeaderId === lead.id && m.hex === lead.hex);
+      if (!members.length) continue;
+      const party = [lead, ...members];
+      for (const m of party) this.busy.add(m.id);
+      const pc = pcAt(this.state, lead.hex);
+      // At a foreign PC and safe: everyone works on it (emissaries act before movement).
+      let working = false;
+      if (pc && pc.nationId !== this.nationId && !this.dangerous(lead.hex)) for (const m of party) if (this.emissaryAct(m)) working = true;
+      if (working) continue;
+      const target = this.emissaryTarget(lead);
+      if (target?.claim?.startsWith('company:')) {
+        for (let i = 0; i < party.length; i++) this.joinCompany(target.claim);
+        const route = routeTo(this.g, this.charFlood(lead), target.hex) ?? (() => {
+          const near = this.closestReachable(this.charFlood(lead), target.hex);
+          return near ? routeTo(this.g, this.charFlood(lead), near) : null;
+        })();
+        const path = route ? cutRoute(this.g, this.charFlood(lead), route, this.rules.movement.characterPoints) : [];
+        const dest = path[path.length - 1];
+        if (dest && dest !== lead.hex && this.add(lead, 'move_company', { destination: dest }, { gold: 0 }, { skipValidate: true, why: 'company' })) continue;
+      }
+      // Nothing worth the march: release everyone to work alone.
+      this.add(lead, 'disband_company', {}, { gold: 0 }, { skipValidate: true });
+      for (const m of party) this.busy.delete(m.id);
+    }
+    // 2. New companies: group free emissaries by the PC each would pick.
+    const groups = new Map<string, { target: EmissaryTarget; chars: Character[] }>();
+    for (const c of this.chars) {
+      if (!this.companyEmissary(c)) continue;
+      const here = pcAt(this.state, c.hex);
+      if (here && here.nationId !== this.nationId) continue; // already at work on a foreign PC
+      const t = this.emissaryTarget(c);
+      if (!t?.claim?.startsWith('company:')) continue;
+      const g = groups.get(t.claim) ?? { target: t, chars: [] };
+      g.chars.push(c);
+      groups.set(t.claim, g);
+    }
+    for (const key of [...groups.keys()].sort()) {
+      const { target, chars } = groups.get(key)!;
+      if (chars.length < 2) continue;
+      // The commander: the best Command rank standing at a safe PC of ours.
+      const lead = chars
+        .filter((c) => c.ranks.command > 0 && this.slotsLeft(c) >= 2 && this.safeRally(c.hex))
+        .sort((a, b) => b.ranks.command - a.ranks.command || (a.id < b.id ? -1 : 1))[0];
+      if (!lead) continue;
+      const rally = lead.hex;
+      const others = chars
+        .filter((c) => c.id !== lead.id && (c.hex === rally || (routeTo(this.g, this.charFlood(c), rally)?.length ?? Infinity) <= reach))
+        .slice(0, ai.emissaryCompany - 1);
+      if (!others.length) continue;
+      const party = [lead, ...others];
+      for (const m of party) {
+        this.busy.add(m.id);
+        this.joinCompany(key);
+      }
+      const ready = others.filter((m) => m.hex === rally);
+      if (ready.length) {
+        // Form up and set out at once: create (-16) and join (-15) run before Move Company in the movement phase.
+        this.add(lead, 'create_company', {}, { gold: 0 });
+        for (const m of ready) {
+          this.add(m, 'join_company', { characterId: lead.id }, { gold: 0 }, { skipValidate: true });
+        }
+        const f = this.charFlood(lead);
+        const route = routeTo(this.g, f, target.hex);
+        const path = route ? cutRoute(this.g, f, route, this.rules.movement.characterPoints) : [];
+        const dest = path[path.length - 1];
+        if (dest) this.add(lead, 'move_company', { destination: dest }, { gold: 0 }, { skipValidate: true, why: 'company' });
+      } else this.emissaryAct(lead); // wait at the rally point, doing what can be done here
+      for (const m of others) if (m.hex !== rally) this.moveCharacterToward(m, rally, 'company');
+    }
+  }
+
 
   private readonly companies = new Map<string, number>();
   private blocked: Set<HexId> | undefined;

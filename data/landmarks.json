@@ -2,6 +2,11 @@
   "_comment": "Purely visual map landmarks (no gameplay effect). hexes use Joverseer labels XXYY; scenarios limits a landmark to those campaigns (all when absent).",
   "landmarks": [
     {
+      "kind": "heathDragon",
+      "name": "Withered Heath (decorative dragon)",
+      "hexes": ["2903", "3103"]
+    },
+    {
       "kind": "argonath",
       "name": "The Argonath",
       "hexes": [
@@ -61,7 +66,7 @@
       "kind": "rhosgobel",
       "name": "Rhosgobel",
       "hexes": [
-        "2812"
+        "2713"
       ]
     },
     {

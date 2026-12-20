@@ -1,3 +1,4 @@
+import { families } from '../../src/ui/logic/orderFamilies';
 import { describe, expect, it } from 'vitest';
 import { orderName, priceFor, probeOrder } from '../../src/ui/logic/orderPicker';
 import { getDefaultRegistry } from '../../src/engine/orders';
@@ -37,6 +38,11 @@ function world() {
 }
 
 describe('order catalogue for a character', () => {
+  it('covers every selectable engine order exactly once', () => {
+    const hidden = ['drop_food','leave_army','leave_company','respond_encounter','scout_pc'];
+    const codes = families.flatMap(f => Object.keys(f.modes));
+    expect(codes.sort()).toEqual(registry.list(RULES).map(i => i.code).filter(c => !hidden.includes(c)).sort());
+  });
   it('groups orders by phase and hides rank-blocked ones unless asked', () => {
     const { me } = world();
     const groups = ordersForCharacter(me, registry, RULES);

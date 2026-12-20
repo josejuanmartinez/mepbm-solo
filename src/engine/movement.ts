@@ -15,7 +15,7 @@
 import { isWater } from './types';
 import { armyLandPoints, isNavalCapable, troopTypesPresent } from './army';
 import { edgeBetween, findPath, hexId, line, parseHexId } from './hex';
-import { pcAt } from './state';
+import { armyTroopCount, pcAt } from './state';
 import type { Army, EdgeFeature, GameState, Hex, HexEdge, HexId, NationId, RulesConfig, TerrainCostTable } from './types';
 
 /** Relation of nation `a` toward `b` (same nation = 2, unknown = 0). */
@@ -217,6 +217,7 @@ export interface ArmyMoveRequest {
   destination?: HexId;
   path?: readonly HexId[];
   forced: boolean;
+  evasive?: boolean;
 }
 
 export interface ArmyMovePlan extends RoutePlan {
@@ -226,8 +227,17 @@ export interface ArmyMovePlan extends RoutePlan {
 }
 
 /** Plan an army move (path or destination). Returns an error string if impossible. */
+// Rulebook E (p. 73) gives the factors but no table. Solo estimate:
+// one percentage point per command rank, halved at 4,000 troops.
+export function evasionChance(command: number, army: Army): number {
+  return Math.max(1, Math.min(95, Math.round(command / (1 + armyTroopCount(army) / 4000))));
+}
+
 export function planArmyMove(state: GameState, army: Army, req: ArmyMoveRequest, rules: RulesConfig): ArmyMovePlan | string {
-  const cost: StepCost = (a, b) => armyStepCost(state, army, a, b, rules);
+  const cost: StepCost = (a, b) => {
+    const step = armyStepCost(state, army, a, b, rules);
+    return step === null || !req.evasive ? step : step * 2;
+  };
   let route: HexId[];
   if (req.path && req.path.length > 0) {
     route = req.path[0] === army.hex ? req.path.slice(1) : [...req.path];

@@ -93,7 +93,7 @@ function routeOf(state: GameState, order: Order, rules: RulesConfig): { path: He
   if (order.code === 'move_army' || order.code === 'force_march') {
     const army = commandedArmy(state, c);
     if (!army) return null;
-    const plan = planArmyMove(state, army, { ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), forced: order.code === 'force_march' }, rules);
+    const plan = planArmyMove(state, army, { ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), evasive: order.params.evasive === true, forced: order.code === 'force_march' }, rules);
     if (typeof plan === 'string' || !plan.steps.length) return null;
     const reached = plan.steps[plan.steps.length - 1]!.hex;
     return { path: [army.hex, ...plan.steps.map((s) => s.hex)], army: true, target: path?.length ? path[path.length - 1]! : dest || reached };

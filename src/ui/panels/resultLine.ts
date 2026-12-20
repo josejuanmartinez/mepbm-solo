@@ -1,12 +1,12 @@
 import type { RankKind } from '../../engine/types';
 import { resultLine, type ResultSource } from '../logic/resultLine';
-import { icon, type IconName, PHASE_ICONS, RESOURCE_ICONS, RANK_ICONS } from '../icons';
+import { ICONS, icon, type IconName, PHASE_ICONS, RESOURCE_ICONS, RANK_ICONS } from '../icons';
 import { rankSymbol } from './widgets';
 import { h } from './dom';
 import { nationShield } from '../heraldry';
 import type { GameState } from '../../engine/types';
 import { storyOf } from '../logic/stories';
-import { watchStory } from './stories';
+import { storyFilm, watchStory } from './stories';
 import { showCombatView } from './combatView';
 
 /** Nation names in dispatches are drawn as their shields (name kept as tooltip). */
@@ -69,11 +69,16 @@ export function renderResult(e: ResultSource, fallback?: string, write = appendV
     row.append(watch);
   }
   if (viewState && storyOf(e)) {
+    // The scene plays in a second column beside the result (several rows animate at once);
+    // clicking it opens the large view. Built only once the row scrolls into sight.
     const st = viewState;
-    const watch = h('button','pixel-btn small cv-watch','Watch scene');
-    watch.type = 'button';
-    watch.onclick = ev => { ev.stopPropagation(); void watchStory(st,e); };
-    row.append(watch);
+    const slot = h('button', 'result-film');
+    slot.type = 'button';
+    slot.title = 'Watch larger';
+    slot.onclick = ev => { ev.stopPropagation(); void watchStory(st,e); };
+    row.classList.add('has-film');
+    row.append(slot);
+    filmWhenSeen(slot, () => storyFilm(st, e));
   }
   if (r.cost) {
     const cost = h('div', 'result-cost', 'Spent');
@@ -81,6 +86,21 @@ export function renderResult(e: ResultSource, fallback?: string, write = appendV
     row.append(cost);
   }
   return row;
+}
+
+let filmObserver: IntersectionObserver | null = null;
+const filmMakers = new WeakMap<Element, () => HTMLCanvasElement>();
+function filmWhenSeen(slot: HTMLElement, make: () => HTMLCanvasElement): void {
+  filmMakers.set(slot, make);
+  filmObserver ??= new IntersectionObserver((seen) => {
+    for (const x of seen) {
+      if (!x.isIntersecting) continue;
+      const maker = filmMakers.get(x.target);
+      filmObserver!.unobserve(x.target);
+      if (maker) { filmMakers.delete(x.target); x.target.append(maker()); }
+    }
+  }, { rootMargin: '120px' });
+  filmObserver.observe(slot);
 }
 
 /** Engine troop keys ("heavyInf") as words, so they get their glyphs. */
@@ -96,8 +116,16 @@ export function glyphLine(tag: string, cls: string, text: string): HTMLElement {
   return el;
 }
 
-/** keepNames: write the nation's name after its shield (tooltips, where the name is the point). */
+/** keepNames: write the nation's name after its shield (tooltips, where the name is the point).
+ *  `{:iconName}` in the text draws that glyph (glossary tooltips list terrains, sizes, forts...). */
 export function appendValues(el: HTMLElement, text: string, compact = false, keepNames = false) {
+  if (text.includes('{:')) {
+    text.split(/\{:([A-Za-z]+)\}/).forEach((part, i) => {
+      if (i % 2) { if (Object.hasOwn(ICONS, part)) el.append(icon(part as IconName, 'sm')); }
+      else if (part) appendValues(el, part, compact, keepNames);
+    });
+    return;
+  }
   if (nationNames) {
     let at = 0;
     for (const m of text.matchAll(nationNames)) {

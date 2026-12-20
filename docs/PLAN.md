@@ -469,3 +469,67 @@ Keep handoff notes ≤ 15 lines.
 - Mûmakil animated (legs, rocking body, trunk, ear, pennant).
 - Victory conditions render via `ivcLine` (panels/ivcLine.ts): glyph per kind, targets in pills; briefing and sidebar.
 - `ivcLine(state, me, cond)`: pills show only the target; hovering gives its state (town owner unless hidden, our artifact holder or "whereabouts unknown", character alive/dead and nation, progress). Webs also at 2714 and 2815.
+
+### Order-family pills (UI only)
+- Order menu rows are families (`src/ui/logic/orderFamilies.ts`); their pills now come from
+  `familyOutcomes()` in `src/ui/logic/outcomes.ts`: the union of every mode's `orderOutcomes`.
+  One pill per icon: gains and losses share it ("−12 to +8", "±1", "±troops", tone 'mixed' = neutral);
+  neutral texts drop when a signed one exists. Pill row wraps under the order name (game.css).
+- Change Taxes card shows the exact loyalty/turn and gold vs current rate for the chosen rate.
+- `Outcome.tone` ('gain'|'loss'|'mixed') sets the pill colour explicitly; otherwise the text sign decides.
+- Every order code now has an outcome entry (relations ±1, trade gold ±, transport fee, hostages, artifacts…).
+- A family whose modes cost differently shows no price pill on its row; the hover hint lists
+  "Costs: mode: price · …". `VARIABLE_COST` in orderEditor.ts marks parameter-dependent prices.
+- Gotcha: `npm test` fails every suite ("reading 'config'") while `npm run dev` is running, even
+  with the separate test cacheDir. Stop the dev server before running tests.
+- Withered Heath dragons (landmark `heathDragon`, hexes 2903/3103) now fly in the ambience layer
+  (`src/ui/map/ambience.ts`): one wide wobbling ellipse per landmark hex around their centroid, with a ground
+  shadow. The effects canvas is ABOVE the fog: flyers are clipped to a Path2D of the admitted `tiles`
+  (visible hexes when the fog layer is on). Do the same for any new flyer. The static sprite in renderer.ts is only used below zoom 22 or with reduced motion.
+  A dragon encounter sighted on a heath hex replaces that hex's flyer.
+
+### Turn playback revamp (UI only)
+- `playScenes` (src/ui/replay.ts): 1) every march at once via `MapView.animateMarches(MarchMove[])`: one camera
+  framing (fitCamera over all routes, zoom ≤ 56), all units step hex by hex together on `.march-layer`, no panel or
+  buttons (Esc stops; a safety timeout ends a stalled loop), then `restoreCamera` returns to the view; 2) result scenes hex by hex (sightings and plain own moves dropped; a failed/blocked own move
+  reports at its last hex); 3) placeless results (season, national) in one `.story-board` dialog.
+- Small story scenes are no longer separate dialogs: `renderResult` puts `storyFilm()` in a second grid column
+  (`.result-line.has-film > .result-film`, built lazily by IntersectionObserver; click = large `watchStory`). This
+  applies to the dispatch and the report screen. Battles/duels still open `showCombatView` full screen.
+- `scene.marching` is now an array (static standards hidden for every animated army).
+
+### Map adviser — Realm counsel follows the bot economy (2026-12-20)
+- `src/ui/logic/counsel.ts`: `counsel(..., strategy)`; Realm tab = inner `realm()`, Character tab = rest. Both end in `unique()` (dedupe by order code / action+target, max 2).
+- Deficit is the normal state: Realm says "Upkeep runs N gold over income" and offers, in order: local `market_sell` (least amount closing the gap, keeps `ai.resourceKeep` / food reserve), `nation_sell` from the capital (least percent), then `set_tax` (emergency rate when reserves can't ride out `ai.reserveTurns`, else one `ai.tax.step` if avg loyalty >= `highLoyalty`). Fallback "Keep selling". Never "cut expenses".
+- Then: hostile troops within `THREAT_RADIUS` of a town (intel, capital first, skipped if our nearby troops >= `safetyRatio`x), hungry army (`pick_up_food`), PCs below `ai.lowLoyalty` (`influence_up`), easing taxes when avg loyalty < `tax.lowLoyalty`, recruiting into the smallest army below `armyTargetTroops`.
+- Recruit / ease-tax are gated on `projected>=0` (next-turn treasury), not on net income.
+- `offer()`: selected character -> `action:'plan'`; another character -> `action:'focus'` (selects them, stays in Realm, where the same tip becomes a one-click order).
+- Tests: `tests/ui/counsel.test.ts` (insufficient sale, pending sale, nationwide sale, focus->plan, tab separation). Not yet checked in a browser.
+- Autofill (order editor) now calls `autofill(state, rules, registry, charId, picks, limit)` in counsel.ts: adviser `plan` tips first (Realm, then Character), then shortcuts; one per type, validated together, and any order that lowers next-turn gold is dropped if `headroom()` (expectedGold minus the bot reserve) would go negative. Gotcha: `recruit` validates even at 0 gold (debt), so this gate is what stops repeated levies.
+- Map controls (game.ts): Animations button removed (always on; the saved playback preference is no longer read,
+  `playback()` is 'cinematic'). "Layers" is a hover/focus/click menu (`.layers-menu > .layers-pop`); "Legend" toggles
+  `.legend-strip`, a horizontal strip of side-by-side `.lg-sec` sections (notes as hover titles) above the controls.
+- Victory-condition lines (`ivcLine`): no leading glyph (pills carry theirs). Pill hovers describe the target, not
+  only progress: artifact (alignment, powers via effectText, usable-by, required rank), town (size, fort, capital, hex,
+  owner when known, loyalty if ours), character (nation, ranks, alive/dead), counters explain what counts.
+
+### Guided tour + adviser text (2026-12-20)
+- `src/ui/tutorial/steps.ts` `tutorialSteps(state, rules)`: pure step list built from the live game (capital, a character, biggest army, nearest ally/enemy/neutral PC the map shows via `isPcVisible`/`mapOwner`). Step = title/body + optional `hex`/`zoom` (camera), `select`, `show`, `tab`, `spot` (CSS selector to ring), `mark` (map highlight). Steps whose subject is missing are dropped.
+- `src/ui/tutorial/tutorial.ts` `Tour`: stages each step, draws a fixed `.tour-ring` (clamped to the viewport) via rAF, renders into the adviser bubble; arrows/Esc; on end restores selection, camera and hidden panels; `mepbm.tour.v1` in localStorage.
+- Adviser: on turn 1 until answered, the bubble shows only "New here?" Show me / Skip (no tabs, no advice). Scroll icon beside × restarts the tour. Game passes `openTab`/`showPanel`; Report button has `data-tour="report"`; PC info section has `.pc-sec`.
+- `src/ui/panels/adviceText.ts` `adviceText()/appendAdvice()`: glyph pills (appendValues) + dotted glossary terms with tooltips (first use per text, numbers from rules). Used by tips, tip buttons and tour bodies.
+- Tests: `tests/ui/tutorial.test.ts` (both campaigns: coverage, only own/known hexes). Tour verified in Chrome via Playwright (26 steps, no page errors).
+- Tour map marks use `MapView.setMarks(hexes)` / `scene.marks` (gold outlines, kept across setState), not `setHighlight` (that draws a movement route). Glossary terms carry their own glyph; `appendValues` now draws `{:iconName}` tokens (used in tooltips: terrains with army/character costs, PC sizes, fortification levels, docks, movement incl. forced march).
+- Tour steps are structured: `body` (lead-in), `points` (bullets), `table` ({head, rows}; `{:icon}` allowed in heads), `after`; rendered by `adviceBlock()` (adviceText.ts) with one shared term-tooltip set per step. Roster tabs: `.left-panel` is a size container; under 400px only the active tab shows its label. Character widget arrows show a TAB keycap.
+- Adviser text: `[Label]` draws a copy of a real control (`UI_PILLS` in adviceText.ts: Autofill, End turn, Orders, Report, Roster, Choose order, Shortcut buttons, roster tabs, Realm...); unknown labels stay as text. New `taxes` icon (open chest with coins); glossary sizes use `PC_SIZE_ICONS` (major town has its own icon).
+- Pills may carry `target` (selector of the real control): during the tour every named control gets a thin `.tour-ring-minor`, the hovered pill's ring glows. Keycap pills: `[Tab]`, `[Shift+Tab]`, `[Q]`, `[R]`, `[O]`, `[Esc]`, `[Ctrl+Enter]`; `[Write]` = letters button. Orders button has `data-tour="orders"`.
+- Water (rulebook): characters cross water (order 810 = hex distance between land hexes, cannot stop on water); armies need enough transports and sail as a navy (`movement.navyPoints`). Glossary/tour text follow this; `characterCost` null for water only means "cannot stop there".
+- Tour step hooks: `plans` (game `tourAlliedPlans`: unfold the tray, open the first letter, undo on leave), `letter` (open the letter card at a hex, close on leave), `dock: 'left'` (adviser at the map's left edge, bubble ≤300px). Adviser fonts reduced 2px.
+- Letters polish: letter card puts "Neutrals" label + Progress button on their own header row (`.letter-neutrals-head`), so the card no longer overflows. `send_gold` refusal names only the relevant alliance (or says the player is sworn to none) instead of "Free Peoples or Dark Servants".
+
+### Bot emissary companies (safe rally)
+- `NationBot.planCompanies()` (bot.ts, run first in `planCharacters`): free emissaries that would pick the same foreign PC (`emissaryTarget`, claim `company:<hex>`) gather at a **safe own PC** (`safeRally` = own PC, not `dangerous()`), under the member with the best Command rank (needs 2 free slots). All there → `create_company` + `move_company` (leader), `join_company` (members); otherwise the others travel to the rally hex (`why:'company'`) and the leader waits.
+- Formed bot companies: at a safe foreign PC every member `emissaryAct`s (emissary phase precedes movement); otherwise `move_company` toward a new target, or `disband_company` when none is worth it.
+- Fallback = old behaviour: no commander / no safe rally within `rules.ai.companyRallyTurns` (1) → emissaries go separately, now labelled `why:'emissary'` ("to work on X's loyalty"), not "to join a company".
+- Gotcha: `join_company`/`move_company` validate against the *player's* `pendingOrders` (`willLeadCompany`), so the bot adds them with `skipValidate`; create(-16) → join(-15) → move(1) all resolve in the movement phase of one turn.
+- Same-nation companies need no relations (`companyAllowed`); bots don't form cross-nation companies.

@@ -232,7 +232,7 @@ export function validateRules(raw: unknown): RulesConfig {
     nums('ai', ai, [
       'reserveTurns', 'minReserveGold', 'minNetIncomePercent', 'minCharactersKept', 'retreatRatio', 'strikeRangeTurns', 'characterRangeTurns', 'minStrikeTroops',
       'armyTargetTroops', 'foodReserveTurns', 'resourceKeep', 'lowLoyalty', 'agentMinChance', 'emissaryMinChance', 'spellMinChance', 'unknownArmyTroops',
-      'safetyRatio', 'bridgeThreatRadius', 'emissaryCompany', 'curseCompany', 'artifactLeadTurns', 'threatenMinChance',
+      'safetyRatio', 'bridgeThreatRadius', 'emissaryCompany', 'companyRallyTurns', 'curseCompany', 'artifactLeadTurns', 'threatenMinChance',
     ]);
     table('ai.unseenGarrisonPercent', ai.unseenGarrisonPercent, PC_SIZES);
     table('ai.influenceRankBySize', ai.influenceRankBySize, PC_SIZES);

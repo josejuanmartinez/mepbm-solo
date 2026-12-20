@@ -1,3 +1,4 @@
+import { flyingDragon } from '../pixelArt/flyingDragon';
 /**
  * Iconic places of Middle-earth drawn on the map: purely visual, no gameplay effect.
  * Places come from data/landmarks.json (Joverseer hex labels); dragons appear where the
@@ -14,17 +15,14 @@ export type LandmarkKind =
   | 'argonath' | 'eyrie' | 'pathOfDead' | 'erech' | 'webs' | 'ruinsTharbad' | 'hobbiton'
   | 'rhosgobel' | 'beorn' | 'deadFaces' | 'barrows' | 'elvenShips' | 'ruinsFornost' | 'ruinsAnnuminas' | 'ruinsMoria'
   | 'mumakil' | 'caravan' | 'chariot' | 'amonSul' | 'trollCave' | 'whiteTowers' | 'ruinsEregion' | 'lake' | 'ruinsErebor'
-  | 'ents' | 'gollumLake' | 'dragon';
+  | 'ents' | 'gollumLake' | 'dragon' | 'heathDragon';
 
 export interface Landmark { kind: LandmarkKind; name: string }
 
 interface LandmarkEntry { kind: string; name: string; hexes: string[]; scenarios?: string[] }
 
-/** Kinds whose sprite changes with the map's animation tick (4 frames). */
-export const ANIMATED_LANDMARKS: ReadonlySet<LandmarkKind> = new Set<LandmarkKind>(['eyrie', 'pathOfDead', 'deadFaces', 'elvenShips', 'chariot', 'webs', 'dragon', 'lake', 'gollumLake', 'ruinsMoria', 'ents', 'mumakil']);
-
 /** Drawn smaller than a hex (fraction of the normal landmark size). */
-export const LANDMARK_SIZE: Partial<Record<LandmarkKind, number>> = { beorn: .4, rhosgobel: .4, trollCave: .6, ents: .8, gollumLake: .7 };
+export const LANDMARK_SIZE: Partial<Record<LandmarkKind, number>> = { beorn: .58, rhosgobel: .58, trollCave: .6, ents: .95, gollumLake: .7 };
 
 /** Joverseer label XXYY to the 0-based hex id "col,row". */
 export function labelToHexId(label: string): HexId {
@@ -78,28 +76,27 @@ export function dragonSightings(state: GameState): ReadonlyMap<HexId, string> {
 // Painting
 // ---------------------------------------------------------------------------
 
-const INK = '#22160c';
+const INK = '#191524';
 type Ramp = readonly [hi: string, lit: string, mid: string, shade: string, dark: string];
-const STONE: Ramp = ['#e4dac4', '#cbc4b6', '#a49c8e', '#7b7366', '#565049'];
+const STONE: Ramp = ['#e4dac4', '#d5c8ae', '#a59f98', '#706c79', '#414359'];
 const GREY: Ramp = ['#b9b3a8', '#958f86', '#76716b', '#58534f', '#3c3836'];
-const MARBLE: Ramp = ['#fffdf6', '#efeadf', '#d6cfc0', '#b3ab9c', '#8d8577'];
-const GRASS: Ramp = ['#c4d77a', '#9fbb58', '#7f9f47', '#61803a', '#46632f'];
+const MARBLE: Ramp = ['#fffdf6', '#ffe8bb', '#c4c6ce', '#8788a0', '#55536d'];
+const GRASS: Ramp = ['#c4d77a', '#a5c64c', '#699e37', '#417137', '#234836'];
 const DOWNS: Ramp = ['#b8c98a', '#94ad68', '#7a9455', '#5f7746', '#475a36'];
 const HILL: Ramp = ['#ddc98e', '#cbb57a', '#b39c63', '#957f4f', '#6f5d3b'];
 const TIMBER: Ramp = ['#b98a55', '#93683c', '#74502d', '#573a20', '#3b2715'];
 const THATCH: Ramp = ['#ecc66a', '#d3a44c', '#b5853a', '#8f662b', '#664820'];
 const MOSSY: Ramp = ['#b4c867', '#8fa94b', '#6f8a3a', '#55702e', '#3d5223'];
 const ELEPHANT: Ramp = ['#b3aca4', '#918a83', '#77716b', '#5c5752', '#433f3c'];
-const DRAGON: Ramp = ['#ec6d45', '#c03a26', '#8e2420', '#601619', '#3a0c10'];
 const CAMEL: Ramp = ['#ecc78d', '#d3a465', '#b5854b', '#8f6537', '#664727'];
 const HORSE: Ramp = ['#a8714a', '#8a5636', '#6c4129', '#502f1e', '#361f14'];
-const WATER = ['#1f4a66', '#2a5d7c', '#3c7593', '#8fbac0', '#d4eee8'] as const;
+const WATER = ['#1f4a66', '#196887', '#2998a7', '#96e9dc', '#d4eee8'] as const;
 
 const cache = new Map<string, Sprite>();
 export function clearLandmarkCache(): void { cache.clear(); }
 
 export function landmarkSprite(kind: LandmarkKind, R: number, frame = 0): Sprite {
-  const f = ANIMATED_LANDMARKS.has(kind) ? frame & 3 : 0;
+  const f = frame & 3;
   const key = `${kind}|${R}|${f}`;
   let s = cache.get(key);
   if (!s) {
@@ -226,10 +223,15 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
   function tree(cx: number, ground: number, h: number, dark = false): void {
     p.rect(cx - 1, ground - h * .4, Math.max(2, u * .4), h * .4, '#3b2715');
     const leaf: Ramp = dark ? ['#4f7a4a', '#3a6040', '#2b4c34', '#1f3a2a', '#162a20'] : ['#9fc054', '#7d9e40', '#5e8236', '#46672c', '#334c22'];
-    ball(cx, ground - h * .62, h * .34, h * .36, leaf);
+    foliage(cx, ground - h * .62, h * .31, leaf);
   }
   function smoke(x: number, y: number, n: number): void {
-    for (let i = 0; i < n; i++) p.oval(x + i * u * .5, y - i * u * 1.1, u * (.45 + i * .15), u * (.4 + i * .12), i % 2 ? '#d8d2c0' : '#ece6d4');
+    for (let i=0; i<n; i++) {
+      const age = i + frame/4;
+      ctx.globalAlpha = 1 - age/(n+.4);
+      p.oval(x+age*u*.58, y-age*u*1.1, u*(.45+age*.15), u*(.4+age*.12), '#fff3d6');
+    }
+    ctx.globalAlpha = 1;
   }
   function brokenWall(x0: number, x1: number, base: number, h: number, ramp: Ramp = STONE): void {
     for (let x = Math.round(x0); x <= x1; x++) {
@@ -258,9 +260,50 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
   }
 
   // ------------------------------------------------------------- the places
+  // Clusters share a shaded underside, with smaller sunlit clumps along the crown.
+  function foliage(x: number, y: number, r: number, colors: Ramp) {
+    ball(x, y, r, r * .74, colors);
+    for (const [dx, dy, size] of [[-.7, -.1, .52], [.62, -.24, .58], [-.16, -.58, .7]] as const)
+      ball(x + dx*r, y + dy*r, size*r, size*r*.84, colors);
+    for (let i = 0; i < r*2; i++) {
+      const a = i * 2.4, d = r * Math.sqrt(i/(2*r));
+      dot(x + d*Math.cos(a), y + d*.64*Math.sin(a) - r*.25, colors[i%3 ? 1 : 0]);
+    }
+  }
+  function arch(x: number, y: number, radius: number, rise: number, fraction = 1) {
+    for (let i = 0; i < 12*fraction; i++) {
+      const point = (index: number, out: number): [number, number] => {
+        const a = Math.PI*index/12;
+        return [X(x - (radius+out)*Math.cos(a)), Y(y - (rise+out)*Math.sin(a))];
+      };
+      inkPoly([point(i,-.55),point(i,.65),point(i+1,.65),point(i+1,-.55)], MARBLE[i%3 === 1 ? 2 : 1]);
+    }
+  }
+  // Windblown leaves and circling birds give still masonry a sense of scale.
+  function birds(y: number) {
+    for (let i=0;i<3;i++) {
+      const a = (frame+i)*Math.PI/2;
+      const x = X(Math.cos(a)*4.6), cy = Y(y+Math.sin(a)*1.3);
+      for (const d of [-1,1]) line(x,cy,x+d*u,cy+Math.cos(a)*u*.65,INK,one);
+    }
+  }
+  function cornice(x: number, y: number, w: number) {
+    p.rect(X(x-w), Y(y), w*2*u, u, INK);
+    p.rect(X(x-w), Y(y), w*2*u, .57*u, MARBLE[1]);
+  }
+  function star(x: number, y: number, color: string) {
+    p.rect(X(x-.6), Y(y), 1.2*u, 1, color);
+    p.rect(X(x), Y(y-1), 1, 2*u, color);
+    dot(X(x),Y(y),'#fffde0');
+  }
+  // Ground contact and a cool reflected shadow keep light sprites readable over busy terrain.
+  p.oval(ox + u*.6, Y(5.5), 7.6*u, 1.4*u, '#12122255');
   switch (kind) {
     case 'argonath': {
-      const Hs = 14 * u, base = Y(4.6);
+      pool(ox,Y(5),7*u,1.8*u,frame);
+      for (const side of [-1,1]) peak(X(side*3),Y(4.6),3*u,6*u,GREY,0,-side*.25);
+      cornice(0,4,3.8);
+      const Hs = 17 * u, base = Y(4.6);
       const king = (cx: number): void => {
         const ped = base - Hs * .12, waist = base - Hs * .55, shoulder = base - Hs * .76, crown = base - Hs * .97;
         column(cx, ped, base, t => Hs * (.11 + .03 * t), STONE, .6);
@@ -299,9 +342,16 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       };
       // One king per hex: the Pillars of the Kings stand on either side of the Anduin (2619, 2719).
       king(X(0));
+      for (const side of [-1,1]) {
+        line(X(side*.45), Y(-4), X(side*1.2), Y(2), STONE[4], one);
+        line(X(side*.8), Y(-8), ox, Y(-6), MARBLE[0], one);
+      }
+      star(0,-6,'#ffd978');
+      cornice(0,2.4,2.5);
       break;
     }
     case 'eyrie': {
+      peak(X(-5),Y(5),4*u,9*u,GREY,.33,-.1);
       peak(X(4), Y(5.5), 3.6 * u, 8 * u, GREY, .25, .1);
       const cx = X(-1.2), summit = Y(5) - 15 * u;
       for (let y = Math.round(summit); y <= Y(5); y++) {
@@ -352,6 +402,8 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
         dot(X(dx - .3), Y(5 - h), '#07060a'); dot(X(dx + .2), Y(5 - h), '#07060a');
       }
       ctx.globalAlpha = 1;
+      arch(0,0,2.8,2.8);
+      star(0,-2.8,'#9bffdb');
       break;
     }
     case 'erech': {
@@ -363,11 +415,12 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       p.oval(X(-1.1), Y(-1.5), 1.1 * u, 1 * u, '#4a4458');
       p.rect(X(-1.5), Y(-2), Math.max(1, u * .5), one, '#8a8199');
       p.rect(X(-3.5), Y(1.5), 7 * u, one, '#2b2a24');
-      for (let i = 0; i < 4; i++) { ctx.globalAlpha = .5; dot(X(-4 + i * 2.6), Y(-3.5 - (i % 2) * 1.5), '#cff5de'); }
+      for (let i = 0; i < 4; i++) { ctx.globalAlpha = .5; star(-4 + i * 2.6, -3.5 - ((i + frame) % 4) * .65, '#cff5de'); }
       ctx.globalAlpha = 1;
       break;
     }
     case 'webs': {
+      for (const x of [-5,5]) foliage(X(x),Y(-9),3.6*u,MOSSY);
       for (const tx of [-5.2, 5]) {
         p.rect(X(tx) - 1, Y(-9), 1.4 * u + 2, 14.5 * u, INK);
         p.rect(X(tx), Y(-9), 1.4 * u, 14.5 * u, '#2a2118');
@@ -401,25 +454,30 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       break;
     }
     case 'hobbiton': {
-      mound(X(0), Y(5.5), 9 * u, 6.5 * u, GRASS);
-      const door = (cx: number, cy: number, r: number, col: string): void => {
-        p.oval(cx, cy, r + 1.5, r + 1.5, INK);
-        p.oval(cx, cy, r + 1, r + 1, '#6b4423');
-        p.oval(cx, cy, r, r, col);
-        p.rect(cx - r, cy, 2 * r, r + 1, col);
-        p.rect(cx - r - 1, cy + r, 2 * r + 2, 1, '#6b4423');
-        dot(cx, cy, '#ffd65e');
-      };
-      door(X(-3.2), Y(3.2), 1.3 * u, '#2e6b3a');
-      door(X(3.3), Y(3.6), 1.1 * u, '#d8a43a');
-      for (const [wx, wy] of [[-5.5, 3.6], [-.8, 2.6], [5.6, 4]] as const) { p.oval(X(wx), Y(wy), u * .6 + 1, u * .6 + 1, INK); p.oval(X(wx), Y(wy), u * .6, u * .6, '#ffe39a'); }
-      p.rect(X(1.2) - 1, Y(-.8) - 1, u + 2, 1.6 * u + 1, INK);
-      p.rect(X(1.2), Y(-.8), u, 1.6 * u, '#8a4a32');
-      smoke(X(1.7), Y(-1.8), big ? 4 : 2);
-      // the Party Tree on the hill
-      p.rect(X(-2.4), Y(-4.5), Math.max(2, u * .7), 4 * u, '#3b2715');
-      ball(X(-2.1), Y(-5.6), 3 * u, 2.3 * u, ['#b9d86a', '#8fb84e', '#6c9a3c', '#507a30', '#3a5a24']);
-      for (let i = 0; i < (big ? 10 : 4); i++) dot(X(-7 + rnd() * 14), Y(4.8 + rnd() * .6), rnd() < .5 ? '#ff6b6b' : '#ffe14a');
+      mound(ox,Y(5),9*u,8*u,GRASS);
+      p.rect(X(3),Y(-5),1.3*u,4*u,'#733927');
+      p.rect(X(2.7),Y(-5.4),2*u,.7*u,'#452728');
+      smoke(X(3.6),Y(-6.3),4);
+      limb(X(-3),Y(.45),X(-4),Y(-6),.65*u,TIMBER);
+      foliage(X(-4),Y(-6.5),3.7*u,GRASS);
+      p.oval(ox,Y(2.8),6.8*u,2.5*u,'#653c22');
+      p.oval(ox,Y(3),6.4*u,2.1*u,'#ce914a');
+      poly([[X(-1),Y(4)],[X(1),Y(4)],[X(4),Y(6.6)],[X(-.6),Y(6.6)]], '#efc77a');
+      for (const x of [-4.3,4.3]) {
+        p.oval(X(x),Y(2.6),1.3*u,1.3*u,INK);
+        p.oval(X(x),Y(2.6),u,u,'#fff6a1');
+        p.rect(X(x),Y(1.6),1,2*u,TIMBER[3]);
+        p.rect(X(x-1),Y(2.6),2*u,1,TIMBER[3]);
+      }
+      for (const [r,c] of [[2.9,INK],[2.6,'#f5c46e'],[2.2,'#113934'],[1.9,'#248052']] as const)
+        p.oval(ox,Y(2.3),r*u,r*u,c);
+      for (const x of [-1,0,1]) p.rect(X(x),Y(.9),1,2.9*u,'#125443');
+      p.oval(ox,Y(2.3),.4*u,.4*u,'#ffde53');
+      for (const side of [-1,1]) for (let i=0;i<9;i++) {
+        const x=X(side*(3.7+rnd()*4)),y=Y(4.5+rnd());
+        p.oval(x,y,u*.6,u*.5,GRASS[4]);
+        p.rect(x,y-one,one,one,i%2 ? '#ff7952' : '#ffeb80');
+      }
       break;
     }
     case 'rhosgobel': {
@@ -440,6 +498,7 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       smoke(X(2.6), Y(-4.6), big ? 3 : 1);
       // rabbits (Radagast's sledge team)
       for (const rx of [-5, 4.8]) { p.oval(X(rx), Y(5.4), u * .7, u * .45, '#c9b08a'); p.rect(X(rx + .4), Y(4.5), Math.max(1, u * .2), u * .6, '#c9b08a'); }
+      for (const x of [-3,3]) p.rect(X(x),Y(2.4),u,1.2*u,'#ffcb52');
       break;
     }
     case 'ents': {
@@ -448,7 +507,7 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       const BARK: Ramp = ['#d2ad78', '#b08656', '#8c653e', '#6c4b2c', '#4a321d'];
       const LEAF: Ramp = ['#d4e77a', '#b0cf58', '#8fb444', '#6f9436', '#4f7027'];
       p.oval(X(0), Y(6), 7 * u, 1.2 * u, '#2a3a1c');
-      ([[-2.2, 1, -1, 0], [2.8, .8, 1, 2]] as const).forEach(([ex, h, lean, phase]) => {
+      ([[-3.2, 1.35, -1, 0], [3.7, 1, 1, 2]] as const).forEach(([ex, h, lean, phase]) => {
         const f = (frame + phase) & 3;
         const sway = [0, .35, 0, -.35][f]! * h;            // crown and trunk top
         const lift = [0, .8, 1.4, .8][f]! * u * h;          // the raised branch rises and falls
@@ -461,17 +520,31 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
         const up = (side: number): number => Math.sign(side) === lean ? .6 * u * h - lift : 3 * u * h;
         const hands = [-(2.8 - lean), 2.8 + lean];
         for (const hx of hands) limb(cx + (hx < 0 ? -.6 : .6) * u * h, top + 4 * u * h, cx + hx * u * h, top + up(hx), w * .4, BARK);
-        ball(cx, top + 1.4 * u * h, 2.2 * u * h, 1.7 * u * h, LEAF);
+        const scale = u*h;
+        for (const side of [-1,1]) {
+          const x = cx + side*1.5*scale;
+          limb(cx,top+3*scale,x,top-.5*scale,.32*scale,BARK);
+          line(x,top,x+side*scale,top-scale,INK,one);
+          for (let j=0;j<3;j++) line(X(ex+side*h),g-.6*scale,X(ex+side*(.4+j*.7)*h),g, BARK[4],one);
+        }
+        foliage(cx,top+.6*scale,2.1*scale,LEAF);
+        ball(cx,top+3.5*scale,1.23*scale,1.6*scale,BARK);
         for (const hx of hands) p.oval(cx + hx * u * h, top + up(hx) - .4 * u * h, u * .7 * h, u * .5 * h, LEAF[2]);
         // deep-set green eyes (shut for a moment now and then) and a mossy beard
         const fy = top + 3.4 * u * h;
-        if (f !== 3) { dot(cx - .45 * u * h, fy, '#c8f27a'); dot(cx + .45 * u * h, fy, '#c8f27a'); }
-        else p.rect(cx - .6 * u * h, fy, 1.2 * u * h, 1, '#3b2a18');
-        p.rect(cx - .5 * u * h, fy + u * .8 * h, u * h, 1.4 * u * h, '#6f8f45');
+        for (const side of [-1,1]) {
+          p.rect(cx+(side*.58-.38)*scale,fy-one,.76*scale,one*2,INK);
+          if (f!==3) dot(cx+side*.58*scale,fy,'#ffef76');
+          line(cx,fy-one,cx+side*scale,fy-.6*scale,BARK[4],one);
+          for (let j=0;j<3;j++) p.rect(cx+side*j*.32*scale,fy+.8*scale,one,(2-j*.45)*scale,LEAF[j+2]!);
+        }
+        p.rect(cx-one,fy,one,.9*scale,BARK[0]);
       });
       break;
     }
     case 'beorn': {
+      tree(X(-6),Y(3),10*u,true);
+      tree(X(6),Y(3),8*u);
       p.oval(X(0), Y(5), 8 * u, 1.6 * u, '#7f9f47');
       // the long timber hall
       p.rect(X(-5.6) - 1, Y(1.4) - 1, 11.2 * u + 2, 3.4 * u + 1, INK);
@@ -490,9 +563,15 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       ball(X(5.2), Y(5.2), 1.8 * u, 1.1 * u, ['#7a5236', '#5a3a24', '#4a2c1a', '#36200f', '#24150a']);
       ball(X(6.8), Y(4.6), .8 * u, .7 * u, ['#7a5236', '#5a3a24', '#4a2c1a', '#36200f', '#24150a']);
       dot(X(7.3), Y(4.5), INK);
+      for (let i=0;i<4;i++) {
+        const a = frame*Math.PI/2 + i*1.7;
+        p.rect(X(-4+2*Math.cos(a)),Y(2+Math.sin(a)*1.5),one+1,one,'#ffe062');
+      }
       break;
     }
     case 'deadFaces': {
+      p.oval(ox,Y(3),8*u,3*u,'#394d37');
+      for (let i=0;i<19;i++) p.rect(X(-7+i*.76),Y(1-i%3*.55),one,2*u,'#454329');
       for (let i = 0; i < (big ? 10 : 4); i++) {
         const rx = X(-7 + rnd() * 14), ry = Y(-1 + rnd() * 6);
         for (const dx of [-.4, 0, .4]) p.rect(rx + dx * u, ry - u * 1.4, Math.max(1, u * .2), 1.4 * u, '#3b4a33');
@@ -514,23 +593,21 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       break;
     }
     case 'barrows': {
-      mound(X(-5.2), Y(5.8), 3.2 * u, 2.2 * u, DOWNS);
-      mound(X(5.2), Y(5.6), 3.4 * u, 2.4 * u, DOWNS);
-      mound(X(0), Y(4.2), 5.6 * u, 4.2 * u, DOWNS);
-      inkPoly([[X(-1.1), Y(4.2)], [X(-.9), Y(1.8)], [X(.9), Y(1.8)], [X(1.1), Y(4.2)]], '#0e0c10');
-      p.rect(X(-1.4), Y(1.5), 2.8 * u, Math.max(1, u * .5), STONE[1]);
-      for (const sx of [-3, -1.2, 1, 3]) {
-        const top = Y(-.4 - (sx === -1.2 || sx === 1 ? .9 : 0)) - u * 1.6;
-        p.rect(X(sx) - 1, top - 1, u * .8 + 2, u * 1.8 + 1, INK);
-        p.rect(X(sx), top, u * .8, u * 1.8, STONE[1]);
-        p.rect(X(sx) + u * .5, top, Math.max(1, u * .3), u * 1.8, STONE[3]);
+      for (const side of [-1,1]) mound(X(side*5),Y(4),4.6*u,4.4*u,DOWNS);
+      mound(ox,Y(5),6.7*u,7*u,DOWNS);
+      for (const x of [-4,-2,0,2,4]) {
+        const foot = -1.6+x*x*.1, h = 5-Math.abs(x)*.68;
+        column(X(x),Y(foot-h),Y(foot),t=>u*(.39+.32*t),GREY,.55);
       }
-      ctx.globalAlpha = .55;
-      for (let i = 0; i < (big ? 30 : 10); i++) p.rect(X(-8 + rnd() * 16), Y(4.6 + rnd() * 1.4), u * (.6 + rnd()), 1, '#eef4e6');
-      ctx.globalAlpha = 1;
+      p.rect(X(-2),Y(.8),4*u,4.2*u,'#0c1020');
+      for (const x of [-2,2]) column(X(x),Y(.8),Y(5),t=>u*(.46+.28*t),STONE);
+      inkPoly([[X(-3),Y(1.2)],[X(-2.6),Y(-.1)],[X(2.4),Y(-.6)],[X(3),Y(1.2)]],STONE[2]);
+      for (const x of [-.65,.65]) p.rect(X(x-.25),Y(2.6),.55*u,one,'#78ffcf');
+      for (let i=0;i<14;i++) p.rect(X(-9+(i*3.47+frame*.5)%15),Y(4+i%5*.45),3*u,one,'#dbfff877');
       break;
     }
     case 'elvenShips': {
+      pool(ox,Y(4),8*u,2*u,frame);
       const ship = (cx: number, cy: number, s: number): void => {
         const k = (v: number): number => v * u * s;
         for (let i = 0; i < 3; i++) p.rect(cx - k(6) + i * k(2.5), cy + k(1.6), k(1.6), 1, WATER[4]);
@@ -545,6 +622,8 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
         p.rect(cx - k(.6), cy - k(10.5), Math.max(1, k(.4)), k(10), '#8a6a44');
         inkPoly([[cx - k(.3), cy - k(10)], [cx + k(3.2), cy - k(8.6)], [cx + k(3.6), cy - k(1.6)], [cx - k(.3), cy - k(1.2)]], '#cfd8de');
         poly([[cx, cy - k(9.6)], [cx + k(1.6), cy - k(9)], [cx + k(1.8), cy - k(1.6)], [cx, cy - k(1.4)]], '#f4f8fa');
+        p.tri(cx+k(1.6),cy-k(7.5),cy-k(4),k(.86),'#f4b842','#956a29');
+        p.rect(cx-k(4.5),cy+k(.5),k(8),1,'#88602a');
         p.rect(cx - k(.4), cy - k(11.4), k(1.8), Math.max(1, k(.5)), '#7ab0d8');
       };
       const bob = [0, -1, 0, 1][frame]! * Math.max(1, Math.round(u * .3));
@@ -553,6 +632,8 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       break;
     }
     case 'ruinsFornost': {
+      brokenWall(X(-6),X(-3),Y(2),9*u,GREY);
+      arch(-1.7,-.3,1.9,2.8,.66);
       mound(X(0), Y(5.8), 9 * u, 4.6 * u, HILL);
       brokenWall(X(-7), X(-2.2), Y(3.4), 3.6 * u);
       column(X(1.3), Y(-4.5), Y(2.6), t => u * (1.6 + .3 * t), STONE, .5);
@@ -561,30 +642,35 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       for (let x = 0; x < 2 * u; x += Math.max(2, u)) p.rect(X(-.4) + x, Y(-5.4), Math.max(1, u * .6), u, STONE[2]);
       brokenWall(X(3.6), X(7), Y(3.8), 2.6 * u);
       rubble(X(0), Y(4.4), big ? 10 : 4);
+      birds(-8);
       break;
     }
     case 'ruinsAnnuminas': {
-      pool(X(3), Y(4.8), 6.6 * u, 2 * u, 1);
-      p.rect(X(-8) - 1, Y(3) - 1, 11 * u + 2, 1.4 * u + 2, INK);
-      p.rect(X(-8), Y(3), 11 * u, 1.4 * u, MARBLE[2]);
-      p.rect(X(-8), Y(3), 11 * u, one, MARBLE[0]);
-      const heights = [9, 5.5, 9, 3, 7];
-      heights.forEach((h, i) => {
-        const cx = X(-6.8 + i * 2.2);
-        column(cx, Y(3) - h * u, Y(3), () => u * .7, MARBLE, .15);
-        if (h > 8) p.rect(cx - u, Y(3) - h * u - 1, 2 * u, Math.max(1, u * .5), MARBLE[1]);
-      });
-      p.rect(X(-7.8) - 1, Y(-6.4) - 1, 6.4 * u + 2, u + 2, INK);
-      p.rect(X(-7.8), Y(-6.4), 6.4 * u, u, MARBLE[1]);
-      for (let d = 0; d < 3; d++) { p.oval(X(-6 + d * 2.4), Y(5.2), u * 1.1 + 1, u * .6 + 1, INK); p.oval(X(-6 + d * 2.4), Y(5.2), u * 1.1, u * .6, MARBLE[d % 2 ? 1 : 3]); }
+      pool(X(1),Y(4.6),8.8*u,2.5*u,frame);
+      peak(X(4),Y(3),4*u,6*u,GREY,.32);
+      brokenWall(X(-8),X(2),Y(4),3*u,STONE);
+      for (const x of [-5,0,5]) {
+        const y = x===5 ? .3 : -3.2;
+        column(X(x),Y(y),Y(3.6),t=>u*(.68+.21*t),MARBLE);
+        cornice(x,y,1.1);
+        cornice(x,3,1.3);
+      }
+      arch(-2.5,-3.2,2.5,4);
+      arch(2.5,-3.2,2.5,3,.42);
+      brokenWall(X(-8),X(-5.5),Y(3),11*u,MARBLE);
+      p.rect(X(-7.3),Y(-6),.7*u,2*u,INK);
+      star(-2.5,-7.3,'#ffcd63');
+      rubble(X(-4),Y(4.5),7);
+      for (let i=0;i<5;i++) p.rect(X(.2+(i*2+frame)%7),Y(5+(i+frame)%2*.8),u,1,WATER[4]);
       break;
     }
     case 'ruinsTharbad': {
       p.oval(X(0), Y(3.6), 9 * u, 2.4 * u, '#5b6744');
       inkPoly([[X(-9), Y(4.2)], [X(-3), Y(2.4)], [X(9), Y(2.6)], [X(9), Y(4.6)], [X(-3), Y(4.6)], [X(-9), Y(5.6)]], WATER[1]);
-      for (let i = 0; i < 4; i++) p.rect(X(-6 + i * 3.4), Y(3.6), 1.4 * u, 1, WATER[3]);
+      for (let i = 0; i < 4; i++) p.rect(X(-6 + i * 3.4 + frame*.6), Y(3.6 + (i+frame)%2*.6), 1.4 * u, 1, WATER[3]);
       // the broken bridge of the Greyflood
       const deck = Y(-.4);
+      for (const x of [-4.4,5.1]) arch(x,2.4,1.8,2);
       for (const [x0, x1] of [[-8, -1.4], [1.8, 8]] as const) {
         p.rect(X(x0) - 1, deck - 1, (x1 - x0) * u + 2, 1.6 * u + 2, INK);
         p.rect(X(x0), deck, (x1 - x0) * u, 1.6 * u, STONE[2]);
@@ -596,6 +682,7 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       column(X(-7.4), Y(-5), deck, t => u * (1 + .2 * t), STONE, .5);
       p.rect(X(-8.2), Y(-5.6), u, u * .8, STONE[2]);
       for (let i = 0; i < (big ? 8 : 3); i++) { const rx = X(-8 + rnd() * 16); p.rect(rx, Y(5.4) - u * 1.4, Math.max(1, u * .2), 1.4 * u, '#33441f'); }
+      for (let i=0;i<4;i++) p.rect(X(-8+i*4+frame),Y(4+i%2*.6),u,1,WATER[4]);
       break;
     }
     case 'ruinsMoria': {
@@ -618,9 +705,12 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       p.rect(X(3.4), Y(1) - u, 1.6 * u, u, GREY[2]);
       inkPoly([[X(5.2), Y(5)], [X(8.6), Y(4)], [X(8.8), Y(5)], [X(5.4), Y(5.8)]], GREY[1]);
       rubble(X(0), Y(5.2), big ? 10 : 4, GREY);
+      arch(0,.1,3.1,3.4,.75);
+      star(0,-3.3,'#9de9ff');
       break;
     }
     case 'ruinsErebor': {
+      peak(ox,Y(5),9*u,16*u,GREY,.33,.15);
       p.oval(X(0), Y(1), 3 * u + 1, 3 * u + 1, INK);
       p.rect(X(-3) - 1, Y(1), 6 * u + 2, 4.4 * u, INK);
       p.oval(X(0), Y(1), 2.6 * u, 2.6 * u, '#07060a');
@@ -633,6 +723,8 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       // the river Running out of the gate, and the smoke of the old desolation
       inkPoly([[X(-1), Y(5.4)], [X(1), Y(5.4)], [X(2.4), Y(7)], [X(-.4), Y(7)]], WATER[1]);
       smoke(X(-.2), Y(-3.4), big ? 4 : 2);
+      star(0,-3,'#ffcc63');
+      for (let i=0;i<12;i++) dot(X(-2+i*.33),Y(4-i%3*.35),'#ffc142');
       break;
     }
     case 'mumakil': {
@@ -654,11 +746,16 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
         limb(cx + k(6.6 + swing * .4), top - k(2.4 + swing * .3), cx + k(7.4 + swing), top - k(1.6 + swing * .8), Math.max(1, k(.4)), ELEPHANT);
         for (const ty of [0, .5]) { line(cx + k(5.4), top - k(5.2 - ty), cx + k(7.6), top - k(4.4 - ty), INK, Math.max(2, Math.round(k(.5)))); line(cx + k(5.4), top - k(5.2 - ty), cx + k(7.6), top - k(4.4 - ty), '#f3ecd8', Math.max(1, Math.round(k(.3)))); }
         dot(cx + k(5.4), top - k(7.4), INK);
+        for (const x of [-2.7,-.9,.9]) {
+          p.rect(cx+k(x),top-k(7),k(1.7),k(1.8),'#922434');
+          p.tri(cx+k(x+.8),top-k(6.7),top-k(5.3),k(.65),'#ffc54d');
+        }
         // the war-tower on its back
         p.rect(cx - k(3.2) - 1, top - k(11.6) - 1, k(5.2) + 2, k(3.6) + 2, INK);
         p.rect(cx - k(3.2), top - k(11.6), k(5.2), k(3.6), TIMBER[2]);
         p.rect(cx - k(3.6), top - k(8.4), k(6), k(1.4), '#a83224');
         p.rect(cx - k(3.6), top - k(8.4), k(6), Math.max(1, k(.35)), '#e8b84a');
+        for (const x of [-2.6,-1,.6]) p.rect(cx+k(x),top-k(10.8),k(.7),k(1.6),INK);
         for (const f of [-2, -.2]) figure(cx + k(f), top - k(11.4), k(2.2), '#c0702e', '#8a5a3a');
         line(cx + k(1.4), top - k(14.4), cx + k(1.4), top - k(11), '#5a3a1e');
         p.rect(cx + k(1.4), top - k(14.4), k([1.4, 1.8, 1.2, 1.6][frame]!), k(.8), '#a83224');
@@ -667,25 +764,34 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       break;
     }
     case 'caravan': {
+      p.oval(ox,Y(5),8*u,1.4*u,'#ba8348');
+      p.oval(X(-2),Y(4.7),6*u,.7*u,'#e7bc74');
       const camel = (cx: number, base: number, s: number, rider: boolean): void => {
         const k = (v: number): number => v * u * s;
         for (const lx of [-1.8, -1, 1, 1.8]) p.rect(cx + k(lx) - 1, base - k(2.6), Math.max(1, k(.35)) + 2, k(2.6), INK);
         for (const lx of [-1.8, -1, 1, 1.8]) p.rect(cx + k(lx), base - k(2.6), Math.max(1, k(.35)), k(2.6), CAMEL[3]);
+        for (const side of [-1,1]) {
+          const foot = cx + side*k(1.8);
+          line(foot,base-k(1.3),foot+side*k(Math.sin(frame*Math.PI/2)),base, CAMEL[4],one);
+        }
         ball(cx, base - k(3.4), k(2.6), k(1.3), CAMEL);
         ball(cx - k(.4), base - k(4.6), k(1.3), k(1), CAMEL);
         limb(cx + k(2.2), base - k(3.6), cx + k(3.2), base - k(5.6), Math.max(1, k(.4)), CAMEL);
         ball(cx + k(3.7), base - k(5.8), k(.8), k(.5), CAMEL);
         p.rect(cx - k(2.4), base - k(5.2), k(1.6), k(1.4), '#3a6ea5');
         p.rect(cx + k(.2), base - k(5.4), k(1.4), k(1.2), '#a83224');
+        p.rect(cx-k(2),base-k(3.9),k(3.4),k(.5),'#ffcd56');
         if (rider) { figure(cx - k(.4), base - k(5.2), k(2.6), '#efe6cc', '#9a6a44'); p.rect(cx - k(.9), base - k(7.8), k(1), k(.4), '#efe6cc'); }
       };
       for (let i = 0; i < (big ? 12 : 4); i++) dot(X(-8 + rnd() * 16), Y(5.2 + rnd() * .8), '#e8c88a');
-      camel(X(-4), Y(5.4), .9, false);
-      camel(X(2.6), Y(4.4), 1, true);
+      camel(X(-4), Y(5.4-frame%2*.38), .9, false);
+      camel(X(2.6), Y(4.4-(1-frame%2)*.38), 1, true);
       line(X(-.8), Y(1.4), X(1.4), Y(1.4), '#5a3a1e');
       break;
     }
     case 'chariot': {
+      line(X(-4),Y(1),X(-5),Y(-7),TIMBER[4],one);
+      inkPoly([[X(-5),Y(-7)],[X(-8.5),Y(-6.5)],[X(-7),Y(-5.6)],[X(-8),Y(-4.6)],[X(-4.7),Y(-5)]],'#bd3023');
       for (let i = 0; i < (big ? 12 : 4); i++) { ctx.globalAlpha = .6; p.oval(X(-8 + i * .5 - frame * .3), Y(4.6 - (i % 3) * .4), u * (.5 + (i % 3) * .3), u * .4, '#d8c89a'); }
       ctx.globalAlpha = 1;
       // the horse, galloping
@@ -714,7 +820,9 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
     case 'amonSul': {
       mound(X(0), Y(5.6), 9 * u, 7 * u, HILL);
       // the broken ring of the watchtower on the summit
-      const top = Y(-1.4);
+      brokenWall(X(-4),X(4),Y(.7),3*u,GREY);
+      brokenWall(X(-3.5),X(-1),Y(-1),4.4*u,STONE);
+      const top = Y(-.5);
       for (let a = 0; a < 16; a++) {
         if (a === 5 || a === 6 || a === 11) continue;
         const ang = a / 16 * Math.PI * 2, x = X(0) + Math.cos(ang) * 4 * u, y = top + Math.sin(ang) * 1.3 * u;
@@ -723,6 +831,7 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
         p.rect(x, y - h, u, h, Math.sin(ang) > 0 ? STONE[2] : STONE[1]);
       }
       rubble(X(0), Y(1.6), big ? 6 : 2);
+      birds(-7);
       break;
     }
     case 'trollCave': {
@@ -740,6 +849,8 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       }
       dot(X(-.6), Y(3.4), '#ffb15c'); dot(X(.6), Y(3.4), '#ffb15c');
       for (let i = 0; i < 4; i++) dot(X(-1 + i * .7), Y(5.4), '#e8e0c8');
+      if (frame!==3) for (const x of [-.6,.6])
+        p.rect(X(x+(frame-1)*.36),Y(3),one+1,one,'#ffaa32');
       break;
     }
     case 'whiteTowers': {
@@ -748,7 +859,10 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
         column(X(tx), Y(4) - h * u, Y(4), t => u * (.9 + .5 * t), MARBLE, .05);
         p.rect(X(tx) - u * .3, Y(4) - h * u + u * 1.6, Math.max(1, u * .5), u, '#5a6f8a');
         p.oval(X(tx), Y(4) - h * u, u * 1.1 + 1, u * .9 + 1, INK);
-        p.oval(X(tx), Y(4) - h * u, u * 1.1, u * .9, MARBLE[0]);
+        cornice(tx,4-h,1.6);
+        cornice(tx,3,1.7);
+        p.tri(X(tx),Y(1-h),Y(4-h),u*1.5,'#628baf','#253453');
+        if (frame === (tx<0 ? 0 : tx>0 ? 2 : 1)) star(tx,1-h,'#fff4ba');
       }
       p.rect(X(-.2), Y(-12.8), Math.max(1, u * .4), u * 1.4, '#5a6f8a');
       dot(X(0), Y(-13), '#bfe6ff');
@@ -759,15 +873,28 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       tree(X(-6.6), Y(4.8), 6 * u);
       tree(X(6.8), Y(4.4), 5.5 * u);
       // Ost-in-Edhil: a broken elven arch and slender pillars among holly
-      column(X(-3), Y(-5), Y(4.2), () => u * .6, MARBLE, .2);
-      column(X(1.2), Y(-1.5), Y(4.2), () => u * .6, MARBLE, .2);
-      for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; if (i > 6) break; p.rect(X(-.9) - Math.cos(a) * 2.1 * u - 1, Y(-5) - Math.sin(a) * 2.2 * u - 1, u + 1, u + 1, i % 2 ? MARBLE[1] : MARBLE[2]); }
-      column(X(4.4), Y(0), Y(4.2), () => u * .6, MARBLE, .2);
+      for (const x of [-3,3]) {
+        column(X(x),Y(-4),Y(4.2),t=>u*(.46+.2*t),MARBLE);
+        cornice(x,-4,1);
+        cornice(x,3.5,1.2);
+        for (let i=0;i<6;i++) ball(X(x+.64*Math.sin(i)),Y(2-i*.8),.54*u,.62*u,GRASS,false);
+      }
+      arch(0,-4,3,5,.75);
+      brokenWall(X(4),X(6),Y(4),4*u,MARBLE);
+      star(0,-9,'#ffdf70');
+      for (let i=0;i<6;i++) {
+        const f = ((i*3+frame)%8)/8;
+        p.rect(X(-5+i*1.8+Math.sin(f*6)),Y(-6+11*f),one+1,one,'#ffda56');
+      }
       brokenWall(X(-6), X(-4), Y(4.4), 1.8 * u, MARBLE);
       for (const hx of [-1, 3, 5.6]) { ball(X(hx), Y(4.4), u, .8 * u, ['#4f7a4a', '#2f6040', '#244c34', '#1a3a2a', '#122a20']); dot(X(hx + .3), Y(4.2), '#d8322a'); }
       break;
     }
     case 'lake': {
+      for (const x of [-5,-3,3,5]) {
+        p.rect(X(x),Y(-3),one,4*u,TIMBER[4]);
+        for (let j=0;j<3;j++) p.tri(X(x),Y(-6+j*1.5+Math.abs(x)*.38),Y(-3+j*1.5+Math.abs(x)*.38),u*(1+j*.35),'#396849','#163938');
+      }
       p.oval(X(0), Y(2.6), 6.6 * u + 1, 3.4 * u + 1, '#4a5a3a');
       pool(X(0), Y(2.6), 6.2 * u, 3 * u, frame);
       for (let i = 0; i < (big ? 10 : 4); i++) { const rx = X(-6 + rnd() * 12); p.rect(rx, Y(5.4) - u * 1.2, Math.max(1, u * .2), 1.2 * u, '#3f5a2a'); }
@@ -788,35 +915,19 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       p.rect(X(1), Y(3.6), 1.6 * u, Math.max(1, u * .4), '#5a4a32');
       // pale eyes, blinking now and then
       if (frame !== 3) { dot(X(-1.2), Y(2), '#d8f0a0'); dot(X(-.6), Y(2), '#d8f0a0'); }
+      for (const x of [-4,-2,1,3]) inkPoly([[X(x-1),Y(-1)],[X(x+1),Y(-1)],[X(x),Y(x===1?1.7:.6)]],GREY[3]);
       break;
     }
+    case 'heathDragon':
     case 'dragon': {
-      for (let i = 0; i < (big ? 26 : 8); i++) dot(X(-5 + rnd() * 10), Y(4.6 + rnd() * 1.2), rnd() < .6 ? '#ffd24a' : '#fff2a0');
-      // wings, beating
-      const lift = [-3, -1.5, 0, -1.5][frame]! * u;
-      for (const s of [-1, 1]) {
-        const sx = X(1 + s * .6), sy = Y(-1.2);
-        const tipX = sx + s * 7.5 * u, tipY = Y(-9) + lift * (s < 0 ? 1 : .8);
-        inkPoly([[sx, sy], [tipX, tipY], [sx + s * 6.4 * u, Y(-4.4) + lift * .4], [sx + s * 4.8 * u, Y(-1.8)], [sx + s * 2.6 * u, Y(.6)]], DRAGON[3]);
-        for (const k of [.45, .75]) line(sx, sy, sx + (tipX - sx) * k + s * u, sy + (tipY - sy) * k + 2 * u * k, DRAGON[4]);
-        line(sx, sy, tipX, tipY, DRAGON[2], Math.max(1, Math.round(u * .4)));
+      const sighting = kind === 'dragon';
+      const phase = frame * Math.PI / 2;
+      if (sighting) {
+        // Only a reported encounter has a hoard beneath the dragon.
+        for (let i=0;i<32;i++) p.rect(X(-5+rnd()*10),Y(4+rnd()*1.5),one,one,i%2 ? '#ffdd60' : '#ef9324');
       }
-      // tail, body and neck
-      for (let i = 0; i < 9; i++) { const t = i / 8; ball(X(-1.5 - t * 6.5), Y(3.6 + Math.sin(t * 4) * 1), u * (1.6 - t * 1.2), u * (1.2 - t * .8), DRAGON); }
-      ball(X(0), Y(2.4), 4.4 * u, 2.4 * u, DRAGON);
-      p.rect(X(-2.6), Y(3.6), 5.4 * u, Math.max(1, u * .6), '#e8b84a');
-      for (let i = 0; i < 6; i++) { const t = i / 5; ball(X(2.6 + t * 2.6), Y(1 - t * 5.4), u * (1.3 - t * .4), u * (1.1 - t * .3), DRAGON); }
-      ball(X(6), Y(-5.2), 1.9 * u, 1.1 * u, DRAGON);
-      for (const hx of [5, 5.8]) line(X(hx), Y(-6), X(hx - 1.2), Y(-7.6), '#e9dcc0', Math.max(1, Math.round(u * .35)));
-      dot(X(6.4), Y(-5.6), '#ffe14a'); dot(X(6.5), Y(-5.6), '#ffe14a');
-      for (const lx of [-2.2, 2]) { p.rect(X(lx) - 1, Y(3.6), 1.2 * u + 2, 1.8 * u, INK); p.rect(X(lx), Y(3.6), 1.2 * u, 1.6 * u, DRAGON[2]); }
-      // fire
-      if (frame >= 2) {
-        for (let i = 0; i < 12; i++) {
-          const t = i / 11, fx = X(7.6 + t * 3.2), fy = Y(-4.8 + t * 2.6), r = u * (.5 + t * 1.1);
-          p.oval(fx, fy, r, r * .8, t < .3 ? '#ffe46a' : t < .7 ? '#ff9c25' : '#d8401c');
-        }
-      }
+      ctx.imageSmoothingEnabled = false;
+      flyingDragon(ctx,phase/4.6,X(.85*Math.sin(phase)),Y(-2+Math.cos(phase)),R/48,sighting ? -1 : 1);
       break;
     }
   }

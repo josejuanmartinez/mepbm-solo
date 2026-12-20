@@ -1,6 +1,8 @@
 ﻿import { type Hex, type HexEdge, type GameState, isWater } from '../../engine/types';
-import { neighborOffset, type Point } from '../../engine/hex';
-import { worldToScreen, type Camera, type Viewport } from './camera';
+import { hexToPixel, neighborOffset, parseHexId, type Point } from '../../engine/hex';
+import { HEX_SIZE, worldToScreen, type Camera, type Viewport } from './camera';
+import { dragonSightings, landmarksFor } from './landmarks';
+import { flyingDragon } from '../pixelArt/flyingDragon';
 import { edgePts, type LayerFlags } from './renderer';
 import { inDunland, terrainStyle } from './theme';
 
@@ -42,6 +44,27 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
       streams.push({a:worldToScreen(cam,vp,a),b:worldToScreen(cam,vp,b),seed,shore,fall:river&&hex.terrain==='mountains'});
     }
   }
+  // The Withered Heath dragons (scenery, not encounters) circle wide over the heath and the hills
+  // around it, one loop per landmark hex. A dragon met there by our characters takes that hex's place.
+  const sighted = dragonSightings(state);
+  const heath = [...landmarksFor(state.scenarioId)].filter(([id,m])=>m.kind==='heathDragon' && !sighted.has(id))
+    .map(([id])=>hexToPixel(parseHexId(id),HEX_SIZE));
+  const heathCentre = heath.length ? worldToScreen(cam,vp,{ x:heath.reduce((s,p)=>s+p.x,0)/heath.length, y:heath.reduce((s,p)=>s+p.y,0)/heath.length }) : null;
+  // The effects layer sits above the fog of war: the flyers are clipped to the hexes the map admits
+  // (with the fog layer on, only those we can see), so they vanish into the clouds like everything else.
+  const seen = new Path2D();
+  if (heath.length) for (const {c} of tiles) {
+    const p = worldToScreen(cam,vp,c);
+    for (let i=0;i<6;i++) {
+      const ang = Math.PI/180*(60*i-30);
+      const x = p.x+(z+1)*Math.cos(ang), y = p.y+(z+1)*Math.sin(ang);
+      if (i) seen.lineTo(x,y); else seen.moveTo(x,y);
+    }
+    seen.closePath();
+  }
+  const flyers = heathCentre ? heath.map((_,i)=>({
+    rx:z*(2.6+i*.9), ry:z*(1.25+i*.35), period:30+i*9, phase:i*2.4, dir:i%2 ? -1 : 1, height:z*(.75+i*.2),
+  })) : [];
   return (ctx:CanvasRenderingContext2D,ms:number)=>{
     const t=ms/1000;
     ctx.save();
@@ -167,6 +190,30 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
     if(meteor<.75 && places.length) for(let i=0;i<16;i++) {
       ctx.globalAlpha=(1-i/16)*Math.sin(Math.PI*meteor/.75);
       dot('#fff8c6',vp.width*.23+meteor*220-i*3,vp.height*.09+meteor*90-i,3,1);
+    }
+    // Heath dragons last: they fly above everything, their shadows sliding over the ground below.
+    if (heathCentre) {
+      ctx.save();
+      ctx.clip(seen,'nonzero');
+      ctx.imageSmoothingEnabled=false;
+      const scale=Math.max(.3,z/95);
+      for (const f of flyers) {
+        const a=f.dir*t*2*Math.PI/f.period+f.phase;
+        // A wobbling ellipse, so the loop drifts over different hexes each time round.
+        const wob=1+.18*Math.sin(t*2*Math.PI/(f.period*2.7)+f.phase);
+        const gx=heathCentre.x+Math.cos(a)*f.rx*wob, gy=heathCentre.y+Math.sin(a)*f.ry*wob;
+        const vx=-Math.sin(a)*f.dir;
+        const bob=Math.sin(t*4.6+f.phase)*z*.04;
+        if (gx<-z*2 || gx>vp.width+z*2 || gy<-z*2 || gy>vp.height+z*2) continue;
+        ctx.globalAlpha=.22;
+        ctx.fillStyle='#1d1408';
+        ctx.beginPath();
+        ctx.ellipse(gx,gy,z*.32,z*.07,0,0,Math.PI*2);
+        ctx.fill();
+        ctx.globalAlpha=1;
+        flyingDragon(ctx,t+f.phase,gx,gy-f.height+bob,scale,vx>=0 ? 1 : -1);
+      }
+      ctx.restore();
     }
     ctx.restore();
   };

@@ -410,6 +410,7 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
 .march-costs { display: flex; flex-wrap: wrap; gap: 4px; }
 .march-costs span { background: #080e1277; padding: 2px 4px; color: #fff3d4; font-size: 12px; }
 .marcher { position: absolute; top: 0; left: 0; pointer-events: none; image-rendering: pixelated; }
+.march-layer { position: absolute; top: 0; left: 0; pointer-events: none; image-rendering: pixelated; }
 .mapview .map-pick-banner {
   pointer-events: none; white-space: normal; width: max-content; max-width: 76%; text-align: center;
   background: #472018; border: 3px double #f5c46e; color: #fff0bf; animation: none;
@@ -573,6 +574,26 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
 .game .owners-btn[aria-pressed=true] { background:linear-gradient(#ffe197,#c98725); color:#28190e; text-shadow:none; }
 .game .atlas-controls .btn { box-shadow: inset 0 0 0 1px #ca9d52, 2px 3px 4px #251307aa; }
 .atlas-settings .layer-grid { gap: 10px; }
+/* Layers: a small menu above its button, open on hover, keyboard focus or click. */
+.layers-menu { position:relative; }
+.layers-pop { position:absolute; left:0; bottom:calc(100% + 6px); display:none; z-index:3; min-width:230px; padding:8px 10px;
+  background:linear-gradient(#3a2716,#22150c); border:2px solid #ca9d52; box-shadow:2px 4px 10px #000a; color:#ffe7ab; }
+.layers-menu:is(:hover,:focus-within,.open) .layers-pop { display:block; }
+.layers-menu:hover::after { content:''; position:absolute; left:0; right:0; bottom:100%; height:8px; } /* bridge the gap */
+.layers-pop .layer-grid { display:flex; flex-direction:column; gap:4px; }
+.layers-pop .layer-toggle { display:flex; align-items:center; gap:6px; font:13px var(--font-ui); white-space:nowrap; cursor:pointer; }
+.game .atlas-controls .btn[aria-pressed=true] { background:linear-gradient(#ffe197,#c98725); color:#28190e; text-shadow:none; }
+/* Legend: one horizontal strip of side-by-side sections along the foot of the map. */
+.legend-strip { position:absolute; left:16px; right:16px; bottom:58px; z-index:20; padding:8px 34px 8px 10px;
+  background:linear-gradient(#3a2716f2,#22150cf2); border:2px solid #ca9d52; box-shadow:2px 4px 10px #000a; color:#ffe7ab; }
+.legend-strip[hidden] { display:none; }
+.legend-strip .legend { display:flex; gap:16px; overflow-x:auto; scrollbar-width:thin; padding-bottom:4px; }
+.legend-strip .lg-sec { flex:none; }
+.legend-strip .lg-sec h4 { margin:0 0 5px; font:600 13px var(--font-ui); color:#ffd77e; border-bottom:1px solid #9c784880; padding-bottom:3px; }
+.legend-strip .legend-grid { display:grid; grid-auto-flow:column; grid-template-rows:repeat(3,auto); gap:2px 12px; }
+.legend-strip .lg-item { display:flex; align-items:center; gap:5px; font:12px var(--font-ui); white-space:nowrap; }
+.legend-strip .lg-thumb { image-rendering:pixelated; }
+.legend-close { position:absolute; top:6px; right:6px; }
 .atlas-settings h3 { border-bottom: 3px double #9c7848; padding-bottom: 6px; }
 @media (max-width: 1250px) {
   .game .oe-name { font-size: 18px; }
@@ -1177,6 +1198,8 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 /* Hex numbers: a plain face so 1/2/5/7 read clearly. */
 .hex-num, .dispatch-hex { font-family: Verdana, Tahoma, 'Segoe UI', sans-serif; font-weight: bold; letter-spacing: 0; }
 .order-outcome { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: middle; font-size: 12px; }
+/* In the order menu the pills sit on their own line under the order name and wrap, never overflow. */
+.order-option .order-label .order-outcome { display: flex; flex-wrap: wrap; gap: 3px 4px; margin: 3px 0 0; white-space: normal; max-width: 100%; }
 .oo-pill { display: inline-flex; align-items: center; gap: 3px; padding: 0 5px 0 3px; border-radius: 9px; background: #00000022; border: 1px solid #00000033; color: #4a3218; line-height: 18px; }
 .oo-pill b { font-family: Verdana, Tahoma, sans-serif; font-size: 11px; }
 .oo-pill.gain { background: #2f7d3226; border-color: #2f7d3266; color: #1f5e22; }
@@ -1389,3 +1412,16 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .ivc-line { display: inline-flex; align-items: flex-start; gap: 6px; }
 .ivc-line .ivc-glyph { flex: none; width: 16px; height: 16px; margin-top: 1px; }
 .ivc-pill { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; margin: 0 1px; border-radius: 9px; background: #c9a24f40; border: 1px solid #8a663066; white-space: nowrap; font-weight: 600; cursor: help; }
+/* Keycap between the character arrows: Tab cycles characters too. */
+.cycle-arrows .cycle-key { align-self: center; padding: 1px 4px; font: bold 10px/1.3 monospace; color: #f3dfb0;
+  background: #2a1a0c; border: 1px solid #a87a42; border-bottom-width: 2px; border-radius: 3px; cursor: help; }
+/* Roster tabs never overflow: they shrink, and when the panel is narrow only the active tab keeps its label. */
+.left-panel { container-type: inline-size; }
+.tab { min-width: 0; overflow: hidden; }
+.tab.active { flex-grow: 3; }
+.tab-label { overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 400px) { .tab:not(.active) .tab-label { display: none; } }
+/* Letter card: the neutrals' label and Progress button sit on their own line above the shields. */
+.letter-neutrals-head { grid-column: 1 / -1; justify-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.letter-neutrals-head .letter-sep { margin: 0; }
+.letter-neutrals-head .letter-progress { height: 22px; padding: 0 7px; font-size: 11px; }

@@ -71,10 +71,18 @@ export function renderLegend(container: HTMLElement): void {
     ] as const) {
       regions.append(item(thumb(terrainTile(terrain, 5, 24, style), 38), label));
     }
-    container.append(terr, pcs, h('p', 'small', 'Figures represent nations. A banner marks an army. A number counts your characters in the hex. An A after a number counts armies sharing a banner.'), lines,
-      h('h3', '', 'Settlement architecture'),
-      h('p', 'small', 'Look for tents, then cottages, one roofed tower for a town, twin towers for a major town and a broad central keep for a city. Fortifications stand in front. Unknown owners use the common style.'), buildings,
-      h('h3', '', 'Regional scenery'), h('p', 'small', 'These landmarks are decorative. Hover over a hex to see its terrain for movement.'), regions);
+    // Side-by-side sections for the horizontal legend strip; the notes become hover text.
+    const sec = (title: string, grid: HTMLElement, note?: string): HTMLElement => {
+      const el = h('section', 'lg-sec', h('h4', '', title), grid);
+      if (note) el.title = note;
+      return el;
+    };
+    container.append(
+      sec('Terrain', terr),
+      sec('Settlements & forces', pcs, 'Figures represent nations. A banner marks an army. A number counts your characters in the hex. An A after a number counts armies sharing a banner.'),
+      sec('Lines & fog', lines),
+      sec('Architecture', buildings, 'Look for tents, then cottages, one roofed tower for a town, twin towers for a major town and a broad central keep for a city. Fortifications stand in front. Unknown owners use the common style.'),
+      sec('Regional scenery', regions, 'These landmarks are decorative. Hover over a hex to see its terrain for movement.'));
   } catch {
     container.append(h('p', 'muted', 'Legend unavailable.'));
   }

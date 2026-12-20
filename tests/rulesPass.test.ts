@@ -255,7 +255,8 @@ describe('ally hint destinations', () => {
   });
 });
 
-import { orderOutcomes } from '../src/ui/logic/outcomes';
+import { familyOutcomes, orderOutcomes } from '../src/ui/logic/outcomes';
+import { taxLoyaltyDelta } from '../src/engine/economy';
 
 describe('order outcome hints', () => {
   it('shows the experience range and loyalty change', () => {
@@ -270,6 +271,25 @@ describe('order outcome hints', () => {
     expect(outs[1]!.icon).toBe('loyalty');
     c.ranks.emissary = RULES.characters.maxRank;
     expect(orderOutcomes(s, c, info, RULES, reg).some((o) => o.icon === 'emissary')).toBe(false);
+  });
+
+  it('grouped orders show one pill per kind, gains and losses together', () => {
+    const s = smallWorld(5);
+    const c = addCharacter(s, 'cm', 'n01', '1,1');
+    const fam = (...codes: string[]) => familyOutcomes(s, c, codes.map((k) => reg.info(k, RULES)!), RULES, reg);
+    const one = (outs: ReturnType<typeof fam>, icon: string) => {
+      const list = outs.filter((o) => o.icon === icon);
+      expect(list).toHaveLength(1);
+      return list[0]!;
+    };
+    const lo = taxLoyaltyDelta(RULES.economy.maxTaxRate, RULES);
+    const hi = taxLoyaltyDelta(RULES.economy.minTaxRate, RULES);
+    expect(one(fam('set_tax'), 'loyalty')).toMatchObject({ text: `\u2212${-lo} to +${hi}`, tone: 'mixed' });
+    expect(one(fam('upgrade_relations', 'downgrade_relations'), 'flag')).toMatchObject({ text: '\u00b11', tone: 'mixed' });
+    expect(one(fam('market_buy', 'market_sell', 'nation_sell'), 'gold').text).toBe('\u00b1');
+    expect(one(fam('market_buy', 'market_sell'), 'chest').text).toBe('\u00b1goods');
+    expect(one(fam('recruit', 'disband_troops', 'transfer_troops'), 'army').text).toBe('\u00b1troops');
+    expect(one(fam('upgrade_relations'), 'flag').tone).toBe('gain');
   });
 });
 

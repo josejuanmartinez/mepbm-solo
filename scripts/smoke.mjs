@@ -26,8 +26,8 @@ try {
     await p.setViewportSize({width:1440,height:900});
     await p.locator('.shield-card').nth(3).click();
     const balance = p.locator('#balanced-dark-servants');
-    assert.equal(await balance.isChecked(),false);
-    if (year === 2950) await balance.check();
+    assert.equal(await balance.isChecked(),true);
+    if (year === 1650) await balance.uncheck();
     await p.locator('.begin-btn').click();
     await p.locator('.war-intro').waitFor();
     if (process.env.SMOKE_DIR) await p.screenshot({path:process.env.SMOKE_DIR+'/intro'+year+'.png'});
@@ -90,7 +90,14 @@ try {
     assert.ok(await panel.isHidden());
     await p.keyboard.press('e');
     await orders.locator('.oe-select').first().click();
-    await orders.locator('.order-menu:popover-open').waitFor();
+    const menu = orders.locator('.order-menu:popover-open');
+    await menu.waitFor();
+    await menu.locator('.order-unhide input').check();
+    const actions = await menu.locator('button[data-code]').evaluateAll(rows => rows.map(row => row.dataset.code));
+    assert.equal(actions.filter(code => code.startsWith('scout_')).length,1);
+    assert.ok(actions.includes('transfer_command') && actions.includes('join_army'));
+    assert.ok(!actions.some(code => ['scout_pc','leave_army','leave_company','drop_food'].includes(code)));
+    await menu.locator('.order-unhide input').uncheck();
     await p.keyboard.press('Escape');
     assert.match(await shortcuts.locator('button').first().innerText(),/Move Army/);
     await shortcuts.locator('.move-first').click();
@@ -119,7 +126,7 @@ try {
       const { newGame } = await import('/src/engine/data.ts');
       const { neighborIds } = await import('/src/engine/hex.ts');
       const { isWater } = await import('/src/engine/types.ts');
-      const s = newGame('joverseer-'+y,'n01',42);
+      const s = newGame(String(y),'n01',42);
       const c = Object.values(s.characters).find(x => x.nationId === 'n01' && !x.armyId);
       const destination = neighborIds(c.hex).find(h => s.hexes[h] && !isWater(s.hexes[h].terrain));
       s.pendingOrders = [{characterId:c.id,code:'move_character',params:{destination}}];
@@ -233,17 +240,22 @@ try {
       }, original);
     }
     await p.keyboard.press('j');
-    await p.locator('.encounter-fields input').fill('footprint');
+    await p.locator('.encounter-fields select').selectOption('footprint');
     await click('Set response');
     await p.locator('.seal-btn').click();
     await click('Seal orders');
-    await p.locator('.march-report').waitFor();
-    await p.locator('.dispatch .result-line').first().waitFor();
+    // Movement plays first (no panel), then the dispatches.
+    await p.locator('.march-report').waitFor({timeout:30000}).catch(async (err) => {
+      if (process.env.SMOKE_DIR) await p.screenshot({path:process.env.SMOKE_DIR+'/stuck'+year+'.png'});
+      throw err;
+    });
+    await p.locator('.dispatch .result-line, .dispatch.compact .sighted-army').first().waitFor();
     await p.keyboard.press('p');
-    await p.locator('.march-actions').getByText('Resume', {exact:true}).waitFor();
+    await p.locator('.march-actions').getByText('Resume', {exact:true}).waitFor({state:'attached'});
     if (process.env.SMOKE_DIR) await p.screenshot({path:process.env.SMOKE_DIR+'/replay'+year+'.png'});
     await click('Next >');
-    await click('Skip all');
+    // The last result may already have closed the dispatch.
+    if (await p.locator('.march-actions').count()) await click('Skip all');
     if (year === 2950) {
       await p.locator('.end-screen').waitFor();
       await p.getByText('Keep viewing the map').click();

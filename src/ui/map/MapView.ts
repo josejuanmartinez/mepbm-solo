@@ -93,6 +93,9 @@ export class MapView {
   private flight = 0;
   private flightZoom = 0;
   private marchFrame = 0;
+  private marchesFrame = 0;
+  private marchesDone: (() => void) | null = null;
+  private readonly marchLayer = el('canvas', 'march-layer');
   private readonly pulse = el('canvas', 'unit-pulse');
   private readonly marcher = el('canvas', 'marcher');
   /** Rising text labels anchored to hexes (turn results). */
@@ -164,7 +167,7 @@ export class MapView {
     this.pulse.hidden = true;
     this.pulse.setAttribute('aria-hidden', 'true');
     this.floatLayer.setAttribute('aria-hidden', 'true');
-    container.append(compass, this.canvas, this.effects.canvas, this.pulse, this.marcher, this.floatLayer, this.anchorLayer, this.mini, this.tooltip, this.pickBanner, controls);
+    container.append(compass, this.canvas, this.effects.canvas, this.pulse, this.marcher, this.marchLayer, this.floatLayer, this.anchorLayer, this.mini, this.tooltip, this.pickBanner, controls);
     const ctx = this.canvas.getContext('2d');
     const miniCtx = this.mini.getContext('2d');
     if (!ctx || !miniCtx) throw new Error('Canvas 2D not supported');
@@ -207,6 +210,7 @@ export class MapView {
       selected: prev && state.hexes[prev.selected ?? ''] ? prev.selected : null,
       highlightPath: prev?.state.turn === state.turn ? prev.highlightPath : [],
       ...(prev?.allyMarks ? { allyMarks: prev.allyMarks } : {}),
+      ...(prev?.marks?.length ? { marks: prev.marks } : {}),
     };
     this.bounds = mapBounds(state.scenario.width, state.scenario.height);
     this.miniT = minimapTransform(this.bounds, MINIMAP_W, MINIMAP_H);
@@ -396,6 +400,13 @@ export class MapView {
     this.requestRedraw();
   }
 
+  /** Point out hexes with gold outlines (no route between them). Pass [] to clear. */
+  setMarks(hexes: HexId[]): void {
+    if (!this.scene) return;
+    this.scene.marks = [...hexes];
+    this.requestRedraw();
+  }
+
   /** Highlight a set of hexes (e.g. a movement path). Pass [] to clear. */
   setHighlight(hexes: HexId[], costs: number[] = [], army = false): void {
     if (!this.scene) return;
@@ -427,7 +438,7 @@ export class MapView {
       }
     };
     if (army) {
-      scene.marching = { nationId: owner ?? scene.viewer, hexes: [hexes[0]!, hexes[hexes.length - 1]!] };
+      scene.marching = [{ nationId: owner ?? scene.viewer, hexes: [hexes[0]!, hexes[hexes.length - 1]!] }];
       this.requestRedraw();
     }
     const points = hexes.map(id => hexToPixel(scene.state.hexes[id]!, HEX_SIZE));
@@ -444,22 +455,7 @@ export class MapView {
     const end = points.length - 1;
     let arrived = false;
     const warship = army && (opts.warship ?? hasWarships(Object.values(scene.state.armies).find(a => a.commanderId === actor)));
-    const frames = ([...walkFrames, 'rest'] as const).map(pose => {
-      const mover = army ? armySprite(color, armySide(scene.state, nation), look, pose) : characterSprite(color, look, pose);
-      const sprite = document.createElement('canvas');
-      sprite.width = sprite.height = 96;
-      const foot = sprite.getContext('2d')!;
-      foot.imageSmoothingEnabled = false;
-      foot.fillStyle = '#211507cb';
-      foot.strokeStyle = '#ffdb72';
-      foot.lineWidth = 2;
-      foot.beginPath();
-      foot.ellipse(48, 77, 20, 7, 0, 0, 2 * Math.PI);
-      foot.fill();
-      foot.stroke();
-      drawSprite(foot, mover, 48, 77, 58);
-      return sprite;
-    });
+    const frames = marchFrames(scene.state, color, army, nation, look);
     const tick = (now: number): void => {
       if (this.effects.motion.matches) { done(); return; }
       const step = Math.max(0, now - start) / ((follow ? REPLAY_HEX_MS : 920) / speed);
@@ -617,6 +613,97 @@ export class MapView {
     }
   }
 
+  /**
+   * Every move of the turn at once: one camera framing over all routes, then each unit walks (or sails)
+   * its own route on a shared layer, all stepping hex by hex together. Resolves when the last arrives
+   * (or at once with reduced motion); `stopMarches()` cuts it short.
+   */
+  animateMarches(moves: readonly MarchMove[]): Promise<void> {
+    this.stopMarches();
+    const scene = this.scene;
+    const list = moves.filter((m) => m.hexes.length > 1 && m.hexes.every((id) => scene?.state.hexes[id]));
+    if (!scene || !list.length || this.effects.motion.matches) return Promise.resolve();
+    // Frame all routes once (a hex of margin), close enough to tell the units apart.
+    const all = list.flatMap((m) => m.hexes.map((id) => hexToPixel(scene.state.hexes[id]!, HEX_SIZE)));
+    const xs = all.map((p) => p.x), ys = all.map((p) => p.y);
+    const frame = fitCamera({ minX: Math.min(...xs) - HEX_SIZE * 1.5, maxX: Math.max(...xs) + HEX_SIZE * 1.5,
+      minY: Math.min(...ys) - HEX_SIZE * 1.5, maxY: Math.max(...ys) + HEX_SIZE * 1.5 }, this.vp);
+    this.flyTo({ ...frame, zoom: Math.min(MARCH_MAX_ZOOM, frame.zoom) }, 700);
+    scene.marching = list.filter((m) => m.army).map((m) => ({ nationId: m.owner, hexes: [m.hexes[0]!, m.hexes.at(-1)!] }));
+    this.requestRedraw();
+    const layer = this.marchLayer;
+    const dpr = this.dpr;
+    layer.width = Math.round(this.vp.width * dpr);
+    layer.height = Math.round(this.vp.height * dpr);
+    layer.style.width = this.vp.width + 'px';
+    layer.style.height = this.vp.height + 'px';
+    layer.hidden = false;
+    const ctx = layer.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    const units = list.map((m) => {
+      const color = m.anonymous ? '#77736b' : scene.state.nations[m.owner]?.color ?? '#893523';
+      const look = m.anonymous ? undefined : unitLook(m.owner, scene.state.scenarioId, m.moverId ? scene.state.characters[m.moverId] : undefined);
+      return { m, color, points: m.hexes.map((id) => hexToPixel(scene.state.hexes[id]!, HEX_SIZE)),
+        frames: marchFrames(scene.state, color, m.army, m.owner, look), arrived: false };
+    });
+    const longest = Math.max(...units.map((u) => u.points.length - 1));
+    const start = performance.now() + 700;
+    return new Promise((resolve) => {
+      this.marchesDone = () => {
+        cancelAnimationFrame(this.marchesFrame);
+        layer.hidden = true;
+        if (scene.marching) { scene.marching = null; this.requestRedraw(); }
+        this.marchesDone = null;
+        resolve();
+      };
+      // Never leave the playback waiting: a stalled or failing frame loop still ends on time.
+      const safety = window.setTimeout(() => this.stopMarches(), 700 + (longest + 2) * REPLAY_HEX_MS);
+      const finish = this.marchesDone;
+      this.marchesDone = () => { clearTimeout(safety); finish(); };
+      const tick = (now: number): void => {
+        try { frameAt(now); } catch (error) { console.error(error); this.stopMarches(); }
+      };
+      const frameAt = (now: number): void => {
+        if (this.effects.motion.matches) return this.stopMarches();
+        const step = Math.max(0, now - start) / REPLAY_HEX_MS;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, this.vp.width, this.vp.height);
+        const size = Math.min(96, Math.max(30, this.cam.zoom * 1.6));
+        for (const u of units) {
+          const end = u.points.length - 1;
+          const t = Math.min(end, step);
+          const i = Math.min(end - 1, Math.floor(t));
+          const a = u.points[i]!, b = u.points[i + 1]!;
+          const { x, y } = worldToScreen(this.cam, this.vp, routePoint(u.points, t));
+          if (!u.arrived && step >= end) { this.effects.burst(u.points[end]!, 'gold'); u.arrived = true; }
+          const water = isWater(scene.state.hexes[u.m.hexes[i + (t - i < .5 ? 0 : 1)]!]!.terrain);
+          ctx.save();
+          ctx.translate(Math.round(x), Math.round(y - size * .3));
+          ctx.scale(size / 96 * (b.x < a.x ? -1 : 1), size / 96);
+          if (water) drawSprite(ctx, shipSprite(u.color, !!u.m.warship, u.m.army, Math.floor(now / 170) % 4), 0, 29, 58);
+          else ctx.drawImage(u.frames[u.arrived || step === 0 ? walkFrames.length : walkIndex(t)]!, -48, -48);
+          ctx.restore();
+        }
+        if (step > longest + .55) return this.stopMarches();
+        this.marchesFrame = requestAnimationFrame(tick);
+      };
+      this.marchesFrame = requestAnimationFrame(tick);
+    });
+  }
+
+  stopMarches(): void {
+    this.marchesDone?.();
+  }
+
+  /** The camera as it stands (to return to it later with `restoreCamera`). */
+  saveCamera(): Camera {
+    return { ...this.cam };
+  }
+
+  restoreCamera(cam: Camera, durationMs = 700): void {
+    this.flyTo({ ...cam }, durationMs);
+  }
+
   /** Centre the camera on a hex (optionally also setting zoom). */
   /** durationMs: a slower, cinematic glide (default: a quick hop). */
   centerOn(hex: HexId, zoom?: number, durationMs?: number): void {
@@ -699,6 +786,7 @@ export class MapView {
     for (const img of this.images.values()) img.onload = null;
     this.images.clear();
     cancelAnimationFrame(this.marchFrame);
+    this.stopMarches();
     for (const c of this.cleanups) c();
     if (this.frame) cancelAnimationFrame(this.frame);
     if (this.keyLoop) cancelAnimationFrame(this.keyLoop);
@@ -866,8 +954,10 @@ export class MapView {
     title.children[2]!.textContent = TERRAIN_LABELS[h.terrain];
     this.tooltip.append(title);
     // Named places drawn on the map (visual only): landmarks, special peaks, dragon sightings.
-    const places = [landmarksFor(st.scenarioId).get(h.id)?.name, PEAK_NAMES[terrainStyle(st.scenarioId, h)],
-      dragonSightings(st).has(h.id) ? 'A dragon was seen here' : undefined].filter((x): x is string => !!x);
+    const sighting = dragonSightings(st).has(h.id);
+    const landmark = landmarksFor(st.scenarioId).get(h.id);
+    const places = [sighting && landmark?.kind === 'heathDragon' ? 'Withered Heath' : landmark?.name, PEAK_NAMES[terrainStyle(st.scenarioId, h)],
+      sighting ? 'A dragon was seen here' : undefined].filter((x): x is string => !!x);
     for (const name of places) {
       const line = el('div', 'tt-landmark');
       line.textContent = name;
@@ -1211,4 +1301,38 @@ function button(name: IconName, title: string, onClick: () => void): HTMLButtonE
   b.setAttribute('aria-label', title);
   b.addEventListener('click', onClick);
   return b;
+}
+
+/** One unit's route for `MapView.animateMarches`. */
+export interface MarchMove {
+  hexes: HexId[];
+  army: boolean;
+  owner: string;
+  moverId?: string | undefined;
+  warship?: boolean | undefined;
+  /** Grey, faceless standard: a foreign army whose nation we do not know. */
+  anonymous?: boolean | undefined;
+}
+
+/** Closest the camera zooms in to frame the turn's marches (px per hex radius). */
+const MARCH_MAX_ZOOM = 56;
+
+/** Walk frames (and the resting pose last) of a marching unit on its gold-ringed footing, 96×96 each. */
+function marchFrames(state: GameState, color: string, army: boolean, nation: string, look: ReturnType<typeof unitLook> | undefined): HTMLCanvasElement[] {
+  return ([...walkFrames, 'rest'] as const).map(pose => {
+    const mover = army ? armySprite(color, armySide(state, nation), look, pose) : characterSprite(color, look, pose);
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = 96;
+    const foot = sprite.getContext('2d')!;
+    foot.imageSmoothingEnabled = false;
+    foot.fillStyle = '#211507cb';
+    foot.strokeStyle = '#ffdb72';
+    foot.lineWidth = 2;
+    foot.beginPath();
+    foot.ellipse(48, 77, 20, 7, 0, 0, 2 * Math.PI);
+    foot.fill();
+    foot.stroke();
+    drawSprite(foot, mover, 48, 77, 58);
+    return sprite;
+  });
 }
