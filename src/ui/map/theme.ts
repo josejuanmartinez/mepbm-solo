@@ -22,6 +22,8 @@ export function terrainStyle(scenario: string, hex: Pick<Hex, 'col' | 'row' | 't
       if (x >= 25 && x <= 31 && y >= 6 && y <= 15) return 'mirkwood';
       break;
     case 'plains':
+      if (inAngmar(scenario, hex)) return 'tundra';
+      if (x >= 20 && x <= 30 && y >= 23 && y <= 28) return 'gondor';
       if (x >= 21 && x <= 27 && y >= 18 && y <= 21) return 'rohan';
       if (x >= 10 && x <= 13 && y >= 8 && y <= 11) return 'shire';
       break;

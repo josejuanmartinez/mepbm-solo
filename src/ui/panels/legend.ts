@@ -1,4 +1,7 @@
 /** Map legend drawn with the same pixel sprites the map uses. */
+import { dockSprite } from '../pixelArt/docks';
+import { ownerStripe } from '../map/ownerStripe';
+import type { GameState } from '../../engine/types';
 import { PC_SIZES, TERRAINS } from '../../engine/types';
 import { PC_SIZE_LABELS, TERRAIN_LABELS } from '../map';
 import { shipSprite, armySprite, characterSprite, fogTile, pcSprite, terrainTile, type Sprite } from '../map/sprites';
@@ -25,9 +28,18 @@ function item(sym: Node, label: string): HTMLElement {
   return h('div', 'lg-item', sym, label);
 }
 
-export function renderLegend(container: HTMLElement): void {
+export function renderLegend(container: HTMLElement, state: GameState): void {
   container.replaceChildren();
   try {
+    const owners = h('div','legend-grid');
+    owners.style.gridTemplateRows='repeat(5,auto)';
+    for (const nation of Object.values(state.nations)) {
+      const sample = h('canvas');
+      sample.width=64;
+      sample.height=9;
+      ownerStripe(sample.getContext('2d')!,nation.id,nation.color,32,3,64);
+      owners.append(item(sample,nation.name));
+    }
     const terr = h('div', 'legend-grid');
     for (const t of TERRAINS) terr.append(item(thumb(terrainTile(t, 1, 12), 24), TERRAIN_LABELS[t]));
     const pcs = h('div', 'legend-grid');
@@ -36,6 +48,8 @@ export function renderLegend(container: HTMLElement): void {
     pcs.append(
       item(pcThumb(pcSprite('town', 'castle', SAMPLE_COLOR, false, 24)), 'Fortified'),
       item(thumb(pcSprite('village', 'none', SAMPLE_COLOR, true, 24), 30), 'Capital'),
+      item(thumb(dockSprite('port'),32),'Port'),
+      item(thumb(dockSprite('harbor'),32),'Harbour'),
       item(thumb(armySprite(SAMPLE_COLOR, 'free', 'guard'), 34), 'Free People army'),
       item(thumb(armySprite('#a9241a', 'dark'), 34), 'Dark Servants army'),
       item(thumb(armySprite('#967342', 'neutral', 'corsair'), 34), 'Neutral army'),
@@ -81,6 +95,7 @@ export function renderLegend(container: HTMLElement): void {
       sec('Terrain', terr),
       sec('Settlements & forces', pcs, 'Figures represent nations. A banner marks an army. A number counts your characters in the hex. An A after a number counts armies sharing a banner.'),
       sec('Lines & fog', lines),
+      sec('Settlement owners', owners, 'Match the stripe below a settlement name. Hover over the settlement to read its owner.'),
       sec('Architecture', buildings, 'Look for tents, then cottages, one roofed tower for a town, twin towers for a major town and a broad central keep for a city. Fortifications stand in front. Unknown owners use the common style.'),
       sec('Regional scenery', regions, 'These landmarks are decorative. Hover over a hex to see its terrain for movement.'));
   } catch {

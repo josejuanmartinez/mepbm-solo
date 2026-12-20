@@ -9,7 +9,7 @@ import { motion } from '../logic/motion';
 import { sellPrice } from '../../engine/market';
 import { nationRankings } from '../../engine/victory';
 import { RESOURCE_KINDS, type GameState, type ResourceKind, type RulesConfig } from '../../engine/types';
-import { nationShield } from '../heraldry';
+import { nationBadge } from '../heraldry';
 import { icon, RESOURCE_ICONS } from '../icons';
 import { h } from './dom';
 
@@ -68,7 +68,7 @@ export function renderStandings(el: HTMLElement, state: GameState, rules: RulesC
     const vpEl = h('b', 'rank-vp', String(r.victoryPoints));
     if (dVp) vpEls.push({ el: vpEl, from: oldVp!, to: r.victoryPoints });
     const row = h('li', `rank-row ${move} ${r.nationId === state.playerNationId ? 'me' : ''}`,
-      h('span', 'rank-pos', String(i + 1)), nationShield(n.color, n.id, state.scenarioId), h('span', 'rank-name', n.name), vpEl,
+      h('span', 'rank-pos', String(i + 1)), nationBadge(n.color, n.id, state.scenarioId), h('span', 'rank-name', n.name), vpEl,
       dVp ? h('small', `rank-delta ${dVp > 0 ? 'up' : 'down'}`, (dVp > 0 ? '+' : '') + dVp) : null,
       move === 'up' || move === 'new' ? h('span', 'rank-arrow', '\u25b2') : move === 'down' ? h('span', 'rank-arrow down', '\u25bc') : null);
     row.dataset.nation = r.nationId;
@@ -119,7 +119,7 @@ function animateChanges(list: HTMLElement, prev: { ids: string[] }, state: GameS
     if (ids.includes(id)) continue;
     const n = state.nations[id];
     if (!n) continue;
-    const ghost = h('li', 'rank-row ghost', h('span', 'rank-pos', String(was + 1)), nationShield(n.color, n.id, state.scenarioId), h('span', 'rank-name', n.name), h('span', 'rank-arrow down', '\u25bc'));
+    const ghost = h('li', 'rank-row ghost', h('span', 'rank-pos', String(was + 1)), nationBadge(n.color, n.id, state.scenarioId), h('span', 'rank-name', n.name), h('span', 'rank-arrow down', '\u25bc'));
     ghost.setAttribute('aria-hidden', 'true');
     ghost.style.top = `${rows[0]!.offsetTop + was * pitch}px`;
     list.append(ghost);

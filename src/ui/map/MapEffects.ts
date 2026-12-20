@@ -40,7 +40,7 @@ export class MapEffects {
     this.schedule();
   }
 
-  update(cam: Camera, vp: Viewport, tiles: { hex: Hex; c: Point }[], state: GameState, layers: LayerFlags, countBounds: DOMRect[], marquees: Marquee[] = []) {
+  update(cam: Camera, vp: Viewport, tiles: { hex: Hex; c: Point }[], state: GameState, layers: LayerFlags, countBounds: DOMRect[], marquees: Marquee[] = [], visible: Record<string, unknown> | null = null) {
     const { canvas, ctx } = this;
     if (canvas.width !== vp.width) canvas.width = vp.width;
     if (canvas.height !== vp.height) canvas.height = vp.height;
@@ -63,7 +63,7 @@ export class MapEffects {
         : frozen ? 'snow' : wet && climate !== 'Hot' ? 'rain' : 'wind';
       return { ...worldToScreen(cam, vp, c), seed, kind, heavy: kind === 'snow' && inAngmar(state.scenarioId, hex), thick: cover >= 2 };
     });
-    const life = z >= 22 && !this.motion.matches ? ambience(state, cam, vp, tiles, layers) : null;
+    const life = z >= 22 && !this.motion.matches ? ambience(state, cam, vp, tiles, layers, visible) : null;
     const pixel = z >= 60 ? 2 : 1;
     this.paintTerrain = ms => {
       for (const { x, y, seed, kind, heavy, thick } of sites) {

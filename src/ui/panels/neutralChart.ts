@@ -5,7 +5,7 @@
  */
 import { nationSide } from '../../engine/odds';
 import type { CommittedAlliance, GameState, NationId, RulesConfig } from '../../engine/types';
-import { nationShield } from '../heraldry';
+import { nationBadge } from '../heraldry';
 import { h } from './dom';
 
 const OURS = '#2f6fb0';
@@ -80,7 +80,7 @@ function miniChart(state: GameState, id: NationId, ours: CommittedAlliance, rule
   const status = now[ours] >= d.commitThreshold && lead >= d.commitMargin ? 'joining us'
     : lead >= 0 ? `we lead by ${lead}` : `rival leads by ${-lead}`;
   return h('figure', 'nc-card',
-    h('figcaption', 'nc-head', nationShield(n.color, id, state.scenarioId), h('b', '', n.name), h('span', 'muted small', status)),
+    h('figcaption', 'nc-head', nationBadge(n.color, id, state.scenarioId), h('b', '', n.name), h('span', 'muted small', status)),
     svg);
 }
 

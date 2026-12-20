@@ -39,7 +39,13 @@ function frame(cls: string, source: string | HTMLImageElement, name: string, ins
 }
 
 export function portrait(c: Character, scenario: string, inspect = true) {
-  return frame('portrait', portraitImage(c, scenario), c.name, inspect, () => characterView?.(c) ?? null);
+  const el = frame('portrait', portraitImage(c, scenario), c.name, inspect, () => characterView?.(c) ?? null);
+  const condition = c.status === 'active' ? c.health < 100 ? 'wounded' : '' : c.status;
+  if (condition) {
+    el.dataset.condition = condition;
+    el.setAttribute('aria-label', (el.getAttribute('aria-label') ?? c.name) + ', ' + condition);
+  }
+  return el;
 }
 
 export function settlement(state: GameState, pc: Pick<KnownPc, 'size' | 'name' | 'nationId'> & { hex?: HexId }, hex: HexId | undefined = pc.hex) {

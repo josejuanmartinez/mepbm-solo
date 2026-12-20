@@ -1,8 +1,46 @@
 import type { GameState } from '../../engine/types';
+import { capitalOf } from '../../engine/state';
+import { drawSprite, pcArchitecture, pcSprite, rand } from '../map/sprites';
 import { calendar } from '../../engine/calendar';
 import { h } from '../panels/dom';
 import { motion } from '../logic/motion';
 import './turnCard.css';
+
+/** A seeded mountain pass with the current capital on the nearer ridge. */
+function dawn(state: GameState, land: string) {
+  const canvas = h('canvas','tc-ridges');
+  canvas.width = 480;
+  canvas.height = 140;
+  canvas.setAttribute('aria-hidden','true');
+  const ctx = canvas.getContext('2d')!;
+  const random = rand(state.turn*113+state.playerNationId.split('').reduce((n,c)=>n*31+c.charCodeAt(0),0));
+  for (const [layer,color] of [land+'aa','#322b43bd','#171728'].entries()) {
+    ctx.fillStyle = color;
+    let noise = 0;
+    for (let x=0;x<480;x++) {
+      noise = noise*.92+random()*4-2;
+      const y = Math.round(68+layer*21-Math.abs(x-240)*.19+noise+7*Math.sin(x/22+layer));
+      ctx.fillRect(x,y,1,140-y);
+      if (layer===2 && random()<.24) {
+        const height = 4+Math.floor(random()*15);
+        for (let j=0;j<height;j++) {
+          const w = Math.floor(j/5);
+          ctx.fillRect(x-w,y-height+j,w*2+1,1);
+        }
+      }
+    }
+  }
+  const cap = capitalOf(state,state.playerNationId);
+  const nation = state.nations[state.playerNationId];
+  if (cap && nation) {
+    ctx.imageSmoothingEnabled=false;
+    const style = pcArchitecture(state.scenarioId,nation.id);
+    ctx.fillStyle = '#171728';
+    ctx.fillRect(64,68,43,38);
+    drawSprite(ctx,pcSprite(cap.size,cap.fortification,nation.color,false,34,style),85,61,44);
+  }
+  return canvas;
+}
 
 /** Sky and land colours of each season for the new-turn card. */
 const SKY: Record<string, [string, string, string]> = {
@@ -20,12 +58,11 @@ export function playTurnCard(host: HTMLElement, state: GameState): Promise<void>
   const { season, year } = calendar(state);
   const [sky, sun, land] = SKY[season] ?? SKY.Spring!;
   const card = h('div', 'turn-card',
-    h('div', 'tc-sky'), h('div', 'tc-sun'), h('div', 'tc-hills'), h('div', 'tc-land'),
+    h('div', 'tc-sky'), h('div', 'tc-sun'), dawn(state,land),
     h('div', 'tc-bar top'), h('div', 'tc-bar bottom'),
     h('div', 'tc-text', h('small', '', 'A new dawn'), h('strong', '', 'Turn ' + state.turn), h('span', '', season + ' ' + year)));
   card.style.setProperty('--sky', sky);
   card.style.setProperty('--sun', sun);
-  card.style.setProperty('--land', land);
   card.setAttribute('role', 'status');
   card.setAttribute('aria-label', 'Turn ' + state.turn + ', ' + season + ' ' + year);
   if (motion.matches) card.classList.add('still');

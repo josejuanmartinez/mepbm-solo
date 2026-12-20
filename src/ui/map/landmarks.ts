@@ -24,7 +24,7 @@ interface LandmarkEntry { kind: string; name: string; hexes: string[]; scenarios
 
 /** Drawn smaller than a hex (fraction of the normal landmark size). */
 /** Scenery that wanders its region in the ambience layer (zoom 22+, motion allowed) instead of standing in its hex. */
-export const ROAMING_LANDMARKS: ReadonlySet<LandmarkKind> = new Set<LandmarkKind>(['heathDragon', 'mumakil', 'caravan', 'chariot']);
+export const ROAMING_LANDMARKS: ReadonlySet<LandmarkKind> = new Set<LandmarkKind>(['heathDragon', 'mumakil', 'caravan', 'chariot', 'eyrie']);
 export const LANDMARK_SIZE: Partial<Record<LandmarkKind, number>> = { beorn: .58, rhosgobel: .58, trollCave: .6, ents: .95, gollumLake: .7 };
 
 /** Joverseer label XXYY to the 0-based hex id "col,row". */
@@ -354,23 +354,8 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       break;
     }
     case 'eyrie': {
-      peak(X(-5),Y(5),4*u,9*u,GREY,.33,-.1);
-      peak(X(4), Y(5.5), 3.6 * u, 8 * u, GREY, .25, .1);
-      const cx = X(-1.2), summit = Y(5) - 15 * u;
-      for (let y = Math.round(summit); y <= Y(5); y++) {
-        const t = (y - summit) / (Y(5) - summit), hw = u * (1.2 + 4 * t * t), c = cx + u * .8 * Math.sin(t * 3);
-        const l = Math.round(c - hw), r = Math.round(c + hw);
-        p.rect(l - 1, y, r - l + 3, 1, INK);
-        for (let x = l; x <= r; x++) {
-          const f = (x - c) / hw;
-          p.rect(x, y, 1, 1, (Math.round(y / Math.max(2, u)) % 3 === 0 && f < .3) ? GREY[0] : f < -.4 ? GREY[1] : f < .2 ? GREY[2] : f < .6 ? GREY[3] : GREY[4]);
-        }
-      }
-      p.oval(cx, summit + u * .4, 2.2 * u + 1, .8 * u + 1, INK);
-      p.oval(cx, summit + u * .4, 2.2 * u, .8 * u, '#6b4423');
-      for (let i = 0; i < 5; i++) line(cx - 2 * u + i * u, summit + u * (.1 + (i % 2) * .5), cx - 1.2 * u + i * u, summit + u * .8, '#3a2414');
-      // a great eagle wheeling over the nest
-      const ex = X(1.5), ey = Y(-12.5) + [0, -1, 0, 1][frame]! * Math.max(1, u * .5);
+      // The Great Eagles alone (no crag): in motion they wheel over the hexes around the eyrie (ambience.ts).
+      const ex = X(0), ey = Y(-2) + [0, -1, 0, 1][frame]! * Math.max(1, u * .5);
       const tip = [-2.6, -1.2, .6, -1.2][frame]! * u;
       for (const s of [-1, 1]) {
         const pts: [number, number][] = [[ex, ey - u * .4], [ex + s * 2.6 * u, ey + tip * .6 - u * .5], [ex + s * 5.2 * u, ey + tip], [ex + s * 4.4 * u, ey + tip + u * .7], [ex + s * 2.2 * u, ey + tip * .4 + u * .6], [ex, ey + u * .5]];

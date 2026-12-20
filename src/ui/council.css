@@ -188,3 +188,37 @@ body:has(.order-guide:not([hidden])) .voice-bubble { display:none; }
 /* The tour has the stage: no "Start here" tag or pulsing Council meanwhile. */
 body:has(.adviser.touring) .dock-beacon { display:none; }
 body:has(.adviser.touring) .council-dock.beaconed { animation:none; }
+
+/* Heraldic trim follows the player, even while inspecting a foreign force. */
+.game[data-craft] {
+  --metal:#e6bc74;
+  --cloth:color-mix(in srgb,var(--livery) 36%,#151821);
+  --shadow-cloth:color-mix(in srgb,var(--livery) 13%,#0b1017);
+  --weave:repeating-linear-gradient(45deg,#ffffff06 0 1px,transparent 1px 5px);
+}
+.game:is([data-craft=gondor],[data-craft=elven],[data-craft=woodland]) {
+  --metal:#c6e2ea;
+  --weave:repeating-linear-gradient(115deg,#c7f5ff0a 0 1px,transparent 2px 9px);
+}
+.game:is([data-craft=rohan],[data-craft=woodmen],[data-craft=eothraim]) {
+  --weave:repeating-linear-gradient(3deg,#ffdd8a0a 0 2px,transparent 3px 7px);
+}
+.game:is([data-craft=dwarven],[data-craft=isengard]) {
+  --metal:#e7a969;
+  --weave:repeating-conic-gradient(#fff1 0 25%,transparent 0 50%) 0 0/12px 12px;
+}
+.game[data-craft=mordor] { --metal:#ed8556; --shadow-cloth:#190f16; }
+.game[data-craft=harad] { --metal:#ffce81; --shadow-cloth:#271117; }
+.game[data-craft] :is(.topbar,.dock-head,.active-officer,.orders-content > .panel-heading,.bottom-panel .deck-tabs) {
+  background:var(--weave),linear-gradient(110deg,var(--cloth),var(--shadow-cloth) 68%,var(--cloth));
+  border-bottom-color:var(--metal);
+}
+.game[data-craft] .council-dock .todo-item {
+  background:linear-gradient(115deg,var(--cloth),var(--shadow-cloth));
+  border-color:color-mix(in srgb,var(--metal) 56%,#241813);
+}
+.game[data-craft] .dock-title { color:var(--metal); text-shadow:1px 1px #000; }
+.portrait[data-condition=dead] img { filter:grayscale(1) brightness(.74); }
+.portrait[data-condition=captive] img { filter:sepia(.7) brightness(.75); }
+.portrait[data-condition=wounded] img { box-shadow:inset 0 0 0 2px #e86542; outline:2px solid #e86542; outline-offset:-3px; }
+.portrait[data-condition=hidden] img { filter:saturate(.6) hue-rotate(15deg); }

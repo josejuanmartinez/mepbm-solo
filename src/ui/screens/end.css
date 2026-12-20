@@ -25,9 +25,9 @@
 
 .end-emblem { position: relative; display: inline-block; width: 96px; height: 112px; margin-top: -20px; }
 .end-shield { display: inline-block; }
-.end-shield svg { width: 100%; height: 100%; display: block; }
-.end-shield.big { width: 96px; height: 112px; filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.45)); }
-.end-shield.sm { width: 18px; height: 22px; flex: none; }
+
+.end-shield.big { width: 96px; height:96px; filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.45)); }
+.end-shield.sm { width: 18px; height:18px; flex: none; }
 .end-emblem-icon {
   position: absolute; right: -26px; bottom: -6px; width: 52px; height: 52px; display: flex; align-items: center; justify-content: center;
   background: radial-gradient(circle at 38% 32%, #d45246 0%, #a32a20 45%, #6e140f 100%); border-radius: 50%;

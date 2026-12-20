@@ -1,6 +1,6 @@
 ﻿import { type Hex, type HexEdge, type GameState, isWater } from '../../engine/types';
-import { hexToPixel, neighborOffset, parseHexId, type Point } from '../../engine/hex';
-import { HEX_SIZE, worldToScreen, type Camera, type Viewport } from './camera';
+import { hexId, hexToPixel, neighborOffset, parseHexId, pixelToHex, type Point } from '../../engine/hex';
+import { HEX_SIZE, screenToWorld, worldToScreen, type Camera, type Viewport } from './camera';
 import { ROAMING_LANDMARKS, dragonSightings, landmarkSprite, landmarksFor, type LandmarkKind } from './landmarks';
 import { artBucket, drawSprite } from './sprites';
 import { flyingDragon } from '../pixelArt/flyingDragon';
@@ -8,7 +8,7 @@ import { edgePts, type LayerFlags } from './renderer';
 import { inDunland, terrainStyle } from './theme';
 
 // Built only for tiles already admitted by the map's visibility and layer filters.
-export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {hex:Hex;c:Point}[], layers:LayerFlags) {
+export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {hex:Hex;c:Point}[], layers:LayerFlags, visible: Record<string, unknown> | null = null) {
   const z = cam.zoom;
   const viewer = state.playerNationId;
   const encounter = state.encounters?.[viewer];
@@ -27,7 +27,7 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
     const volcano = terrainStyle(state.scenarioId,hex)==='volcano';
     const dragon = encounter?.stage==='dragon' && encounter.hex===hex.id;
     const horse = layers.units && mounted.has(hex.id) && !isWater(hex.terrain);
-    const rubble = layers.pcs && ruins.has(hex.id);
+    const rubble = layers.pcs && !layers.owners && !pc && ruins.has(hex.id);
     if (pc || birds || volcano || dragon || horse || rubble) {
       places.push({ ...worldToScreen(cam,vp,c), seed, pc, birds, crebain, volcano, dragon, horse, rubble });
     }
@@ -60,7 +60,7 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
   // over the fog of war.
   const herds = new Map<LandmarkKind, Point[]>();
   if (!layers.owners) for (const [id,m] of landmarksFor(state.scenarioId)) {
-    if (m.kind==='heathDragon' || !ROAMING_LANDMARKS.has(m.kind)) continue;
+    if (m.kind==='heathDragon' || m.kind==='eyrie' || !ROAMING_LANDMARKS.has(m.kind)) continue;
     const list = herds.get(m.kind) ?? [];
     list.push(hexToPixel(parseHexId(id),HEX_SIZE));
     herds.set(m.kind,list);
@@ -82,9 +82,26 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
     const dx = .62*Math.cos(a+k) + .38*2.31*Math.cos(2.31*a+k*1.7);
     return { x, y, s, west: dx < 0 };
   };
+  // The Great Eagles of the eyrie: two per eyrie hex, wheeling in wide, drifting loops over the
+  // mountains around it (several hexes out), higher and slower than the dragons.
+  const eyries = [...landmarksFor(state.scenarioId)].filter(([,m])=>m.kind==='eyrie').map(([id])=>hexToPixel(parseHexId(id),HEX_SIZE));
+  const eagles = layers.owners ? [] : eyries.flatMap((home,h)=>[0,1].map(i=>({
+    home, rx:3.2+i*1.4+h*.3, ry:1.6+i*.7, period:26+i*11, phase:h*1.7+i*3.1, dir:i%2 ? -1 : 1, height:1.1+i*.35,
+  })));
   const size = z*.5, R = artBucket(size);
+  /** True when a world point lies on a hex the viewer cannot see: roaming scenery there sits under the fog. */
+  const fogged = (p:Point) => { if (!visible) return false; const o=pixelToHex(p,HEX_SIZE); return !visible[hexId(o.col,o.row)]; };
+  let veil: HTMLCanvasElement | null = null;
   return (ctx:CanvasRenderingContext2D,ms:number)=>{
     const t=ms/1000;
+    // Fogged creatures are drawn on a veil canvas, tinted with the fog's parchment, then laid down.
+    if (visible && (!veil || veil.width!==ctx.canvas.width || veil.height!==ctx.canvas.height)) {
+      veil=document.createElement('canvas'); veil.width=ctx.canvas.width; veil.height=ctx.canvas.height;
+    }
+    const vctx = veil?.getContext('2d') ?? null;
+    let veiled=false;
+    if (vctx) { vctx.setTransform(1,0,0,1,0,0); vctx.clearRect(0,0,vctx.canvas.width,vctx.canvas.height); vctx.setTransform(ctx.getTransform()); vctx.imageSmoothingEnabled=false; }
+    const layerFor = (p:Point): CanvasRenderingContext2D => { if (vctx && fogged(p)) { veiled=true; return vctx; } return ctx; };
     ctx.save();
     const dot=(color:string,x:number,y:number,w=2,h=2)=>{
       ctx.fillStyle=color;
@@ -107,6 +124,11 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
       ctx.globalAlpha=.88;
       if (pc && !layers.owners) {
         if(z>=48) {
+          // Points of light move independently across the inhabited quarter.
+          for (let i=0;i<3;i++) {
+            const glow = Math.sin(time*2.7+i*13.8);
+            if (glow>0) dot(glow>.75?'#fff5b4':'#ffc45c',x+z*(i-1)*.17,y+z*.08,2,3);
+          }
           const step=Math.sin(time*11);
           const vx=x+Math.sin(time*1.35)*z*.26, vy=y+z*.38-Math.abs(step);
           dot('#321e24',vx-3,vy-8,6,8);
@@ -207,11 +229,42 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
         if (g.x<-z*2 || g.x>vp.width+z*2 || g.y<-z*2 || g.y>vp.height+z*2) continue;
         // Steps follow the distance walked, so the legs rest while the walker stops.
         const sprite=landmarkSprite(w.kind,R,Math.floor(m.s*(w.kind==='chariot' ? 8 : 4)));
-        ctx.save();
-        ctx.translate(Math.round(g.x),Math.round(g.y));
-        if (m.west) ctx.scale(-1,1); // the sprites face east
-        drawSprite(ctx,sprite,0,0,size);
-        ctx.restore();
+        const c=layerFor(m);
+        c.save();
+        c.translate(Math.round(g.x),Math.round(g.y));
+        if (m.west) c.scale(-1,1); // the sprites face east
+        drawSprite(c,sprite,0,0,size);
+        c.restore();
+      }
+      ctx.restore();
+    }
+    if (eagles.length) {
+      ctx.save();
+      ctx.imageSmoothingEnabled=false;
+      const eagleSize=z*1.1, ER=artBucket(eagleSize);
+      for (const e of eagles) {
+        const a=e.dir*t*2*Math.PI/e.period+e.phase;
+        const wob=1+.22*Math.sin(t*2*Math.PI/(e.period*3.1)+e.phase);
+        const wx=e.home.x+Math.cos(a)*e.rx*wob, wy=e.home.y+Math.sin(a)*e.ry*wob;
+        const g=worldToScreen(cam,vp,{x:wx,y:wy});
+        if (g.x<-z*3 || g.x>vp.width+z*3 || g.y<-z*3 || g.y>vp.height+z*3) continue;
+        const flyY=g.y-e.height*z+Math.sin(t*1.9+e.phase)*z*.05;
+        const c=layerFor({x:wx,y:wy});
+        if (c===ctx) { // no shadow under the fog: tinted, it would read as a pale patch
+          ctx.globalAlpha=.18;
+          ctx.fillStyle='#1d1408';
+          ctx.beginPath();
+          ctx.ellipse(g.x,g.y,z*.3,z*.06,0,0,Math.PI*2);
+          ctx.fill();
+          ctx.globalAlpha=1;
+        }
+        // Soaring: a slow wingbeat, gliding half the loop.
+        const beat=Math.sin(a*3)>0 ? Math.floor(t*5+e.phase)%4 : 2;
+        c.save();
+        c.translate(Math.round(g.x),Math.round(flyY));
+        if (-Math.sin(a)*e.dir<0) c.scale(-1,1);
+        drawSprite(c,landmarkSprite('eyrie',ER,beat),0,0,eagleSize);
+        c.restore();
       }
       ctx.restore();
     }
@@ -228,14 +281,32 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
         const vx=-Math.sin(a)*f.dir;
         const bob=Math.sin(t*4.6+f.phase)*z*.04;
         if (gx<-z*2 || gx>vp.width+z*2 || gy<-z*2 || gy>vp.height+z*2) continue;
-        ctx.globalAlpha=.22;
-        ctx.fillStyle='#1d1408';
-        ctx.beginPath();
-        ctx.ellipse(gx,gy,z*.32,z*.07,0,0,Math.PI*2);
-        ctx.fill();
-        ctx.globalAlpha=1;
-        flyingDragon(ctx,t+f.phase,gx,gy-f.height+bob,scale,vx>=0 ? 1 : -1);
+        const c=layerFor(screenToWorld(cam,vp,{x:gx,y:gy}));
+        if (c===ctx) {
+          ctx.globalAlpha=.22;
+          ctx.fillStyle='#1d1408';
+          ctx.beginPath();
+          ctx.ellipse(gx,gy,z*.32,z*.07,0,0,Math.PI*2);
+          ctx.fill();
+          ctx.globalAlpha=1;
+        }
+        flyingDragon(c,t+f.phase,gx,gy-f.height+bob,scale,vx>=0 ? 1 : -1);
       }
+      ctx.restore();
+    }
+    if (veiled && vctx && veil) {
+      // The fog's parchment over what is beneath it: still seen, but clearly under the fog.
+      vctx.setTransform(1,0,0,1,0,0);
+      vctx.globalCompositeOperation='source-atop';
+      vctx.globalAlpha=.45;
+      vctx.fillStyle='#dcc79c';
+      vctx.fillRect(0,0,veil.width,veil.height);
+      vctx.globalCompositeOperation='source-over';
+      vctx.globalAlpha=1;
+      ctx.save();
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.globalAlpha=1;
+      ctx.drawImage(veil,0,0);
       ctx.restore();
     }
     ctx.restore();

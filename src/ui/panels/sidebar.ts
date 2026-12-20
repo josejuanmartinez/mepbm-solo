@@ -1,4 +1,4 @@
-import { nationShield } from '../heraldry';
+import { nationBadge } from '../heraldry';
 import { ivcLine } from './ivcLine';
 import { armyPortrait, portrait, settlement } from './portraits';
 /** Left sidebar tabs: Nation, Characters, Armies, Intel. */
@@ -64,7 +64,7 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
   el.append(courtScene(state,id));
   if (state.balancedDarkServants) el.append(h('div','badge','Balanced Dark Servants'));
   el.append(
-    h('div', 'nation-title', nationShield(n.color, n.id, state.scenarioId), h('span', '', n.name), h('span', `badge alliance-${n.committedAlliance ?? n.alliance}`, icon(ALLIANCE_ICON[n.committedAlliance ?? n.alliance], 'sm'), allianceText(n))),
+    h('div', 'nation-title', nationBadge(n.color, n.id, state.scenarioId), h('span', '', n.name), h('span', `badge alliance-${n.committedAlliance ?? n.alliance}`, icon(ALLIANCE_ICON[n.committedAlliance ?? n.alliance], 'sm'), allianceText(n))),
     h(
       'section',
       'info-sec',
@@ -115,7 +115,7 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
     el.append(spells, relics);
   }
   const rel = relationRows(state, id).map((r) => [
-    h('span', `rel-nation${r.eliminated ? ' eliminated' : ''}`, nationShield(r.color, r.nationId, state.scenarioId), r.name),
+    h('span', `rel-nation${r.eliminated ? ' eliminated' : ''}`, nationBadge(r.color, r.nationId, state.scenarioId), r.name),
     r.alliance,
     h('span', `rel rel-${r.ours}`, RELATION_LABELS[r.ours] ?? String(r.ours)),
     h('span', `rel rel-${r.theirs}`, RELATION_LABELS[r.theirs] ?? String(r.theirs)),

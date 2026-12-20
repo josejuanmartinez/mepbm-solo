@@ -5,7 +5,7 @@
  */
 import { nationName } from '../../engine/state';
 import type { GameState } from '../../engine/types';
-import { shieldSvg } from '../heraldry';
+import { nationBadge } from '../heraldry';
 import { ALLIANCE_ICON, icon } from '../icons';
 import { endSummary } from '../logic/endgame';
 import { ALLIANCE_LABELS } from '../logic/nation';
@@ -32,7 +32,7 @@ export function showEndScreen(state: GameState, o: EndScreenOptions): () => void
   const close = (): void => root.remove();
   const shield = (id: string, cls = 'end-shield'): HTMLElement => {
     const el = h('span', cls);
-    el.innerHTML = shieldSvg(state.nations[id]?.color ?? '#8a7650', id, state.scenarioId);
+    el.append(nationBadge(state.nations[id]?.color ?? '#8a7650', id, state.scenarioId));
     return el;
   };
   const me = state.playerNationId;

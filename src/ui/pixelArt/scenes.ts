@@ -24,31 +24,150 @@ export const colors = (
 const devices: Record<string, IconName> = {
   redsun: 'crown',
   brokenstartower: 'tower',
-  whitegreentree: 'tForest',
-  bluewhitetree: 'tForest',
   swans: 'anchor',
-  greydwarven: 'ore',
   browntree: 'tForest',
-  whitestarwings: 'xp',
   sauronthedarkeye: 'burningEye',
-  wolfman: 'helmet',
   hillmen: 'tMountains',
-  ovatha: 'heavyCav',
   greenhorse: 'mounts',
   greenbowssword: 'archers',
-  elvenleaf: 'quill',
-  desertwarbanner: 'banner',
-  sarumanthewhitehand: 'flag',
 };
 export function device(name: string) {
   const { canvas, box, oval, line, poly, star } = brush(48, 48, name);
   const base = ['#213849', '#582431', '#214741', '#3b3062', '#143355'][hash(name) % 5]!;
   box(0, 0, 48, 48, base);
   for (let x = 0; x < 48; x += 8) box(x, 0, 4, 48, shade(base, 0.08));
-  if (name === 'sarumanthewhitehand') {
-    oval(24, 28, 9, 10, light);
-    for (let j = 0; j < 4; j++) line(16 + j * 5, 25, 13 + j * 7, 10 + Math.abs(j - 1) * 3, light, 3);
-    line(18, 30, 9, 22, light, 4);
+  if (name === 'cardolanTower') {
+    box(0,0,48,48,'#104236');
+    poly('#ffdf84',24,2,26,8,32,10,26,12,24,17,22,12,16,10,22,8);
+    poly('#e7eff4',16,21,32,21,35,39,13,39);
+    poly('#8aa9ba',26,22,32,22,35,39,26,39);
+    box(13,19,23,5,'#fff9e1');
+    for(const x of [13,22,31]) box(x,16,5,4,'#fff9e1');
+    box(16,24,17,2,'#597b85');
+    oval(24,33,4,4,ink);
+    box(20,33,9,7,ink);
+    box(11,39,27,2,'#e7eff4');
+  } else if (name === 'haradSerpent') {
+    box(0,0,48,48,'#230f1b');
+    // A frontal cobra with pale fangs that survive the smallest badge crop.
+    poly('#fa7a25',4,15,12,7,24,5,36,7,44,15,42,29,32,39,16,39,6,29);
+    poly('#bb2020',6,16,14,9,24,7,34,9,42,16,40,28,31,37,17,37,8,28);
+    poly('#680e1b',9,14,22,18,26,18,39,14,34,29,24,41,14,29);
+    poly('#ed4524',12,10,24,7,36,10,28,20,32,26,16,26,20,20);
+    poly(ink,12,25,36,25,31,38,24,42,17,38);
+    for(const d of [-1,1]) {
+      const x=(n:number)=>24+n*d;
+      poly(ink,x(16),12,x(3),17,x(6),23,x(14),21);
+      poly('#ffed61',x(14),15,x(5),18,x(8),21,x(12),20);
+      poly('#fff8d5',x(11),25,x(5),25,x(6),36);
+      box(x(3)-1,22,2,2,ink);
+    }
+    poly('#ff3830',22,33,26,33,28,44,24,40,20,44);
+  } else if (name === 'rhunSun') {
+    box(0,0,48,48,'#711831');
+    for(let i=0;i<12;i++) {
+      const a=i*Math.PI/6;
+      const x=Math.cos(a), y=Math.sin(a);
+      poly('#ffcf42',24+22*x,24+22*y,24+12*x-3*y,24+12*y+3*x,24+12*x+3*y,24+12*y-3*x);
+    }
+    oval(24,24,10,10,'#ffa025');
+    oval(24,23,9,9,'#ffda45');
+    oval(22,20,5,4,'#fff6a3');
+  } else if (name === 'whitestarwings') {
+    box(0,0,48,48,'#11183e');
+    // Eight alternating, faceted rays around a sapphire.
+    for(let i=0;i<8;i++) {
+      const angle=i*Math.PI/4;
+      const dx=Math.cos(angle), dy=Math.sin(angle);
+      const r=i%2 ? 18 : 22;
+      const x=24+r*dx, y=24+r*dy;
+      poly('#97c5eb',24,24,x,y,24+5*dx-4*dy,24+5*dy+4*dx);
+      poly('#fffdf0',24,24,x,y,24+5*dx+4*dy,24+5*dy-4*dx);
+    }
+    poly(gold,24,17,31,24,24,31,17,24);
+    poly('#285cbe',24,20,28,24,24,28,20,24);
+    box(23,22,2,2,'#eeffff');
+  } else if (name === 'bluewhitetree') {
+    box(0,0,48,48,'#11284b');
+    const white='#fffbee';
+    poly(white,21,34,23,11,25,11,27,34,34,39,24,36,14,39);
+    for(const d of [-1,1]) {
+      for(let j=0;j<3;j++) {
+        const y=28-j*6, dx=14-j*4;
+        line(23,y,23+d*dx,y-6,white,2);
+        line(23+d*dx,y-6,23+d*dx,y-10,white,2);
+        box(22+d*(dx+2),y-7,4,2,white);
+      }
+      line(24,33,24+10*d,35,white,2);
+    }
+    for(let i=-3;i<=3;i++) box(23+5*i,4+Math.abs(i)*2,2,2,'#ffe19a');
+  } else if (name === 'greydwarven') {
+    box(0,0,48,48,'#302239');
+    line(22,16,36,9,'#eeac50',4);
+    poly('#ddeeff',12,9,20,6,26,18,18,22);
+    line(13,10,18,20,'#7995bb',3);
+    poly('#a0b7d0',5,24,40,24,39,30,31,31,29,35,36,38,36,40,13,40,13,38,19,35,18,31,12,30);
+    box(6,23,34,3,'#fff6d3');
+    box(20,31,8,3,'#57627c');
+    box(13,38,23,2,gold);
+  } else if (name === 'elvenleaf') {
+    box(0,0,48,48,'#123844');
+    poly('#c4ee76',11,35,10,24,16,15,37,6,36,22,29,32,20,36);
+    poly('#4ca55d',11,35,37,6,36,22,29,32,20,36);
+    line(8,39,35,9,'#fff3a7',2);
+    for(let j=0;j<3;j++) {
+      line(15+j*6,31-j*7,15+j*6,23-j*7,'#fff3a7',1);
+      line(16+j*6,31-j*7,24+j*6,30-j*7,'#fff3a7',1);
+    }
+  } else if (name === 'sarumanthewhitehand') {
+    box(0,0,48,48,'#110f1b');
+    const white='#fffef5';
+    poly(white,15,20,35,19,35,30,31,36,32,43,19,43,19,37,8,26,6,21,10,21,15,26);
+    for(const [x,y,tip,top] of [[15,21,12,9],[20,21,19,5],[26,21,26,6],[32,21,34,11]] as const) {
+      line(x,y,tip,top,white,4);
+      box(tip+1,top-1,2,1,white);
+    }
+    line(15,27,19,31,'#bfc4da',1);
+    line(22,26,30,24,'#bfc4da',1);
+  } else if (name === 'wolfman') {
+    box(0,0,48,48,'#262332');
+    for(const d of [-1,1]) {
+      const x=(n:number)=>24+n*d;
+      poly('#bec9d3',24,13,x(7),14,x(16),5,x(15),19,x(19),26,x(14),25,x(16),31,x(7),34,24,42);
+      poly('#414253',24,15,x(7),16,x(14),10,x(11),23,x(5),25,24,37);
+      poly('#fff4d5',x(15),23,x(5),28,x(3),37,x(12),30,x(9),29);
+      line(x(10),20,x(5),23,'#ffb634',2);
+    }
+    poly(ink,19,33,29,33,26,38,22,38);
+  } else if (name === 'khandCamel') {
+    box(0,0,48,48,'#602035');
+    // Keep the neck clear of the hump, even on the smallest round badge.
+    const sand='#ffdb83', shadow='#c98142';
+    poly(shadow,18,24,23,26,20,34,23,39,19,39,16,34);
+    poly(shadow,30,24,34,24,31,33,34,39,30,39,27,33);
+    poly(sand,13,22,18,22,17,31,14,39,16,41,10,41,13,31);
+    poly(sand,34,22,38,23,36,31,39,38,34,38,32,31);
+    poly(sand,12,23,17,19,21,17,24,11,28,9,31,11,34,17,38,20,38,26,33,29,18,29,13,27);
+    poly(sand,9,10,13,11,16,19,20,20,19,27,13,26,10,21);
+    poly(sand,4,13,9,9,12,9,14,6,14,13,10,15,4,16);
+    box(9,11,2,2,ink);
+    line(37,20,41,27,sand,2);
+    box(40,27,3,4,shadow);
+    line(23,14,27,10,light,2);
+  } else if (name === 'ovatha') {
+    box(0,0,48,48,'#681f24');
+    box(23,5,2,17,'#ffe7a0');
+    poly('#ffc848',25,5,39,9,25,13);
+    poly('#e7a639',9,17,39,17,34,29,14,29);
+    box(9,17,31,3,'#fff0aa');
+    box(15,23,19,3,'#8e391a');
+    for(const x of [14,34]) {
+      oval(x,32,9,9,ink);
+      oval(x,32,7,7,'#ffdc7a');
+      oval(x,32,5,5,'#793421');
+      for(const d of [-1,1]) line(x-4,32+d*4,x+4,32-d*4,'#ffdc7a',2);
+      oval(x,32,2,2,light);
+    }
   } else if (name === 'swans') {
     for (const d of [-1, 1]) {
       oval(24 + d * 8, 28, 8, 4, light);
@@ -88,15 +207,10 @@ export function device(name: string) {
       oval(x, y - 1, 3, 4, fill);
       box(x - 2, y - 4, 2, 2, lit);
     }
-  } else if (name === 'elk' || name === 'mumakil') {
+  } else if (name === 'elk') {
     for (const d of [-1, 1]) {
-      if (name === 'elk') {
-        line(24, 25, 24 + d * 15, 14, gold, 3);
-        for (let i = 1; i <= 3; i++) line(24 + d * i * 5, 25 - i * 4, 24 + d * i * 5, 14 - i * 3, light, 2);
-      } else {
-        oval(24 + d * 10, 20, 8, 10, gold);
-        line(24 + d * 6, 33, 24 + d * 14, 24, light, 3);
-      }
+      line(24, 25, 24 + d * 15, 14, gold, 3);
+      for (let i = 1; i <= 3; i++) line(24 + d * i * 5, 25 - i * 4, 24 + d * i * 5, 14 - i * 3, light, 2);
     }
     poly(light, 16, 19, 32, 19, 26, 37, 22, 37);
     box(19, 23, 3, 3, ink);

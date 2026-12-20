@@ -3,7 +3,7 @@ import { resultLine, type ResultSource } from '../logic/resultLine';
 import { ICONS, icon, type IconName, PHASE_ICONS, RESOURCE_ICONS, RANK_ICONS } from '../icons';
 import { rankSymbol } from './widgets';
 import { h } from './dom';
-import { nationShield } from '../heraldry';
+import { nationBadge } from '../heraldry';
 import type { GameState } from '../../engine/types';
 import { storyOf } from '../logic/stories';
 import { storyFilm, watchStory } from './stories';
@@ -25,7 +25,7 @@ export function setNationGlyphs(state: GameState) {
 function shieldFor(name: string) {
   const n = nationByName.get(name);
   if (!n) return null;
-  const el = nationShield(n.color, n.id, scenarioId);
+  const el = nationBadge(n.color, n.id, scenarioId);
   el.classList.add('inline-shield');
   el.title = name;
   return el;

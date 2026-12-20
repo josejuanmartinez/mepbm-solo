@@ -9,7 +9,7 @@ import { TROOP_TYPES } from '../../engine/types';
 import { TERRAIN_LABELS } from '../map/theme';
 import { hexLabel } from '../../engine/hex';
 import { battlefield } from './battlefield';
-import { nationShield } from '../heraldry';
+import { nationBadge } from '../heraldry';
 import { icon, TROOP_ICONS } from '../icons';
 import { TROOP_LABELS, troopTitle } from '../logic/nation';
 import { h, button } from './dom';
@@ -25,7 +25,7 @@ function shields(state: GameState, ids: readonly NationId[]): HTMLElement {
   for (const id of ids) {
     const n = state.nations[id];
     if (!n) continue;
-    const s = nationShield(n.color, n.id, state.scenarioId);
+    const s = nationBadge(n.color, n.id, state.scenarioId);
     s.title = n.name;
     box.append(s);
   }
@@ -143,13 +143,18 @@ export function renderCombatView(state: GameState, view: CombatView, viewer: Nat
   root.append(h('div', 'cv-field', cols[0]!, versus, cols[1]!));
   const verdict = h('div', 'cv-verdict');
   const fates = h('div', 'cv-fates');
+  let rate = 1;
+  const speed = button('2x speed', 'btn', () => {
+    rate = rate === 1 ? 2 : 1;
+    speed.textContent = rate === 1 ? '2x speed' : '1x speed';
+  });
   const skip = button('Skip', 'btn', () => finish());
   const close = button('Continue', 'btn primary', () => onClose());
   const again = button('Replay', 'btn', () => {
     root.replaceWith(renderCombatView(state, view, viewer, onClose));
   });
   again.hidden = true;
-  root.append(fates, h('footer', 'cv-foot', verdict, skip, again, close));
+  root.append(fates, h('footer', 'cv-foot', verdict, speed, skip, again, close));
 
   // animation: balance swings in, then each round shaves the troops, then the verdict lands
   const steps = Math.max(1, view.rounds.length);
@@ -178,13 +183,13 @@ export function renderCombatView(state: GameState, view: CombatView, viewer: Nat
       : '';
     verdict.replaceChildren(h('strong', won ? 'win' : 'lose', won ? 'VICTORY' : 'DEFEAT'), outcome ? h('span', '', outcome) : '');
     root.classList.add('settled');
-    skip.hidden = true;
+    speed.hidden = skip.hidden = true;
     for (const hp of root.querySelectorAll<HTMLElement>('.cv-hp')) (hp.firstChild as HTMLElement).style.width = `${hp.dataset.to}%`;
     close.focus();
   }
   if (reduced()) queueMicrotask(finish);
   else {
-    const t0 = performance.now();
+    let previous = performance.now(), t = 0;
     const idle = 1250, intro = idle + 1750, per = Math.min(2100, 6200 / steps);
     let last = -Infinity;
     const tick = (now: number) => {
@@ -192,7 +197,8 @@ export function renderCombatView(state: GameState, view: CombatView, viewer: Nat
       if (reduced()) return finish();
       if (now-last < 32) { raf = requestAnimationFrame(tick); return; }
       last = now;
-      const t = now - t0;
+      t += (now - previous) * rate;
+      previous = now;
       if (t <= intro) {
         field.paint(t, Math.max(0,(t-idle)/(intro-idle)), 0);
         rounds.textContent = t < idle ? 'In formation' : 'Advance';

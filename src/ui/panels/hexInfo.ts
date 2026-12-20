@@ -5,7 +5,7 @@ import { RULES } from '../../engine/rules';
 import { RESOURCE_KINDS } from '../../engine/types';
 import { ALLIANCE_ICON, FORT_ICONS, PC_SIZE_ICONS, RESOURCE_ICONS, TERRAIN_ICONS, icon } from '../icons';
 import { ALLIANCE_LABELS, armySide, showMapCharacter, storesByPc } from '../logic/nation';
-import { nationLogo, nationShield } from '../heraldry';
+import { nationBadge } from '../heraldry';
 import { armyPortrait, portrait, settlement } from './portraits';
 /** Side panel describing the selected hex (only what the viewer can see). */
 import { EDGE_NAMES, hexLabel } from '../../engine/hex';
@@ -24,18 +24,12 @@ import type { AllyMark } from '../logic/allyPlans';
 const FEATURE_LABELS: Record<EdgeFeature, string> = { river: 'River', major_river: 'Major river', road: 'Road', bridge: 'Bridge', ford: 'Ford' };
 
 export function pcOwnerTag(state: GameState, nationId: NationId | null): HTMLElement {
-  const logo = nationId && nationLogo(nationId, state.scenarioId);
-  if (!logo) return h('span', 'nation-tag', nationName(state, nationId));
-  const img = h('img', 'pc-logo');
-  img.alt = '';
-  img.src = logo.url;
-  img.style.objectPosition = '50% ' + logo.position * 100 + '%';
-  return h('span', 'nation-tag', img, nationName(state, nationId));
+  return nationTag(state, nationId);
 }
 
 function nationTag(state: GameState, nationId: NationId | null): HTMLElement {
   const color = nationId ? (state.nations[nationId]?.color ?? '#999') : '#9a9a9a';
-  return h('span', 'nation-tag', nationId ? nationShield(color, nationId, state.scenarioId) : swatch(color), nationName(state, nationId));
+  return h('span', 'nation-tag', nationId ? nationBadge(color, nationId, state.scenarioId) : swatch(color), nationName(state, nationId));
 }
 
 function row(label: string, value: Node | string): HTMLElement {

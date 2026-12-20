@@ -14,7 +14,8 @@ import { setCharacterView, setPcView } from './panels/portraits';
 import { characterSheet } from './panels/characterSheet';
 import { showEncounter } from './panels/encounter';
 import { encounterTitle } from '../engine/encounters';
-import { nationShield } from './heraldry';
+import { pcArchitecture } from './map/sprites';
+import { nationBadge } from './heraldry';
 import { knownPcAt } from './map/renderer';
 import { openGameMenu, sizePanels } from './panels/settings';
 import { prepareRoutines } from './logic/routines';
@@ -180,7 +181,7 @@ export class GameScreen implements GameUi, LetterHost {
     this.gameOverPlaque.addEventListener('click', () => this.openEndScreen());
     for (const t of TABS) {
       const player = this.state.nations[this.state.playerNationId];
-      const symbol = t.id === 'nation' && player ? nationShield(player.color, player.id, this.state.scenarioId) : icon(t.icon);
+      const symbol = t.id === 'nation' && player ? nationBadge(player.color, player.id, this.state.scenarioId) : icon(t.icon);
       const b = button(h('span', 'tab-inner', symbol, h('span', 'tab-label', t.label)), 'tab', () => this.setTab(t.id), `${t.label} (${TABS.indexOf(t) + 1})`);
       b.dataset.tab = t.id;
       this.tabBar.append(b);
@@ -196,6 +197,11 @@ export class GameScreen implements GameUi, LetterHost {
       this.cycleBar, this.orderSection, this.hexSection,
     );
     this.shell = h('div', 'app-shell game hide-left', top, h('main', 'game-main', this.left, table));
+    const realm = this.state.nations[this.state.playerNationId];
+    if (realm) {
+      this.shell.style.setProperty('--livery', realm.color);
+      this.shell.dataset.craft = pcArchitecture(this.state.scenarioId, realm.id);
+    }
     sizePanels(this.shell);
     root.replaceChildren(this.shell);
 
@@ -219,7 +225,7 @@ export class GameScreen implements GameUi, LetterHost {
     mapHost.append(this.hintTray, overview, this.standings);
     this.map.onHintsChange = () => this.renderHintTray();
     renderLayersPanel(layers, this.map);
-    renderLegend(legend);
+    renderLegend(legend,this.state);
     // Layers: a small menu that opens on hover or focus. Legend: its own horizontal strip along the map's foot.
     const layersMenu = h('div', 'layers-menu',
       button(h('span', '', icon('eye', 'sm'), ' Layers'), 'btn atlas-btn', () => layersMenu.classList.toggle('open'), 'Map layers'),
@@ -321,9 +327,14 @@ export class GameScreen implements GameUi, LetterHost {
       if (!p || performance.now() > until || this.selectedChar !== c.id) { bubble.remove(); return; }
       const inside = p.x > p.rect.left && p.x < p.rect.right && p.y > p.rect.top && p.y < p.rect.bottom;
       bubble.style.visibility = inside ? 'visible' : 'hidden';
+      let top = p.y - p.radius * .75;
+      const hint = this.dock.root.querySelector('.dock-beacon')?.getBoundingClientRect();
+      if (hint && p.x - 12 < hint.right && p.x + bubble.offsetWidth > hint.left &&
+          top > hint.top && top - bubble.offsetHeight < hint.bottom) {
+        top = hint.bottom + bubble.offsetHeight + 6;
+      }
       bubble.style.left = `${p.x}px`;
-      // above the figure, clear of its name tag
-      bubble.style.top = `${p.y - p.radius * 0.75}px`;
+      bubble.style.top = `${top}px`;
       requestAnimationFrame(place);
     };
     place();
@@ -697,7 +708,7 @@ export class GameScreen implements GameUi, LetterHost {
     gold.tabIndex = 0;
     gold.setAttribute('aria-label', `Gold ${n?.gold ?? 0}, expected next turn ${next.gold}`);
     gold.append(this.goldPopover(gold, n?.gold ?? 0, next));
-    const nation = h('span', 'plaque nation', nationShield(n?.color ?? '#999', s.playerNationId, s.scenarioId), nationName(s, s.playerNationId));
+    const nation = h('span', 'plaque nation', nationBadge(n?.color ?? '#999', s.playerNationId, s.scenarioId), nationName(s, s.playerNationId));
     const visit = () => {
       if (!n) return;
       const armies = Object.values(s.armies).filter(a => a.nationId === n.id);

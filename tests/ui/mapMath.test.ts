@@ -223,6 +223,10 @@ describe('regional terrain artwork', () => {
   it.each(['1650', '2950'])('only decorates matching terrain in %s', scenario => {
     const woods = Object.freeze({col:24, row:13, terrain:'forest' as const});
     expect(terrainStyle(scenario, woods)).toBe('lorien');
+    expect(terrainStyle(scenario, {col:18,row:4,terrain:'plains'})).toBe('tundra');
+    expect(terrainStyle(scenario, {col:24,row:24,terrain:'plains'})).toBe('gondor');
+    expect(terrainStyle(scenario, {col:24,row:24,terrain:'sea'})).toBe('plain');
+    expect(terrainStyle('custom', {col:18,row:4,terrain:'plains'})).toBe('plain');
     expect(terrainArtFor(scenario, woods)).toBe('forest');
     expect(terrainStyle(scenario, {...woods, terrain:'plains'})).toBe('plain');
     expect(terrainStyle(scenario, {...woods, col:26})).toBe('mirkwood');

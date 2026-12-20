@@ -118,13 +118,11 @@ kbd {
 .tab-body { flex: 1; overflow-y: auto; padding: 10px 10px 20px; }
 .tab-hint { margin-bottom: 8px; font-family: var(--font-body); font-style: italic; font-size: 14px; }
 .nation-title { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: 20px; flex-wrap: wrap; }
-.nation-shield { display: inline-flex; flex: none; width: 19px; height: 23px; vertical-align: middle; filter: drop-shadow(1px 1px 0 #27140666); }
 .pc-logo { width:23px; height:23px; object-fit:cover; border-radius:50%; outline:1px solid #704621; }
-.nation-shield svg { width: 100%; height: 100%; }
-.tab-inner .nation-shield { width: 16px; height: 19px; }
+.tab-inner .nation-badge { width: 16px; height:16px; }
 .nation-title .badge { display: inline-flex; gap: 4px; align-items: center; }
-.nation-title .nation-shield { width: 40px; height: 48px; }
-.plaque .nation-shield { width: 25px; height: 30px; }
+.nation-title .nation-badge { width: 40px; height:40px; }
+.plaque .nation-badge { width: 25px; height:25px; }
 .kv.big .v { font-size: 18px; font-weight: 600; color: var(--gold-d); }
 .kv.neg .v { color: var(--bad); }
 .kv.pos .v { color: var(--ok); }
@@ -811,7 +809,7 @@ button.nearby-host:hover { background:#fff2cc; cursor:pointer; }
 .speech-bubble .portrait { width: 34px; height: 42px; flex: none; }
 .speech-body { min-width: 0; }
 .speech-who { display: flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
-.speech-shield svg { width: 14px; height: auto; display: block; }
+
 .speech-nation { opacity: .7; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
 .speech-text { font-size: 12px; font-style: italic; }
 .ghost-hint .speech-bubble { position: absolute; left: 0; top: 0; transform: translate(-50%, calc(-100% - 12px)); white-space: nowrap; opacity: 0; animation: ghost-hint 5s ease-in-out forwards; pointer-events: none; }
@@ -1116,7 +1114,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .speech-bubble.group-hint { flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .speech-shields { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 230px; }
 .speech-shields .speech-shield { width: 26px; height: 30px; display: inline-block; }
-.speech-shields .speech-shield svg { width: 100%; height: 100%; }
+.speech-shields
 /* letter widget pinned beside a hex */
 .map-anchors { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 9; }
 .map-anchor { position: absolute; left: 0; top: 0; pointer-events: auto; }
@@ -1127,7 +1125,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .letter-card-body { display: flex; flex-direction: column; gap: 6px; padding: 7px; }
 .letter-allies { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 3px; justify-items: center; }
 .letter-ally { padding: 1px; background: none; border: 2px solid transparent; cursor: pointer; }
-.letter-ally .nation-shield { width: 34px; height: 40px; display: block; }
+.letter-ally .nation-badge { width: 34px; height:34px; display: block; }
 .letter-ally.on { border-color: #a8231a; background: #fff4d6; box-shadow: 0 0 0 1px #a8231a; }
 .letter-ally:not(.on):not(:disabled):hover { background: #fff4d680; }
 .letter-anyone { grid-column: 1 / -1; justify-self: stretch; padding: 4px 8px; font: bold 12px var(--font-ui); color: #2d1a0c; border-color: #b08a52; background: #f3e3bc; }
@@ -1167,7 +1165,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .spell-chip small { color: #cdb6ea; font-size: 10px; }
 .oe-show-all { display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; cursor: pointer; font-size: 12px; }
 .oe-locked-why { margin-top: 4px; padding: 4px 6px; font-size: 12px; color: #6d1f12; background: #f7dcc4; border-left: 3px solid #a8231a; }
-.inline-shield { width: 20px; height: 24px; margin: 0 2px; vertical-align: -5px; }
+.inline-shield { width: 24px; height: 24px; margin: 0 3px; vertical-align: -7px; }
 .artifact-chip { background: #3a2a0fcc; border-color: #c9a640; }
 .artifact-chip small { color: #f0d27a; }
 .artifact-chip.inert { opacity: .55; filter: grayscale(.7); }
@@ -1235,7 +1233,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .pp-pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 3px; border-radius: 11px; background: #00000014; border: 1px solid #00000026; color: #3b2712; line-height: 20px; white-space: nowrap; min-width: 0; }
 .pp-pill b { font-weight: bold; overflow: hidden; text-overflow: ellipsis; }
 .pp-pill .px-icon { width: 16px; height: 16px; }
-.pp-shield { width: 16px !important; height: 19px !important; }
+.pp-shield { width: 22px !important; height: 22px !important; }
 .pp-rank { display: inline-flex; align-items: center; gap: 1px; font: bold 11px Verdana, Tahoma, sans-serif; }
 .pp-rank .rank-symbol, .pp-rank img { width: 14px; height: 14px; }
 .pp-hex { font: 10px Verdana, Tahoma, sans-serif; color: #7a5a30; }
@@ -1305,7 +1303,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .tt-terrain-name { color: #ead8ae; font-weight: 400; }
 .tt-pc { display: flex; align-items: center; gap: 7px; margin-top: 5px; padding-top: 5px; border-top: 1px solid #c9a24f44; color: inherit; }
 .tt-shield { position: relative; display: inline-grid; place-items: center; width: 26px; height: 30px; flex: none; }
-.tt-shield svg { width: 100%; height: 100%; }
+
 .tt-shield.unknown { background: #5a4630; border: 1px solid #c9a24f; border-radius: 0 0 50% 50%; color: #ffd76a; font: 700 15px var(--font-ui); height: 26px; }
 .tt-pc-name { display: flex; flex-direction: column; line-height: 1.15; }
 .tt-pc-name b { font: 15px var(--font-display); color: #ffe7a8; }
@@ -1438,3 +1436,8 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 @keyframes seal-ready { 50% { box-shadow:0 0 0 3px #ffd76a, 0 0 18px #ffcf55; filter:brightness(1.18); } }
 @keyframes seal-shine { 0%,45% { transform:translateX(-120%); } 100% { transform:translateX(120%); } }
 @media(prefers-reduced-motion:reduce) { .game .seal-btn.ready, .game .seal-btn.ready::after { animation:none; } .game .seal-btn.ready { box-shadow:0 0 0 3px #ffd76a; } }
+/* Round nation badge, as on the city labels: arms in a dark disc with a gold ring. */
+.nation-badge { display:inline-flex; flex:none; width:28px; height:28px; border-radius:50%; overflow:hidden; vertical-align:middle;
+  background:#21160d; box-shadow:0 0 0 1.5px #f1cc82, 0 0 0 2.5px var(--nation, #704621), 1px 2px 2px #10090466; margin:2px 4px 2px 3px; }
+.nation-badge img { width:100%; height:100%; object-fit:cover; image-rendering:pixelated; }
+.nation-badge:not(:has(img)) { background:var(--nation, #704621); }

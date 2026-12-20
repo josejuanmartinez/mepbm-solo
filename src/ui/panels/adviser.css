@@ -80,7 +80,7 @@
 .advice-bubble .advice-term { display:inline-flex; align-items:center; gap:2px; border-bottom:1px dotted currentColor; cursor:help; }
 .advice-bubble .advice-term .px-icon { width:12px; height:12px; }
 .advice-bubble .advice-term .result-stat { border-bottom:0; }
-.advice-bubble .inline-shield { width:14px; height:16px; vertical-align:-3px; }
+.advice-bubble .inline-shield { width:20px; height:20px; vertical-align:-5px; }
 /* Tour and close buttons stay together at the right end of the tab row. */
 .advice-tabs .advice-tools { display:flex; align-items:center; gap:2px; margin-left:auto; flex:none; }
 .advice-tabs .advice-tools .advice-close { margin-left:0; }

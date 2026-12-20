@@ -8,7 +8,7 @@ import { locateChance } from '../../engine/effects';
 import { hexLabel } from '../../engine/hex';
 import type { Character, GameState, OrderParamSpec, RulesConfig } from '../../engine/types';
 import { RANK_KINDS } from '../../engine/types';
-import { nationShield } from '../heraldry';
+import { nationBadge } from '../heraldry';
 import { icon, PC_SIZE_ICONS } from '../icons';
 import { effectText } from '../logic/effectText';
 import type { Candidate } from '../logic/orders';
@@ -20,7 +20,7 @@ const SIZE_LABEL: Record<string, string> = { camp: 'Camp', village: 'Village', t
 function shield(state: GameState, id: string | null | undefined): HTMLElement | null {
   const n = id ? state.nations[id] : undefined;
   if (!n) return null;
-  const s = nationShield(n.color, n.id, state.scenarioId);
+  const s = nationBadge(n.color, n.id, state.scenarioId);
   s.classList.add('pp-shield');
   return s;
 }

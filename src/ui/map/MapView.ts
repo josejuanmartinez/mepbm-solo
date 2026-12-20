@@ -32,7 +32,7 @@ import { DEFAULT_LAYERS, knownPcAt, renderMap, type LayerFlags, type Scene } fro
 import { FORT_ICONS, PC_SIZE_ICONS, TERRAIN_ICONS, icon, type IconName } from '../icons';
 import { MAP_FONTS, TERRAIN_LABELS, terrainStyle } from './theme';
 import { dragonSightings, landmarksFor } from './landmarks';
-import { shieldSvg } from '../heraldry';
+import { nationBadge } from '../heraldry';
 import { rankSymbol } from '../panels/widgets';
 import { allyHintGroups, groupHintText, type AllyMark, type AllyPlans, type AllyRoute } from '../logic/allyPlans';
 
@@ -146,7 +146,7 @@ export class MapView {
     const controls = el('div', 'map-controls');
     controls.append(
       button('plus', 'Zoom in (+)', () => this.zoomBy(1.4)),
-      button('minus', 'Zoom out (âˆ’)', () => this.zoomBy(1 / 1.4)),
+      button('minus', 'Zoom out (-)', () => this.zoomBy(1 / 1.4)),
       button('fit', 'Fit map (F)', () => this.fitToMap()),
       button('crown', 'Centre on capital (C)', () => this.centerOnCapital()),
     );
@@ -300,7 +300,7 @@ export class MapView {
       const shields = el('div', 'speech-shields');
       for (const id of nations) {
         const s = el('span', 'speech-shield');
-        s.innerHTML = shieldSvg(state.nations[id]?.color ?? '#999', id, state.scenarioId);
+        s.append(nationBadge(state.nations[id]?.color ?? '#999', id, state.scenarioId));
         s.title = state.nations[id]?.name ?? id;
         shields.append(s);
       }
@@ -889,7 +889,7 @@ export class MapView {
     const { token, terrain, banners, countBounds, marquees, animated } = renderMap(this.ctx, scene, this.cam, this.vp, this.dpr, tick);
     if (animated) this.terrainTimer = window.setTimeout(() => this.requestRedraw(), Math.max(16, tick * 250 - performance.now()));
     this.banners = banners;
-    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers, countBounds, marquees);
+    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers, countBounds, marquees, scene.layers.fog ? scene.visible : null);
     // Animate only a transparent copy of the focused sprite, never the whole map.
     this.pulse.hidden = !token;
     if (token) {
@@ -940,7 +940,7 @@ export class MapView {
     const shield = (nationId: NationId, title: string): HTMLElement => {
       const n = st.nations[nationId];
       const sh = el('span', 'tt-shield');
-      sh.innerHTML = shieldSvg(n?.color ?? '#8a7650', nationId, st.scenarioId);
+      sh.append(nationBadge(n?.color ?? '#8a7650', nationId, st.scenarioId));
       sh.title = title;
       return sh;
     };

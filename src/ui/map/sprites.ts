@@ -180,6 +180,8 @@ const BASE: Record<Terrain, [string, string, string]> = {
 };
 
 const GROUNDS: Partial<Record<TerrainStyle, [string,string,string]>> = {
+  tundra: ['#81908b','#a5b2a1','#cdd4bc'],
+  gondor: ['#608444','#83a253','#a9b962'],
   lorien: ['#877231','#ad9439','#c5ad4a'],
   fangorn: ['#354829','#46582c','#596831'],
   mirkwood: ['#213f36','#2f5440','#436347'],
@@ -354,6 +356,35 @@ function paintTerrain(terrain: Terrain, variant: number, R: number, style: Terra
         p.rect(cx - u * 0.1 + wind, cy - u * 1.1, Math.max(1, u * 0.18), u * 1.1, '#808b42');
         if (rnd() < 0.25 && !small) p.rect(cx + u * 0.9, cy - u * 0.4, Math.max(1, u * 0.3), Math.max(1, u * 0.3), rnd() < 0.5 ? '#f1e3a2' : '#d9774a');
       }
+      // Low banks of grass follow the contours. Keep their geometry fixed in the wind.
+      if (R >= 17) {
+        const frost = style === 'tundra';
+        for (const [x,y] of scatter(5,.64)) {
+          const w = R * (.08 + rnd()*.16);
+          for (let i=-Math.floor(w); i<=w; i++) {
+            const edge = oy+y+(i*i/w)*.19;
+            p.rect(ox+x+i,edge,1,1,frost?'#697f81':'#788438');
+            if (i<0) p.rect(ox+x+i,edge-1,1,1,frost?'#eff4ea':'#e2da84');
+          }
+        }
+        if ((style === 'plain' && variant % 3 !== 0) || frost) {
+          for (const [x,y] of scatter(2,.54)) {
+            const h = R*(.17+rnd()*.15);
+            tree(ox+x,oy+y,h,frost);
+            if (!frost) tree(ox+x+h*.38,oy+y+h*.12,h*.68,false);
+          }
+        }
+        if (style === 'gondor') {
+          // Terraced vines, with pale stone retaining walls.
+          for (let row=0; row<4; row++) for (let i=-R*.42; i<R*.42; i++) {
+            const y = oy+R*(row*.13-.17)+i*.22;
+            p.rect(ox+i,y,1,u,'#685736');
+            p.rect(ox+i,y,1,u*.63,'#354f28');
+            p.rect(ox+i,y-1,1,1,i%4<1?'#819d42':'#aaba55');
+            if (row===3) p.rect(ox+i,y+u,1,2,'#efe0b7');
+          }
+        }
+      }
       if (style === 'shire') {
         // Hedge-bound vegetable plots scattered between the roads.
         for (const [x,y] of scatter(4,.59)) {
@@ -413,22 +444,24 @@ function paintTerrain(terrain: Terrain, variant: number, R: number, style: Terra
         const base = oy + (my + (rnd() - 0.5) * 0.1) * R;
         const hw = w * R;
         const hh = Math.max(2, hgt * R * (0.85 + rnd() * 0.48));
-        p.oval(cx + u * 0.35, base, hw, 0.065 * R, '#94743e');
-        for (let yy = 0; yy <= hh; yy++) {
-          const k = Math.sqrt(Math.max(0, 1 - ((hh - yy) / hh) ** 2));
-          const rw = hw * k;
-          const y = Math.round(base - hh + yy);
-          const x0 = cx - rw;
-          p.rect(x0 - 1, y, rw * 2 + 2, 1, '#5c4526');
-          p.rect(x0, y, rw * 0.9, 1, '#dfc487');
-          if (yy < hh * 0.38) p.rect(x0, y, rw * 0.88, 1, '#f2d89a');
-          p.rect(x0 + rw * 0.9, y, rw * 0.75, 1, '#ad9462');
-          p.rect(x0 + rw * 1.65, y, rw * 0.35, 1, '#825e38');
-          if (!small) p.rect(x0 + rw * (1.25 + rnd() * 0.3), y, 1, 1, '#967541');
-        }
-        if (!small) {
-          p.rect(cx - hw * 0.4, base - hh * 0.45, Math.max(1, u * 0.5), 1, '#e0c995');
-          p.rect(cx - hw * 0.2, base - hh * 0.7, Math.max(1, u * 0.4), 1, '#e0c995');
+        // Broken escarpments with a sunlit shoulder and eroded strata.
+        const lean = rnd()*.48-.24;
+        const phase = rnd()*6;
+        p.oval(cx+hw*.09,base,hw,.06*R,'#88673d');
+        for (let i=-Math.floor(hw); i<=hw; i++) {
+          const t = i/hw;
+          const ridge = 1-Math.abs(t-lean*(1-t*t));
+          const height = Math.round(hh*ridge**.67*(1+.09*Math.sin(t*7+phase)+.055*rnd()));
+          const x = cx+i, y = base-height;
+          const lit = t < lean + .12*Math.sin(phase+t*10);
+          p.rect(x,y-1,1,height+2,'#57412c');
+          p.rect(x,y,1,height,lit?'#c79e5c':'#80583a');
+          p.rect(x,y,1,height*.46,lit?'#e4be78':'#997446');
+          p.rect(x,y,1,Math.max(1,height*.18),lit?'#ffe5a0':'#b99b5d');
+          if (!small && height>4) {
+            p.rect(x,y+height*.66+Math.sin(i*.4),1,1,lit?'#aa8147':'#6a482f');
+            if (rnd()<.3) p.rect(x,base,1,2,'#82713a');
+          }
         }
       }
       break;

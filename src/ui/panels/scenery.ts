@@ -1,3 +1,5 @@
+import { dockSprite } from '../pixelArt/docks';
+import { characterSetting } from '../logic/characterSetting';
 import { vista } from '../pixelArt/vistas';
 import { motion } from '../logic/motion';
 import { calendar, climateAt } from '../../engine/calendar';
@@ -201,7 +203,8 @@ export function settlementScene(state:GameState, pc:KnownPc, hex:string) {
   const rank=['camp','village','town','major_town','city'].indexOf(pc.size);
   const view=vista(pc.name,state.scenarioId,owner,color,pc.size,pc.fortification);
   if(view)return panorama(pc.name+' settlement',(ctx,t)=>{
-    view.paint(ctx,t)
+    view.paint(ctx,t);
+    if(pc.docks) drawSprite(ctx,dockSprite(pc.docks,Math.floor(t*3)),108,102,84);
     if(view.lake){
       if(view.n===2)actor(ctx,state,owner??'',228+Math.sin(t*.6)*19,110,t,{size:21,walk:true,left:Math.cos(t*.6)<0})
     }else if(!view.mounted){
@@ -226,7 +229,7 @@ export function settlementScene(state:GameState, pc:KnownPc, hex:string) {
       }
       for(let j=0;j<25;j++) box(ctx,'#a4e7e1',(j*37+t*12)%156,86+j*13%70,9,1);
       drawSprite(ctx,shipSprite(color,false,true,Math.floor(t*5)%4),75+Math.sin(t*.6)*33,117,59);
-      box(ctx,'#77462a',114,125,62,7);
+      drawSprite(ctx,dockSprite(pc.docks,Math.floor(t*3)),132,105,78);
     }
     for(let i=0;i<rank;i++) {
       const x=i%2 ? (pc.docks ? 213 : 168)-i*9 : 385+i*33;
@@ -337,7 +340,7 @@ export function chest(ctx:Brush,x:number,y:number,open:boolean) {
   }
 }
 
-export function hall(state:GameState,nation:string,prison=false) {
+export function hall(state:GameState,nation:string,prison=false,council=false) {
   const style=pcArchitecture(state.scenarioId,nation);
   const elven=style==='elven'||style==='woodland', dark=style==='mordor'||style==='isengard';
   const dwarven=style==='dwarven', timber=style==='woodmen'||style==='rohan'||style==='eothraim';
@@ -350,7 +353,7 @@ export function hall(state:GameState,nation:string,prison=false) {
     box(ctx,'#100d2738',x,y,40,11);
     box(ctx,'#ffffff11',x,y,40,1);
   }
-  for(const x of [38,139,260,381,482]) {
+  for(const x of council ? [21,131,241,351,461] : [38,139,260,381,482]) {
     box(ctx,ink,x,6,40,87);
     for(let i=0;i<20;i++) box(ctx,ink,x+i,6-i*.65,40-2*i,2);
     if(!prison) {
@@ -411,16 +414,46 @@ export function courtScene(state:GameState,nation:string,guest?:string,accepted?
   }).canvas;
 }
 
-export function characterScene(state:GameState,c:Character) {
+export function characterScene(state:GameState,c:Character,known:KnownPc|null) {
+  const {location,pc,commands}=characterSetting(state,c,known);
   const role=c.status==='captive'?'prison':c.champion?'champion':
     (['command','mage','agent','emissary'] as const).reduce((a,b)=>c.ranks[a]>=c.ranks[b]?a:b);
   const ordered = c.nationId===state.playerNationId && state.pendingOrders.some(o=>o.characterId===c.id);
-  const indoor=role==='prison'||role==='mage'||role==='emissary'||role==='agent';
-  const base=indoor?hall(state,c.nationId,role==='prison'||role==='agent'):setting(state,c.hex);
-  return panorama(c.name+' · '+role,(ctx,t)=>{
-    ctx.drawImage(base,0,0);
-    if(indoor) for(const x of [120,448]) flame(ctx,x,68,t,2);
-    if(role==='command') for(let i=0;i<7;i++) {
+  const owner=pc?.ownerKnown ? pc.nationId : null;
+  const color=state.nations[owner ?? '']?.color ?? '#92773b';
+  const town=pc && vista(pc.name,state.scenarioId,owner,color,pc.size,pc.fortification);
+  const site=pc && !town && pcSprite(pc.size,pc.fortification,color,pc.capital,80,pcArchitecture(state.scenarioId,owner));
+  const base=role==='prison'?hall(state,c.nationId,true):setting(state,c.hex);
+  const label=pc?.name ?? location;
+  return panorama(c.name+' - '+label+(commands?' (commander)':''),(ctx,t)=>{
+    if(town) town.paint(ctx,t);
+    else ctx.drawImage(base,0,0);
+    if(site) drawSprite(ctx,site,321,78,100);
+    if(town && (town.n===1 || town.lake || pc?.docks)) {
+      for(let y=126;y<158;y+=6) {
+        const w=74+(y-126)*2;
+        box(ctx,ink,248-w,y,w*2,6);
+        box(ctx,'#9b5b32',248-w,y,w*2,5);
+        box(ctx,'#d69250',248-w,y,w*2,1);
+      }
+    }
+    if(pc?.docks) drawSprite(ctx,dockSprite(pc.docks,Math.floor(t*3)),335,109,66);
+    if(location==='deck') {
+      // Wave highlights pass behind the ship's rail.
+      for(let j=0;j<20;j++) box(ctx,'#b2edeb',(j*91+t*22)%560,80+j*13%46,16,2);
+      for(let x=0;x<560;x+=42) box(ctx,'#472922',x,98,7,32);
+      box(ctx,'#462222',0,96,560,8);
+      box(ctx,'#e0a961',0,96,560,2);
+      for(let y=126;y<158;y+=8) {
+        box(ctx,'#402022',0,y,560,8);
+        box(ctx,'#915631',0,y,560,7);
+      }
+      box(ctx,'#452626',342,0,15,126);
+      box(ctx,'#b57542',344,0,5,126);
+      for(let y=0;y<69;y++) box(ctx,'#f1deb6',356,y,94-y*.8+5*Math.sin(t*2+y*.05),1);
+    }
+    if(role==='prison') for(const x of [120,448]) flame(ctx,x,68,t,2);
+    if(location==='encampment') for(let i=0;i<7;i++) {
       tent(ctx,50+76*i,96,state.nations[c.nationId]!.color);
       actor(ctx,state,c.nationId,50+76*i,116,t+i,{size:44});
     }
@@ -433,9 +466,9 @@ export function characterScene(state:GameState,c:Character) {
     }
     const sneaking=!ordered && role==='agent', training=!ordered && role==='champion';
     const x=role==='prison'?265:sneaking?270+116*Math.sin(t*.7):245;
-    actor(ctx,state,c.nationId,x,139,t,{ordered,person:c,size:role==='command'?100:125,banner:role==='command',walk:sneaking||training,left:sneaking&&Math.cos(t*.7)<0});
-    if(role==='mage') {
-      // The bookcase sits in front of the throne, turning the hall into a study.
+    actor(ctx,state,c.nationId,x,139,t,{ordered,person:c,size:commands?100:125,banner:commands,walk:sneaking||training,left:sneaking&&Math.cos(t*.7)<0});
+    if(role==='mage' && !pc) sparks(ctx,290,74,t,'#74f6ff',18);
+    if(role==='mage' && pc) {
       box(ctx,ink,323,17,99,89);
       for(let shelf=0;shelf<4;shelf++) {
         const y=36+shelf*21;
@@ -450,7 +483,7 @@ export function characterScene(state:GameState,c:Character) {
       for(let i=0;i<26;i++) for(const d of [-1,1]) box(ctx,'#ffeebb',326+i*d,97-i*.23,2,17);
       sparks(ctx,326,77,t,'#74f6ff',44);
     }
-    if(role==='emissary') actor(ctx,state,c.nationId,373,105,t,{left:true,size:79});
+    if(role==='emissary' && pc) actor(ctx,state,c.nationId,373,105,t,{left:true,size:79});
     if(role==='prison') actor(ctx,state,'',376+Math.sin(t)*32,139,t,{size:79,walk:true,left:Math.cos(t)<0});
     if(role==='prison') for(let i=0;i<6;i++) box(ctx,'#121423',208+i*22,17,5,133);
     if(training) {
@@ -468,7 +501,7 @@ export function characterScene(state:GameState,c:Character) {
 
 /** A national chamber with the player's own settlements on the table; the speaker stands forward under a gold marker. */
 export function councilTable(state:GameState,people:Character[],speaker:()=>string|undefined) {
-  const id=state.playerNationId, base=hall(state,id), style=pcArchitecture(state.scenarioId,id);
+  const id=state.playerNationId, base=hall(state,id,false,true), style=pcArchitecture(state.scenarioId,id);
   const wall=base.getContext('2d')!;
   for(const x of [88,198,308,418]) {
     const dark=style==='mordor'||style==='isengard', elven=style==='elven'||style==='woodland';
@@ -490,6 +523,36 @@ export function councilTable(state:GameState,people:Character[],speaker:()=>stri
     if(dark) for(let i=0;i<7;i++) box(wall,ink,x-15+i*5,61-i*7%17,5,25);
     if(wooden) for(let i=0;i<32;i++) box(wall,'#60391f',x-16+i,72-i,3,4);
     box(wall,frame,x-19,78,38,3);
+    // Build the vaulted bays once. Keep the centre clear for the speaker.
+    for (const side of [-1,1]) {
+      for (let j=0;j<=24;j++) {
+        const d = j/24;
+        const y = dwarven ? Math.max(0,j-10)*1.6 : wooden ? j*.85 :
+          dark ? j*.42 : southern ? 23*(1-Math.sqrt(1-d*d)) : 28*d*d;
+        const px = x+side*j;
+        box(wall,ink,px,1+y,2,9);
+        box(wall,wooden?'#ac6231':frame,px,2+y,2,4);
+        box(wall,'#fff0b5',px,2+y,2,1);
+        if (dark && j%8===0) box(wall,ink,px,7+y,2,8+j%5);
+        if (elven && j%4===0) {
+          box(wall,'#355737',px,7+y,6,6);
+          box(wall,'#b1da68',px,7+y,4,3);
+        }
+      }
+      if (southern || dwarven) {
+        const post = x+side*24;
+        box(wall,ink,post-4,24,10,57);
+        box(wall,frame,post-2,24,5,55);
+        for (let j=0;j<4;j++) box(wall,dwarven?'#613d28':'#23847a',post-3,30+j*12,7,5);
+      }
+    }
+    // Faceted keystone and reflected light below the sill.
+    for (let j=-6;j<=6;j++) {
+      const w = 7-Math.abs(j);
+      box(wall,gold,x-w,9+j,w*2,1);
+      if (w>2) box(wall,pane,x-w+2,9+j,w*2-4,1);
+    }
+    for (let j=0;j<24;j++) box(wall,pane+'22',x-15-j*.55,81+j,30+j,1);
   }
   // The realm on the table: land in sand, own settlements as dots (capital red).
   const own=Object.values(state.pcs).filter(p=>p.nationId===id);
@@ -513,13 +576,24 @@ export function councilTable(state:GameState,people:Character[],speaker:()=>stri
       if(p.id===voice) { box(ctx,gold,x-5,25,11,3); box(ctx,gold,x-3,28,7,3); box(ctx,gold,x-1,31,3,3); }
       actor(ctx,state,id,x,115,t,{person:p,left:x>280,size:p.id===voice?84:72});
     });
+    const stoneTable=style==='dwarven'||style==='mordor'||style==='isengard';
     for(let i=0;i<48;i++) {
       const half=Math.round(Math.sqrt(1-((i-24)/24)**2)*197);
       box(ctx,ink,280-half,106+i,2*half,7);
-      box(ctx,i>40?'#633022':i%7===0?'#874326':'#a2562d',280-half,102+i,2*half,3);
+      const timber=i>40?'#633022':i%7===0?'#874326':'#a2562d';
+      box(ctx,stoneTable?(i>40?'#272532':i%9===0?'#625f69':'#494751'):timber,280-half,102+i,2*half,3);
+      if (i===41 || i===46) box(ctx,gold,280-half,102+i,2*half,1);
     }
     for(let i=0;i<33;i++) box(ctx,'#edc980',199-i*.4,111+i,162+i*.8,1);
     ctx.drawImage(chart.canvas,0,0);
+    // Folded orders and wax seals flank the atlas.
+    for (const x of [180,380]) {
+      box(ctx,ink,x-10,119,22,15);
+      box(ctx,'#fff0c1',x-10,118,21,13);
+      for (let i=0;i<9;i++) box(ctx,'#b98750',x-9+i,118+i*.64,19-2*i,1);
+      box(ctx,'#891d26',x-3,122,7,6);
+      box(ctx,'#ff8150',x-2,122,4,2);
+    }
     for(const x of [158,402]) {
       const glow=ctx.createRadialGradient(x,108,0,x,108,28+Math.sin(t*5+x)*3);
       glow.addColorStop(0,'#ffd56b75');

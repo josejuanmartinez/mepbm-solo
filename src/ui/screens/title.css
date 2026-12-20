@@ -16,7 +16,7 @@
   position:relative; height:100%; display:flex; flex-direction:column; align-items:center;
   overflow:auto; justify-content:safe center; padding:24px 0 52px;
 }
-.title-screen:not(.setup-mode) .title-content { width:46%; }
+.title-screen:not(.setup-mode) .title-content { width:100%; }
 .title-logo { text-align:center; margin-bottom:clamp(28px,6vh,74px); }
 .logo-ornament { color:#f8d08a; filter:drop-shadow(0 1px 5px #ffb34680); }
 .evenstar svg { width:clamp(155px,15vw,260px); }
@@ -34,7 +34,7 @@
 .title-edition::after { transform:rotate(180deg); }
 .title-stage { width:100%; display:flex; justify-content:center; }
 .title-foot {
-  position:absolute; bottom:3vh; width:46%; text-align:center; color:#d5c9ae;
+  position:absolute; bottom:3vh; width:100%; text-align:center; color:#d5c9ae;
   font:italic 14px Georgia,serif; text-shadow:0 1px 3px black; pointer-events:none;
 }
 .main-menu { width:min(73%,430px); display:grid; gap:5px; }
@@ -63,7 +63,6 @@
 .menu-item:last-child .mi-label { font:normal 17px Georgia,serif; }
 @media(max-aspect-ratio: 4/3) {
   .title-screen { background-position:65% center; }
-  .title-screen:not(.setup-mode) .title-content,.title-foot { width:55%; }
   .title-logo h1 { font-size:6vw; }
   .title-sky { background:linear-gradient(90deg,#021216ef,#02151ca8 42%,transparent 78%); }
 }
@@ -250,9 +249,17 @@
 }
 
 .valley {
-  position:absolute; inset:0 0 0 auto; margin-block:auto; width:63%; height:min(100%,51vw);
-  image-rendering:pixelated; mask-image:linear-gradient(90deg,transparent,#000 22%);
+  position:absolute; top:50%; transform:translateY(-50%);
+  width:36%; height:min(100%,65vw); image-rendering:pixelated;
+  mask-image:linear-gradient(to right,#000 58%,transparent 100%);
 }
+.valley.west { left:0; }
+.valley.east { right:0; mask-image:linear-gradient(to left,#000 58%,transparent 100%); }
+.title-night { position:absolute; inset:0; width:100%; height:100%; image-rendering:pixelated; pointer-events:none; }
+.title-moon { position:absolute; left:63.6%; top:8.6%; transform:translate(-50%,-50%); height:8vh; width:auto; image-rendering:pixelated; pointer-events:none; }
+.setup-mode .title-moon { display:none; }
+.setup-mode .title-night { display:none; }
+.title-screen:not(.setup-mode) .title-sky { background:none; }
 .setup-mode .valley { display:none; }
 .title-screen:not(.setup-mode)::after {
   content:''; position:absolute; inset:6px; pointer-events:none; border:1px solid #bd914fa6;
@@ -351,7 +358,7 @@
   .mi-icon,.mi-icon .px-icon { width:1.25vw; height:1.25vw; }
 }
 @media(max-width:720px) {
-  .valley { margin:0; width:100%; height:auto; opacity:.7; mask-image:linear-gradient(black,transparent); }
+  .valley { opacity:.62; }
 }
 
 .shield-card { position:relative }
@@ -405,3 +412,44 @@
 .setup-head .pb-xp { width:110px; flex:none; }
 .player-badge .pb-level strong, .player-badge .pb-xp small { white-space:nowrap; }
 .setup-head .pb-xp { width:130px; }
+
+/* The menu stays on the same centre line with and without a campaign. */
+.title-screen:not(.setup-mode) {
+  background:#100e1d;
+}
+.title-screen:not(.setup-mode) .title-logo { margin-bottom:clamp(14px,4vh,52px); }
+.title-screen:not(.setup-mode) h1 { font-size:min(5.15vw,9vh); }
+.title-screen .main-menu {
+  width:clamp(305px,29vw,610px);
+  background:#100d19;
+  box-shadow:0 0 0 2px #100d19,0 0 0 3px #896038,0 0 0 6px #100d19;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:5px 8px;
+}
+.main-menu > * { grid-column:1/-1; }
+.title-screen .main-menu .menu-item {
+  justify-content:center; padding:6px 12px; text-align:center;
+  gap:12px; background-color:#120f1aed; min-height:clamp(44px,7.3vh,92px);
+}
+.main-menu .mi-text { justify-items:center; }
+.title-screen .main-menu .menu-item:nth-last-child(-n+2) {
+  grid-column:auto; min-height:clamp(38px,5.5vh,68px);
+  margin-top:1vh; padding-inline:4px; gap:6px; color:#f1d8a6;
+}
+.title-screen .main-menu .menu-item:nth-last-child(-n+2) .mi-label {
+  font:normal clamp(13px,1.1vw,22px)/1.2 var(--font-body);
+}
+.main-menu .menu-item:nth-last-child(-n+2) .px-icon { width:18px; height:18px; }
+.title-screen .main-menu .menu-item:is(:focus,:enabled:hover) {
+  background:linear-gradient(90deg,#50230f,#913e1d 50%,#50230f);
+  border-block-color:#edc36a;
+}
+@media(max-height:570px) {
+  .title-screen:not(.setup-mode) .title-logo { margin-bottom:9px; }
+  .title-screen:not(.setup-mode) .logo-ornament { display:none; }
+  .title-screen .main-menu .menu-item { min-height:32px; padding-block:4px; }
+  .title-screen .main-menu .mi-label { font-size:17px; }
+  .title-screen .main-menu { gap:3px 6px; }
+  .title-screen .main-menu .player-badge { margin:0; padding-block:3px; }
+}
+.shield .alliance-emblem { width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }

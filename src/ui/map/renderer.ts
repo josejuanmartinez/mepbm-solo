@@ -19,6 +19,10 @@ import { artUrl } from '../art';
 const RANK_ART = { command: 'commander', agent: 'agent', emissary: 'emmissary', mage: 'mage' } as const;
 import { ICONS, PALETTE, type IconName } from '../icons';
 import { isWater } from '../../engine/types';
+import { dockEdge } from './dockEdge';
+import { dockSprite } from '../pixelArt/docks';
+import { ownerStripe, ownerStroke } from './ownerStripe';
+import { ruins } from '../pixelArt/ruins';
 import { EDGE_CORNERS, hexLabel, hexToPixel, inBounds, neighborOffset, type Point } from '../../engine/hex';
 import { hasWarships, armySide, showMapCharacter } from '../logic/nation';
 import { mapOwner, isArmyVisible, isPcVisible, type HexSet } from '../../engine/state';
@@ -45,6 +49,7 @@ export interface LayerFlags {
   owners: boolean;
   grid: boolean;
   labels: boolean;
+  regions: boolean;
   rivers: boolean;
   roads: boolean;
   pcs: boolean;
@@ -60,6 +65,7 @@ export const DEFAULT_LAYERS: LayerFlags = {
   owners: false,
   grid: true,
   labels: false,
+  regions: true,
   rivers: true,
   roads: true,
   pcs: true,
@@ -311,6 +317,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   if (layers.grid && z >= 7) {
     ctx.beginPath();
     for (const v of vis) hexPath(ctx, v.c, HEX_SIZE);
+    ctx.save();
+    if (!scene.liveRoute && !scene.highlightPath?.length && !layers.labels) ctx.globalAlpha = .54;
     // A fine light rim keeps the same grid legible on dark rock and pale sand.
     if (z >= 30) {
       ctx.strokeStyle = 'rgba(255,226,164,0.28)';
@@ -320,6 +328,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     ctx.strokeStyle = COLORS.grid;
     ctx.lineWidth = px;
     ctx.stroke();
+    ctx.restore();
   }
 
   // 4. Rivers: wavy painted lines along hex edges (each shared edge once: edges 0-2 belong to the hex).
@@ -379,12 +388,20 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       ctx.beginPath();
       for (const r of roads) curve(ctx, r.a, r.b, r.bend);
       ctx.lineCap = 'round';
+      if (z >= 20) {
+        ctx.strokeStyle = '#53371da8';
+        ctx.lineWidth = .135;
+        ctx.stroke();
+        ctx.strokeStyle = '#d9af72';
+        ctx.lineWidth = .09;
+        ctx.stroke();
+      }
       ctx.strokeStyle = COLORS.roadCasing;
       ctx.lineWidth = Math.max(0.12, 3.5 * px);
       ctx.stroke();
       ctx.strokeStyle = COLORS.road;
       if (z >= 10) {
-        ctx.lineWidth = Math.max(0.075, 2.2 * px);
+        ctx.lineWidth = Math.max(0.043, 1.6 * px);
         ctx.setLineDash([0.001, Math.max(0.17, 5 * px)]);
       } else {
         ctx.lineWidth = Math.max(0.06, 1.2 * px);
@@ -546,9 +563,17 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   const RS = artBucket(z * dpr * scale);
 
   if (layers.pcs || ownership) {
+    const razed = new Set(state.history.at(-1)?.entries
+      .filter(e => e.data?.pcFall && e.data.destroyed).map(e => e.hexes?.[0]));
     for (const v of vis) {
       const pc = knownPcAt(scene, v.hex);
-      if (!pc) continue;
+      if (!pc) {
+        if (!ownership && scene.visible[v.hex.id] && razed.has(v.hex.id)) {
+          ctx.globalAlpha = 1;
+          drawSprite(ctx, ruins(v.hex.col*17+v.hex.row), v.c.x, v.c.y, scale*.9);
+        }
+        continue;
+      }
       const color = state.nations[pc.nationId ?? '']?.color ?? UNOWNED_COLOR;
       ctx.globalAlpha = pc.live ? (pc.hidden ? 0.72 : 1) : 0.62;
       if (ownership) {
@@ -561,14 +586,39 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         ctx.strokeStyle = '#211505';
         ctx.lineWidth = 4 * px;
         ctx.stroke();
+        ctx.save();
+        ctx.lineCap='butt';
+        if (pc.ownerKnown && pc.nationId) {
+          ctx.setLineDash(ownerStroke(pc.nationId).map(length=>length*Math.min(px,.045)));
+        }
         ctx.strokeStyle = color;
-        ctx.lineWidth = 2 * px;
+        ctx.lineWidth = 2.8 * px;
         ctx.stroke();
+        ctx.strokeStyle = '#ffffff52';
+        ctx.lineWidth = px;
+        ctx.stroke();
+        ctx.restore();
       } else {
         const style = pcArchitecture(state.scenarioId, pc.nationId);
         const buildings = mapBuildings(siteArt(pc, state.scenarioId));
         const sprite = pcSprite(pc.size, pc.fortification, color, pc.capital, RS, style, buildings);
         drawSprite(ctx, sprite, v.c.x, v.c.y, scale * .9);
+        if (pc.docks && z>=16) {
+          const moving=pc.live && tick && z>=32;
+          if (moving) animated=true;
+          const frame=moving ? Math.floor(tick/3)+v.hex.col : 0;
+          const edge=dockEdge(state,v.hex);
+          if (edge!==undefined) {
+            const [a,b]=edgePts(v.c,edge);
+            // Shift along lower banks towards the outside corner, clear of the caption.
+            const south=edge===2 || edge===3;
+            const weight = edge===2 ? .11 : edge===3 ? .89 : .5;
+            const dx=a.x*(1-weight)+b.x*weight-v.c.x;
+            const dy=a.y*(1-weight)+b.y*weight-v.c.y;
+            const dockY = v.c.y + dy - (south ? .08 : .12);
+            drawSprite(ctx,dockSprite(pc.docks,frame),v.c.x+dx,dockY,.5);
+          }
+        }
       }
     }
     ctx.globalAlpha = 1;
@@ -596,7 +646,9 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         if (!parties.has(key)) parties.set(key, []);
         parties.get(key)!.push(a);
       }
-      const hasPc = layers.pcs && knownPcAt(scene, v.hex) !== null;
+      const place = layers.pcs ? knownPcAt(scene,v.hex) : null;
+      const hasPc = !!place;
+      const berth = place?.docks ? dockEdge(state,v.hex) : undefined;
       const sailing = isWater(v.hex.terrain);
       const size = scale * (parties.size === 1 ? 1 : parties.size === 2 ? .82 : Math.min(.66, 2.45 / parties.size));
       let i = 0;
@@ -614,7 +666,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const wave = tick ? (tick + v.hex.col + 3*v.hex.row + i) % 4 : 0;
         const sprite = sailing ? shipSprite(color, hasWarships(force), !!force, wave)
           : forces.length ? armySprite(color, armySide(state, nation), look, pose) : characterSprite(color, look, pose);
-        const offset = parties.size === 1 ? (hasPc ? .55 : 0)
+        const offset = parties.size === 1 ? (hasPc ? (berth!==undefined && berth<3 ? -.55 : .55) : 0)
           : parties.size === 2 ? (i ? -1 : 1) * (hasPc ? .57 : sailing ? .4 : .28)
           : (i - (parties.size - 1) / 2) * 1.24 / (parties.size - 1);
         const x = v.c.x + offset;
@@ -641,6 +693,41 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         i++;
       }
     }
+  }
+
+  // Region lettering at atlas scale, below tactical badges.
+  if (layers.regions && !ownership && !scene.liveRoute && !scene.highlightPath?.length && z >= 6 && z < 22 &&
+      (state.scenarioId === '1650' || state.scenarioId === '2950')) {
+    ctx.save();
+    screenT();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold ' + Math.round(9+z*.42) + 'px Georgia, serif';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#f9e3b2cc';
+    ctx.fillStyle = '#35271c';
+    ctx.globalAlpha = Math.min(.88,(22-z)/5);
+    for (const [name,col,row,tilt] of [
+      ['ERIADOR',12,10,-.18], ['ANGMAR',18,4,.09], ['MIRKWOOD',27,10,1.31],
+      ['ROHAN',23,19,-.12], ['GONDOR',24,25,-.25], ['MORDOR',35,23,.08],
+      ['HARAD',33,31,.14], ['RH?N',39,12,-.1],
+    ] as const) {
+      if (col >= width || row >= height) continue;
+      const center = toScreen(hexToPixel({col,row},HEX_SIZE));
+      const spacing = Math.min(Math.max(11,z*1.23),23);
+      for (let i=0;i<name.length;i++) {
+        const t = i-(name.length-1)/2;
+        ctx.save();
+        ctx.translate(center.x,center.y);
+        ctx.rotate(tilt);
+        ctx.translate(t*spacing,t*t*spacing*.048);
+        ctx.rotate(t*.096);
+        ctx.strokeText(name[i]!,0,0);
+        ctx.fillText(name[i]!,0,0);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
   }
 
   // 9. Labels (screen space): unit counts, hex labels, PC names.
@@ -777,7 +864,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const width = textWidth + inset;
         const textX = x + inset / 2;
         const left = Math.round(x - width / 2), right = left + width;
-        const top = Math.round(y + (ownership ? .34 : .42) * z);
+        const bank = pc.docks && !ownership ? dockEdge(state,hex) : undefined;
+        const top = Math.round(y + (ownership ? .34 : bank===2 || bank===3 ? .72 : .42) * z);
         const bottom = top + fs + 7 + (subtitle ? fs : 0);
         if (inset) {
           crestX = left + 5 + Math.floor(size / 2);
@@ -813,13 +901,10 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
           if (subtitle.scroll) marquees.push({ text: subtitle.scroll, font: subtitle.font, color: ctx.fillStyle, left: textX - (textWidth - 12) / 2, top: bottom - fs - 2, width: textWidth - 12, height: fs, y: bottom - fs / 2 - 2 });
           else ctx.fillText(subtitle.text, textX, bottom-fs/2-2, textWidth - 12);
         }
-        if (owner) {
-          ctx.fillStyle = color;
-          ctx.fillRect(x-Math.round(width*.24),bottom-1,2*Math.round(width*.24),2);
-        }
+        if (owner) ownerStripe(ctx,owner.id,color,x,bottom,width);
       }
       if (!size) continue;
-      const logo = owner && nationLogo(owner.id, state.scenarioId);
+      const logo = owner && nationLogo(owner.id, state.scenarioId, color);
       const art = logo && scene.illustration?.(logo.url);
       const dx = crestX - Math.floor(size / 2), dy = crestY - Math.floor(size / 2);
       if (art && logo) {

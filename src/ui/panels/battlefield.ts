@@ -1,3 +1,4 @@
+import { ruins } from '../pixelArt/ruins';
 import {horse} from '../pixelArt/horse';
 import { isWater, TROOP_TYPES, type CombatView, type CombatViewFate, type GameState, type TroopType } from '../../engine/types';
 import { armySide } from '../logic/nation';
@@ -88,8 +89,41 @@ export function battlefield(state: GameState, view: CombatView) {
     if (view.pc && view.kind === 'assault') {
       const pc = view.pc;
       const style = pcArchitecture(state.scenarioId,pc.ownerId);
-      drawSprite(ctx,pcSprite(pc.size,pc.fortification,state.nations[pc.ownerId ?? '']?.color ?? '#aa8050',false,64,style),fortX,unopposed ? 87 : 72,unopposed ? 82 : 69);
-      if (finished && pc.falls) flash(ctx,fortX,58,'#ff681f',.4);
+      const y = unopposed ? 87 : 72, size = unopposed ? 82 : 69;
+      const razed = pc.falls && pc.mode === 'raze';
+      const collapse = razed ? ease(Math.max(0,(losses-.68)/.32)) : 0;
+      if (collapse < 1) {
+        ctx.save();
+        if (collapse>0) {
+          ctx.beginPath();
+          ctx.rect(fortX-size,0,2*size,y+size*.45);
+          ctx.clip();
+        }
+        drawSprite(ctx,pcSprite(pc.size,pc.fortification,state.nations[pc.ownerId ?? '']?.color ?? '#aa8050',false,64,style),
+          fortX,y+collapse*size,size);
+        ctx.restore();
+      }
+      if (collapse>0) {
+        ctx.save();
+        ctx.globalAlpha = collapse;
+        drawSprite(ctx,ruins((hex?.col ?? 0)*17+(hex?.row ?? 0)),fortX,y,size);
+        ctx.restore();
+        for (let j=0;j<20;j++) {
+          const t = (ms/930+j*.317)%1;
+          const x = fortX+Math.sin(j*13)*size*.48-t*t*12;
+          const top = y+9-t*collapse*54;
+          box(ctx,t>.49?'#37253590':'#da421e',x,top,5+t*9,8);
+          if (t<.49) box(ctx,'#ffcb4f',x+2,top+3,3,6);
+        }
+      } else if (finished && pc.falls) {
+        const color = state.nations[view.sides[0].nations[0] ?? '']?.color ?? '#d9ac52';
+        box(ctx,'#30202b',fortX-3,5,3,53);
+        for (let i=0;i<32;i++) {
+          const top = 6+Math.sin(i*.22)*2;
+          box(ctx,color,fortX+i,top,1,18-Math.max(0,i-24)*2);
+          box(ctx,'#ffdc83',fortX+i,top,1,2);
+        }
+      }
     }
     for (const f of figures) {
       if (losses >= f.loss) continue;
@@ -128,6 +162,12 @@ export function battlefield(state: GameState, view: CombatView) {
         const size = duel ? 2.4 : hero ? 1.13 : .78;
         ctx.scale(size,size);
         box(ctx,sea ? '#bbf6fc' : '#29233288',-10,-2,21,3);
+        if (mounted && moving) {
+          for (let j=0;j<6;j++) {
+            const age = (ms/530+f.seed+j/6)%1;
+            box(ctx,age<.55?'#e7c68e9c':'#f1dbb351',-7-age*27,-3-age*(4+j),3+age*5,2+age*2);
+          }
+        }
         if (mounted) horse(ctx,moving || contact ? swing*2 : 0,f.type === 'heavyCav');
         const sprite = characterSprite(color,look,pose);
         const lift = mounted ? 10 : 0;
@@ -166,7 +206,16 @@ export function battlefield(state: GameState, view: CombatView) {
       ctx.restore();
       if (contact && bow && !sea) {
         const t = (ms/800+f.seed*.31)%1;
-        box(ctx,'#ffeec7',x+dir*t*(Math.abs(x-front)+(unopposed ? 40 : 64)),y-23-160*t*(1-t),7,1);
+        const distance = Math.abs(x-front)+(unopposed ? 40 : 64);
+        ctx.save();
+        ctx.translate(x+dir*t*distance,y-23-160*t*(1-t));
+        ctx.scale(dir,1);
+        ctx.rotate(Math.atan2(160*(2*t-1),distance));
+        box(ctx,'#392332',-9,-1,11,2);
+        box(ctx,'#ffeec7',-9,-1,8,1);
+        box(ctx,'#d7e8ef',0,-2,3,4);
+        box(ctx,'#fffada',3,-1,2,2);
+        ctx.restore();
       }
       if (f.person?.battleSpells?.length && !finished && (moving || contact)) {
         flash(ctx,x,y-27,'#58eeff',ms/850);

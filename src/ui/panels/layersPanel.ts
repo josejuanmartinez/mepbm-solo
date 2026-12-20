@@ -4,6 +4,7 @@ import { h } from './dom';
 
 const ITEMS: { key: keyof LayerFlags; label: string }[] = [
   { key: 'grid', label: 'Grid' },
+  { key: 'regions', label: 'Region names (zoomed out)' },
   { key: 'labels', label: 'Hex labels' },
   { key: 'rivers', label: 'Rivers' },
   { key: 'roads', label: 'Roads' },

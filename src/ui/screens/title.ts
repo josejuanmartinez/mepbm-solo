@@ -4,7 +4,7 @@ import { RULES } from '../../engine/rules';
 /**
  * Title screen: animated pixel-art backdrop, game-style main menu (New Campaign,
  * Continue, Load, Import, Sound) and the campaign setup scroll (scenario tomes,
- * nations as heraldic shields grouped by alliance, seed, bot difficulty).
+ * nations as emblems grouped by alliance, seed, bot difficulty).
  * Keyboard: arrows move through the menu, Enter activates, Esc goes back.
  */
 import { gameTitle, listScenarios, playableNations, scenarioCapital, scenarioLeader, type NationSummary } from '../../engine/data';
@@ -14,7 +14,8 @@ import { rankChips } from '../panels/widgets';
 import { ALLIANCES } from '../../engine/types';
 import { opening, preview } from './opening';
 import { abilityText, scenarioAbilities } from '../../engine/abilities';
-import { shieldSvg } from '../heraldry';
+import { allianceEmblem } from '../pixelArt/allianceEmblem';
+import { nationBadge } from '../heraldry';
 import { abilityIcon, ALLIANCE_ICON, icon } from '../icons';
 import { ALLIANCE_LABELS } from '../logic/nation';
 import { AUTOSAVE_SLOT, listSlots, readSlot, type SaveFile } from '../logic/save';
@@ -313,7 +314,8 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
       const grid = h('div', 'shield-grid');
       for (const n of group) {
         const sh = h('span', 'shield');
-        sh.innerHTML = shieldSvg(n.color, n.id, scenarioId);
+        if (a==='neutral') sh.append(nationBadge(n.color,n.id,scenarioId));
+        else sh.append(allianceEmblem(a,n.color,n.id,scenarioId));
         sh.style.borderBottom = '2px solid ' + n.color;
         const b = h('button', `shield-card${n.id === nationId ? ' selected' : ''}`, sh, h('span', 'shield-name', n.name), h('span', 'shield-short', n.short));
         sh.append(idleFigure(n.color, n.id, scenarioId));
@@ -339,7 +341,8 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
     nationInfo.replaceChildren();
     if (sel) {
       const sh = h('span', 'shield big');
-      sh.innerHTML = shieldSvg(sel.color, sel.id, scenarioId);
+      if (sel.alliance==='neutral') sh.append(nationBadge(sel.color,sel.id,scenarioId));
+      else sh.append(allianceEmblem(sel.alliance,sel.color,sel.id,scenarioId));
       const lead = scenarioLeader(scenarioId, sel.id);
       // Left column: the nation's shield with its leader below.
       const left = h('div', 'ni-left', sh, lead

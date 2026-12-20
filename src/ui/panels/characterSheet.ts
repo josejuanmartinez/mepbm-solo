@@ -3,6 +3,8 @@
  * a character portrait. Own and allied characters show ranks, health and gear; other
  * characters only what is visible on the map.
  */
+import { visibleHexes } from '../../engine/state';
+import { knownPcAt } from '../map/renderer';
 import { commandedArmy } from '../../engine/army';
 import { hexLabel } from '../../engine/hex';
 import { knownArmySize } from '../../engine/intel';
@@ -30,7 +32,8 @@ export function characterSheet(state: GameState, c: Character, viewer: NationId,
   line('Nation', swatch, nation?.name ?? c.nationId);
   const badges = [c.champion ? 'Champion' : '', nation?.leaderId === c.id ? 'Leader' : '', c.status !== 'active' ? c.status : ''].filter(Boolean);
   if (badges.length) line('Status', badges.join(' · '));
-  const pc = state.hexes[c.hex]?.pcId ? state.pcs[state.hexes[c.hex]!.pcId!] : undefined;
+  const hex = state.hexes[c.hex];
+  const pc = hex && !c.captorNationId ? knownPcAt({state,viewer,visible:visibleHexes(state,viewer,rules)},hex) : null;
   line('Location', icon('flag', 'sm'), ` ${hexLabel(c.hex)}${pc && (!pc.hidden || pc.nationId === viewer) ? ' · ' + pc.name : ''}`);
   if (c.captorNationId) {
     // Rulebook: where your hostages are held is unknown until they escape; captors know.
@@ -71,5 +74,5 @@ export function characterSheet(state: GameState, c: Character, viewer: NationId,
   }
   line('In play since', `turn ${c.createdTurn}`);
   const sheet = h('div', 'char-sheet', art, facts);
-  return friendly ? h('div','living-inspection',characterScene(state,c),sheet) : sheet;
+  return friendly ? h('div','living-inspection',characterScene(state,c,pc),sheet) : sheet;
 }

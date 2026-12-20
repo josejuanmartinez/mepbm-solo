@@ -1,3 +1,4 @@
+import { titleNight } from './titleNight';
 import { flyingDragon } from '../pixelArt/flyingDragon';
 import { motion } from '../logic/motion';
 import { vista } from '../pixelArt/vistas';
@@ -38,12 +39,21 @@ function city(name: string, nation: string, color: string) {
 }
 
 export function startTitleScene(sky: HTMLElement) {
+  sky.before(...titleNight());
   const canvas = document.createElement('canvas');
   canvas.width = 760;
   canvas.height = 550;
-  canvas.className = 'valley';
-  canvas.setAttribute('aria-hidden', 'true');
-  sky.before(canvas);
+  // Keep the two wings on one animation clock, with a clear space for the menu.
+  function wing(side:string) {
+    const panel=document.createElement('canvas');
+    panel.width=336;
+    panel.height=550;
+    panel.className='valley '+side;
+    panel.setAttribute('aria-hidden','true');
+    sky.before(panel);
+    return panel.getContext('2d')!;
+  }
+  const left=wing('west'), right=wing('east');
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   const west = city('Imladris','n10','#539e98');
@@ -206,13 +216,15 @@ export function startTitleScene(sky: HTMLElement) {
   let last = performance.now();
   let frozen = false;
   function tick() {
-    if (!canvas.isConnected) return;
+    if (!left.canvas.isConnected) return;
     const now = performance.now();
-    const hidden = document.hidden || !canvas.getClientRects().length;
+    const hidden = document.hidden || !left.canvas.getClientRects().length;
     if (!hidden && (!motion.matches || !frozen)) {
       frozen = motion.matches;
       if (!frozen) elapsed += Math.min(150,now-last)/1000;
       paint(frozen ? .42 : elapsed);
+      left.drawImage(canvas,84,0,336,550,0,0,336,550);
+      right.drawImage(canvas,420,0,336,550,0,0,336,550);
     }
     last = now;
     setTimeout(tick,hidden || frozen ? 500 : 60);

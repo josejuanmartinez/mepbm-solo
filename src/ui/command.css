@@ -7,7 +7,7 @@
   border:none; background:none; box-shadow:none;
 }
 .game .topbar .plaque.nation { font:22px var(--font-body); gap:9px; }
-.topbar .plaque .nation-shield { width:37px; height:45px; }
+.topbar .plaque .nation-badge { width:37px; height:37px; }
 .game .topbar .plaque.turn {
   display:flex; flex-direction:column; gap:0; justify-content:center;
   border-inline:1px solid #816337; padding:0 14px; color:#e4c48c;

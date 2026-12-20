@@ -16,7 +16,7 @@ import { RESOURCE_KINDS, type CourtOffer, type ResourceKind } from '../../engine
 import { ALLIANCE_ICON, PC_SIZE_ICONS, RESOURCE_ICONS } from '../icons';
 const RESOURCE_TITLES: Record<ResourceKind, string> = { food: 'Food', timber: 'Timber', ore: 'Ore', mounts: 'Mounts', leather: 'Leather', rare: 'Mithril' };
 import { COMPANY_CLASSES, LETTER_KINDS, type AllyLetter, type CompanyClass, type GameState, type HexId, type LetterKind, type NationId, type Order, type OrdersByNation, type RulesConfig } from '../../engine/types';
-import { nationShield } from '../heraldry';
+import { nationBadge } from '../heraldry';
 import { icon } from '../icons';
 import type { MapView } from '../map';
 import { courtScene } from './scenery';
@@ -115,7 +115,7 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
     for (const id of allies) {
       const n = state.nations[id]!;
       const left = lettersLeft(state, id, rules);
-      const b = button(h('span', '', nationShield(n.color, id, state.scenarioId)), 'letter-ally' + (id === to ? ' on' : ''), () => { to = id; render(); },
+      const b = button(nationBadge(n.color, id, state.scenarioId), 'letter-ally' + (id === to ? ' on' : ''), () => { to = id; render(); },
         `${n.name}: ${left} letter${left === 1 ? '' : 's'} left this turn`);
       b.disabled = left <= 0;
       toRow.append(b);
@@ -128,7 +128,7 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
       for (const id of neutrals) {
         const n = state.nations[id]!;
         const left = courtLettersLeft(state, id, rules);
-        const b = button(h('span', '', nationShield(n.color, id, state.scenarioId)), 'letter-ally neutral' + (id === to ? ' on' : ''), () => { to = id; render(); },
+        const b = button(nationBadge(n.color, id, state.scenarioId), 'letter-ally neutral' + (id === to ? ' on' : ''), () => { to = id; render(); },
           `${n.name} (neutral): court them with gifts. ${left} letter${left === 1 ? '' : 's'} left this turn`);
         b.disabled = left <= 0;
         neutralRow.append(b);
@@ -146,7 +146,7 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
     const kinds = h('div', 'letter-kinds');
     const sided = nationSide(state, state.playerNationId) !== null;
     for (const k of LETTER_KINDS) {
-      if (k === 'court') continue; // neutrals only, picked by their shield
+      if (k === 'court') continue; // neutrals only, picked by their badge
       if (k === 'send_gold' && !sided) continue; // only Free Peoples and Dark Servants pool their gold
       kinds.append(button(KIND_SHORT[k], 'letter-kind-btn' + (k === kind ? ' on' : ''), () => { kind = k; render(); }));
     }
@@ -292,7 +292,7 @@ function showReplyIn(body: HTMLElement, host: LetterHost, l: AllyLetter, again: 
   body.replaceChildren(
     n ? courtScene(host.state, l.to, host.state.playerNationId, l.accepted) : document.createTextNode(''),
     h('div', `letter-reply ${l.accepted ? 'yes' : 'no'}`,
-      h('div', 'letter-head', n ? nationShield(n.color, n.id, host.state.scenarioId) : null, h('strong', '', nationName(host.state, l.to)),
+      h('div', 'letter-head', n ? nationBadge(n.color, n.id, host.state.scenarioId) : null, h('strong', '', nationName(host.state, l.to)),
         h('span', `letter-verdict ${l.accepted ? 'yes' : 'no'}`, l.kind === 'court' ? (l.accepted ? 'Gift accepted' : 'Refused') : l.accepted ? 'Agreed' : 'Declined')),
       h('p', 'letter-text', l.reply),
       l.kind === 'court' && l.accepted ? h('p', 'court-result', `Convinced: ${l.convinced ?? 0}%`) : null),
@@ -304,7 +304,7 @@ function showReplyIn(body: HTMLElement, host: LetterHost, l: AllyLetter, again: 
 export function showReply(host: LetterHost, l: AllyLetter): void {
   const n = host.state.nations[l.to];
   const body = h('div', `letter-reply ${l.accepted ? 'yes' : 'no'}`,
-    h('div', 'letter-head', n ? nationShield(n.color, n.id, host.state.scenarioId) : null, h('strong', '', `Reply from ${nationName(host.state, l.to)}`),
+    h('div', 'letter-head', n ? nationBadge(n.color, n.id, host.state.scenarioId) : null, h('strong', '', `Reply from ${nationName(host.state, l.to)}`),
       h('span', `letter-verdict ${l.accepted ? 'yes' : 'no'}`, l.kind === 'court' ? (l.accepted ? 'Gift accepted' : 'Refused') : l.accepted ? 'Agreed' : 'Declined')),
     h('p', 'letter-text', l.reply));
   if (n) body.prepend(courtScene(host.state,l.to,host.state.playerNationId,l.accepted));
@@ -342,7 +342,7 @@ export function openAllyCall(host: LetterHost, call: AllyCall, onDone: (answered
   const n = state.nations[call.nationId];
   const helper = state.characters[call.helperId];
   const body = h('div', 'letter-reply call',
-    h('div', 'letter-head', n ? nationShield(n.color, n.id, state.scenarioId) : null, h('strong', '', `${nationName(state, call.nationId)} asks for your help`)),
+    h('div', 'letter-head', n ? nationBadge(n.color, n.id, state.scenarioId) : null, h('strong', '', `${nationName(state, call.nationId)} asks for your help`)),
     h('p', 'letter-text', call.text),
     h('p', 'muted small', call.kind === 'buyout'
       ? `Answering adds a Buy at Market order for ${helper?.name ?? 'your character'}.`

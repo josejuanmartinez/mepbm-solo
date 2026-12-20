@@ -238,7 +238,7 @@ export class OrderEditor {
         'div',
         'oe-head',
         h('div', 'cycle-portrait', portrait(c, state.scenarioId)),
-        characterScene(state, c),
+        characterScene(state, c, pc),
         h('div', 'oe-name', c.name, c.champion ? h('span', 'badge champion', 'Champion') : null, c.status !== 'active' ? h('span', 'badge', c.status) : null),
         h('div', 'oe-sub', ranks, healthBar(c.health)),
         this.attachmentLine(c),
