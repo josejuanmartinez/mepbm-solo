@@ -229,3 +229,7 @@ body:has(.adviser.touring) .council-dock.beaconed { animation:none; }
 @keyframes dock-shade-in { from { opacity:0; } }
 .dock-beacon-ok { margin-top:8px; padding:3px 14px; }
 body:has(.overlay) .dock-spotlight, body:has(.adviser.touring) .dock-spotlight { display:none; }
+/* Autoplay toggle: lit while the AI plays the player's nation. */
+.game .topbar .btn.autoplay-btn.on { background:#2f6b2a; border-color:#9fe07a; color:#eaffd8; box-shadow:0 0 10px #7fd35a88; animation:autoplay-pulse 1.6s steps(8) infinite; }
+@keyframes autoplay-pulse { 50% { box-shadow:0 0 16px #9fe07acc; } }
+@media (prefers-reduced-motion: reduce) { .game .topbar .btn.autoplay-btn.on { animation:none; } }

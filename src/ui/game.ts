@@ -169,6 +169,7 @@ export class GameScreen implements GameUi, LetterHost {
       button(h('span', '', icon('figure'), h('span', 'roster-label', ' Roster')), 'btn roster-toggle', () => this.toggle('left'), 'Toggle roster and nation panels (Q)'),
       this.topInfo,
       h('div', 'topbar-spacer'),
+      this.autoplayBtn,
       button('Council','btn council-open',()=>this.dock.toggle(),'Show or minimize the Council: what to do this turn'),
       this.ordersBtn,
       reportBtn,
@@ -649,6 +650,19 @@ export class GameScreen implements GameUi, LetterHost {
     this.map.setAllyPlans(this.plans);
   }
 
+  /** Autoplay: the AI also plays the player's nation, turn after turn, until switched off. */
+  private autoplay = false;
+  private readonly autoplayBtn = button(h('span', '', icon('palantir', 'sm'), ' Autoplay'), 'btn autoplay-btn', () => this.setAutoplay(!this.autoplay),
+    'Autoplay: the AI gives your orders and ends each turn until you switch it off');
+
+  private setAutoplay(on: boolean): void {
+    this.autoplay = on && !this.state.gameOver;
+    this.autoplayBtn.classList.toggle('on', this.autoplay);
+    this.autoplayBtn.setAttribute('aria-pressed', String(this.autoplay));
+    toast(this.autoplay ? 'Autoplay on: the AI plays your nation. Click Autoplay again to stop after this turn.' : 'Autoplay off: you have the orders again.', 'info', 4000);
+    if (this.autoplay && !this.busy) void this.endTurnFlow(true);
+  }
+
   setPendingOrders(orders: Order[]): void {
     this.state.pendingOrders = orders;
     this.map.syncOrders(this.rules);
@@ -880,7 +894,7 @@ export class GameScreen implements GameUi, LetterHost {
       // Harder tasks are worth more: tier 2 = 2, tier 3 = 3, victory goals = 4; the rest 1.
       if (!this.todoCredited.has(key)) { this.todoCredited.add(key); earned += taskXp(key); }
     }
-    if (earned) saveCouncilXp(loadCouncilXp() + earned);
+    if (earned && !this.autoplay) saveCouncilXp(loadCouncilXp() + earned); // the AI's moves earn the player nothing
     const leveled = this.dock.setXp(loadCouncilXp());
     if (leveled) sfx('fanfare'); else if (cheers) sfx('done');
     this.todoOpen = open;
@@ -899,11 +913,10 @@ export class GameScreen implements GameUi, LetterHost {
         button('Next', 'btn', () => this.run('nextIdle'), 'Next character without orders'));
     }
     const order = task.order;
-    const label = ['', '', 'Tactics', 'Building', 'Intrigue', 'War', 'Victory goal'][task.tier] ?? '';
-    if (task.action === 'letter') return item(task.id, false, task.title, label + ': write to an ally',
+    if (task.action === 'letter') return item(task.id, false, task.title, 'Send a letter to an ally',
       button('Write letter', 'btn primary', () => document.querySelector<HTMLButtonElement>('.letter-write')?.click()));
     const who = this.state.characters[order.characterId];
-    return item(task.id, false, task.title, label + ': ' + (who?.name ?? ''),
+    return item(task.id, false, task.title, who ? who.name + ' can do it' : '',
       button('Show me how', 'btn primary', () => { this.dock.show(); this.guide.start(order.characterId, order); }));
   }
 
@@ -1018,9 +1031,11 @@ export class GameScreen implements GameUi, LetterHost {
     });
   }
 
-  async endTurnFlow(): Promise<void> {
+  async endTurnFlow(auto = false): Promise<void> {
     if (this.busy || this.state.gameOver) return;
+    if (auto && !this.autoplay) return;
     if (this.map.isPicking()) this.map.cancelPick();
+    if (auto) this.setPendingOrders(generateNationOrders(this.state, this.state.playerNationId, { rules: this.rules, registry: this.registry }));
     const rows = ordersSummary(this.state, this.registry, this.rules);
     const progress = orderProgress(rows);
     const forecast=expectedGold(projectedEconomy(this.state,this.rules,this.registry),this.rules,this.registry);
@@ -1035,7 +1050,8 @@ export class GameScreen implements GameUi, LetterHost {
       this.state.encounters?.[this.state.playerNationId] && !this.state.pendingOrders.some((o) => o.code === 'respond_encounter')
         ? h('p', 'warn', 'No encounter response. Your party will withdraw.') : null,
     );
-    if(progress.missing || progress.invalid) {
+    if (auto) { /* autoplay seals without asking */ }
+    else if(progress.missing || progress.invalid) {
       const {idle,slots,used}=roster(rows);
       msg.prepend(h('h3','',used+' of '+slots+' slots assigned'),
         h('p','',idle+' characters without orders. Use both slots where possible and check extra champion slots. Unused actions are lost this turn.'));
@@ -1082,6 +1098,7 @@ export class GameScreen implements GameUi, LetterHost {
     } catch (e) {
       console.error(e);
       toast(`Turn resolution failed: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
+      if (this.autoplay) this.setAutoplay(false);
       return;
     } finally {
       hide();
@@ -1090,11 +1107,18 @@ export class GameScreen implements GameUi, LetterHost {
     }
     renderStandings(this.standings, this.state, this.rules); // now settled: animate the rank changes
     if (this.state.gameOver) {
+      this.setAutoplay(false);
       this.openEndScreen();
       return;
     }
     sfx('fanfare');
     await playTurnCard(document.body, this.state);
+    if (this.autoplay) {
+      // Next turn after a short breath, so the new map can be seen; offers wait for the player.
+      this.selectTurnCharacter();
+      setTimeout(() => { if (this.autoplay && !hasOpenModal()) void this.endTurnFlow(true); else if (this.autoplay) this.setAutoplay(false); }, 1500);
+      return;
+    }
     toast('Press R for the dispatches.', 'info', 3000);
     this.promptOffers();
     this.selectTurnCharacter();

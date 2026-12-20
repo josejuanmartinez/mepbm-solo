@@ -16,7 +16,7 @@ import { opening, preview } from './opening';
 import { abilityText, scenarioAbilities } from '../../engine/abilities';
 import { allianceEmblem } from '../pixelArt/allianceEmblem';
 import { nationBadge } from '../heraldry';
-import { abilityIcon, ALLIANCE_ICON, icon } from '../icons';
+import { abilityIcon, ALLIANCE_ICON, icon, iconSvg } from '../icons';
 import { ALLIANCE_LABELS } from '../logic/nation';
 import { AUTOSAVE_SLOT, listSlots, readSlot, type SaveFile } from '../logic/save';
 import { toast } from '../modal';
@@ -245,7 +245,9 @@ function renderMenu(o: TitleOptions, onNew: () => void): HTMLElement {
   ];
   // Continue first when there is a campaign to continue.
   if (auto?.meta) items.splice(0, 2, cont, items[0]!);
-  return h('nav', 'main-menu', playerBadge(), ...items);
+  const menu=h('nav','main-menu',playerBadge(),...items);
+  menu.style.setProperty('--menu-orb','url("data:image/svg+xml,'+encodeURIComponent(iconSvg('palantir'))+'")');
+  return menu;
 }
 
 /** The player's level: the Council level, earned across every campaign (councilLevel.ts). */

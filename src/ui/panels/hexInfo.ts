@@ -10,20 +10,19 @@ import { terrainArtFor } from '../map/theme';
 import { nationBadge } from '../heraldry';
 import { armyPortrait, portrait, settlement } from './portraits';
 /** Side panel describing the selected hex (only what the viewer can see). */
-import { EDGE_NAMES, hexLabel } from '../../engine/hex';
+import { appendFeatures } from './features';
+import { hexLabel } from '../../engine/hex';
 import {
   isArmyVisible,
   isPcVisible,
   nationName,
   type HexSet,
 } from '../../engine/state';
-import type { Hex, EdgeFeature, GameState, HexEdge, HexId, NationId, CharacterId } from '../../engine/types';
+import type { GameState, HexId, NationId, CharacterId } from '../../engine/types';
 import { type KnownPc, FORT_LABELS, knownPcAt, PC_SIZE_LABELS, TERRAIN_LABELS } from '../map';
 import { h, swatch } from './dom';
 import { healthBar, rankChips, rankSymbol, statChips, troopChips } from './widgets';
 import type { AllyMark } from '../logic/allyPlans';
-
-const FEATURE_LABELS: Record<EdgeFeature, string> = { river: 'River', major_river: 'Major river', road: 'Road', bridge: 'Bridge', ford: 'Ford' };
 
 export function pcOwnerTag(state: GameState, nationId: NationId | null): HTMLElement {
   return nationTag(state, nationId);
@@ -48,19 +47,6 @@ export interface HexInfoOptions {
   allyMarks?: readonly AllyMark[];
   /** Clicking one of our armies selects its commander. */
   onSelectCharacter?: (id: CharacterId) => void;
-}
-
-export function appendFeatures(container: HTMLElement, hex: Hex): void {
-  const edges = (Object.entries(hex.edges) as [string, EdgeFeature[] | undefined][])
-    .filter(([, f]) => f && f.length)
-    .map(([k, f]) => `${EDGE_NAMES[Number(k) as HexEdge]}: ${(f ?? []).filter(x => x !== 'river' || !f?.includes('major_river')).map((x) => FEATURE_LABELS[x]).join(', ')}`);
-  if (edges.length || hex.flags.length) {
-    const sec = h('section', 'info-sec', h('h3', '', 'Features'));
-    sec.append(h('div', 'edge-list', ...edges.map(e => h('div', 'feat', e))));
-    if (hex.flags.length) sec.append(h('div', 'feat', `Hex: ${hex.flags.map((f) => f.replace('_', ' ')).join(', ')}`));
-    sec.classList.add('hex-features');
-    container.append(sec);
-  }
 }
 
 export function settlementHeading(state: GameState, known: KnownPc, hex?: HexId, picture = true): HTMLElement {
@@ -103,7 +89,7 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
   }
 
   // Edge features
-  appendFeatures(container, hex);
+  appendFeatures(container, hex,state.scenarioId);
 
   // Population centre
   const known = knownPcAt({ state, viewer, visible }, hex);

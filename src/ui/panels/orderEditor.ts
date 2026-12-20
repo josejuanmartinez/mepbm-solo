@@ -54,7 +54,8 @@ import { orderName, priceFor, probeOrder, type Price } from '../logic/orderPicke
 import { autofill } from '../logic/counsel';
 import { type KnownPc, knownPcAt, TERRAIN_LABELS } from '../map';
 import { climateAt } from '../../engine/calendar';
-import { appendFeatures, pcOwnerTag, settlementHeading } from './hexInfo';
+import { appendFeatures } from './features';
+import { pcOwnerTag, settlementHeading } from './hexInfo';
 import { artUrl, hostArt } from '../art';
 import { isWater, TROOP_TYPES } from '../../engine/types';
 import { armySide, armyLine, TROOP_LABELS, troopTitle } from '../logic/nation';
@@ -167,7 +168,7 @@ export class OrderEditor {
     if (!pc) {
       body.append(terrain);
       if (hex.label) body.append(h('div', 'hex-region', hex.label));
-      appendFeatures(body, hex);
+      appendFeatures(body, hex,state.scenarioId);
       return panel;
     }
     const owner = pc.ownerKnown ? pcOwnerTag(state, pc.nationId) : 'Unknown owner';
@@ -199,7 +200,7 @@ export class OrderEditor {
     if (besieged) chip(icon('swords', 'sm'), 'Besieged');
     body.append(out);
     if (hex.label) body.append(h('div', 'hex-region', hex.label));
-    appendFeatures(body, hex);
+    appendFeatures(body, hex,state.scenarioId);
     return panel;
   }
 
