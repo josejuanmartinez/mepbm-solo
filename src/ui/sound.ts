@@ -13,9 +13,9 @@ const listeners = new Set<(on: boolean) => void>();
 export function soundEnabled(): boolean {
   if (enabled === null) {
     try {
-      enabled = window.localStorage.getItem(KEY) === 'on';
+      enabled = window.localStorage.getItem(KEY) !== 'off';
     } catch {
-      enabled = false;
+      enabled = true;
     }
   }
   return enabled;
