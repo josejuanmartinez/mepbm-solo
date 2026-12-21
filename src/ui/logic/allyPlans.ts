@@ -176,6 +176,8 @@ function objectiveText(state: GameState, list: readonly Order[], o: Order, end: 
       agent: pc ? `to strike at ${where} (spying, theft or sabotage)` : 'to strike there', curse: 'to curse an enemy character there',
       artifact: 'to recover an artifact', company: 'to join a company there',
     };
+    // A company on the march (Move Company) heads for the PC it will work on, not to a rally point.
+    if (o.why === 'company' && o.code === 'move_company') return pc ? `to work on ${where}'s loyalty as a company` : 'to march on together as a company';
     return why[o.why];
   }
   if (pc?.nationId === me) return 'to support you';

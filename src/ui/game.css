@@ -624,8 +624,10 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
 .field-army .host-art { float:left; width:58px; height:62px; margin-right:9px; }
 .field-army strong { font: bold 16px var(--font-display); }
 .army-role { color:#78411a; display:flex; align-items:center; gap:4px; font-size:13px; }
-.army-stacks { clear:both; display:grid; grid-template-columns:repeat(auto-fit,minmax(124px,1fr)); gap:3px 8px; padding:6px 0; }
-.army-stacks span { display:flex; justify-content:space-between; border-bottom:1px dotted #86532a80; font-size:13px; }
+.army-stacks { clear:both; display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,180px)); justify-content:center; gap:3px 12px; padding:6px 0; }
+/* Short rows (icon, name, count close together) so a lone troop type does not stretch across the panel. */
+.army-stacks > span { display:flex; align-items:center; gap:4px; border-bottom:1px dotted #86532a80; font-size:13px; white-space:nowrap; }
+.army-stacks > span > b { margin-left:auto; padding-left:6px; }
 .nearby-host { display:block; padding:5px 6px; width:100%; margin:4px 0; border:1px solid #986738; color:#4e2d15; background:#f6dfa9; font:inherit; font-size:13px; text-align:left; }
 button.nearby-host:hover { background:#fff2cc; cursor:pointer; }
 
@@ -1441,7 +1443,8 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .nation-badge:not(:has(img)) { background:var(--nation, #704621); }
 
 /* Health uses the lower edge so ranks and equipment keep the full row. */
-:where(.unit,.ally-who,.pp-pill,.char-card):has(> .health-edge),
+.ally-picture { display:flex; flex:none; position:relative; }
+:where(.unit,.pp-pill,.char-card):has(> .health-edge),
 .sheet-picture { position:relative; }
 .sheet-picture { align-self:start; }
 .sheet-picture .sheet-art { display:block; }

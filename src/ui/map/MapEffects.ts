@@ -1,5 +1,6 @@
 import { motion } from '../logic/motion';
 ﻿import { ambience } from './ambience';
+import { shinePlate, type Shine } from './nameplates';
 import type { LayerFlags, Marquee } from './renderer';
 import { OrderEffects } from './OrderEffects';
 import { calendar, climateAt } from '../../engine/calendar';
@@ -20,6 +21,7 @@ export class MapEffects {
   private bursts: Burst[] = [];
   private frame = 0;
   private last = 0;
+  private shining = false;
   private paintTerrain?: (time: number) => void;
 
   constructor() {
@@ -40,7 +42,7 @@ export class MapEffects {
     this.schedule();
   }
 
-  update(cam: Camera, vp: Viewport, tiles: { hex: Hex; c: Point }[], state: GameState, layers: LayerFlags, countBounds: DOMRect[], marquees: Marquee[] = [], visible: Record<string, unknown> | null = null, plates: DOMRect[] = []) {
+  update(cam: Camera, vp: Viewport, tiles: { hex: Hex; c: Point }[], state: GameState, layers: LayerFlags, countBounds: DOMRect[], marquees: Marquee[] = [], visible: Record<string, unknown> | null = null, plates: DOMRect[] = [], shines: Shine[] = []) {
     const { canvas, ctx } = this;
     if (canvas.width !== vp.width) canvas.width = vp.width;
     if (canvas.height !== vp.height) canvas.height = vp.height;
@@ -158,6 +160,9 @@ export class MapEffects {
       ctx.globalAlpha = 1;
       // Weather and the selection ripple sit behind the settlement lettering.
       for (const plate of plates) ctx.clearRect(plate.x,plate.y,plate.width,plate.height);
+      // Light runs over the player's own nameplates.
+      this.shining = false;
+      for (const shine of shines) if (shinePlate(ctx, shine, ms)) this.shining = true;
       // Teleprompter: long settlement names hold, glide left and come round again.
       for (const m of marquees) {
         ctx.save();
@@ -176,7 +181,7 @@ export class MapEffects {
         if (offset > w + gap - m.width) ctx.fillText(m.text, m.left - offset + w + gap, m.y);
         ctx.restore();
       }
-      if (this.orders.draw(ctx, cam, vp, ms) || sites.length || this.bursts.length || marquees.length) this.schedule();
+      if (this.orders.draw(ctx, cam, vp, ms) || sites.length || this.bursts.length || marquees.length || shines.length) this.schedule();
       // Keep the underlying stack badges legible through every animation frame.
       for (const b of countBounds) ctx.clearRect(b.x - 1, b.y - 1, b.width + 2, b.height + 2);
     };
@@ -193,7 +198,7 @@ export class MapEffects {
     if (this.frame) return;
     this.frame = requestAnimationFrame(now => {
       this.frame = 0;
-      if (now - this.last >= (this.bursts.length || this.orders.active ? 30 : 60)) this.refresh();
+      if (now - this.last >= (this.bursts.length || this.orders.active || this.shining ? 30 : 60)) this.refresh();
       else this.schedule();
     });
   }

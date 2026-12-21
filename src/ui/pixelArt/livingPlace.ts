@@ -1,7 +1,7 @@
-import type { Fortification, PcSize } from '../../engine/types';
+import type { Fortification, PcSize, Terrain } from '../../engine/types';
 import { motion } from '../logic/motion';
 import { hash } from './brush';
-import { colors, illustration } from './scenes';
+import { colors } from './scenes';
 import { vista } from './vistas';
 
 // Keep the same centre crop as the still illustration. Only visible cards need a painter.
@@ -12,7 +12,7 @@ export function livingPlace(id: string) {
   canvas.setAttribute('aria-hidden', 'true');
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
-  const [name, year, nation, size, fort] = id.split('|');
+  const [name, year, nation, size, fort, , docks, terrain] = id.split('|');
   const offset = hash(id) % 71;
   let paint: ((time: number) => void) | undefined;
   let frozen = false;
@@ -24,23 +24,12 @@ export function livingPlace(id: string) {
     }
     if (!paint) {
       const color = colors[Number(nation!.slice(1))] ?? colors[0]!;
-      const view = vista(name!, year!, nation || null, color, size as PcSize, fort as Fortification);
-      const base = view ? null : illustration('places', id);
+      const view = vista(name!, year!, nation || null, color, size as PcSize, fort as Fortification, (terrain || undefined) as Terrain | undefined, docks);
       paint = t => {
-        if (view) {
-          ctx.save();
-          ctx.translate(-156, 0);
-          view.paint(ctx,t);
-          ctx.restore();
-        } else {
-          ctx.drawImage(base!,0,0);
-          for(let j=0;j<7;j++){
-            const f=(t*.3+j/7)%1;
-            const r=2+Math.floor(f*5);
-            ctx.fillStyle='rgba(237,226,207,'+(.65*(1-f))+')';
-            ctx.fillRect(Math.round(112+f*23+Math.sin(t*2+f*6)*3),Math.round(58-46*f),r,r);
-          }
-        }
+        ctx.save();
+        ctx.translate(-156, 0);
+        view.paint(ctx, t, 156, 404);
+        ctx.restore();
         // A small flock crosses the skyline between the larger movements.
         const x=((t+offset)*21)%330-28;
         ctx.fillStyle='#221829';

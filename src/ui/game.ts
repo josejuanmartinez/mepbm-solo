@@ -1,3 +1,4 @@
+import { applyMotif } from './theme/motifs';
 import { layoutRect, layoutViewport } from './fitScreen';
 import { CouncilDock } from './panels/councilDock';
 import { OrderGuide } from './panels/orderGuide';
@@ -200,7 +201,8 @@ export class GameScreen implements GameUi, LetterHost {
     const realm = this.state.nations[this.state.playerNationId];
     if (realm) {
       this.shell.style.setProperty('--livery', realm.color);
-      this.shell.dataset.craft = pcArchitecture(this.state.scenarioId, realm.id);
+      const craft = this.shell.dataset.craft = pcArchitecture(this.state.scenarioId, realm.id);
+      applyMotif(this.shell, realm.id, this.state.scenarioId, craft);
     }
     sizePanels(this.shell);
     root.replaceChildren(this.shell);
@@ -329,21 +331,16 @@ export class GameScreen implements GameUi, LetterHost {
       const inside = p.x > p.rect.left && p.x < p.rect.right && p.y > p.rect.top && p.y < p.rect.bottom;
       bubble.style.visibility = inside ? 'visible' : 'hidden';
       const speech = this.map.speechPosition(p,bubble.offsetWidth,bubble.offsetHeight);
-      let top = speech.bottom;
       bubble.style.setProperty('--tail',speech.tail+'px');
-      const hint = document.querySelector('.dock-spotlight .dock-beacon')?.getBoundingClientRect();
-      if (hint && speech.left < hint.right && speech.left + bubble.offsetWidth > hint.left &&
-          top > hint.top && top - bubble.offsetHeight < hint.bottom) {
-        top = hint.bottom + bubble.offsetHeight + 6;
-      }
       bubble.style.left = `${speech.left+12}px`;
-      bubble.style.top = `${top}px`;
+      bubble.style.top = `${speech.bottom}px`;
       requestAnimationFrame(place);
     };
     place();
   }
 
   destroy(): void {
+    this.dock.beacon(false);
     document.querySelector('.voice-bubble')?.remove();
     this.voice.stop();
     for (const c of this.cleanups) c();

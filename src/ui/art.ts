@@ -1,7 +1,8 @@
 import type { Character, GameState, PopulationCenter, Terrain } from '../engine/types';
-import { ICONS, pixelSvg } from './icons';
+import { GLYPHS } from './pixelArt/retro/glyphs';
+import { iconUrl, type IconName } from './icons';
 import { portrait } from './pixelArt/portrait';
-import { illustration, device, colors } from './pixelArt/scenes';
+import { device, illustration, colors } from './pixelArt/scenes';
 
 const key = (name: string) =>
   name
@@ -68,9 +69,7 @@ export function artUrl(group: string, id: string) {
   let url: string;
   if (group === 'ranks') {
     const rank = id === 'commander' ? 'command' : id === 'emmissary' ? 'emissary' : id;
-    url =
-      'data:image/svg+xml;charset=utf-8,' +
-      encodeURIComponent(pixelSvg(ICONS[rank as keyof typeof ICONS] ?? ICONS.figure));
+    url = iconUrl((rank in GLYPHS ? rank : 'figure') as IconName);
   } else {
     const canvas = group === 'faces' ? portrait(id) : group === 'arms' ? device(id) : illustration(group, id);
     url = canvas.toDataURL();

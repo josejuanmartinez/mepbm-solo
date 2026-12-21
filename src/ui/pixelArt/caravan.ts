@@ -1,5 +1,5 @@
 import { RESOURCE_KINDS, type ResourceKind } from '../../engine/types';
-import { ICONS, PALETTE, RESOURCE_ICONS } from '../icons';
+import { iconCanvas, RESOURCE_ICONS } from '../icons';
 import { box } from '../panels/landscape';
 import { horse } from './horse';
 
@@ -29,14 +29,10 @@ export function caravan(ctx: CanvasRenderingContext2D, distance: number, cargo?:
   ctx.save();
   ctx.translate(-20, bounce);
   if (cargo) {
-    const rows = ICONS[cargo === 'gold' ? 'gold' : RESOURCE_ICONS[cargo]];
     ctx.save();
     if (left) ctx.scale(-1, 1);
-    rows.forEach((row, y) =>
-      [...row].forEach((v, x) => {
-        if (PALETTE[v]) box(ctx, PALETTE[v]!, x * 2 - 12, y * 2 - 37, 2, 2);
-      }),
-    );
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(iconCanvas(cargo === 'gold' ? 'gold' : RESOURCE_ICONS[cargo]), -12, -37);
     ctx.restore();
   } else {
     for (let i = -16; i <= 16; i++) {

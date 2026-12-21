@@ -17,7 +17,7 @@ import { opening, preview } from './opening';
 import { abilityText, scenarioAbilities } from '../../engine/abilities';
 import { allianceEmblem } from '../pixelArt/allianceEmblem';
 import { nationBadge } from '../heraldry';
-import { abilityIcon, ALLIANCE_ICON, icon, iconSvg } from '../icons';
+import { abilityIcon, ALLIANCE_ICON, icon, iconUrl } from '../icons';
 import { ALLIANCE_LABELS } from '../logic/nation';
 import { AUTOSAVE_SLOT, listSlots, readSlot, type SaveFile } from '../logic/save';
 import { toast } from '../modal';
@@ -88,7 +88,8 @@ function drawFigure(f: { canvas: HTMLCanvasElement; color: string; look: ReturnT
   if (!ctx) return;
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, f.canvas.width, f.canvas.height);
-  ctx.drawImage(s.canvas, 0, 0, f.canvas.width, f.canvas.height);
+  const k = Math.min(f.canvas.width / s.canvas.width, f.canvas.height / s.canvas.height), w = s.canvas.width * k, tall = s.canvas.height * k;
+  ctx.drawImage(s.canvas, (f.canvas.width - w) / 2, f.canvas.height - tall, w, tall);
 }
 function idleFigure(color: string, nationId: string, scenarioId: string): HTMLCanvasElement {
   const canvas = h('canvas', 'shield-figure');
@@ -248,7 +249,7 @@ function renderMenu(o: TitleOptions, onNew: () => void): HTMLElement {
   // Continue first when there is a campaign to continue.
   if (auto?.meta) items.splice(0, 2, cont, items[0]!);
   const menu=h('nav','main-menu',auto?.meta ? playerBadge(auto.meta.scenarioId, auto.meta.nationId, auto.meta.nationName) : null,...items);
-  menu.style.setProperty('--menu-orb','url("data:image/svg+xml,'+encodeURIComponent(iconSvg('palantir'))+'")');
+  menu.style.setProperty('--menu-orb','url('+iconUrl('palantir')+')');
   return menu;
 }
 

@@ -914,6 +914,8 @@ export interface GameState {
   ransoms?: Record<CharacterId, RansomDemand>;
   /** Letters the player sent to allies this game and the answers (ai/requests.ts). */
   letters?: AllyLetter[];
+  /** Allies asked to stop stealing gold from them (steal_gold): thief may not rob victim through turn `until`. */
+  theftBans?: TheftBan[];
   /** Progress of multi-turn victory conditions (hold_pcs), keyed "hold_pcs:<index>". */
   victoryProgress?: Record<string, { side: CommittedAlliance; turns: number }>;
   gameOver?: GameOver;
@@ -929,13 +931,16 @@ export interface RansomDemand {
 }
 
 /** What the player asks an ally in a letter. */
-export const LETTER_KINDS = ['move_army', 'move_company', 'join_company', 'send_gold', 'court'] as const;
+export const LETTER_KINDS = ['move_army', 'move_company', 'join_company', 'send_gold', 'court', 'stop_theft'] as const;
 /** Gifts sent to a neutral with a court letter (gold, resources, a non-capital PC), handed over at once. */
 export interface CourtOffer { gold: number; resources: Partial<Record<ResourceKind, number>>; pcId?: PopulationCenterId }
 export type LetterKind = (typeof LETTER_KINDS)[number];
 /** Class of character asked to join a company. */
 export const COMPANY_CLASSES = ['agent', 'emissary', 'mage', 'command'] as const;
 export type CompanyClass = (typeof COMPANY_CLASSES)[number];
+
+/** An ally asked a thief nation to stop stealing its gold. */
+export interface TheftBan { thief: NationId; victim: NationId; until: number }
 
 /** A letter from the player to an allied nation and its reply (answered at once, applied to that turn's ally orders). */
 export interface AllyLetter {
@@ -1392,7 +1397,9 @@ export interface AgentRules {
    * Steal gold. From a nation of our own side the agent risks only alliedCaughtPercent; experience
    * units on success (each = xpPerSuccess.agent): xpUnits.foreign / xpUnits.allied.
    */
-  steal: AgentAction & { goldPercent: Percent; maxGoldBySize: Record<PcSize, number>; alliedCaughtPercent: Percent; xpUnits: { foreign: number; allied: number } };
+  steal: AgentAction & { goldPercent: Percent; maxGoldBySize: Record<PcSize, number>; alliedCaughtPercent: Percent; xpUnits: { foreign: number; allied: number };
+    /** Turns an ally that asks a thief to stop (a letter, or an AI victim at once) is safe from its steal_gold. */
+    allyStopTurns: number };
   /** 685 Steal Artifact (hard): xpUnits experience units on success. */
   stealArtifact: AgentAction & { xpUnits: number };
   sabotageFortification: AgentAction;

@@ -178,6 +178,14 @@ export function answerLetter(state: GameState, orders: readonly Order[], req: Le
     };
   }
 
+  if (req.kind === 'stop_theft') {
+    // Sworn allies always agree; theftBanUntil (orders/agent.ts) reads the accepted letter.
+    const side = nationSide(state, mine);
+    if (side === null || nationSide(state, req.to) !== side) return no('We are sworn to different causes, and owe your treasury nothing.');
+    const until = state.turn + rules.agent.steal.allyStopTurns - 1;
+    return { ...base, accepted: true, reply: `You have our word: no agent of ours will touch your gold through turn ${until}.` };
+  }
+
   if (req.kind === 'move_army') {
     const candidates = Object.values(state.armies)
       .filter((a) => a.nationId === req.to && armyTroopCount(a) > 0 && activeCommander(state, a))

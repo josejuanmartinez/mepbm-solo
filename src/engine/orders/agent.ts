@@ -39,7 +39,7 @@ import { relationToward } from '../movement';
 import { actionChance, applyProtection, nationSide } from '../odds';
 import { RULES } from '../rules';
 import { nationName, pcAt } from '../state';
-import { FORTIFICATIONS, type AgentAction, type Character, type HexId, type NationId, type PopulationCenter } from '../types';
+import { FORTIFICATIONS, type AgentAction, type Character, type GameState, type HexId, type NationId, type PopulationCenter, type RulesConfig } from '../types';
 import type { EngineModule, OrderDefinition, OrderExecContext, OrderResult, OrderValidationContext, TurnContext } from './registry';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -382,6 +382,24 @@ const scoutPc: OrderDefinition = {
   },
 };
 
+/** Both nations sworn to the same alliance. */
+const sameSide = (state: GameState, a: NationId, b: NationId): boolean => nationSide(state, a) !== null && nationSide(state, a) === nationSide(state, b);
+
+/**
+ * Last turn through which `thief` has promised `victim` (an ally) not to steal its gold, or null:
+ * an AI victim asks at once (state.theftBans), the player by a Stop Stealing letter.
+ */
+export function theftBanUntil(state: GameState, thief: NationId, victim: NationId, rules: RulesConfig = RULES): number | null {
+  let until = -Infinity;
+  for (const b of state.theftBans ?? []) if (b.thief === thief && b.victim === victim) until = Math.max(until, b.until);
+  if (victim === state.playerNationId) {
+    for (const l of state.letters ?? []) {
+      if (l.kind === 'stop_theft' && l.accepted && l.to === thief) until = Math.max(until, l.turn + rules.agent.steal.allyStopTurns - 1);
+    }
+  }
+  return until >= state.turn ? until : null;
+}
+
 const stealGold: OrderDefinition = {
   code: 'steal_gold',
   phase: 'agent',
@@ -392,6 +410,10 @@ const stealGold: OrderDefinition = {
   validate(ctx, order) {
     const { pc, errors } = foreignPcHere(ctx, str(order.params.pcId), true);
     if (pc && pc.nationId === null) errors.push(`${pc.name} has no treasury`);
+    if (pc?.nationId && pc.nationId !== ctx.nationId && sameSide(ctx.state, pc.nationId, ctx.nationId)) {
+      const until = theftBanUntil(ctx.state, ctx.nationId, pc.nationId, ctx.rules);
+      if (until !== null) errors.push(`${nationName(ctx.state, pc.nationId)} asked us to stop stealing from them (until turn ${until})`);
+    }
     return errors;
   },
   execute(ctx, order): OrderResult {
@@ -399,7 +421,7 @@ const stealGold: OrderDefinition = {
     const owner = ctx.state.nations[pc.nationId!]!;
     const what = `steal gold at ${pc.name}`;
     const s0 = ctx.rules.agent.steal;
-    const allied = nationSide(ctx.state, owner.id) !== null && nationSide(ctx.state, owner.id) === nationSide(ctx.state, ctx.nationId);
+    const allied = sameSide(ctx.state, owner.id, ctx.nationId);
     const action = allied ? { ...s0, caughtPercent: s0.alliedCaughtPercent } : s0;
     const res = attempt(ctx, { action, victim: owner.id, hex: pc.hex, difficulty: pcDifficulty(ctx, pc), what, guarded: [pc.hex] });
     if (!res.success) return failed(ctx, res, what, [pc.hex]);
@@ -407,7 +429,21 @@ const stealGold: OrderDefinition = {
     const amount = Math.max(0, Math.min(Math.floor((owner.gold * s.goldPercent) / 100), s.maxGoldBySize[pc.size]));
     owner.gold -= amount;
     ctx.state.nations[ctx.nationId]!.gold += amount;
-    ctx.report(owner.id, { category: 'intel', text: `Thieves stole ${amount} gold from our treasury at ${pc.name} (${hexLabel(pc.hex)}).`, hexes: [pc.hex], pcId: pc.id, data: { goldStolen: amount } });
+    if (!allied) ctx.report(owner.id, { category: 'intel', text: `Thieves stole ${amount} gold from our treasury at ${pc.name} (${hexLabel(pc.hex)}).`, hexes: [pc.hex], pcId: pc.id, data: { goldStolen: amount } });
+    else {
+      // Allies know each other's agents: the victim knows who robbed it and may ask them to stop.
+      const thief = nationName(ctx.state, ctx.nationId);
+      const turns = s.allyStopTurns;
+      if (owner.id === ctx.state.playerNationId) {
+        ctx.report(owner.id, { category: 'intel', text: `Agents of our ally ${thief} stole ${amount} gold from our treasury at ${pc.name} (${hexLabel(pc.hex)}). A Stop Stealing letter keeps their hands off our gold for ${turns} turns.`, hexes: [pc.hex], pcId: pc.id, data: { goldStolen: amount, thiefNationId: ctx.nationId } });
+      } else {
+        // An AI ally objects at once.
+        const until = ctx.state.turn + turns;
+        (ctx.state.theftBans ??= []).push({ thief: ctx.nationId, victim: owner.id, until });
+        ctx.report(owner.id, { category: 'intel', text: `Agents of our ally ${thief} stole ${amount} gold from our treasury at ${pc.name} (${hexLabel(pc.hex)}). We asked them to stop.`, hexes: [pc.hex], pcId: pc.id, data: { goldStolen: amount, thiefNationId: ctx.nationId } });
+        ctx.report(ctx.nationId, { category: 'diplomacy' as never, text: `${owner.name} found our hand in their treasury at ${pc.name} and asks us to stop: no stealing from them for ${turns} turns (until turn ${until}).`, hexes: [pc.hex], pcId: pc.id, data: { theftBan: owner.id } });
+      }
+    }
     return { success: true, text: `stole ${amount} gold at ${pc.name}${allied ? ' (from an ally)' : ''} (chance ${res.chance}%).`, pcId: pc.id, hexes: [pc.hex], experienceUnits: allied ? s.xpUnits.allied : s.xpUnits.foreign, data: { chance: res.chance, gold: amount } };
   },
 };

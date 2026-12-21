@@ -44,37 +44,47 @@ export class CouncilDock {
     this.setCompact(compact);
   }
 
-  /** Beginning of a game: ring the popup and point at it ("Start here") until the player uses it. */
   private spot:HTMLElement|null=null;
-  /**
-   * "Start here": dims the whole screen except the Council, with a note beside it, until the
-   * player clicks "Got it", clicks the dimmed screen, or uses the Council.
-   */
+  private dismissSpot=()=>this.beacon(false);
+
+  /** Spotlight the Council for two visible seconds after the briefing or tour. */
   beacon(on:boolean){
+    this.root.removeEventListener('pointerdown',this.dismissSpot,true);
     this.spot?.remove();
     this.spot=null;
-    this.root.classList.toggle('beaconed',on);
+    this.root.classList.remove('beaconed');
     if(!on)return;
-    if(this.root.classList.contains('compact'))this.setCompact(false);
+    this.renderCompact(true);
     const shade=h('div','dock-shade');
-    const tag=h('div','dock-beacon',h('strong','','Help needed?'),h('span','','Your Council suggests what to do, turn by turn, to steer your nation.'),
-      h('span','dock-beacon-hint','Experienced player instead? Close the Council with ',h('b','','X'),' and it stays out of your way.'),
-      button('Got it','btn primary dock-beacon-ok',()=>this.beacon(false)));
-    tag.setAttribute('role','note');
-    const spot=h('div','dock-spotlight',shade,tag);
+    const hint=h('div','dock-help',h('div','',h('strong','','NEED HELP?'),
+      h('span','','The council can guide you step-by-step!')));
+    const spot=h('div','dock-spotlight',shade,hint);
     this.spot=spot;
     document.body.append(spot);
-    shade.addEventListener('pointerdown',()=>this.beacon(false));
-    const off=()=>{this.beacon(false);this.root.removeEventListener('pointerdown',off,true);};
-    this.root.addEventListener('pointerdown',off,true);
+    shade.addEventListener('pointerdown',this.dismissSpot);
+    this.root.addEventListener('pointerdown',this.dismissSpot,true);
+    let remaining=2000, last:number|undefined;
     // Follow the Council if it moves or resizes; the hole is cut with an even-odd clip path.
     const place=()=>{
       if(this.spot!==spot)return;
+      const now=performance.now();
+      if(document.hidden || !spot.getClientRects().length){
+        last=undefined;
+        requestAnimationFrame(place);
+        return;
+      }
+      if(!this.root.classList.contains('beaconed')){
+        this.renderCompact(false);
+        this.root.classList.add('beaconed');
+      }
+      if(last!==undefined)remaining-=now-last;
+      if(remaining<=0)return this.beacon(false);
+      last=now;
       const r=layoutRect(this.root), v=layoutViewport(), pad=6;
       const l=r.left-pad, t=r.top-pad, rr=r.right+pad, b=r.bottom+pad;
+      hint.style.left=`${rr+12}px`;
+      hint.style.top=`${t+24}px`;
       shade.style.clipPath=`path(evenodd, "M0 0H${v.width}V${v.height}H0Z M${l} ${t}H${rr}V${b}H${l}Z")`;
-      tag.style.left=`${rr+14}px`;
-      tag.style.top=`${t+40}px`;
       requestAnimationFrame(place);
     };
     place();
@@ -147,11 +157,15 @@ export class CouncilDock {
   }
 
   setCompact(compact:boolean){
+    this.renderCompact(compact);
+    try { localStorage.setItem('mepbm.council',compact?'min':'open'); } catch { /* session only */ }
+  }
+
+  private renderCompact(compact:boolean){
     this.root.classList.toggle('compact',compact);
     this.fold.replaceChildren(compact?'Show':icon('close'));
     this.fold.title=compact?'Show the Council':'Close the Council';
     this.fold.setAttribute('aria-label',this.fold.title);
     this.fold.setAttribute('aria-expanded',String(!compact));
-    try { localStorage.setItem('mepbm.council',compact?'min':'open'); } catch { /* session only */ }
   }
 }

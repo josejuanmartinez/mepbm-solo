@@ -4,7 +4,9 @@ import { calendar } from '../../engine/calendar';
 import { nationBadge } from '../heraldry';
 import { h } from '../panels/dom';
 import { motion } from '../logic/motion';
-import { paintPass } from './beacons';
+import { pcArchitecture } from '../map/sprites';
+import { applyMotif } from '../theme/motifs';
+import { paintTurn } from './cinematic';
 import './turnCard.css';
 
 function chapter(host:HTMLElement,state:GameState,dawn:boolean) {
@@ -13,7 +15,8 @@ function chapter(host:HTMLElement,state:GameState,dawn:boolean) {
   const place=capitalOf(state,nation.id)?.name ?? nation.name;
   const canvas=h('canvas','tc-pass');
   canvas.setAttribute('aria-hidden','true');
-  const paint=paintPass(canvas,dawn,season,nation.color);
+  const paint=paintTurn(canvas,state,dawn);
+  const length=dawn?2400:1700;
   const title='Turn '+state.turn;
   const card=h('div','turn-card '+(dawn?'tc-dawn':'turn-resolving'),
     canvas,h('div','tc-inscription',
@@ -21,6 +24,8 @@ function chapter(host:HTMLElement,state:GameState,dawn:boolean) {
       h('strong','',dawn?title:'Orders sealed'),
       h('div','tc-knot','\u2726'),
       h('span','',dawn?season+' of '+year:nation.name+'  \u00b7  '+title)));
+  card.style.setProperty('--livery',nation.color);
+  applyMotif(card,nation.id,state.scenarioId,pcArchitecture(state.scenarioId,nation.id));
   card.setAttribute('role','status');
   const still=motion.matches;
   if(still) card.classList.add('still');
@@ -30,7 +35,8 @@ function chapter(host:HTMLElement,state:GameState,dawn:boolean) {
   const tick=(now:number)=>{
     if(!card.isConnected) return;
     if(now-last>=50) {
-      paint(still?3:(now-start)/(dawn?500:750));
+      if(still) paint(1,1);
+      else paint((now-start)/1000,(now-start)/length);
       last=now;
     }
     if(!still) frame=requestAnimationFrame(tick);
@@ -53,7 +59,7 @@ function chapter(host:HTMLElement,state:GameState,dawn:boolean) {
     }
     card.addEventListener('pointerdown',skip);
     window.addEventListener('keydown',skip,true);
-    timer=window.setTimeout(finish,still?(dawn?1400:450):(dawn?1550:1100));
+    timer=window.setTimeout(finish,still?(dawn?1400:450):length);
   });
   let closing: Promise<void> | undefined;
   async function close() {

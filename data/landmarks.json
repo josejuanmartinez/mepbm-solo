@@ -7,8 +7,8 @@
     { "kind": "shipwreck", "name": "Shipwreck", "hexes": ["0903"] },
     {
       "kind": "webTunnel",
-      "name": "The Webbed Tunnel",
-      "hexes": ["3214"]
+      "name": "Shelob's Lair",
+      "hexes": ["3124"]
     },
     {
       "kind": "heathDragon",

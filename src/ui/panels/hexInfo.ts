@@ -214,7 +214,9 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
       const row = h('div', 'ally-plan-row');
       if (army) row.append(h('div', 'ally-host', armyPortrait(state, army, visible),
         h('div', 'ally-who-info', h('span', 'muted small', `${Object.values(army.troops).reduce((t, x) => t + (x?.count ?? 0), 0)} troops`), troopChips(army))));
-      if (c) row.append(h('div', 'ally-who', portrait(c, state.scenarioId,true,state.playerNationId), h('div', 'ally-who-info', h('div', 'ally-who-line', h('span', 'unit-name', c.name)), rankChips(c, state)), healthBar(c.health)));
+      if (c) row.append(h('div', 'ally-who',
+        h('div', 'ally-picture', portrait(c, state.scenarioId, true, state.playerNationId), healthBar(c.health)),
+        h('div', 'ally-who-info', h('div', 'ally-who-line', h('span', 'unit-name', c.name)), rankChips(c, state))));
       if (row.childElementCount) body.append(row);
       if (m.destination) body.append(h('div', 'unit-sub muted', `Ordered to ${hexLabel(m.destination)}: arrives a later turn`));
       grid.append(card);

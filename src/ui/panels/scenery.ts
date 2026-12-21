@@ -1,4 +1,4 @@
-import { dockSprite } from '../pixelArt/docks';
+export { councilChamber as councilTable } from './councilChamber';
 import { characterSetting } from '../logic/characterSetting';
 import { vista } from '../pixelArt/vistas';
 import { motion } from '../logic/motion';
@@ -7,7 +7,7 @@ import { isWater, TROOP_TYPES, type Army, type Character, type GameState, type T
 import { healthBar } from './widgets';
 import { characterPill } from './pillPicker';
 import { armySide, TROOP_LABELS } from '../logic/nation';
-import { armySprite, characterSprite, drawSprite, walkFrames, orderedPose, idlePose, pcArchitecture, pcSprite, shipSprite, unitLook } from '../map/sprites';
+import { armySprite, characterSprite, drawSprite, walkFrames, livePose, figureBeat, pcArchitecture, shipSprite, unitLook } from '../map/sprites';
 import { icon, PC_SIZE_ICONS } from '../icons';
 import { PC_SIZE_LABELS, terrainArtFor } from '../map/theme';
 import type { KnownPc } from '../map/renderer';
@@ -70,12 +70,12 @@ export function actor(ctx: Brush, state: GameState, id: string, x: number, y: nu
   opts: { ordered?: boolean; person?: Character | undefined; walk?: boolean; left?: boolean; size?: number; banner?: boolean; hood?: boolean } = {}) {
   const color = state.nations[id]?.color ?? '#956139';
   const look = opts.hood ? 'shade' : unitLook(id,state.scenarioId,opts.person);
-  const pose = opts.ordered ? orderedPose(motion.matches ? 0 : 1+Math.floor(t*4)) : opts.walk ? walkFrames[Math.floor(t*14)%walkFrames.length]! : idlePose(Math.floor(t*5),opts.person?.id ?? String(y));
+  const pose = opts.walk ? walkFrames[Math.floor(t*14)%walkFrames.length]! : livePose(motion.matches ? 0 : figureBeat(t*1000),opts.person?.id ?? String(y),opts.ordered);
   const sprite = opts.banner ? armySprite(color,armySide(state,id),look,pose) : characterSprite(color,look,pose);
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   if (opts.left) ctx.scale(-1,1);
-  drawSprite(ctx,sprite,0,0,opts.size ?? 69);
+  drawSprite(ctx,sprite,0,0,(opts.size ?? 69)*.8);
   ctx.restore();
 }
 
@@ -226,83 +226,27 @@ function inspectedScene(label:string, paint:(ctx:Brush,t:number,mark:Mark)=>void
 }
 
 export function settlementScene(state:GameState, pc:KnownPc, hex:string) {
-  const base=setting(state,hex);
   const owner=pc.ownerKnown ? pc.nationId : null;
   const color=state.nations[owner ?? '']?.color ?? '#92773b';
-  const style=pcArchitecture(state.scenarioId,owner);
-  const site=pcSprite(pc.size,pc.fortification,color,pc.capital,80,style);
   const building=owner===state.playerNationId && state.pendingOrders.some(o =>
     ['improve_pc','fortify_pc','build_ships'].includes(o.code) && state.characters[o.characterId]?.hex===hex);
-  const season=calendar(state).season;
-  const rank=['camp','village','town','major_town','city'].indexOf(pc.size);
   const siteName=[pc.name,pc.size.replace('_',' '),pc.fortification==='none'?'':pc.fortification,
     pc.capital?'Capital':'',pc.live?'':'Last known'].filter(Boolean).join(' / ');
-  const flag=owner ? state.nations[owner]?.name ?? 'Standard' : 'Settlement standard';
-  const view=vista(pc.name,state.scenarioId,owner,color,pc.size,pc.fortification);
-  if(view)return inspectedScene(pc.name+' settlement',(ctx,t,mark)=>{
+  const season=calendar(state).season;
+  const cold=season==='Winter' && ['Polar','Severe','Cold','Cool'].includes(climateAt(state,state.hexes[hex]!).name);
+  const view=vista(pc.name,state.scenarioId,owner,color,pc.size,pc.fortification,state.hexes[hex]?.terrain,pc.docks);
+  return inspectedScene(pc.name+' settlement',(ctx,t,mark)=>{
     view.paint(ctx,t);
     mark(siteName,280,149,360,137);
     for(const [name,x,y,w,height] of view.features) mark(name+' / '+pc.name,x,y,w,height);
-    if(pc.docks) mark(pc.docks,108,122,115,91);
-    if(building) mark('Construction',370,115,50,59);
-    if(pc.docks) drawSprite(ctx,dockSprite(pc.docks,Math.floor(t*3)),108,102,84);
-    if(view.lake){
-      if(view.n===2) mark("Resident",228+Math.sin(t*.6)*19,110,19,21);
-      if(view.n===2)actor(ctx,state,owner??'',228+Math.sin(t*.6)*19,110,t,{size:21,walk:true,left:Math.cos(t*.6)<0})
-    }else if(!view.mounted){
-      const pathY=view.n===1||view.n===10?112:139
-      for(let i=0;i<3;i++){
-        const phase=t*.53+i*2.1
-        mark('Patrol',280+Math.sin(phase)*(view.fire?40:76),pathY+i*3,20,24);
-        actor(ctx,state,owner??'',280+Math.sin(phase)*(view.fire?40:76),pathY+i*3,t+i,{size:24,walk:true,left:Math.cos(phase)<0})
-      }
+    if(season==='Autumn' || cold) seasonalAir(ctx,season,t);
+    if(pc.docks && view.harbor) mark(pc.docks+' / '+pc.name,300,150,60,34);
+    if(building) {
+      mark('Construction',370,115,50,59);
+      for(let j=0;j<4;j++) box(ctx,'#5e3a22',352+12*j,61,3,52);
+      for(let j=0;j<3;j++) box(ctx,'#d29d58',350,66+j*16,44,3);
+      sparks(ctx,366,80,t,gold,10);
     }
-    if(building){for(let j=0;j<4;j++)box(ctx,'#905435',352+12*j,61,3,52);sparks(ctx,366,80,t,gold,10)}
-  });
-  const snow=season==='Winter' && ['Polar','Severe','Cold','Cool'].includes(climateAt(state,state.hexes[hex]!).name);
-  return inspectedScene(pc.name+' settlement', (ctx,t,mark)=>{
-    ctx.drawImage(base,0,0);
-    if (snow) box(ctx,'#d7e1df',0,92,560,66);
-    if (pc.docks) {
-      for(let y=83;y<158;y++){
-        const shore=Math.round(150+Math.sin(y*.12)*7+(y-83)*.22);
-        box(ctx,'#b89557',0,y,shore+5,1);
-        box(ctx,'#377d97',0,y,shore,1);
-        box(ctx,'#a4e7e1',shore-3,y,3,1);
-      }
-      for(let j=0;j<25;j++) box(ctx,'#a4e7e1',(j*37+t*12)%156,86+j*13%70,9,1);
-      mark('Transport ship',75+Math.sin(t*.6)*33,126,76,61);
-      mark(pc.docks,132,119,78,68);
-      drawSprite(ctx,shipSprite(color,false,true,Math.floor(t*5)%4),75+Math.sin(t*.6)*33,117,59);
-      drawSprite(ctx,dockSprite(pc.docks,Math.floor(t*3)),132,105,78);
-    }
-    for(let i=0;i<rank;i++) {
-      const x=i%2 ? (pc.docks ? 213 : 168)-i*9 : 385+i*33;
-      mark('Outlying buildings',x,107,65,57);
-      drawSprite(ctx,pcSprite('camp','none',color,false,40,style),x,82+(i%2)*8,43);
-    }
-    mark(siteName,278,117,131,110);
-    mark(flag,381,99,36,47);
-    if(building) mark('Construction',430,118,62,69);
-    drawSprite(ctx,site,278,75,79);
-    smoke(ctx,268,67-rank*9,t);
-    standard(ctx,366,97,t,color);
-    if (building) {
-      for(let i=0;i<4;i++) box(ctx,'#5e3a22',404+i*16,50,3,65);
-      for(let i=0;i<4;i++) box(ctx,'#d29d58',400,53+i*17,60,3);
-      if(t%1<.35) sparks(ctx,430,77,t,gold,10);
-    }
-    for(let i=0;i<=rank+2;i++) {
-      const wave=Math.sin(t*(.37+i*.035)+i*4.2);
-      mark('Resident',287+wave*(pc.docks?97:185),122+i%3*12,25,31+i%3*6);
-      actor(ctx,state,owner ?? '',287+wave*(pc.docks?97:185),122+i%3*12,t+i,{size:31+i%3*6,left:Math.cos(t*(.37+i*.035)+i*4.2)<0,walk:true});
-    }
-    if (pc.fortification!=='none') for(const x of [198,358]) {
-      mark('Gate guard',x,127,33,44);
-      actor(ctx,state,owner ?? '',x,127,t,{size:44,left:x>300});
-      flame(ctx,x+13,113,t);
-    }
-    if (season!=='Winter'||snow) seasonalAir(ctx,season,t);
   });
 }
 
@@ -332,9 +276,9 @@ export function armyScene(state:GameState,a:Army,pc:KnownPc|null) {
   const owner=pc?.ownerKnown ? pc.nationId : null;
   const paintColor=state.nations[owner ?? '']?.color ?? '#92773b';
   const siteName=pc ? [pc.name,PC_SIZE_LABELS[pc.size],pc.capital?'Capital':'',pc.live?'':'Last known'].filter(Boolean).join(' / ') : '';
-  const view=pc && vista(pc.name,state.scenarioId,owner,paintColor,pc.size,pc.fortification);
+  const view=pc && vista(pc.name,state.scenarioId,owner,paintColor,pc.size,pc.fortification,state.hexes[a.hex]?.terrain,pc.docks);
   // Keep the formation on the near bank in riverside and lakeside vistas.
-  const bank=view && (view.lake || view.n===1 || view.n===10) ? surface() : null;
+  const bank=view && view.bank ? surface() : null;
   if(bank) {
     for(let x=0;x<560;x++) {
       const y=118+Math.round(4*Math.sin(x*.038)+2*Math.sin(x*.12));
@@ -342,7 +286,6 @@ export function armyScene(state:GameState,a:Army,pc:KnownPc|null) {
       bank.drawImage(base,x,y,1,158-y,x,y,1,158-y);
     }
   }
-  const site=pc && !view && pcSprite(pc.size,pc.fortification,paintColor,pc.capital,80,pcArchitecture(state.scenarioId,owner));
   const troops=TROOP_TYPES.filter(k=>a.troops[k]?.count);
   const total=troops.reduce((s,k)=>s+a.troops[k]!.count,0);
   const campSize=Math.min(8,Math.ceil(Math.sqrt(total)/7));
@@ -363,12 +306,7 @@ export function armyScene(state:GameState,a:Army,pc:KnownPc|null) {
     if(view) view.paint(ctx,t);
     else ctx.drawImage(base,0,0);
     if(pc) {
-      if(site) drawSprite(ctx,site,280,61,83);
-      mark(siteName,280,113,view?270:148,112);
-      if(pc.docks) {
-        drawSprite(ctx,dockSprite(pc.docks,Math.floor(t*3)),108,102,84);
-        mark(pc.docks+' / '+pc.name,108,113,95,65);
-      }
+      mark(siteName,280,113,270,112);
     } else for(let i=0;i<campSize;i++) {
       const x=280+(i-(campSize-1)/2)*64;
       mark(sea?(a.navy?.warships?'Warship':'Transport ship'):'Camp tent',x,94,60,37);
@@ -525,15 +463,13 @@ export function characterScene(state:GameState,c:Character,known:KnownPc|null) {
   const ordered = c.nationId===state.playerNationId && state.pendingOrders.some(o=>o.characterId===c.id);
   const owner=pc?.ownerKnown ? pc.nationId : null;
   const color=state.nations[owner ?? '']?.color ?? '#92773b';
-  const town=pc && vista(pc.name,state.scenarioId,owner,color,pc.size,pc.fortification);
-  const site=pc && !town && pcSprite(pc.size,pc.fortification,color,pc.capital,80,pcArchitecture(state.scenarioId,owner));
+  const town=pc && vista(pc.name,state.scenarioId,owner,color,pc.size,pc.fortification,state.hexes[c.hex]?.terrain,pc.docks);
   const base=role==='prison'?hall(state,c.nationId,true):setting(state,c.hex);
   const label=pc?.name ?? location;
   return panorama(c.name+' - '+label+(commands?' (commander)':''),(ctx,t)=>{
     if(town) town.paint(ctx,t);
     else ctx.drawImage(base,0,0);
-    if(site) drawSprite(ctx,site,321,78,100);
-    if(town && (town.n===1 || town.lake || pc?.docks)) {
+    if(town?.bank) {
       for(let y=126;y<158;y+=6) {
         const w=74+(y-126)*2;
         box(ctx,ink,248-w,y,w*2,6);
@@ -541,7 +477,6 @@ export function characterScene(state:GameState,c:Character,known:KnownPc|null) {
         box(ctx,'#d69250',248-w,y,w*2,1);
       }
     }
-    if(pc?.docks) drawSprite(ctx,dockSprite(pc.docks,Math.floor(t*3)),335,109,66);
     if(location==='deck') {
       // Wave highlights pass behind the ship's rail.
       for(let j=0;j<20;j++) box(ctx,'#b2edeb',(j*91+t*22)%560,80+j*13%46,16,2);
@@ -598,115 +533,6 @@ export function characterScene(state:GameState,c:Character,known:KnownPc|null) {
     }
     if(c.artifacts.length && role!=='prison') {
       chest(ctx,457,142,true); sparks(ctx,457,108,t,gold,16);
-    }
-  }).canvas;
-}
-
-
-/** A national chamber with the player's own settlements on the table; the speaker stands forward under a gold marker. */
-export function councilTable(state:GameState,people:Character[],speaker:()=>string|undefined) {
-  const id=state.playerNationId, base=hall(state,id,false,true), style=pcArchitecture(state.scenarioId,id);
-  const wall=base.getContext('2d')!;
-  for(const x of [88,198,308,418]) {
-    const dark=style==='mordor'||style==='isengard', elven=style==='elven'||style==='woodland';
-    const southern=style==='harad'||style==='eastern', wooden=style==='woodmen'||style==='rohan'||style==='eothraim';
-    const dwarven=style==='dwarven';
-    const frame=dwarven?'#f8bb5a':elven?'#8dc982':dark?'#a04442':southern?'#efc378':'#c3a576';
-    const pane=dark?'#db452e':elven?'#79caca':southern?'#ffbf6a':'#7798c3';
-    for(let i=0;i<18;i++) {
-      const top=18+(dwarven?Math.max(0,i-10):wooden?i:Math.round(i*i/16));
-      for(const side of [-1,1]) {
-        box(wall,frame,x+side*i,top,1,80-top);
-        box(wall,ink,x+side*i,top+3,1,74-top);
-        if(i<14&&i>1) box(wall,pane,x+side*i,top+6,1,67-top);
-      }
-    }
-    for(let i=0;i<3;i++) box(wall,ink,x-16,42+i*14,32,2);
-    if(dwarven||southern) for(let i=-12;i<=12;i++) box(wall,frame,x+i,36+Math.abs(i),2,18);
-    if(elven) for(let i=0;i<16;i++) box(wall,'#517344',x-17+i%3*3,29+i*3,5,4);
-    if(dark) for(let i=0;i<7;i++) box(wall,ink,x-15+i*5,61-i*7%17,5,25);
-    if(wooden) for(let i=0;i<32;i++) box(wall,'#60391f',x-16+i,72-i,3,4);
-    box(wall,frame,x-19,78,38,3);
-    // Build the vaulted bays once. Keep the centre clear for the speaker.
-    for (const side of [-1,1]) {
-      for (let j=0;j<=24;j++) {
-        const d = j/24;
-        const y = dwarven ? Math.max(0,j-10)*1.6 : wooden ? j*.85 :
-          dark ? j*.42 : southern ? 23*(1-Math.sqrt(1-d*d)) : 28*d*d;
-        const px = x+side*j;
-        box(wall,ink,px,1+y,2,9);
-        box(wall,wooden?'#ac6231':frame,px,2+y,2,4);
-        box(wall,'#fff0b5',px,2+y,2,1);
-        if (dark && j%8===0) box(wall,ink,px,7+y,2,8+j%5);
-        if (elven && j%4===0) {
-          box(wall,'#355737',px,7+y,6,6);
-          box(wall,'#b1da68',px,7+y,4,3);
-        }
-      }
-      if (southern || dwarven) {
-        const post = x+side*24;
-        box(wall,ink,post-4,24,10,57);
-        box(wall,frame,post-2,24,5,55);
-        for (let j=0;j<4;j++) box(wall,dwarven?'#613d28':'#23847a',post-3,30+j*12,7,5);
-      }
-    }
-    // Faceted keystone and reflected light below the sill.
-    for (let j=-6;j<=6;j++) {
-      const w = 7-Math.abs(j);
-      box(wall,gold,x-w,9+j,w*2,1);
-      if (w>2) box(wall,pane,x-w+2,9+j,w*2-4,1);
-    }
-    for (let j=0;j<24;j++) box(wall,pane+'22',x-15-j*.55,81+j,30+j,1);
-  }
-  // The realm on the table: land in sand, own settlements as dots (capital red).
-  const own=Object.values(state.pcs).filter(p=>p.nationId===id);
-  const land=Object.values(state.hexes).filter(t=>!isWater(t.terrain));
-  const cols=Math.max(...land.map(t=>t.col))+1, rows=Math.max(...land.map(t=>t.row))+1;
-  const chart=surface();
-  for(const t of land) box(chart,'#88824e',204+t.col*150/cols,111+t.row*32/rows,4,1);
-  for(const p of own) {
-    const t=state.hexes[p.hex]!;
-    box(chart,p.capital?'#c73b20':'#173546',204+t.col*150/cols,110+t.row*32/rows,3,3);
-  }
-  return panorama(state.nations[id]!.name+' council chamber',(ctx,t)=>{
-    ctx.drawImage(base,0,0);
-    for(const x of [30,110,450,530]) flame(ctx,x,81,t+x,2);
-    const voice=speaker();
-    const seated=people.slice(0,7);
-    const speaking=people.find(p=>p.id===voice);
-    if(speaking&&!seated.includes(speaking)) seated[seated.length-1]=speaking;
-    seated.forEach((p,i)=>{
-      const x=280+(i-(seated.length-1)/2)*58;
-      if(p.id===voice) { box(ctx,gold,x-5,25,11,3); box(ctx,gold,x-3,28,7,3); box(ctx,gold,x-1,31,3,3); }
-      actor(ctx,state,id,x,115,t,{person:p,left:x>280,size:p.id===voice?84:72});
-    });
-    const stoneTable=style==='dwarven'||style==='mordor'||style==='isengard';
-    for(let i=0;i<48;i++) {
-      const half=Math.round(Math.sqrt(1-((i-24)/24)**2)*197);
-      box(ctx,ink,280-half,106+i,2*half,7);
-      const timber=i>40?'#633022':i%7===0?'#874326':'#a2562d';
-      box(ctx,stoneTable?(i>40?'#272532':i%9===0?'#625f69':'#494751'):timber,280-half,102+i,2*half,3);
-      if (i===41 || i===46) box(ctx,gold,280-half,102+i,2*half,1);
-    }
-    for(let i=0;i<33;i++) box(ctx,'#edc980',199-i*.4,111+i,162+i*.8,1);
-    ctx.drawImage(chart.canvas,0,0);
-    // Folded orders and wax seals flank the atlas.
-    for (const x of [180,380]) {
-      box(ctx,ink,x-10,119,22,15);
-      box(ctx,'#fff0c1',x-10,118,21,13);
-      for (let i=0;i<9;i++) box(ctx,'#b98750',x-9+i,118+i*.64,19-2*i,1);
-      box(ctx,'#891d26',x-3,122,7,6);
-      box(ctx,'#ff8150',x-2,122,4,2);
-    }
-    for(const x of [158,402]) {
-      const glow=ctx.createRadialGradient(x,108,0,x,108,28+Math.sin(t*5+x)*3);
-      glow.addColorStop(0,'#ffd56b75');
-      glow.addColorStop(1,'#ffb32600');
-      ctx.fillStyle=glow;
-      ctx.fillRect(x-32,76,64,64);
-      box(ctx,ink,x-8,128,17,3);
-      box(ctx,'#fff0bb',x-3,113,6,16);
-      flame(ctx,x,114,t,1);
     }
   }).canvas;
 }

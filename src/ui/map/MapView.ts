@@ -24,7 +24,8 @@ import {
 import { buildMinimapImage, drawMinimap } from './minimap';
 import { minimapToWorld, minimapTransform, type MinimapTransform } from './minimapMath';
 import { hasWarships, armySide } from '../logic/nation';
-import { walkFrames, walkIndex, shipSprite, armySprite, characterSprite, drawSprite, unitLook } from './sprites';
+import { onLandPainted } from './livingLand';
+import { figureBeat, walkFrames, walkIndex, shipSprite, armySprite, characterSprite, drawSprite, unitLook } from './sprites';
 import { REPLAY_HEX_MS, routePoint } from './route';
 import { MapEffects } from './MapEffects';
 import { pickHex } from './picking';
@@ -137,6 +138,7 @@ export class MapView {
     const refreshMotion = () => this.requestRedraw();
     this.effects.motion.addEventListener('change', refreshMotion);
     this.cleanups.push(() => this.effects.motion.removeEventListener('change', refreshMotion));
+    this.cleanups.push(onLandPainted(() => this.requestRedraw()));
     this.root = container;
     container.classList.add('mapview');
     this.canvas = el('canvas', 'map-canvas');
@@ -911,11 +913,11 @@ export class MapView {
     const scene = preview ? { ...this.scene, liveRoute: true, highlightPath: preview.path ?? [], marchCosts: preview.costs ?? [], forcedFrom: preview.forcedFrom } : this.scene;
     clearTimeout(this.terrainTimer);
     const tick = this.cam.zoom >= 34 && !this.effects.motion.matches ? 1 + Math.floor(performance.now() / 250) : 0;
-    const { token, terrain, banners, countBounds, plates, marquees, animated } = renderMap(this.ctx, scene, this.cam, this.vp, this.dpr, tick);
-    if (animated) this.terrainTimer = window.setTimeout(() => this.requestRedraw(), Math.max(16, tick * 250 - performance.now()));
+    const { token, terrain, banners, countBounds, plates, marquees, shines, animated } = renderMap(this.ctx, scene, this.cam, this.vp, this.dpr, tick, tick ? figureBeat(performance.now()) : 0);
+    if (animated) this.terrainTimer = window.setTimeout(() => this.requestRedraw(), Math.max(16, Math.min(tick * 250, figureBeat(performance.now()) * 110) - performance.now()));
     this.banners = banners;
     this.labelBoxes = [...plates,...countBounds];
-    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers, countBounds, marquees, scene.layers.fog ? scene.visible : null, plates);
+    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers, countBounds, marquees, scene.layers.fog ? scene.visible : null, plates, shines);
     // Animate only a transparent copy of the focused sprite, never the whole map.
     this.pulse.hidden = !token;
     if (token) {
@@ -1363,7 +1365,7 @@ function marchFrames(state: GameState, color: string, army: boolean, nation: str
     foot.ellipse(48, 77, 20, 7, 0, 0, 2 * Math.PI);
     foot.fill();
     foot.stroke();
-    drawSprite(foot, mover, 48, 77, 58);
+    drawSprite(foot, mover, 48, 77, 47);
     return sprite;
   });
 }

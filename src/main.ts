@@ -8,6 +8,8 @@ import { installTooltips } from './ui/tooltip';
 import { installClickSounds } from './ui/sound';
 import { installRetroTheme } from './ui/theme/textures';
 import { installFitScreen } from './ui/fitScreen';
+// After the panels' own sheets: it dresses them in the nation's livery.
+import './ui/theme/livery.css';
 
 const root = document.querySelector<HTMLDivElement>('#app');
 if (root) {

@@ -1,3 +1,4 @@
+import { theftBanUntil } from '../src/engine/orders/agent';
 import { describe, expect, it } from 'vitest';
 import { getDefaultRegistry } from '../src/engine/orders';
 import { RULES } from '../src/engine/rules';
@@ -98,6 +99,19 @@ describe('balanced Dark Servants and allied gold', () => {
     expect(reply.orders?.[0]).toMatchObject({ code: 'caravan_transport', params: { resource: 'gold', amount: 5000 } });
     s.nations.n02!.gold = 0;
     expect(answerLetter(s, [], { to: 'n02', kind: 'send_gold', hex: '0,0', amount: 5000 }, RULES).accepted).toBe(false);
+  });
+
+  it('a Stop Stealing letter binds a sworn ally for allyStopTurns turns', () => {
+    const { s } = world();
+    const reply = answerLetter(s, [], { to: 'n02', kind: 'stop_theft', hex: '0,0' }, RULES);
+    expect(reply.accepted).toBe(true);
+    expect(theftBanUntil(s, 'n02', 'n01', RULES)).toBeNull();
+    s.letters = [reply];
+    const until = s.turn + RULES.agent.steal.allyStopTurns - 1;
+    expect(theftBanUntil(s, 'n02', 'n01', RULES)).toBe(until);
+    s.turn = until + 1;
+    expect(theftBanUntil(s, 'n02', 'n01', RULES)).toBeNull();
+    expect(answerLetter(s, [], { to: 'n11', kind: 'stop_theft', hex: '0,0' }, RULES).accepted).toBe(false);
   });
 
   it('a rich bot sends gold to an ally of its side near bankruptcy', () => {

@@ -1,14 +1,13 @@
-import { whiteCity } from './skyline';
-import { namedVista, vista } from './vistas';
-import type { Fortification, PcSize, Terrain } from '../../engine/types';
+import { vista } from './vistas';
+import { settlement } from './retro/settlements';
 import { brush, ink, light, gold, hash } from './brush';
-import { ICONS, PALETTE, type IconName } from '../icons';
+import type { Fortification, PcSize, Terrain } from '../../engine/types';
+import { ICONS, PALETTE } from '../icons';
 import {
   armySprite,
   characterSprite,
   drawSprite,
   pcArchitecture,
-  pcSprite,
   shade,
   shipSprite,
   unitLook,
@@ -21,7 +20,7 @@ export const colors = (
   '#71385b #863325 #883d26 #563078 #376159 #416491 #79274a #9e3222 #773d21 #6d192c #1b526d #974933 #704c3b #513d55 #a46923'
 ).split(' ');
 
-const devices: Record<string, IconName> = {
+const devices: Record<string, keyof typeof ICONS> = {
   redsun: 'crown',
   brokenstartower: 'tower',
   swans: 'anchor',
@@ -253,31 +252,17 @@ export function device(name: string) {
   return canvas;
 }
 
-// Trim the transparent margins once per card, independently of map zoom.
-// Some card subjects (notably Barad-d?r) are deliberately off centre.
+// The map adds its own standard walls, so fort levels read alike everywhere.
 function buildingCrop(id: string) {
-  const canvas = illustration('places', id, true);
-  const { width, height } = canvas;
-  const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
-  let left = width, right = 0, top = height, bottom = 0;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      if (pixels[(y * width + x) * 4 + 3]! < 128) continue;
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      top = Math.min(top, y);
-      bottom = y;
-    }
-  }
-  return { canvas, left, top, width: right - left + 1, height: bottom - top + 1 };
+  const [key = '', scenario = '', nation, size, , , , terrain] = id.split('|');
+  const n = Number(nation?.slice(1)) || 0;
+  return settlement({ key, scenario, nation: n, size: size as PcSize, fort: 'none',
+    terrain: (terrain || 'plains') as Terrain, harbor: false, color: colors[n] ?? colors[0]! }, true).cutout();
 }
 
 const crops = new Map<string, ReturnType<typeof buildingCrop>>();
 
 export function mapBuildings(id: string) {
-  const [name = '', year = '', , size] = id.split('|');
-  const special = namedVista(name, year) || /minastirith|minasanor|osgiliath|minasithil|gundabad|moria/.test(name);
-  if (!special && (size === 'camp' || size === 'village')) return;
   return { id, draw() {
     let crop = crops.get(id);
     if (!crop) {
@@ -289,7 +274,7 @@ export function mapBuildings(id: string) {
   } };
 }
 
-export function illustration(group: string, id: string, buildingsOnly = false) {
+export function illustration(group: string, id: string) {
   const parts = id.split('|');
   const name = parts[0]!,
     scenario = parts[1] ?? '1650',
@@ -318,15 +303,12 @@ export function illustration(group: string, id: string, buildingsOnly = false) {
                   : 'plains';
   const { canvas, ctx, box, oval, line, poly, star, rnd } = brush(248, 158, id);
   if (group === 'places') {
-    const view = vista(name, scenario, nation, color, parts[3] as PcSize, buildingsOnly ? 'none' : parts[4] as Fortification, buildingsOnly);
-    if (view) {
-      ctx.translate(-156, 0);
-      view.paint(ctx, 0);
-      return canvas;
-    }
+    ctx.translate(-156, 0);
+    vista(name, scenario, nation, color, parts[3] as PcSize, parts[4] as Fortification, terrain, parts[6]).paint(ctx, 0, 156, 404);
+    return canvas;
   }
   const offset = rnd(311);
-  if (!buildingsOnly) ctx.drawImage(landscape(terrain, name.slice(0, 5) + (hash(id) % 100)), -offset, 0);
+  ctx.drawImage(landscape(terrain, name.slice(0, 5) + (hash(id) % 100)), -offset, 0);
   const soldier = (x: number, y: number, size: number, nation: string, army = false, flip = false) => {
     const look = unitLook(nation, scenario),
       coat = colors[Number(nation.slice(1))] ?? color;
@@ -339,88 +321,7 @@ export function illustration(group: string, id: string, buildingsOnly = false) {
     drawSprite(ctx, spr, 0, 0, size);
     ctx.restore();
   };
-  if (group === 'places') {
-    const size = parts[3] as PcSize,
-      fort = buildingsOnly ? 'none' : parts[4] as Fortification;
-    const scale = { camp: 65, village: 78, town: 87, major_town: 96, city: 104 }[size];
-    const x = 110 + rnd(28);
-    // Fortified skylines and small outlying dwellings follow the settlement's size.
-    if (size === 'city' || size === 'major_town') {
-      for (let j = 0; j < 22; j++) {
-        const sx = x + rnd(156) - 78,
-          sy = 89 + rnd(20);
-        if (style === 'woodland' || style === 'woodmen' || style === 'eothraim') {
-          box(sx, sy, 4, 21, '#341d21');
-          for (let k = 0; k < 4; k++) oval(sx + rnd(10) - 5, sy - rnd(9), 10, 7, k === 3 ? '#689035' : '#21493b');
-        } else {
-          const wall = style === 'mordor' ? '#41263d' : style === 'gondor' ? '#e7d4be' : '#916249';
-          box(sx - 5, sy, 11, 19, wall);
-          box(sx, sy, 6, 19, shade(wall, -0.37));
-          poly(ink, sx - 7, sy, sx, sy - 9, sx + 7, sy);
-          box(sx - 3, sy + 3, 2, 4, gold);
-        }
-      }
-    }
-    if (/imladris|osgiliath|gundabad|moria/.test(name)) {
-      if (name === 'imladris') {
-        for (const sx of [13, 197]) {
-          poly('#3c4254', sx - 36, 122, sx + 20, 10, sx + 50, 114);
-          box(sx + 15, 37, 13, 85, '#64bec9');
-          for (let j = 0; j < 35; j++) box(sx + 15 + rnd(11), 37 + rnd(73), 2, 8, '#c3eeed');
-        }
-      }
-      if (/gundabad|moria/.test(name)) {
-        poly('#332c3d', 0, 124, x - 48, 17, x + 5, 49, x + 41, 9, 248, 124);
-        for (let j = 0; j < 17; j++) line(8 + j * 14, 123, x + (j - 8) * 6, 56 + rnd(24), '#524458', 4);
-        oval(x, 106, 38, 53, ink);
-      }
-      if (name === 'osgiliath') {
-        box(0, 98, 248, 35, '#47718d');
-        for (let i = 0; i < 100; i++) box(rnd(248), 98 + rnd(35), 7, 1, '#6998aa');
-        box(0, 94, 248, 13, '#dabf91');
-        for (let j = 0; j < 6; j++) oval(22 + 40 * j, 108, 14, 9, '#354365');
-      }
-      for (const d of [-1, 1]) drawSprite(ctx, pcSprite(size, fort, color, false, 64, style), x + 49 * d, 119, 68);
-    } else if (/minastirith|minasanor/.test(name)) {
-      ctx.drawImage(whiteCity(), x - 80, 0);
-    } else {
-      if (size !== 'camp')
-        for (const d of [-1, 1]) {
-          drawSprite(ctx, pcSprite('village', 'none', color, false, 48, style), x + d * 66, 100 + rnd(10), 44);
-        }
-      drawSprite(ctx, pcSprite(size, fort, color, false, 88, style), x, 99, scale);
-    }
-    if (/minasmorgul|minasithil|dolguldur/.test(name)) {
-      const glow = name === 'minasithil' ? '#ffebae' : '#6dffb2';
-      for (let r = 23; r > 4; r -= 3) oval(x, 48, r, r, glow + '17');
-      box(x - 6, 43, 13, 59, ink);
-      for (let j = 0; j < 4; j++) box(x - 3, 49 + j * 11, 3, 7, glow);
-      for (const d of [-1, 1]) line(x + d * 5, 50, x + d * 9, 33, ink, 3);
-      oval(x, 39, 4, 5, glow);
-      star(x, 39, 3);
-    }
-    if (buildingsOnly) return canvas;
-    if (parts[5] === 'capital') {
-      const pole = x - 63;
-      box(pole, 51, 2, 69, ink);
-      poly(ink, pole, 50, pole + 33, 55, pole + 27, 62, pole + 33, 71, pole, 67);
-      poly(color, pole + 2, 52, pole + 30, 56, pole + 24, 62, pole + 30, 69, pole + 2, 65);
-      star(pole + 12, 60, 3);
-      oval(pole, 49, 2, 2, gold);
-    }
-    if (!port)
-      for (let j = 0; j < 20; j++) {
-        const w = 6 + j;
-        box(x - w + j, 128 + j, 2 * w, 1, port ? '#335f82' : '#be9460');
-        box(x - w + j + rnd(2 * w), 128 + j, 5, 1, port ? '#89bfd2' : '#dfb678');
-      }
-    if (port) {
-      box(0, 136, 248, 3, '#765138');
-      box(0, 139, 248, 19, '#335f82');
-      for (let j = 0; j < 90; j++) box(rnd(248), 139 + rnd(19), 7, 1, '#89bfd2');
-      drawSprite(ctx, shipSprite(color, false, false), 218, 154, 32);
-    } else if (nation) soldier(68, 147, 40, nation);
-  } else if (group === 'hosts' && nation) {
+  if (group === 'hosts' && nation) {
     if (n === 21) drawSprite(ctx, shipSprite(color, true, true), 172, 110, 93);
     for (let row = 0; row < 3; row++)
       for (let j = 0; j < 9; j++) {

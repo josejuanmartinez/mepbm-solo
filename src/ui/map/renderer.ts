@@ -1,3 +1,5 @@
+import { drawLand } from './livingLand';
+import { shade } from './sprites';
 import { siteArt } from '../art';
 import { mapBuildings } from '../pixelArt/scenes';
 /**
@@ -17,7 +19,7 @@ import { nationLogo } from '../heraldry';
 import { artUrl } from '../art';
 
 const RANK_ART = { command: 'commander', agent: 'agent', emissary: 'emmissary', mage: 'mage' } as const;
-import { ICONS, PALETTE, type IconName } from '../icons';
+import { iconCanvas, PALETTE, type IconName } from '../icons';
 import { isNavalCapable } from '../../engine/army';
 import { RULES } from '../../engine/rules';
 import { isWater } from '../../engine/types';
@@ -44,7 +46,8 @@ import type {
 import { leatherTexture } from '../theme/textures';
 import { routePoint } from './route';
 import { HEX_SIZE, visibleHexRange, type Camera, type Viewport } from './camera';
-import { type Sprite, shipSprite, orderedPose, idlePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, fogTile, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
+import { type Sprite, shipSprite, livePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, fogTile, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
+import { FINIAL_ROOM, PLATE_MARGIN, nameplate, plateFrame, plateStyle, type Shine } from './nameplates';
 import { COLORS, canvasFont, terrainArtFor, terrainStyle } from './theme';
 import { LANDMARK_SIZE, ROAMING_LANDMARKS, dragonSightings, landmarkSprite, landmarksFor, type LandmarkKind } from './landmarks';
 
@@ -226,7 +229,7 @@ export function iconScale(zoom: number): number {
   return zoom < 20 ? Math.min(1.7, Math.sqrt(20 / zoom)) : 1;
 }
 
-export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, vp: Viewport, dpr: number, tick = 0) {
+export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, vp: Viewport, dpr: number, tick = 0, beat = 0) {
   // All marker reservations use CSS pixels, independent of the canvas DPR.
   const occupiedRects: DOMRect[] = [];
   const plates: DOMRect[] = [];
@@ -267,19 +270,33 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   // 1. Terrain tiles (row order so the overdraw of lower rows lies on top consistently).
   let animated = false;
   const {season} = calendar(state);
-  for (const v of vis) {
-    const variant = tileVariant(v.hex.col, v.hex.row);
-    const art = terrainArtFor(state.scenarioId, v.hex);
-    const moves = tick && (!layers.fog || scene.visible[v.hex.id]) && (isWater(art) || art === 'forest' || art === 'plains');
-    if (moves) animated = true;
-    const phase = tick * (isWater(art) ? .56 : .33) - v.hex.col * .78 + v.hex.row * .34 + variant * .07;
-    const wind = moves ? Math.round(Math.sin(phase)) : 0;
-    drawSprite(ctx, terrainTile(art, variant, R, terrainStyle(state.scenarioId, v.hex), wind, season), v.c.x, v.c.y);
-  }
+  const painted = R >= 24;
+  const stamps = () => {
+    for (const v of vis) {
+      const variant = tileVariant(v.hex.col, v.hex.row);
+      const art = terrainArtFor(state.scenarioId, v.hex);
+      const moves = tick && (!layers.fog || scene.visible[v.hex.id]) && (isWater(art) || art === 'forest' || art === 'plains');
+      if (moves) animated = true;
+      const phase = tick * (isWater(art) ? .56 : .33) - v.hex.col * .78 + v.hex.row * .34 + variant * .07;
+      const wind = moves ? Math.round(Math.sin(phase)) : 0;
+      drawSprite(ctx, terrainTile(art, variant, R, terrainStyle(state.scenarioId, v.hex), wind, season), v.c.x, v.c.y);
+    }
+  };
+  if (painted) {
+    // Only towns the viewer knows about may shape the ground.
+    const towns = new Set<string>();
+    if (layers.pcs) for (const id of Object.keys(state.hexes)) if (knownPcAt(scene, state.hexes[id]!)) towns.add(id);
+    const hw = vp.width / 2 / z, hh = vp.height / 2 / z;
+    if (drawLand(ctx, {
+      id: `${state.scenarioId}|${season}|${[...towns].join(' ')}`, season,
+      hexes: () => Object.values(state.hexes).map(hex => ({ col: hex.col, row: hex.row, terrain: terrainArtFor(state.scenarioId, hex), style: terrainStyle(state.scenarioId, hex),
+        town: towns.has(hex.id), roads: ([0, 1, 2, 3, 4, 5] as HexEdge[]).filter(e => hex.edges[e]?.some(f => f === 'road')) })),
+    }, { left: cam.cx - hw, right: cam.cx + hw, top: cam.cy - hh, bottom: cam.cy + hh }, R, tick, stamps)) animated = true;
+  } else stamps();
 
   // Feather unlike land edges with a seeded mix of grass, leaf litter and scree.
   // Draw each shared edge once, before roads, grid and hidden-territory overlays.
-  if (z >= 23) for (const {hex,c} of vis) {
+  if (z >= 23 && !painted) for (const {hex,c} of vis) {
     if (isWater(hex.terrain)) continue;
     for (const e of [0,1,2] as const) {
       const n = neighborOffset(hex,e);
@@ -338,7 +355,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   }
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  if (ripples.length && z >= 12) {
+  if (ripples.length && z >= 12 && !painted) {
     ctx.strokeStyle = COLORS.ripple;
     ctx.lineWidth = Math.max(0.03, 1 * px);
     ctx.setLineDash([0.12, 0.08]);
@@ -350,7 +367,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  if (shore.length) {
+  if (shore.length && !painted) {
     ctx.beginPath();
     for (const [a, b] of shore) {
       ctx.moveTo(a.x, a.y);
@@ -512,7 +529,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         drawCrossing(ctx,mid,dir,'ford',px);
       }
       if (mark?.kind==='snowCaves') draw(mark.kind,-.24,-.58,.39);
-      else if (mark?.kind==='webTunnel') draw(mark.kind,.4,-.31,.32);
+      else if (mark?.kind==='webTunnel') draw(mark.kind,0,-.68,.32);
       else if (mark && !flying && !(crowded && mark.kind === 'amonSul') && !(dragon && mark.kind === 'heathDragon')) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);
       if (dragon) {
         const shared = crowded || (mark && mark.kind !== 'heathDragon');
@@ -821,7 +838,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const look = unitLook(nation, state.scenarioId, person);
         if (tick && (!sailing || water)) animated = true;
         const ordered = own && person?.nationId === scene.viewer && state.pendingOrders.some(o => o.characterId === person.id);
-        const pose = ordered ? orderedPose(tick) : idlePose(tick, person?.id ?? force?.id ?? nation);
+        const pose = livePose(beat, person?.id ?? force?.id ?? nation, ordered);
         const wave = tick ? (tick + v.hex.col + 3*v.hex.row + i) % 4 : 0;
         const tokenSize = !hasPc ? size : Math.min(size,scale*(sailing ? .64 : .74));
         const sprite = sailing ? shipSprite(color, hasWarships(force), !!force, wave, !water)
@@ -837,7 +854,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
           const ranks = count >= (sailing ? 12 : 3000) ? 2 : count >= (sailing ? 5 : 1000) ? 1 : 0;
           for (let j=0;j<ranks;j++) {
             const escort = sailing ? shipSprite(color,j===0 && hasWarships(force),false,(wave+j+1)%4,!water)
-              : characterSprite(color,unitLook(nation,state.scenarioId),idlePose(tick+j,force.id));
+              : characterSprite(color,unitLook(nation,state.scenarioId),livePose(beat && beat + j * 5, force.id));
             drawSprite(ctx,escort,x+(j===0 ? -.38 : .38),y-.14,size*.61);
           }
         }
@@ -907,6 +924,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   ctx.textBaseline = 'middle';
   const countBounds: DOMRect[] = [];
   const marquees: Marquee[] = [];
+  const shines: Shine[] = [];
   if (layers.labels && !ownership && z >= 22) {
     const fs = Math.round(Math.min(14, Math.max(10, z * 0.2)));
     ctx.font = canvasFont(fs);
@@ -978,14 +996,19 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     // Row order lets each caption reserve half the gap to its nearest neighbour.
     const labels = vis.flatMap(v => {
       const pc = knownPcAt(scene, v.hex);
-      return pc ? [{ pc, hex: v.hex, row: v.hex.row, p: toScreen(v.c) }] : [];
+      return pc ? [{ pc, hex: v.hex, row: v.hex.row, p: toScreen(v.c), spacing: Infinity }] : [];
     });
-    for (const [index, { pc, hex, row, p }] of labels.entries()) {
-      const prev = labels[index - 1], next = labels[index + 1];
-      const spacing = Math.min(
-        prev?.row === row ? p.x - prev.p.x : Infinity,
-        next?.row === row ? next.p.x - p.x : Infinity,
-      );
+    labels.forEach((label, i) => {
+      const next = labels[i + 1];
+      if (next?.row !== label.row) return;
+      const gap = next.p.x - label.p.x;
+      label.spacing = Math.min(label.spacing, gap);
+      next.spacing = gap;
+    });
+    // The town in hand comes last, over its neighbours, with room for its full names.
+    const rank = (id: HexId) => scene.hover === id ? 2 : scene.selected === id ? 1 : 0;
+    labels.sort((a, b) => rank(a.hex.id) - rank(b.hex.id));
+    for (const { pc, hex, p, spacing } of labels) {
       const owner = pc.ownerKnown && pc.nationId ? state.nations[pc.nationId] : undefined;
       const name = owner?.name ?? (pc.ownerKnown ? 'Independent' : 'Unknown owner');
       const color = owner?.color ?? '#484640';
@@ -1000,76 +1023,81 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       const crowdedBelow = !ownership && overlap(x-.83*z,y+.86*z,1.66*z,.39*z,occupiedRects)>0;
       ctx.globalAlpha = pc.live || focus ? 1 : .9;
       if (showText) {
-        const crown = pc.capital && !ownership ? (z>=74 ? 21 : z>=52 ? 18 : 15) : 0;
-        const crownSpace = crown ? crown+3 : 0;
-        const limit = Math.floor(Math.min(spacing - Math.max(9, z * .16), 2.45 * z + crownSpace)) - crownSpace;
-        const fit = (text: string, start: number, _family: string) => {
+        // The capital's crown rides on the rim, so the name keeps the full width.
+        const crown = pc.capital && !ownership ? (z>=56 ? 30 : 17) : 0;
+        const tier = ownership ? 1 : ['camp', 'village', 'town', 'major_town', 'city'].indexOf(pc.size) + 1;
+        const scale = z >= 56 ? 2 : 1, frame = plateFrame(tier, !!crown) * scale;
+        const widestPlate = 2.45 * z;
+        const limit = Math.floor(detail && scene.hover === hex.id ? Math.max(widestPlate, 230) : Math.min(spacing - Math.max(9, z * .16), widestPlate));
+        const roomFor = limit - frame * 2 - 8;
+        const fit = (text: string, start: number, wrap: boolean) => {
+          const widest = (lines: string[]) => Math.max(...lines.map(l => ctx.measureText(l).width));
+          const done = (lines: string[], scroll = '') => ({ lines, font: ctx.font, size: fs, width: Math.min(roomFor, widest(lines)), scroll });
           let fs = start;
           ctx.font = canvasFont(fs);
-          while (fs > 11 && ctx.measureText(text).width > limit - 12) {
-            ctx.font = canvasFont(--fs);
-          }
-          const full = text;
-          const overflow = ctx.measureText(text).width > (limit - 12) * 1.34;
-          // When the map animates, a name that does not fit scrolls (see Marquee); otherwise "…".
-          if (overflow && tick) return { text, font: ctx.font, width: limit - 12, scroll: full };
-          if (overflow) {
-            let prefix = text;
-            while (prefix && ctx.measureText(prefix + '\u2026').width > limit - 12) prefix = prefix.slice(0,-1);
-            text = prefix + '\u2026';
-          }
-          return { text, font: ctx.font, width: Math.min(limit - 12, ctx.measureText(text).width), scroll: '' };
+          if (widest([text]) <= roomFor) return done([text]);
+          // Two lines read better than one squeezed or cut: break where the halves are most even.
+          const breaks = wrap ? [...text.matchAll(/[ -]/g)].map(m => [text.slice(0, m.index + (m[0] === '-' ? 1 : 0)), text.slice(m.index + 1)]) : [];
+          const pair = breaks.sort((a, b) => widest(a) - widest(b))[0];
+          const lines = pair ?? [text];
+          while (fs > 11 && widest(lines) > roomFor) ctx.font = canvasFont(--fs);
+          // The browser condenses up to a third; past that a name scrolls (see Marquee), or ends in "…" when still.
+          if (widest(lines) <= roomFor * 1.34) return done(lines);
+          if (tick) return done([text], text);
+          let prefix = text;
+          while (prefix && ctx.measureText(prefix + '\u2026').width > roomFor) prefix = prefix.slice(0,-1);
+          return done([prefix + '\u2026']);
         };
-        const title = fit(ownership ? name : pc.name, fs, '"IM Fell English", Georgia, serif');
-        const subtitle = detail && (!crowdedBelow || z>=84) ? fit(name, Math.max(11,fs-2), '"IM Fell English", Georgia, serif') : null;
-        const textWidth = Math.ceil(Math.max(title.width, subtitle?.width ?? 0)) + 12;
+        const title = fit(ownership ? name : pc.name, fs, true);
+        // The nation's name shows only when it fits whole; the hex panel always has it.
+        const nationLine = detail && (!crowdedBelow || z>=84) ? fit(name, Math.max(11,fs-2), false) : null;
+        const subtitle = nationLine?.lines[0] === name && !nationLine.scroll ? nationLine : null;
+        const textWidth = Math.ceil(Math.max(title.width, subtitle?.width ?? 0)) + frame * 2 + 8;
         // Never shrink or truncate a name to fit a crest in a crowded row.
         const diameter = Math.min(32, limit - textWidth - 4);
-        if (detail && !crown && owner && diameter >= 15) size = diameter;
-        const inset = crownSpace || (ownership || !size ? 0 : size + 4);
-        const width = textWidth + inset;
+        if ((detail || crown) && owner && diameter >= 18) size = diameter;
+        const inset = ownership || !size ? 0 : size + 4;
+        const width = Math.ceil((textWidth + inset) / scale) * scale;
         const textX = x + inset / 2;
-        const left = Math.round(x - width / 2), right = left + width;
+        const left = Math.round(x - width / 2);
         const bank = pc.docks && !ownership ? dockEdge(state,hex) : undefined;
-        const top = Math.round(y + (ownership ? .34 : (bank===2 || bank===3) && !crowdedBelow ? .61 : .42) * z);
-        const bottom = top + fs + 7 + (subtitle ? fs : 0);
-        plates.push(new DOMRect(left-1,top-1,width+2,bottom-top+6));
-        if (inset && !crown) {
-          crestX = left + 5 + Math.floor(size / 2);
+        const lead = frame + (crown ? 5 : 1), lineH = title.size + 1, crownRise = Math.round(crown * .5);
+        const top = Math.round(y + (ownership ? .34 : (bank===2 || bank===3) && !crowdedBelow ? .61 : .42) * z) + (crown ? 3 : 0);
+        const titleBottom = top + 2 + frame + lead + title.lines.length * lineH;
+        const bottom = top + Math.ceil((titleBottom - top + (subtitle ? subtitle.size + 1 : 0)) / scale) * scale;
+        const slim = scene.hover !== hex.id && spacing < width + FINIAL_ROOM * scale * 2 + 4;
+        plates.push(new DOMRect(left-(slim ? 2 : FINIAL_ROOM)*scale,top-2*scale-crownRise,width+(slim ? 4 : FINIAL_ROOM*2)*scale,bottom-top+5*scale+crownRise));
+        if (inset) {
+          crestX = left + frame + 3 + Math.floor(size / 2);
           crestY = Math.round((top + bottom) / 2);
         }
-        const gold = pc.capital || focus ? '#f5cb70' : '#b99b62';
-        ctx.beginPath();
-        ctx.moveTo(left+4,top);
-        ctx.lineTo(right-4,top);
-        ctx.lineTo(right,top+4);
-        ctx.lineTo(right,bottom-4);
-        ctx.lineTo(right-4,bottom);
-        ctx.lineTo(left+4,bottom);
-        ctx.lineTo(left,bottom-4);
-        ctx.lineTo(left,top+4);
-        ctx.closePath();
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#160f09';
-        ctx.stroke();
-        ctx.fillStyle = '#1b1916';
-        ctx.fill();
-        ctx.strokeStyle = gold;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        if (crown) capitalCrown(ctx,left+5,Math.round((top+bottom-crown*.67)/2),crown);
+        const own = !!owner && owner.id === scene.viewer;
+        const plate = nameplate({ w: width, h: bottom - top, style: plateStyle(owner?.id, state.scenarioId), color, tier, capital: pc.capital && !ownership, focus, slim, scale, own });
+        if (own && !ownership) shines.push({ art: plate, x: left - PLATE_MARGIN.x * scale, y: top - PLATE_MARGIN.top * scale, scale });
+        ctx.drawImage(plate, left - PLATE_MARGIN.x * scale, top - PLATE_MARGIN.top * scale);
+        if (crown) capitalCrown(ctx, Math.round(x - crown / 2), top - crownRise, crown);
+        // Gilded lettering: pale above, warm below, on a hard shadow.
+        const write = (text: string, y: number, ink: string, size: number) => {
+          ctx.fillStyle = '#0b0608';
+          for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 2]] as const) ctx.fillText(text, textX + dx, y + dy, textWidth - frame * 2 - 4);
+          const gilt = ctx.createLinearGradient(0, y - size * .4, 0, y + size * .42);
+          gilt.addColorStop(0, '#ffffff');
+          gilt.addColorStop(.5, ink);
+          gilt.addColorStop(1, shade(ink, -.1));
+          ctx.fillStyle = gilt;
+          ctx.fillText(text, textX, y, textWidth - frame * 2 - 4);
+        };
+        const ink = pc.capital && !ownership ? '#ffe07a' : '#fff3d2';
         ctx.font = title.font;
-        ctx.fillStyle = pc.capital && !ownership ? '#ffdb83' : '#fff3d4';
-        if (title.scroll) marquees.push({ text: title.scroll, font: title.font, color: ctx.fillStyle, left: textX - (textWidth - 12) / 2, top: top + 2, width: textWidth - 12, height: fs + 4, y: top + fs / 2 + 4 });
-        else ctx.fillText(title.text, textX, top + fs/2 + 4, textWidth - 12);
+        const lineY = (i: number) => Math.round(top + 1 + lead + i * lineH + title.size / 2);
+        if (title.scroll) marquees.push({ text: title.scroll, font: title.font, color: ink, left: textX - (textWidth - frame * 2 - 4) / 2, top: top + 2, width: textWidth - frame * 2 - 4, height: title.size + 4, y: lineY(0) });
+        else title.lines.forEach((line, i) => write(line, lineY(i), ink, title.size));
         if (subtitle) {
           ctx.font = subtitle.font;
-          ctx.fillStyle = '#e4cfaa';
-          if (subtitle.scroll) marquees.push({ text: subtitle.scroll, font: subtitle.font, color: ctx.fillStyle, left: textX - (textWidth - 12) / 2, top: bottom - fs - 2, width: textWidth - 12, height: fs, y: bottom - fs / 2 - 2 });
-          else ctx.fillText(subtitle.text, textX, bottom-fs/2-2, textWidth - 12);
+          const at = bottom - Math.round(subtitle.size / 2) - frame - 1;
+          write(subtitle.lines[0]!, at, '#e4cfaa', subtitle.size);
         }
-        if (owner) ownerStripe(ctx,owner.id,color,x,bottom,width);
+        if (owner && ownership) ownerStripe(ctx,owner.id,color,x,bottom,width);
       }
       if (!size) continue;
       const logo = owner && nationLogo(owner.id, state.scenarioId, color);
@@ -1300,7 +1328,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     ctx.restore();
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  return { animated, banners, countBounds, plates, marquees, token: selectedToken, terrain: layers.fog ? vis.filter(v => scene.visible[v.hex.id]) : vis };
+  return { animated, banners, countBounds, plates, marquees, shines, token: selectedToken, terrain: layers.fog ? vis.filter(v => scene.visible[v.hex.id]) : vis };
 }
 
 // Dedicated map glyph. Snap each pixel boundary once so the centre jewel
@@ -1329,18 +1357,12 @@ function capitalCrown(ctx:CanvasRenderingContext2D,x:number,y:number,width:numbe
   });
 }
 
-/** Draw a 12x12 palette icon (icons.ts) at (x, y) with size `size` px. */
+/** Draw an interface glyph at (x, y) with size `size` px. */
 function drawPixelIcon(ctx: CanvasRenderingContext2D, name: IconName, x: number, y: number, size: number): void {
-  const rows = ICONS[name] as readonly string[];
-  const cell = size / rows.length;
-  rows.forEach((row, ry) => {
-    for (let rx = 0; rx < row.length; rx++) {
-      const fill = PALETTE[row[rx]!];
-      if (!fill) continue;
-      ctx.fillStyle = fill;
-      ctx.fillRect(Math.round(x + rx * cell), Math.round(y + ry * cell), Math.ceil(cell), Math.ceil(cell));
-    }
-  });
+  const smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = size % 24 !== 0;
+  ctx.drawImage(iconCanvas(name), x, y, size, size);
+  ctx.imageSmoothingEnabled = smooth;
 }
 
 /** Old-map style route: dashed red line through adjacent hex centres with an arrowhead. */

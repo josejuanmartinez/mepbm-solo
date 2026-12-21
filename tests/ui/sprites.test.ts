@@ -32,7 +32,9 @@ describe('map sprite helpers', () => {
     expect(unitLook('n05','1650')).toBe('guard');
     expect(unitLook('n05','2950')).toBe('elf');
     expect(unitLook('n24','1650')).toBe('ranger');
-    expect(unitLook('n24','2950')).toBe('wizard');
+    expect(unitLook('n24','2950')).toBe('orc');
+    expect(unitLook('n24','2950', { id: 'c2402', name: 'Bugrug' })).toBe('orc');
+    expect(unitLook('n24','2950', { id: 'c2407', name: 'Saruman the White' })).toBe('hero:Saruman the White');
     expect(unitLook('n01','2950')).toBe('woodsman');
     expect(unitLook('n08','1650')).toBe('dwarf');
     for (let i = 11; i <= 20; i++) expect(unitLook('n' + i,'2950')).toBe('orc');

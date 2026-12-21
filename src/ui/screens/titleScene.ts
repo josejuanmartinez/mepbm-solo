@@ -93,7 +93,7 @@ export function startTitleScene(sky: HTMLElement) {
     ctx.translate(Math.round(x),Math.round(y));
     ctx.scale(direction*scale,scale);
     const h = sprite.canvas.height-5;
-    ctx.drawImage(sprite.canvas,0,0,sprite.canvas.width,h,-11,-h,sprite.canvas.width,h);
+    ctx.drawImage(sprite.canvas,0,0,sprite.canvas.width,h,-sprite.ox,-h,sprite.canvas.width,h);
     ctx.restore();
   }
   function battle(t: number) {

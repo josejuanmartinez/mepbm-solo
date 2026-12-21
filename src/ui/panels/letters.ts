@@ -44,8 +44,9 @@ const KIND_LABEL: Record<LetterKind, string> = {
   join_company: 'Join my company with a character',
   send_gold: 'Send gold to our treasury',
   court: 'Gifts to win a neutral over',
+  stop_theft: 'Stop stealing our gold',
 };
-const KIND_SHORT: Record<LetterKind, string> = { move_army: 'March an army here', move_company: 'Bring your company here', join_company: 'Join my company', send_gold: 'Send us gold', court: 'Court with gifts' };
+const KIND_SHORT: Record<LetterKind, string> = { move_army: 'March an army here', move_company: 'Bring your company here', join_company: 'Join my company', send_gold: 'Send us gold', court: 'Court with gifts', stop_theft: 'Stop stealing' };
 const CLASS_LABEL: Record<CompanyClass, string> = { agent: 'Agent', emissary: 'Emissary', mage: 'Mage', command: 'Captain' };
 
 /** The player's company commanders (formed, or forming in this turn's orders). */
@@ -147,7 +148,10 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
     }
     const kinds = h('div', 'letter-kinds');
     const sided = nationSide(state, state.playerNationId) !== null;
+    // The promise binds one nation, so it needs a named ally.
+    if (kind === 'stop_theft' && (to === ANY || !sided)) kind = 'move_army';
     for (const k of LETTER_KINDS) {
+      if (k === 'stop_theft' && (to === ANY || !sided)) continue;
       if (k === 'court') continue; // neutrals only, picked by their badge
       if (k === 'send_gold' && !sided) continue; // only Free Peoples and Dark Servants pool their gold
       kinds.append(button(KIND_SHORT[k], 'letter-kind-btn' + (k === kind ? ' on' : ''), () => { kind = k; render(); }));
@@ -187,18 +191,19 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
     }
     const leader = state.characters[leaderId];
     const capital = capitalOf(state, state.playerNationId);
-    const where = kind === 'join_company' ? leader?.hex : kind === 'send_gold' ? capital?.hex : hex;
+    const where = kind === 'join_company' ? leader?.hex : kind === 'send_gold' || kind === 'stop_theft' ? capital?.hex : hex;
     const toName = to === ANY ? 'all our allies' : nationName(state, to);
     const left = to === ANY ? (anyLeft() ? 1 : 0) : lettersLeft(state, to, rules);
     const preview = h('p', 'letter-preview',
       kind === 'move_army' ? `To ${toName}: we ask that one of your hosts march to ${placeName(state, hex)} this turn.`
         : kind === 'move_company' ? `To ${toName}: we ask that your company travel to ${placeName(state, hex)} this turn.`
           : kind === 'send_gold' ? `To ${toName}: our treasury runs thin. We ask ${amount} gold, sent by caravan to ${capital ? placeName(state, capital.hex) : 'our capital'}.`
+          : kind === 'stop_theft' ? `To ${toName}: your agents have had their hands in our treasury. As sworn allies, we ask you to stop for ${rules.agent.steal.allyStopTurns} turns.`
           : leader ? `To ${toName}: ${leader.name} leads a company at ${placeName(state, leader.hex)}. Send us your best ${CLASS_LABEL[charClass].toLowerCase()} to join it.`
             : `To ${toName}: ...`);
     const send = button(h('span', '', icon('letter', 'sm'), ' Send'), 'btn primary letter-send', () => {
       if (left <= 0) return toast(`No more letters to ${toName} this turn.`, 'error');
-      if (!where) return toast('Choose a company commander first.', 'error');
+      if (!where) return toast(kind === 'join_company' ? 'Choose a company commander first.' : 'You have no capital to write from.', 'error');
       const req = { kind, hex: where, ...(kind === 'join_company' && leader ? { leaderId: leader.id, charClass } : {}), ...(kind === 'send_gold' ? { amount } : {}) };
       const reply = to === ANY ? answerAnyone(state, host.allyOrders(), allies, req, rules) : answerLetter(state, host.allyOrders()[to] ?? [], { ...req, to }, rules);
       if (!reply) return toast('No more letters to anyone this turn.', 'error');

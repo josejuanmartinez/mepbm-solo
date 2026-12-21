@@ -110,8 +110,8 @@ button { font-family: inherit; }
 .panel-sec[open] > summary { margin-bottom: 8px; }
 
 /* ---------- pixel icons ---------- */
-.px-icon { display: inline-flex; width: 16px; height: 16px; flex: none; vertical-align: -3px; }
-.px-icon svg { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.px-icon { display: inline-flex; width: 18px; height: 18px; flex: none; vertical-align: -3px; }
+.px-icon img { width: 100%; height: 100%; display: block; }
 .px-icon.lg { width: 24px; height: 24px; }
 .px-icon.xl { width: 36px; height: 36px; }
 .px-icon.sm { width: 12px; height: 12px; vertical-align: -2px; }

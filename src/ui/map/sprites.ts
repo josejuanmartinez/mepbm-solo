@@ -10,6 +10,9 @@
  * the anchor point and `r` = canvas px per hex radius, so it can be drawn in world
  * units (hex radius = 1) at any zoom.
  */
+import { FIGURE, figure, type Motion } from './figures';
+import { riderAnchor, riderFigure } from './riders';
+import { downs, dunes, fen, meadow, relief, strand, swell, woods, type Site } from './terrainArt';
 import type { TerrainStyle } from './theme';
 import { isWater } from '../../engine/types';
 import type { Alliance, Fortification, PcSize, Terrain } from '../../engine/types';
@@ -51,14 +54,14 @@ export function hexMetric(x: number, y: number, r: number): number {
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const bayer = (x: number, y: number): number => (BAYER[(y & 3) * 4 + (x & 3)]! + 0.5) / 16;
 
-function hash2(x: number, y: number, seed: number): number {
+export function hash2(x: number, y: number, seed: number): number {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed | 0, 1274126177);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 }
 
-function vnoise(x: number, y: number, seed: number): number {
+export function vnoise(x: number, y: number, seed: number): number {
   const x0 = Math.floor(x);
   const y0 = Math.floor(y);
   const fx = x - x0;
@@ -166,20 +169,20 @@ export class Px {
 // ---------------------------------------------------------------------------
 
 /** Dithered base shades per terrain (dark, mid, light) — muted, parchment-tinted. */
-const BASE: Record<Terrain, [string, string, string]> = {
+export const BASE: Record<Terrain, [string, string, string]> = {
   sea: ['#204b67', '#265977', '#2e6784'],
   coast: ['#af995f', '#d2bc7d', '#e3d29b'],
   coastalWaters: ['#317882', '#398894', '#519da0'],
   plains: ['#a3af5b', '#b6bb67', '#c6c673'],
-  forest: ['#54783c', '#618746', '#729450'],
-  hills: ['#aa9058', '#bda367', '#cbb57a'],
+  forest: ['#365c33', '#44703a', '#578344'],
+  hills: ['#9b8b4c', '#b2a259', '#c4b56a'],
   mountains: ['#8e8879', '#a49984', '#b5aa93'],
   swamp: ['#5b6744', '#67734e', '#737e58'],
   desert: ['#d88c4c', '#e8a45e', '#f3b975'],
   wasteland: ['#281f22', '#433030', '#664035'],
 };
 
-const GROUNDS: Partial<Record<TerrainStyle, [string,string,string]>> = {
+export const GROUNDS: Partial<Record<TerrainStyle, [string,string,string]>> = {
   tundra: ['#81908b','#a5b2a1','#cdd4bc'],
   gondor: ['#608444','#83a253','#a9b962'],
   lorien: ['#877231','#ad9439','#c5ad4a'],
@@ -227,7 +230,7 @@ function paintTerrain(terrain: Terrain, variant: number, R: number, style: Terra
   const seed = TERRAIN_SEED[terrain] * 101 + variant * 7;
   const autumn = season === 'Autumn' && style === 'plain' && terrain === 'forest';
   const winter = season === 'Winter', summer = season === 'Summer';
-  const seasonal = autumn ? ['#816234','#97743a','#ae8747']
+  const seasonal = autumn ? ['#71502c','#8a6434','#a3783e']
     : terrain === 'sea' && winter ? ['#29435b','#385671','#496b81']
     : terrain === 'coastalWaters' && winter ? ['#486f82','#548698','#70a3ab']
     : terrain === 'sea' && summer ? ['#174e68','#1e6279','#27778b']
@@ -246,7 +249,7 @@ function paintTerrain(terrain: Terrain, variant: number, R: number, style: Terra
         ? vnoise(u * 2.2 + variant * 3, v * 5, seed) * 0.6 + vnoise(u * 7, v * 12, seed + 1) * 0.4
         : vnoise(u * 2.6 + variant * 3, v * 2.6, seed) * 0.62 + vnoise(u * 8, v * 8, seed + 1) * 0.38;
       const t = n + (bayer(x, y) - 0.5) * 0.26;
-      const col = shades[t < 0.43 ? 0 : t < 0.6 ? 1 : 2]!;
+      const col = relief(terrain, style, u, v, x, y, hexMetric(dx, dy, R), variant, vnoise) ?? shades[t < 0.43 ? 0 : t < 0.6 ? 1 : 2]!;
       const i = (y * cv.width + x) * 4;
       img.data[i] = col[0];
       img.data[i + 1] = col[1];
@@ -277,36 +280,7 @@ function paintTerrain(terrain: Terrain, variant: number, R: number, style: Terra
     return out.slice(0, n).sort((a, b) => a[1] - b[1]);
   };
   const small = R < 12;
-  // A low sun from the upper left gives each tiny tree a lit edge and a shadow.
-  function tree(cx: number, ground: number, h: number, pine: boolean) {
-    const gloom = style === 'mirkwood';
-    const w = h * (pine ? 0.33 : 0.44);
-    const y = ground - h;
-    p.oval(cx + w * 0.4, ground, w * 1.1, h * 0.11, gloom ? '#162f28' : '#405528');
-    p.rect(cx - 1, ground - h * 0.38, 3, h * 0.39, '#302515');
-    p.rect(cx, ground - h * 0.3, 1, h * 0.26, '#996036');
-    if (pine) {
-      for (let tier = 2; tier >= 0; tier--) {
-        const tip = cx + wind * (1 - tier * .45);
-        const top = y + tier * h * 0.18;
-        const bottom = top + h * 0.45;
-        const r = w * (0.62 + tier * 0.19);
-        p.tri(tip, top - 1, bottom + 1, r + 1, '#172e20');
-        p.tri(tip, top, bottom, r, gloom ? '#326956' : '#42743a', gloom ? '#102f2e' : '#214c32');
-        p.tri(tip - r * 0.22, top + 1, top + h * 0.3, r * 0.34, gloom ? '#659467' : '#80a947');
-      }
-    } else {
-      const bright = rnd() > 0.45;
-      const leaf = autumn ? (bright ? '#dda13b' : '#b95525') : bright ? '#779b36' : '#548235';
-      for (const [dx, dy, size] of [[0,0.44,1],[-0.43,0.46,0.64],[0.44,0.43,0.63],[0,0.28,0.72]] as const) {
-        const x = cx + w * dx + wind * (1.45 - dy * 2), mid = y + h * dy, r = w * size;
-        p.oval(x, mid, r + 1, r * 0.86 + 1, '#1b371d');
-        p.oval(x, mid, r, r * 0.86, autumn ? '#79371e' : '#305726');
-        p.oval(x - r * 0.16, mid - r * 0.23, r * 0.76, r * 0.57, leaf);
-        p.rect(x - r * 0.52, mid - r * 0.59, r * 0.64, 1, autumn ? '#ffd976' : '#afc85a');
-      }
-    }
-  }
+  const site: Site = { p, ox, oy, R, u, wind, small, rnd, scatter };
   // Rounded branching crowns for the old woods, separate from the pine silhouettes.
   function oldTree(cx: number, ground: number, h: number) {
     const gold = style === 'lorien';
@@ -344,45 +318,12 @@ function paintTerrain(terrain: Terrain, variant: number, R: number, style: Terra
   }
   switch (terrain) {
     case 'coast': {
-      // Sandy ground with small beach grass clumps. Surf belongs on the wet side.
-      for (const [x, y] of scatter(small ? 3 : 7, 0.8)) {
-        const cx = ox + x, cy = oy + y;
-        p.rect(cx - u, cy, 2 * u, 1, '#9d824f');
-        p.rect(cx - u, cy + 1, u, 1, '#f5e8b3');
-        if (rnd() < 0.6) {
-          p.rect(cx, cy - u, 1, u, '#646632');
-          p.rect(cx + 1, cy - u * .65, 1, u * .65, '#899243');
-        }
-      }
+      strand(site);
       break;
     }
     case 'plains': {
-      for (const [x, y] of scatter(small ? 4 : 9, 0.85)) {
-        const cx = ox + x;
-        const cy = oy + y;
-        p.rect(cx - u * 0.5, cy - u * 0.8, Math.max(1, u * 0.18), u * 0.8, '#6f7a37');
-        p.rect(cx + u * 0.3, cy - u * 0.9, Math.max(1, u * 0.18), u * 0.9, '#6f7a37');
-        p.rect(cx - u * 0.1 + wind, cy - u * 1.1, Math.max(1, u * 0.18), u * 1.1, '#808b42');
-        if (rnd() < 0.25 && !small) p.rect(cx + u * 0.9, cy - u * 0.4, Math.max(1, u * 0.3), Math.max(1, u * 0.3), rnd() < 0.5 ? '#f1e3a2' : '#d9774a');
-      }
-      // Low banks of grass follow the contours. Keep their geometry fixed in the wind.
+      meadow(site, style, variant);
       if (R >= 17) {
-        const frost = style === 'tundra';
-        for (const [x,y] of scatter(5,.64)) {
-          const w = R * (.08 + rnd()*.16);
-          for (let i=-Math.floor(w); i<=w; i++) {
-            const edge = oy+y+(i*i/w)*.19;
-            p.rect(ox+x+i,edge,1,1,frost?'#697f81':'#788438');
-            if (i<0) p.rect(ox+x+i,edge-1,1,1,frost?'#eff4ea':'#e2da84');
-          }
-        }
-        if ((style === 'plain' && variant % 3 !== 0) || frost) {
-          for (const [x,y] of scatter(2,.54)) {
-            const h = R*(.17+rnd()*.15);
-            tree(ox+x,oy+y,h,frost);
-            if (!frost) tree(ox+x+h*.38,oy+y+h*.12,h*.68,false);
-          }
-        }
         if (style === 'gondor') {
           // Terraced vines, with pale stone retaining walls.
           for (let row=0; row<4; row++) for (let i=-R*.42; i<R*.42; i++) {
@@ -431,48 +372,11 @@ function paintTerrain(terrain: Terrain, variant: number, R: number, style: Terra
         }
         break;
       }
-      const pine = variant % 3 === 0;
-      for (const [x, y] of scatter(small ? 5 : style === 'mirkwood' ? 16 : 10 + variant % 5, 0.81)) {
-        const size = (3.3 + rnd() * 1.55) * u;
-        tree(ox + x, oy + y + size * 0.32, size, rnd() < (style === 'mirkwood' ? .92 : pine ? .8 : .38));
-      }
+      woods(site, style, variant, autumn);
       break;
     }
     case 'hills': {
-      const mounds: [number, number, number, number][] = variant % 3 === 0 ? [
-        [-.24, -.1, .41, .32], [.25, .22, .39, .36], [-.28, .4, .26, .18],
-      ] : variant % 3 === 1 ? [
-        [.12, -.08, .5, .29], [-.19, .29, .46, .33],
-      ] : [
-        [-0.32, 0.18, 0.36, 0.26],
-        [0.28, -0.12, 0.34, 0.24],
-        [0.12, 0.45, 0.3, 0.2],
-      ];
-      for (const [mx, my, w, hgt] of mounds) {
-        const cx = ox + (mx * (variant % 2 ? 1 : -1) + (rnd() - 0.5) * 0.16) * R;
-        const base = oy + (my + (rnd() - 0.5) * 0.1) * R;
-        const hw = w * R;
-        const hh = Math.max(2, hgt * R * (0.85 + rnd() * 0.48));
-        // Broken escarpments with a sunlit shoulder and eroded strata.
-        const lean = rnd()*.48-.24;
-        const phase = rnd()*6;
-        p.oval(cx+hw*.09,base,hw,.06*R,'#88673d');
-        for (let i=-Math.floor(hw); i<=hw; i++) {
-          const t = i/hw;
-          const ridge = 1-Math.abs(t-lean*(1-t*t));
-          const height = Math.round(hh*ridge**.67*(1+.09*Math.sin(t*7+phase)+.055*rnd()));
-          const x = cx+i, y = base-height;
-          const lit = t < lean + .12*Math.sin(phase+t*10);
-          p.rect(x,y-1,1,height+2,'#57412c');
-          p.rect(x,y,1,height,lit?'#c79e5c':'#80583a');
-          p.rect(x,y,1,height*.46,lit?'#e4be78':'#997446');
-          p.rect(x,y,1,Math.max(1,height*.18),lit?'#ffe5a0':'#b99b5d');
-          if (!small && height>4) {
-            p.rect(x,y+height*.66+Math.sin(i*.4),1,1,lit?'#aa8147':'#6a482f');
-            if (rnd()<.3) p.rect(x,base,1,2,'#82713a');
-          }
-        }
-      }
+      downs(site, variant);
       break;
     }
     case 'mountains': {
@@ -546,75 +450,14 @@ function paintTerrain(terrain: Terrain, variant: number, R: number, style: Terra
       break;
     }
     case 'swamp': {
-      for (const [x, y] of scatter(small ? 2 : 3, 0.6)) {
-        const cx = ox + x;
-        const cy = oy + y;
-        const rx = u * (1.6 + rnd());
-        p.oval(cx, cy, rx + 1, u * 0.7 + 1, '#3b4a33');
-        p.oval(cx, cy, rx, u * 0.7, '#3d5d58');
-        p.rect(cx - rx * 0.5, cy - u * 0.35, Math.max(1, rx * 0.6), 1, '#7fa298');
-        if (style === 'marshes') {
-          p.oval(cx, cy - u, .48*u, .75*u, '#387970');
-          p.oval(cx, cy - u, .24*u, .42*u, '#92f4c2');
-          p.rect(cx - .4*u, cy + 1, .9*u, 1, '#73be9a');
-        }
-      }
-      for (const [x, y] of scatter(small ? 4 : 8, 0.82)) {
-        const cx = ox + x;
-        const cy = oy + y;
-        for (const dx of [-0.6, 0, 0.6]) {
-          const hh = u * (1.2 + rnd() * 1.1);
-          p.rect(cx + dx * u, cy - hh, Math.max(1, u * 0.2), hh, '#33441f');
-          if (rnd() < 0.4 && !small) p.rect(cx + dx * u - u * 0.1, cy - hh - u * 0.2, Math.max(1, u * 0.4), Math.max(2, u * 0.7), '#6b4423');
-        }
-      }
+      fen(site, style, variant);
       break;
     }
     case 'desert': {
-      for (const [x, y] of scatter(small ? 2 : 4, 0.7)) {
-        const cx = ox + x;
-        const cy = oy + y;
-        const len = u * (3 + rnd() * 2);
-        const amp = u * (0.7 + rnd() * 0.5);
-        for (let i = 0; i <= len; i++) {
-          const yy = cy - Math.sin((i / len) * Math.PI) * amp;
-          p.rect(cx - len / 2 + i, yy, 1, 1, '#ffda97');
-          p.rect(cx - len / 2 + i, yy + 1, 1, Math.max(1, u * 0.5), '#bd713b');
-        }
-      }
-      for (let i = 0; i < (small ? 3 : 8); i++) {
-        const x = (rnd() - 0.5) * R * 1.4;
-        const y = (rnd() - 0.5) * R * 1.4;
-        if (inside(x, y, 0.85)) p.rect(ox + x, oy + y, 1, 1, '#a95e32');
-      }
+      dunes(site, variant);
       break;
     }
     case 'wasteland': {
-      for (let k = 0; k < (small ? 2 : 4); k++) {
-        let x = (rnd() - 0.5) * R * 1.1;
-        let y = (rnd() - 0.5) * R * 1.1;
-        let dir = rnd() * Math.PI * 2;
-        const steps = Math.round(R * (0.3 + rnd() * 0.3));
-        for (let s = 0; s < steps; s++) {
-          if (!inside(x, y, 0.85)) break;
-          p.oval(ox+x, oy+y, u*.4, u*.4, '#a42e17');
-          p.rect(ox + x, oy + y, Math.max(1,u*.29), Math.max(1,u*.29), '#ff9c25');
-          dir += (rnd() - 0.5) * 1.2;
-          x += Math.cos(dir);
-          y += Math.sin(dir);
-          if (rnd() < 0.08) {
-            // side crack
-            let bx = x;
-            let by = y;
-            const bd = dir + (rnd() < 0.5 ? 1.3 : -1.3);
-            for (let q = 0; q < R * 0.12; q++) {
-              bx += Math.cos(bd);
-              by += Math.sin(bd);
-              if (inside(bx, by, 0.85)) p.rect(ox + bx, oy + by, 1, 1, '#ea4220');
-            }
-          }
-        }
-      }
       for (const [x, y] of scatter(small ? 2 : 4, 0.75)) {
         const r = u * (0.5 + rnd() * 0.5);
         p.oval(ox + x, oy + y, r + 1, r * 0.75 + 1, '#3f352a');
@@ -657,18 +500,7 @@ function paintTerrain(terrain: Terrain, variant: number, R: number, style: Terra
     }
     case 'sea':
     case 'coastalWaters': {
-      const col = terrain === 'sea' ? '#7ea5a7' : '#a9cdc3';
-      for (const [x, y] of scatter(small ? 2 : terrain === 'sea' ? 4 : 5, 0.8)) {
-        const cx = ox + x + wind * 2;
-        const cy = oy + y - Math.abs(wind);
-        const s = Math.max(1, Math.round(u * 0.34));
-        p.rect(cx - 3*s, cy + s, 5*s, 1, terrain === 'sea' ? '#1f425e' : '#236d7c');
-        // a small "~" wave mark
-        p.rect(cx - 2 * s, cy, s, s, col);
-        p.rect(cx - s, cy - s, s * 2, s, col);
-        p.rect(cx + s, cy, s, s, col);
-        p.rect(cx + 2 * s, cy + s, s * 2, s, col);
-      }
+      swell(site, terrain === 'sea');
       break;
     }
   }
@@ -773,6 +605,18 @@ export function pcSprite(size: PcSize, fort: Fortification, color: string, capit
     pcCache.set(key, s);
   }
   return s;
+}
+
+/** How far down a painting its broad base sits. Bridges and stairs may hang below. */
+function footing(canvas: HTMLCanvasElement): number {
+  const { width, height } = canvas;
+  const data = canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, width, height).data;
+  for (let y = height - 1; y > height * .55; y--) {
+    let filled = 0;
+    for (let x = 0; x < width; x += 2) if (data[(y * width + x) * 4 + 3]! > 100) filled += 2;
+    if (filled > width * .5) return (y + 1) / height;
+  }
+  return 1;
 }
 
 function paintPc(size: PcSize, fort: Fortification, color: string, capital: boolean, R: number, style: Architecture, buildings?: BuildingLayer): Sprite {
@@ -956,26 +800,35 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
     const aspect = layer.width / layer.height;
     const width = span * Math.min(1, aspect * .94);
     const height = span * Math.min(.82, 1.15 / aspect);
-    const top = 5 - height;
+    // Behind real walls the town stands on higher ground.
+    const top = (FORT_LEVEL[fort] > 1 ? 3.6 : 5) - height * (FORT_LEVEL[fort] > 1 ? footing(layer.canvas) : 1);
     p.oval(ox, Y(4.5), width * u * .48, u * 1.1, '#20172077');
-    ctx.save();
-    // Round off roads, water and hills at the edge of the hex.
-    ctx.beginPath();
-    ctx.ellipse(ox, Y(top + height * .53), width * u * .54, height * u * .57, 0, 0, Math.PI * 2);
-    ctx.clip();
-    // Downsample the card first. Outline its actual skyline at map resolution.
-    const w=Math.round(width*u), h=Math.round(height*u);
+    if (FORT_LEVEL[fort] > 1) p.oval(ox, Y(3.7), width * u * .47, u * 1.5, soil);
+    // Average the painting down to map resolution, then harden its skyline and restore the contrast.
+    const w=Math.max(1,Math.round(width*u)), h=Math.max(1,Math.round(height*u));
+    const small=document.createElement('canvas');
+    small.width=w;
+    small.height=h;
+    const shrink=small.getContext('2d',{willReadFrequently:true})!;
+    shrink.imageSmoothingEnabled=true;
+    shrink.imageSmoothingQuality='high';
+    shrink.drawImage(layer.canvas,layer.left,layer.top,layer.width,layer.height,0,0,w,h);
+    const art=shrink.getImageData(0,0,w,h);
+    for (let i=0;i<art.data.length;i+=4) {
+      art.data[i+3]=art.data[i+3]!>105 ? 255 : 0;
+      const mean=(art.data[i]!+art.data[i+1]!+art.data[i+2]!)/3;
+      for (let j=0;j<3;j++) art.data[i+j]=124+(mean+(art.data[i+j]!-mean)*1.2-122)*(mean>122 ? 1.04 : 1.12);
+    }
+    shrink.putImageData(art,0,0);
     const [cutout,brush]=newCanvas(w,h);
-    brush.imageSmoothingEnabled=false;
-    brush.drawImage(layer.canvas,layer.left,layer.top,layer.width,layer.height,0,0,w,h);
+    brush.drawImage(small,0,0);
     const left=Math.round(ox-w/2), upper=Math.round(Y(top));
     brush.globalCompositeOperation='source-in';
     brush.fillStyle=darkFortress ? '#be8354' : '#302027';
     brush.fillRect(0,0,w,h);
     for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]] as const)
       ctx.drawImage(cutout,left+dx*one,upper+dy*one);
-    ctx.drawImage(layer.canvas,layer.left,layer.top,layer.width,layer.height,left,upper,w,h);
-    ctx.restore();
+    ctx.drawImage(small,left,upper);
     crownAnchor = [-5.5, Math.max(-6.3,Math.min(-4.4,top+1.6))];
   } else if (timber && size !== 'camp' && size !== 'village') {
     const wide = size === 'town' ? 5 : size === 'major_town' ? 6 : 7;
@@ -1351,12 +1204,17 @@ export const walkFrames = ['step0','step1','step2','step3','step4','step5','step
 export function walkIndex(hexes: number) {
   return Math.floor(hexes * 2 * walkFrames.length) % walkFrames.length;
 }
-export type Pose = typeof walkFrames[number] | 'rest' | 'inhale' | 'blink' | 'left' | 'right' | 'pass' | 'guard' | 'lower' | 'level' | 'thrust';
+export type Pose = typeof walkFrames[number] | 'rest' | 'inhale' | 'blink' | 'left' | 'right' | 'pass' | 'guard' | 'lower' | 'level' | 'thrust' | `idle${number}` | `drill${number}`;
 
-export function orderedPose(tick: number): Pose {
-  if (!tick) return 'level';
-  return (['guard','lower','level','thrust','thrust','thrust','level','lower','guard','guard'] as const)[tick % 10]!;
+/** Smooth sixteen-beat loops at `beat` steps of about a ninth of a second. */
+export const figureBeat = (now: number) => 1 + Math.floor(now / 110);
+export function livePose(beat: number, id: string, ordered = false): Pose {
+  if (!beat) return ordered ? 'level' : 'rest';
+  let phase = beat;
+  for (const c of id) phase += c.charCodeAt(0) * 7;
+  return `${ordered ? 'drill' : 'idle'}${phase & 15}`;
 }
+
 export function idlePose(tick: number, id: string): Pose {
   if (!tick) return 'rest';
   let phase = tick;
@@ -1369,35 +1227,7 @@ export function armySprite(color: string, side: Alliance, look: Look = side === 
   const key = `army|${side}|${look}|${color}|${pose}`;
   const cached = unitCache.get(key);
   if (cached) return cached;
-  // Extend the traveller's staff into a standard. Match the exact foot anchor
-  // and scale of the traveller, including during animated marches.
-  const figure = characterSprite(color, look, pose);
-  const [canvas, ctx] = newCanvas(figure.canvas.width + 2, 54);
-  const p = new Px(ctx);
-  p.rect(20, 2, 3, 29, INK);
-  p.rect(21, 2, 1, 29, '#edbc62');
-  p.oval(21, 2, 2, 2, INK);
-  p.oval(21, 2, 1, 1, '#fff0a5');
-  // Gold-edged swallowtail, with the allegiance emblem in the cloth.
-  for (let y = 0; y < 16; y++) {
-    const x = Math.floor(Math.min(y, 15 - y) / 2);
-    p.rect(x, y + 4, 21 - x, 1, INK);
-    if (y > 0 && y < 15) p.rect(x + 1, y + 4, 19 - x, 1, '#ffe29b');
-    if (y > 1 && y < 14) p.rect(x + 2, y + 4, 17 - x, 1, color);
-  }
-  p.grid(ICONS[ALLIANCE_ICON[side]], 6, 6, 1);
-  // A travelling fold dies away as it reaches the pole.
-  if (pose !== 'rest') {
-    const cloth = ctx.getImageData(0, 4, 20, 16);
-    const phase = pose === 'left' || pose === 'inhale' ? 0 : pose === 'right' ? 3 : 1.5;
-    ctx.clearRect(0,4,20,16);
-    for (let x = 0; x < 20; x++) {
-      const dy = Math.round((20-x)*.1*Math.sin(x*.31 + phase));
-      ctx.putImageData(cloth, 0, 4+dy, x, 0, 1, 16);
-    }
-  }
-  ctx.drawImage(figure.canvas, 1, 20);
-  const sprite = { canvas, ox: figure.ox + 1, oy: figure.oy + 20, r: figure.r };
+  const sprite = standardBearer(color, side, look, pose);
   unitCache.set(key, sprite);
   return sprite;
 }
@@ -1435,6 +1265,55 @@ const heroes: Record<string, [Coat,string,keyof typeof heraldry]> = {
 };
 type Look = Coat | `hero:${string}`;
 
+/** The coat and shield a named hero wears. */
+export function heroCrest(look: Look) {
+  const hero = look.startsWith('hero:') ? heroes[look.slice(5)] : undefined;
+  return hero ? { coat: hero[0], color: hero[1], art: heraldry[hero[2]] } : null;
+}
+
+function modelled(color: string, look: Look, pose: Pose, banner: boolean): HTMLCanvasElement {
+  const step = walkFrames.findIndex(f => f === pose);
+  const beat = Number(/\d+$/.exec(pose)?.[0] ?? 0);
+  const kind = step >= 0 || pose === 'left' || pose === 'right' || pose === 'pass' ? 'walk' : pose.startsWith('idle') ? 'idle' : pose.startsWith('drill') ? 'drill' : 'still';
+  const stage = pose === 'guard' ? 2 : pose === 'lower' ? 3 : pose === 'level' ? 5 : pose === 'thrust' ? 7 : -1;
+  const motion: Motion = stage >= 0 ? { kind: 'drill', beat: stage } : { kind, beat: step >= 0 ? step : pose === 'left' ? 1 : pose === 'right' ? 5 : pose === 'pass' ? 3 : pose === 'inhale' ? 4 : beat };
+  if (pose === 'inhale' || pose === 'blink') motion.kind = 'idle';
+  if (pose === 'blink') motion.beat = 6;
+  if (look === 'rider') return riderFigure(color, motion, banner);
+  const hero = look.startsWith('hero:') ? heroes[look.slice(5)] : undefined;
+  return figure(color, hero ? hero[0] : look, motion, 1, hero ? { color: hero[1], art: heraldry[hero[2]] } : null, banner);
+}
+
+/** The army's silk ripples from the pole outwards, once per idle loop. */
+export function standardBearer(color: string, side: Alliance, look: Look, pose: Pose): Sprite {
+  const at = look === 'rider' ? riderAnchor : FIGURE, body = modelled(color, look, pose, true);
+  // Lift the cloth clear of helmets and crests.
+  const lift = look === 'rider' ? 16 : 24;
+  const [canvas, ctx] = newCanvas(body.width, body.height + lift);
+  ctx.drawImage(body, 0, lift);
+  const [silk, brush] = newCanvas(26, 20), p = new Px(brush);
+  for (let y = 0; y < 20; y++) {
+    const x = Math.floor(Math.min(y, 19 - y) / 2);
+    p.rect(x, y, 26 - x, 1, INK);
+    if (y > 0 && y < 19) p.rect(x + 1, y, 25 - x, 1, '#ffe29b');
+    if (y > 1 && y < 18) p.rect(x + 2, y, 24 - x, 1, color);
+  }
+  p.grid(ICONS[ALLIANCE_ICON[side]], 9, 4, 1);
+  const beat = Number(/\d+$/.exec(pose)?.[0] ?? 0), walking = pose.startsWith('step'), turn = beat / (walking ? 8 : 16) * Math.PI * 2;
+  const pole = at.hand;
+  for (let x = 0; x < 26; x++) {
+    const far = (26 - x) / 26, wave = Math.sin(turn * (walking ? 1 : 2) + x * .34), dy = Math.round(wave * far * 2.6), left = pole - 26 + x;
+    ctx.drawImage(silk, x, 0, 1, 20, left, 4 + dy, 1, 20);
+    const light = Math.cos(turn * (walking ? 1 : 2) + x * .34) * far;
+    ctx.fillStyle = light > 0 ? `rgba(255,246,200,${light * .3})` : `rgba(18,8,34,${-light * .38})`;
+    if (x > 9) ctx.fillRect(left, 5 + dy, 1, 18);
+  }
+  ctx.fillStyle = INK; ctx.fillRect(pole - 1, 0, 3, lift + 14);
+  ctx.fillStyle = '#edbc62'; ctx.fillRect(pole, 1, 1, lift + 13);
+  ctx.fillStyle = '#fff0a5'; ctx.fillRect(pole - 1, 0, 3, 2);
+  return { canvas, ox: at.ox, oy: at.oy + lift, r: 46 };
+}
+
 export function unitLook(nation: string, scenario: string, person?: { id: string; name: string }): Look {
   if (person && (scenario === '1650' || scenario === '2950')) {
     if (wraiths[scenario].includes(person.id)) return 'shade';
@@ -1444,7 +1323,7 @@ export function unitLook(nation: string, scenario: string, person?: { id: string
     if (nation === 'n04') return 'ranger';
     if (nation === 'n05') return 'elf';
     if (nation === 'n22') return 'east';
-    if (nation === 'n24') return 'wizard';
+    if (nation === 'n24') return 'orc';
   }
   return earlyLooks[Number(nation.slice(1)) - 1] ?? 'ranger';
 }
@@ -1454,242 +1333,11 @@ export function characterSprite(color: string, look: Look = 'ranger', pose: Pose
   const key = 'char|' + color + '|' + look + '|' + pose;
   const cached = unitCache.get(key);
   if (cached) return cached;
-  const angle = pose === 'guard' ? .35 : pose === 'lower' ? .77 : pose === 'level' ? 1.17 : pose === 'thrust' ? 1.46 : 0;
-  const [canvas, ctx] = newCanvas(angle ? 44 : 24, 34);
-  const p = new Px(ctx);
-  if (pose.startsWith('step')) p.oval(11,32,10,1,'#21162777');
-  else tokenBase(p, 11, 31, 9, 2, color);
-  const hero = look.startsWith('hero:') ? heroes[look.slice(5)] : undefined;
-  if (hero) look = hero[0];
-  const orc = look === 'orc';
-  const dark = look === 'shade', white = look === 'wizard';
-  const cloth = dark ? '#262334' : white ? '#dddacc' : color;
-  const light = shade(cloth, dark ? .4 : .36), deep = shade(cloth, -.45);
-  const metal = look === 'east' || look === 'rider' ? '#ce943a' : '#8298af';
-  const gold = '#ffcf65', silver = '#eaf3fa';
-  const hair = look === 'corsair' ? '#332330' : look === 'northman' ? '#dfab55' : look === 'ranger' ? '#563629' : white ? silver : look === 'elf' ? '#f0ce7e' : look === 'highlander' ? '#673a27' : '#ae5020';
-  const skin = orc ? '#94a454' : look === 'desert' || look === 'corsair' ? '#bd7044' : '#f4b578';
-  const palette: Record<string,string> = {
-    x:dark ? '#101019' : INK, a:cloth, b:light, c:deep, s:skin, t:shade(skin,-.28), h:hair, d:shade(hair,-.47),
-    l:shade(hair,.42), m:metal, v:silver, g:gold, r:'#e94924', w:'#54311c', k:'#070810',
-  };
-  palette.f = shade(skin,.41);
-  palette.u = shade(metal,-.44);
-  palette.j = '#56e1ca';
-  const frame = walkFrames.findIndex(p => p === pose);
-  const stride = pose === 'left' ? -1 : pose === 'right' ? 1 : 0;
-  const walking = frame >= 0 || stride !== 0 || pose === 'pass';
-  const dip = frame >= 0 ? (frame % 4 === 2 ? -1 : 0) : pose === 'inhale' || pose === 'pass' ? 1 : 0;
-  const squat = look === 'dwarf';
-  function stamp(left: number, top: number, rows: string[]) {
-    rows.forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) {
-        const col = palette[row[x]!];
-        if (!col) continue;
-        const rowY = top + y;
-        const body = left < 16;
-        // Hold the staff and foot anchor steady as the shoulders settle.
-        const bob = body && rowY < 22 && top !== 19 ? dip : 0;
-        const swing = body && rowY >= 24 && top !== 19 ? stride : 0;
-        p.rect(left + x + swing, rowY + bob, 1, 1, col);
-      }
-    });
-  }
-  // The grip stays at x=20 for all weapons and standards.
-  if (!angle) {
-    p.rect(19, 6, 3, 26, INK);
-    p.rect(20, 6, 1, 24, '#bc8142');
-    p.rect(20, 23, 1, 5, '#85552f');
-    stamp(17, 1, ['...x','..xvx','..xvmx','.xvvmmx','.xvmmmx','..xmx','..xgx']);
-  }
-  stamp(1, squat ? 18 : 15, [
-    '....xxxxxxxxxxxx','...xbbaaaggbaaccxx','..xbbbaagvgaaaaccxxx',
-    '..xbaaaaagaaaaccccxsx','..xaacbaaaaacxxccxtsx','..xaccbbaaacxx.xxxxx',
-    '..xtsxxwwggwwx','..xttxaaaggacxx','..xxcbbaaacaccx',
-    '.xbacbbaaacaccxx','.xaacbaaaccacccx','xbacgbaaccgacccxx',
-    'xaccxxxxxxxcccccx','xxxxwwx..xwwxxxxx','...xxxx..xxxxx',
-  ].slice(0, walking ? (squat ? 9 : 12) : squat ? 12 : 15));
-  if (frame >= 0) {
-    // Each foot travels backwards during contact, then swings through with a bent knee.
-    const gait = [[5,0],[3,0],[0,0],[-3,0],[-5,0],[-3,2],[0,3],[4,2]] as const;
-    for (const near of [0,1]) {
-      const [reach,lift] = gait[(frame+near*4)%8]!;
-      const hip = 10;
-      const foot = hip + reach;
-      const knee = hip + Math.round(reach*.5) + lift;
-      const boot = near ? '#bf7539' : '#71402e';
-      for (let j=0;j<=5-lift;j++) {
-        const x = Math.round(j<2 ? hip+(knee-hip)*j/2 : knee+(foot-knee)*(j-2)/Math.max(1,3-lift));
-        p.rect(x-2,25+j,5,2,INK);
-        p.rect(x-1,25+j,3,1,j<2 ? deep : boot);
-      }
-      p.rect(foot-2,29-lift,7,3,INK);
-      p.rect(foot-1,29-lift,5,2,boot);
-      p.rect(foot+2,29-lift,2,1,near ? '#faca81' : '#a66b40');
-    }
-  } else if (walking && !dark) {
-    for (const side of [-1,1]) {
-      const raised = side === stride;
-      const x = 8 + side * (stride ? 4 : 2);
-      p.rect(x,26,4,raised ? 3 : 5,INK);
-      p.rect(x+1,27,2,raised ? 1 : 3,'#905231');
-      p.rect(x-1,raised ? 28 : 30,6,2,INK);
-      p.rect(x,raised ? 28 : 30,4,1,'#bd7940');
-    }
-  }
-  if (orc) {
-    stamp(0,0,[
-      '.........xx','........xvmx','......xxvmmxx','....xxvvmmmmmxx',
-      '...xvvvmmrmmmmmx','..xvvmmmmrmmmmmmx','..xmmrrrrgrrrrrmx',
-      'xxxmxssssssssstmx.xx','xstxssxxxssxxxstxxsx','.xstskggksskggkstsx',
-      '..xtssssttsssstttx','...xsstskkkstsstx','...xsvsttttttsvtx',
-      '...xtvkkkkkkkkvtx','....xttvttttvttx','..xxxtttttttttxxx',
-      '.xvmxxxtttttxxxvmx','xvvmmmmxxxxxmmmmmxx','xmmmxcccrrrcccxmmmx','xxxx...xrgrx...xxx'
-    ]);
-    if (!angle) stamp(17,2,['...x','x.xvx.x','xvxmxvx','xvmmvmx','xmmrmmx','.xmmmx','..xgx','..xxx']);
-  } else if (dark) {
-    stamp(0, 0, [
-      '.........xxxx','.......xxbbacx','......xbbaaacxx','.....xbbaaaaaccx',
-      '....xbbaacccaacx','....xbaaxxxxccacx','...xbaaxkkkkxxacx',
-      '...xbaxkkkkkkkxcx','...xaaxkkkkkkkxcxx','..xbacxkkkkkkkkxcx',
-      '..xaacxkrrkkkrkxcx','..xaacxkkkkkkkkxcx','.xbacccxkkkkkkxcacx',
-      '.xaaccccxkkkkxcacxx','xxaccacccxxxxcacccx','xaccaaaccccccaaccxx',
-      'xccccaabaccbaacccx','xxcccccaaagaaaccxx','..xxxccccgvgccxx',
-    ]);
-    if (frame < 0) stamp(1,23,['.xaacabcccacacx','xacacabcccacaccx','xacaccacccacaccx','xacaccacccacaccx','xaccxcaccxacccxcx','xaccxcacxxacccxcx','xcxx.xcx.xxaccx.x','xx...xx....xxxx']);
-  } else {
-    const y = squat ? 6 : 2;
-    stamp(3, y, [
-      '....xxxxxxx','..xxllhhhhxx','.xlhhhhhhhhdx','.xlhhhhdhhhdx',
-      'xlhhhdhhhhdddx','xhhhssssssstdx','xhdsssstsssstx','xhdxxxxxxxxxtx',
-      'xhdssxxsssxxtx','xhdssxxsssxxtx','xdhtssssttsstx','xdhhtttsssstx',
-      '.xddhtwwwwtx','.xddhhttttx','..xxxxxxxx',
-    ]);
-    if (look === 'elf') {
-      stamp(0, 3, ['....xxllhhhhhxx','...xlllhhhhhhhxx','...xlhhllllhhhhdx','...xhhggghgggghdx',
-        'xx.xhhhhhgvghhhdx.xx','xsxxlhhhssgssshdxxsx','.xsslhxssssssshdssx',
-        '..xtlhx.......hdtx','...xlhx.......hdx','...xlhx.......hdx','...xlhx.......hdx',
-        '..xlhhx.......hdx','..xlhx........hdx','.xlhhx........hdx','.xhdx.........xdx','.xdx...........xx']);
-    }
-    if (['woodsman','dwarf','northman','wizard','highlander','rider'].includes(look)) {
-      stamp(4,y+10, ['xhhstsssstttx','xdhhhddddhhdx','xhlhdssssdhhx','xhlhhhddhhhdx','.xhlhhhdhhdx','.xdhlhhdhdx','..xdhlhddx','...xdhhdx','....xdxx']);
-    }
-    if (look === 'woodsman') {
-      stamp(1,1,['..xxx..xxxxxx..xxx','.xlhhxxlhhhhhxxhhx','.xhdhhlhhhhhhhdhdx',
-        '..xhhhhhddhhhhdhx','..xlhhxhhhhhhxhhx','..xhhhghttthhghdx','..xhhhtxxxxxtthdx','..xdxtttxxxtttxdx']);
-    }
-    if (look === 'highlander') {
-      stamp(2, 1, ['....xxxxxxxxx','...xhlhhhdhhhxx','..xlhhhhdhdhhdx','.xhhhhdhdhhhdddx',
-        '.xaaaagggaaaaaax','.xbbbbbbbbbbbbax','xaaahsssssssthdx','xadx','xax']);
-    }
-    if (['northman','guard','rider','east','dwarf'].includes(look)) {
-      stamp(2,y-1,['........xx','......xxvvxx','....xxvvvmmmx','...xvvvmmgmmmxx',
-        '..xvvvmmmgmmmmx','..xvvmmmmgmmmmx','.xmmmmmmmgmmmmmx','.xgggggggggggggx',
-        '.xvmxxxxxgxxxxmx','.xvmx....g...xmx','.xmmx....g...xmx','.xmmx........xmx','..xxx........xxx']);
-      if (look === 'guard') {
-        stamp(0,0,['x........xx.......x','xvx......xvx....xvx','xvvx.....xmx...xvvx','xvmvx....xmx..xvmvx','.xvmvx...xmx.xvmvx','.xvmvx.......xvmvx','..xvmvx.....xvmvx','...xmmx.....xmmx']);
-      }
-      if (look === 'east' || look === 'rider') stamp(5,0,['..xxxxxxx','.xrrrrrvxx','xrrxxxxgxx','xrx...xgx','xx....xgx']);
-    }
-    if (look === 'ranger' || white) {
-      stamp(1,0,['.......xxxx','......xbbacxx','.....xbbaaaccx','....xbbbaaaaccx','...xbbaaaaaaccx',
-        '..xbbaacccccacxx','..xbaacxxxxxxacx','.xbacxx......xacx','.xbax.........xcx',
-        '.xbax.........xcx','.xbax.........xcx','xbacx.........xcx','xbacx.........xccx','xaacx.........xccx','xacx...........xcx']);
-    }
-    if (look === 'corsair' || look === 'desert') {
-      stamp(1,2,['.....xxxxxxxx','...xxvvvvvvvvxx','..xvvvmmmmvvvvxx','..xmmvvvvvvvvvmx',
-        '.xvvvvvmmmmmmmvvx','.xmmmmvvvgvvvvmmx','.xvvvvvvvgvvvvvvx','.xmmxxxxxxxxxxxxx',
-        'xvmx','xvmx','xvmx','xvmx','xvmx','xmmx']);
-      if (look === 'desert') stamp(5,12,['xccccaaaaaax','xaaaaaaaaccx','.xaabbbaccx','..xacccccx','...xxxxxx']);
-    }
-  }
-  if (squat || look === 'woodsman' || look === 'highlander') {
-    if (!angle) stamp(16, 5, ['...xx.xx','..xggxvx','.xmmgvvx','..xmgvmx','...xgxmx','...xgx.x','...xxx']);
-  }
-  if (look === 'elf') {
-    stamp(4, 1, ['x....x.....x','.x..xgx...x','.xggggggggx','..xggvgxgx']);
-    if (!angle) stamp(17, 7, ['..gx','..xgx','..xgx','..x.gx','..x.gx','..x.gx','..x..gx','..x..gx',
-      '..x..gx','..x..gx','..x..gx','..x..gx','..x..gx','..x..gx','..x.gx','..x.gx','..xgx','..gx']);
-  }
-  if (dark) {
-    if (!angle) stamp(17, 4, ['...x','..xvx','..xvmx','..xvmx','..xvmx','..xvmx','..xvmx','..xvmx',
-      '..xvmx','..xvmx','..xvmx','x.xvmxx','xgggggx','.xxxxx']);
-    stamp(5, 14, ['b.........b','.b.......b','..b.....b','...bgggb','....grg','.....g']);
-  }
-  if (look === 'rider') stamp(0,0,['...xxxxxxx','..xvvvgggx','.xvvxxxxxx','.xvx','xvx','xvx','xx']);
-  // Break the brow line and keep the eye highlights legible at map zoom.
-  if (!dark && !orc) {
-    const y = squat ? 14 : 10;
-    stamp(8,y,['xx.f.xx','vk.s.vk','ts.f.ts']);
-    if (look === 'corsair') {
-      stamp(5,8,['x........xx','.xx.....xx','..xxxx.xxx','..xkkx','..xxxx']);
-      stamp(3,14,['gg','g.g','.g']);
-    }
-    if (white && !angle) {
-      stamp(17,0,['..xxx','.xvjgx','xvjjjgx','xgjjjgx','.xgggx','..xgx','..xwx','..xgx']);
-    }
-    if (look === 'east') stamp(4,11,['x..g...g..x','xg.ggggg.gx','.xgummmugx','..xgggggx','...xxxxx']);
-    if (look === 'ranger') stamp(1,14,['.xxbaaacx','xbbaaaaaccxx','xaacccaaagvgx','.xccxxaaacgx','......xxxx']);
-    if (look === 'dwarf') stamp(5,18,['.hhdhhdhh','..hghdhg','..hdhhdh','..hgddgh','...hggd','....hd']);
-  }
-  if (!hero && !dark) {
-    // Layered shoulder plate and leather baldric, fastened with a gilt brooch.
-    stamp(2,squat ? 21 : 18,['.xvvmmx','xvmmuux','xmuugx','xxxx']);
-    stamp(7,squat ? 22 : 19,['.....xgx','....xgvgg','...xwxgx','..xwwx','.xwwx','xggx']);
-  }
-  if (pose === 'blink') {
-    if (dark) p.rect(7,10,8,1,palette.k!);
-    else if (orc) {
-      p.rect(6,9,2,1,INK);
-      p.rect(12,9,2,1,INK);
-    } else {
-      for (const x of [8,13]) {
-        p.rect(x,squat ? 15 : 11,2,1,INK);
-        p.rect(x,squat ? 16 : 12,2,1,skin);
-      }
-    }
-  }
-  // Rotate a pixel spear about the hand while the feet and banner stay planted.
-  const reach = pose === 'thrust' ? 3 : pose === 'level' ? 1 : 0;
-  if (angle) {
-    p.rect(17,18,4+reach,4,INK);
-    p.rect(17,19,4+reach,2,light);
-    const [weapon, brush] = newCanvas(7,31);
-    const shaft = new Px(brush);
-    shaft.rect(2,5,3,26,INK);
-    shaft.rect(3,5,1,25,'#cc843f');
-    shaft.rect(2,6,3,2,gold);
-    for(let i=0;i<6;i++) {
-      const w=Math.min(i,3,6-i);
-      shaft.rect(3-w,i,2*w+1,1,INK);
-      if(w) shaft.rect(4-w,i,2*w-1,1,silver);
-    }
-    ctx.save();
-    ctx.imageSmoothingEnabled=false;
-    ctx.translate(20+reach,20);
-    ctx.rotate(angle);
-    ctx.drawImage(weapon,-3,-19);
-    ctx.restore();
-  }
-  stamp(17+reach,18+dip,['.xxxx','xgsssx','xstttx','.xxxx']);
-  if (hero) {
-    ctx.save();
-    ctx.translate(-stride,dip);
-    p.oval(6,23,7,7,INK);
-    p.oval(6,23,6,6,gold);
-    p.oval(6,23,5,5,hero[1]);
-    stamp(2,19,heraldry[hero[2]]);
-    ctx.restore();
-  }
-  const sprite = { canvas, ox: 11, oy: 31, r: 46 };
+  const canvas = modelled(color, look, pose, false);
+  const at = look === 'rider' ? riderAnchor : FIGURE;
+  const sprite = { canvas, ox: at.ox, oy: at.oy, r: 46 };
   unitCache.set(key, sprite);
   return sprite;
-}
-
-function tokenBase(p: Px, x: number, y: number, rx: number, ry: number, color: string): void {
-  p.oval(x, y + 1, rx + 1, ry + 1, INK);
-  p.oval(x, y + 1, rx, ry, color);
-  p.oval(x, y, rx, ry * 0.8, '#efe2c0');
 }
 
 /** Relative luminance (0..1) of a #rrggbb colour. */

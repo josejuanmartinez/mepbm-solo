@@ -1,4 +1,5 @@
-import { portrait, wraiths } from './portrait';
+import { wraiths } from './portrait';
+import { MASK_KEYS, wraithMasks } from './wraithMasks';
 import { brush, ink, light } from './brush';
 
 export function darkEye(id:string,color:string) {
@@ -21,7 +22,8 @@ export function darkEye(id:string,color:string) {
     ctx.beginPath();
     ctx.ellipse(28,32,11,14,0,0,Math.PI*2);
     ctx.clip();
-    ctx.drawImage(portrait(wraith),16,2,80,96,17,18,22,28);
+    const mask=wraithMasks[wraith]!, tones=mask.palette.split(' ');
+    mask.rows.forEach((row,y)=>[...row].forEach((v,x)=>{ if(v!=='.') box(17+x,18+y,1,1,tones[MASK_KEYS.indexOf(v)]!); }));
     ctx.restore();
   } else {
     // The Dark Lieutenants have no individual Ringwraith.

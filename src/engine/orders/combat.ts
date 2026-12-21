@@ -156,7 +156,8 @@ function recordAggression(ctx: OrderExecContext, target: string | null): void {
   }
 }
 
-function attackArmyTargets(ctx: OrderExecContext | OrderValidationContext, army: Army, target: string): Army[] {
+/** Armies the given army could attack in its hex (one nation's, or every hostile one when `target` is ''). */
+export function attackArmyTargets(ctx: Pick<OrderValidationContext, 'state' | 'rules'>, army: Army, target: string): Army[] {
   const { state, rules } = ctx;
   return Object.values(state.armies).filter(
     (a) =>

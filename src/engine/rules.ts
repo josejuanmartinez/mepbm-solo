@@ -202,7 +202,7 @@ export function validateRules(raw: unknown): RulesConfig {
     const agentAction = [...odds, 'caughtPercent'];
     for (const k of ['scoutHex', 'scoutArea', 'scoutCharacter', 'scoutPc']) nums(`agent.${k}`, ag[k], [...agentAction, 'range']);
     for (const k of ['sabotageFortification', 'sabotageBridge', 'assassinate', 'kidnap', 'rescue']) nums(`agent.${k}`, ag[k], agentAction);
-    nums('agent.steal', ag.steal, [...agentAction, 'goldPercent', 'alliedCaughtPercent']);
+    nums('agent.steal', ag.steal, [...agentAction, 'goldPercent', 'alliedCaughtPercent', 'allyStopTurns']);
     nums('agent.steal.xpUnits', ag.steal?.xpUnits, ['foreign', 'allied']);
     nums('agent.stealArtifact', ag.stealArtifact, [...agentAction, 'xpUnits']);
     table('agent.steal.maxGoldBySize', ag.steal?.maxGoldBySize, PC_SIZES);

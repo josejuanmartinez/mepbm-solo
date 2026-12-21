@@ -1,3 +1,4 @@
+import { orderVignette } from './orderVignette';
 import { layoutRect, layoutViewport } from '../fitScreen';
 import type { OrderGuide } from './orderGuide';
 import { repeating,repeatable,setRepeat } from '../logic/routines';
@@ -29,6 +30,7 @@ import { PHASES, RESOURCE_KINDS } from '../../engine/types';
 import { confirmDialog } from '../modal';
 import { families, familyByCode, confirmActions, type OrderFamily } from '../logic/orderFamilies';
 import { anchored, transportsNeeded } from '../../engine/army';
+import { attackArmyTargets } from '../../engine/orders/combat';
 import { armyAllowance, evasionChance } from '../../engine/movement';
 import { EDGE_NAMES, hexLabel } from '../../engine/hex';
 import { ORDER_TYPE_LABELS, estimateOrder, orderTypeOf, spellCategory, validateOrder } from '../../engine/orders';
@@ -478,6 +480,8 @@ export class OrderEditor {
         // Hire Army, Join Army, Create Company and Join Company exclude each other (engine GROUP_ORDERS).
         if (GROUP_ORDERS.includes(code) && mine.some(o => o.code !== code && GROUP_ORDERS.includes(o.code))) continue;
         if (info.type !== 'misc' && code !== 'cast_spell' && usedTypes.has(info.type)) continue;
+        // Combat resolves before movement: with no hostile army in the hex now, Attack can only waste a slot.
+        if (code === 'attack_army' && (!army || !attackArmyTargets({ state, rules }, army, '').length)) continue;
         const probe = probeOrder(this.candCtx(c,code),rules,registry,info,this.defaultParams(c,info));
         if (probe.reason) continue;
         if (code === 'cast_spell' && usedTypes.has(orderTypeOf(state, registry, { code, params: probe.params }))) continue;
@@ -820,7 +824,8 @@ export class OrderEditor {
     const slots = Math.max(orderSlots(rules, c), mine.length);
     if (slots > 1 && slot === 0) no.title = EARLY_ORDER;
     else if (slots > 1 && slot === slots - 1) no.title = LATER_ORDER;
-    card.append(h('div', 'oe-slot-head', no, phaseEl, title, repeat, clear));
+    const scene = family ? orderVignette(state, c, family.section, order!.code) : null;
+    card.append(h('div', 'oe-slot-head' + (scene ? ' oe-scene' : ''), scene, no, phaseEl, title, repeat, clear));
     if (oddsEl || riskEl) card.append(h('div', 'oe-odds', oddsEl, riskEl));
     if (extra) card.append(h('div', 'oe-errors', h('div', 'err', 'More orders than this character may give — remove one.')));
     if (!order) return card;
@@ -1289,9 +1294,18 @@ export class OrderEditor {
         inp.step = order.code === 'name_character' ? '10' : spec.integer ? '1' : 'any';
         inp.value = typeof value === 'number' ? String(value) : '';
         inp.addEventListener('change', () => this.update(c, slot, { [spec.name]: inp.value === '' ? undefined : Number(inp.value) }));
-        const numRow = h('span', 'oe-input-row', inp);
+        const numRow = h('span', 'oe-input-row oe-number');
+        const span = (): number => Number(inp.max) || Number.MAX_SAFE_INTEGER;
+        const nudge = (sign: number) => () => {
+          const top = span(), step = Math.max(Number(inp.step) || 1, top <= 100 || top === Number.MAX_SAFE_INTEGER ? 1 : top <= 1000 ? 10 : 100);
+          const now = Number(inp.value) || 0, next = sign > 0 ? Math.floor(now / step + 1) * step : Math.ceil(now / step - 1) * step;
+          this.update(c, slot, { [spec.name]: Math.max(spec.min ?? 0, Math.min(top, next)) });
+        };
+        const what = spec.label ?? spec.name;
+        numRow.append(button('\u2212', 'btn small oe-nudge', nudge(-1), 'Less: ' + what), inp, button('+', 'btn small oe-nudge', nudge(1), 'More: ' + what));
         field.append(numRow);
         const limit = spec.name === 'amount' ? this.quantityLimit(c,order) : spec.name === 'percent' ? 100 : undefined;
+        if (limit && limit > 0) inp.max = String(limit);
         if (limit && limit > 0) numRow.append(button('Max ' + fmt(limit),'btn small',
           () => this.update(c,slot,{[spec.name]:limit})));
         // Recruit count: show (and offer) the most of the chosen troop type that can be raised.
@@ -1318,6 +1332,22 @@ export class OrderEditor {
               numRow.append(useCap, h('span', 'muted small', ' materials short'));
             } else numRow.append(h('span', 'muted small', 'none can be raised here'));
           }
+        }
+        // A slider only where the real ceiling is known.
+        const top = Number(inp.max), floor = Number(inp.min) || 0;
+        if (top > floor + 1 && order.code !== 'name_character') {
+          const slide = h('input', 'oe-slide');
+          slide.type = 'range';
+          slide.min = String(floor);
+          slide.max = String(top);
+          slide.step = inp.step === 'any' ? '1' : inp.step;
+          slide.value = inp.value || String(floor);
+          slide.setAttribute('aria-label', what);
+          const fill = () => slide.style.setProperty('--fill', ((Number(slide.value) - floor) / (top - floor)) * 100 + '%');
+          fill();
+          slide.addEventListener('input', () => { inp.value = slide.value; fill(); });
+          slide.addEventListener('change', () => this.update(c, slot, { [spec.name]: Number(slide.value) }));
+          field.append(slide);
         }
         break;
       }

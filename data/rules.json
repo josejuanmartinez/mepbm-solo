@@ -585,6 +585,7 @@
       "goldPercent": 10,
       "maxGoldBySize": { "camp": 500, "village": 1000, "town": 2500, "major_town": 4000, "city": 6000 },
       "alliedCaughtPercent": 10,
+      "allyStopTurns": 10,
       "xpUnits": { "foreign": 3, "allied": 1 }
     },
     "sabotageFortification": { "minRank": 25, "base": 30, "caughtPercent": 40 },

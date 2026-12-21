@@ -655,9 +655,9 @@ Keep handoff notes ≤ 15 lines.
 - `GROUP_ORDERS` (validate.ts): Hire Army, Join Army, Create Company, Join Company exclude each other per character (`checkOrderSet` rejects the later one; the tile picker hides them).
 - tests/oneRing.test.ts.
 
-### The beacon pass and webbed tunnel
+### The beacon pass and Shelob's Lair
 - screens/turnCard.ts shares paintPass with the sealing sequence. Await seal.ready before synchronous resolution, then call hide. The chapter supports skipping and reduced motion.
-- data/landmarks.json maps 3214 to webTunnel. The upper-right offset keeps this decorative sprite off the road and under fog.
+- Shelob's Lair uses the webTunnel sprite centered just below the top point of hex 3124.
 - Checked the pass, Escape skip and landmark in Chrome. Typecheck, 564 tests and build passed.
 - Both turn scenes use Monogram and smooth opacity fades. Await hide() before map replay. Verified both transitions in Chrome, typecheck and build.
 - Rohan uses a dedicated greenhorse pixel device in scenes.ts. Checked the nation badge at 18 to 96 px in Chrome.
@@ -682,3 +682,23 @@ Keep handoff notes ≤ 15 lines.
 - Northmen (n02) use northmenFish in both campaigns. Verified at 18 to 96 px in Chrome.
 - Revised northmenFish to a curved silver fish biting a gold hook. Checked at badge sizes.
 - Dúnadan Rangers use a dedicated drawn longbow emblem in scenes.ts. Generic archers unchanged. Checked 18-96px in Chrome.
+- **Army troop table:** `.army-stacks` rows are short (130-180px: icon, name, count) and the table is centred in the panel, text left-aligned. My Playwright vite servers leave `node_modules/.vite/lock` behind: delete it before `npm test`.
+- **Attack tile:** the order grid hides Attack when the commander's army has no hostile target in its hex (`attackArmyTargets` now exported from engine/orders/combat.ts); combat resolves before movement so it could only waste a slot. Defend stays (Block Direction works at movement).
+- **Retro art engine (`src/ui/pixelArt/retro/`):** draws every settlement scene, the map town icons and portrait lighting.
+  - `stage.ts`: 560x158 indexed framebuffer + depth buffer, 4 palette banks (plain, firelit, reflected, both), 72s dusk/night/dawn/day cycle, mirrored water. `kit.ts`: materials, buildings, actors. `settlements.ts`: `settlement(place, buildingsOnly)`, `landmarks` table (named places) or `town()` by culture.
+  - Gotcha: colour ramps must be registered before the first paint (the palette is fixed then). t=0 is dusk, used for stills and reduced motion.
+  - `vistas.ts vista(...)` is a cached wrapper; cards show columns 156..404. Map icons = `cutout()` averaged down in `sprites.ts paintPc`; `footing()` seats the town on the fort walls, which stay standard so fort levels read alike.
+  - `portraitLight.ts relight()`: culture backdrops, key/rim light and spell glow around the figure from `portrait.ts`.
+- **Map art:** `map/terrainArt.ts` holds per-pixel tile relief (dunes, fen, lava crust) and scenery (woods, downs, meadow, swell). `wind` must never change how many `rnd()` calls are made. `sprites.ts model()` shades character stamps.
+- Removed the unused `skyline.ts` and `coastalSites.ts waterfront()`.
+
+### Livery, order card, turn cinematics, new land, people, glyphs and arms
+- `ui/theme/motifs.ts` `applyMotif(el, nation, scenario, craft)` sets `--motif` (cloth) and `--frieze` (edge strip); `ui/theme/livery.css` uses them, holds the order card, and must stay the LAST stylesheet import in `main.ts`.
+- `ui/panels/orderVignette.ts`: animated order-card header (fixed 160/58 ratio, never cropped). Number fields have -/+ steps, plus a slider when the cap is known.
+- `ui/screens/cinematic.ts` `paintTurn(canvas, state, dawn)` -> `(seconds, progress)`; used by `turnCard.ts` (skippable). Stage `paint()` takes an optional `hour` (0-72) and returns the darkness.
+- Land: `map/landPaint.ts` (384 px chunks, runs in `landWorker.ts`, no DOM) and `map/livingLand.ts` (worker queue, cache). Never paint land on the main thread; hex tiles stand in until a chunk is ready.
+- People: `map/figures.ts` + `map/riders.ts` (map figures), `panels/councilChamber.ts`, `pixelArt/retro/people.ts` `sitter()` (every portrait; Aragorn in `faces.ts`), all modelled with `retro/sculpt.ts`.
+- Glyphs: `pixelArt/retro/glyphs.ts` (93, 24x24) drawn with `retro/forge.ts` (pure; bevels, dithers and inks flat shapes). Use `icon()`, `iconUrl()` or `iconCanvas()`. `ICONS` keeps only the 12x12 grids stamped into map sprites and nation arms. Add a glyph = one entry in `GLYPHS`.
+- Nation arms stay the original devices (`scenes.ts device()`, `darkEye.ts`); redrawn ones were tried and turned down.
+- City labels: `map/nameplates.ts` `nameplate()` carves a cached plate per people (`plateStyle`: 10 materials with finials, edge work, banners); gems = size 1-5, crown + crest = capital, gold line = the player's own, which also catch the light (`shinePlate()`, drawn by `MapEffects`; off with reduced motion). Drawn at 2 px per art pixel from z 56. Hovered towns are drawn last at full width; finials drop out when neighbours are close.
+- Letters: `stop_theft` (`answerLetter`) is always granted by a sworn ally and binds it for `agent.steal.allyStopTurns` turns through `theftBanUntil`; it goes to one named ally, never to "All my allies".
