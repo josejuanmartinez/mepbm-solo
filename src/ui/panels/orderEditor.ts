@@ -70,6 +70,7 @@ import { candidatePill, pillPicker, PILL_TYPES } from './pillPicker';
 
 /** Phases whose orders belong to one skill: shown with that skill's emblem (as in the character widget). */
 const ACTION_ICONS: Record<string, IconName> = {
+  anchor_ships:'anchor', pick_up_ships:'anchor', build_ships:'anchor',
   steal_gold:'gold', sabotage_fortification:'burningEye', scout_pc:'tower', scout_area:'eye',
   scout_character:'figure', guard:'shield', scout_hex:'eye', recruit:'helmet', train_troops:'swords',
   pick_up_food:'food', defend:'shield', create_army:'army', join_army:'army', influence_pc:'banner', influence_up:'banner', influence_down:'banner', improve_pc:'town',
@@ -239,7 +240,7 @@ export class OrderEditor {
     const head = h(
         'div',
         'oe-head',
-        h('div', 'cycle-portrait', portrait(c, state.scenarioId)),
+        h('div', 'cycle-portrait', portrait(c, state.scenarioId,true,state.playerNationId)),
         characterScene(state, c, pc),
         h('div', 'oe-name', c.name, c.champion ? h('span', 'badge champion', 'Champion') : null, c.status !== 'active' ? h('span', 'badge', c.status) : null),
         h('div', 'oe-sub', ranks, healthBar(c.health)),
@@ -264,7 +265,7 @@ export class OrderEditor {
       h('header', 'panel-heading', icon('army'), h('h3', '', forceTitle)), forces);
     const ordersHead = h('header', 'panel-heading', icon('quill'), h('h3', '', 'Orders'));
     if (!state.gameOver) {
-      const banner=h('div','active-officer',portrait(c,state.scenarioId),h('div','',h('small','','ISSUING ORDERS'),h('strong','',c.name)));
+      const banner=h('div','active-officer',portrait(c,state.scenarioId,true,state.playerNationId),h('div','',h('small','','ISSUING ORDERS'),h('strong','',c.name)));
       banner.style.setProperty('--flag',state.nations[c.nationId]!.color);
       this.sidebar.append(banner,ordersHead,this.ordersBody);
     }

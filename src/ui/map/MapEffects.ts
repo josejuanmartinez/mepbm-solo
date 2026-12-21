@@ -61,13 +61,30 @@ export class MapEffects {
       const kind = isWater(terrain) ? 'wave'
         : terrain === 'desert' || terrain === 'wasteland' ? 'sand'
         : frozen ? 'snow' : wet && climate !== 'Hot' ? 'rain' : 'wind';
-      return { ...worldToScreen(cam, vp, c), seed, kind, heavy: kind === 'snow' && inAngmar(state.scenarioId, hex), thick: cover >= 2 };
+      return { ...worldToScreen(cam, vp, c), seed, kind, storm: kind==='rain' && band>1.16, heavy: kind === 'snow' && inAngmar(state.scenarioId, hex), thick: cover >= 2 };
     });
     const life = z >= 22 && !this.motion.matches ? ambience(state, cam, vp, tiles, layers, visible) : null;
     const pixel = z >= 60 ? 2 : 1;
     this.paintTerrain = ms => {
-      for (const { x, y, seed, kind, heavy, thick } of sites) {
+      for (const { x, y, seed, kind, storm, heavy, thick } of sites) {
         if (kind === 'rain' || kind === 'snow') {
+          // A distant fork in the rain band, without a full-screen flash.
+          const age = (ms + seed*17000)%17000;
+          if (storm && age<520 && !this.motion.matches) {
+            ctx.save();
+            ctx.globalAlpha=.78*(1-age/520);
+            ctx.strokeStyle='#e7efff';
+            ctx.lineWidth=pixel;
+            ctx.beginPath();
+            ctx.moveTo(x+z*.13,y-z*.6);
+            ctx.lineTo(x-z*.07,y-z*.23);
+            ctx.lineTo(x+z*.06,y-z*.25);
+            ctx.lineTo(x-z*.16,y+z*.12);
+            ctx.moveTo(x-z*.07,y-z*.23);
+            ctx.lineTo(x-z*.24,y-z*.12);
+            ctx.stroke();
+            ctx.restore();
+          }
           const snow = kind === 'snow';
           // Angmar's snow comes down thick and slanting before the wind.
           const count = heavy ? 22 : snow ? (thick ? 10 : 6) : 8;

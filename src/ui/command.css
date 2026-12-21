@@ -245,3 +245,31 @@
 .order-day > .quick-orders { flex:1; min-width:0; }
 .game .orders-panel .quick-orders .quick-order > span { overflow-wrap:normal; word-break:normal; hyphens:none; min-width:0; }
 .game .orders-panel .quick-orders .quick-order { overflow:hidden; }
+
+/* Keep the icon column fixed. A long label can use a whole row. */
+.game .orders-panel .quick-orders .quick-order {
+  height:auto; padding:5px 6px; min-height:36px; text-align:left;
+  font:600 13px/1.22 system-ui,sans-serif; letter-spacing:.01em;
+}
+.game .orders-panel .quick-orders .quick-order > span {
+  display:grid; grid-template-columns:18px minmax(0,1fr); align-items:center;
+  justify-items:start; gap:5px; width:100%; overflow-wrap:anywhere; line-height:1.22;
+}
+.game .orders-panel .quick-orders .quick-order .px-icon {width:17px;height:17px}
+.game .orders-panel .quick-orders .quick-order:is([data-family*="Intelligence"],[data-family*="Fortification"]) {grid-column:1/-1}
+.game .orders-panel .quick-orders .quick-section {
+  color:var(--metal,#ffdc91); border-bottom:1px solid #d5ab584d; padding-block:5px;
+}
+
+@media (max-width:1550px) {
+  .game .topbar .plaque.nation {font-size:17px;gap:6px;padding-inline:5px}
+  .game .topbar .plaque.turn {padding-inline:8px}
+  .game .topbar .res-row .plaque {padding-inline:4px;gap:3px}
+}
+@media (max-width:1320px) {
+  .game .topbar .btn:not(.icon) {font-size:13px;padding-inline:4px}
+  .game .topbar .plaque.nation {font-size:15px;max-width:16ch;white-space:normal;line-height:1.15}
+  .game .topbar .plaque.nation .nation-badge {flex:none}
+  .game .topbar .gold-total {display:grid;grid-template-columns:20px auto;gap:2px}
+  .game .topbar .gold-next {grid-column:2}
+}

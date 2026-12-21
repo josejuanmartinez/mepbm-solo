@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { storyOf } from '../src/ui/logic/stories';
 import { nationUpkeep } from '../src/engine/economy';
 import { armyLandPoints } from '../src/engine/army';
 import { hexLabel } from '../src/engine/hex';
@@ -416,6 +417,9 @@ describe('navies', () => {
     const a = addArmy(s,'A','n01',hex,{heavyInf:stack(100)},{navy:{warships:1,transports:1}});
     addArmy(s,'B','n11',hex,{heavyInf:stack(100)},{navy:{warships:10,transports:1}});
     const r = resolveTurn(s,{n01:[{characterId:a.commanderId,code:'attack_army',params:{nationId:'n11'}}]},{rules:RULES,registry:createRegistry()});
+    const report = r.reports.n01!.entries.find(e => e.data?.naval)!;
+    expect(storyOf(report)).toBe('naval');
+    expect(report.data?.sunk).toEqual([1,1,10-r.state.armies.B!.navy!.warships,0]);
     expect(r.state.armies.B!.navy!.warships).toBeLessThan(10);
     expect(r.state.armies.B!.navy!.transports).toBe(1);
     expect(r.state.armies.A).toBeUndefined();

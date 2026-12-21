@@ -819,6 +819,7 @@ export function fightNavalBattle(ctx: TurnContext, plan: BattlePlan, intents: Re
     }
     return {power,shield};
   });
+  const sunkBySide: number[] = [], drownedBySide: number[] = [];
   const losses = sides.map((side,i) => {
     let hits = Math.max(0,Math.floor((totals[1-i]!.power - totals[i]!.shield)/m.shipConstitution));
     const sunk = {warships:0,transports:0};
@@ -843,11 +844,14 @@ export function fightNavalBattle(ctx: TurnContext, plan: BattlePlan, intents: Re
         delete state.armies[a.id];
       }
     }
+    sunkBySide.push(sunk.warships, sunk.transports);
+    drownedBySide.push(drowned);
     return sunk.warships + ' warships, ' + sunk.transports + ' transports, ' + drowned + ' troops lost';
   });
   sides.forEach((side,i) => {
     for (const id of new Set(side.map(a => a.nationId))) ctx.report(id,{category:'combat',hexes:[plan.hex],
-      text:'Naval battle at ' + hexLabel(plan.hex) + '. Your side: ' + losses[i] + '. Enemy: ' + losses[1-i] + '.',data:{naval:true,losses}});
+      text:'Naval battle at ' + hexLabel(plan.hex) + '. Your side: ' + losses[i] + '. Enemy: ' + losses[1-i] + '.',data:{naval:true,losses, sunk:sunkBySide, drowned:drownedBySide, viewerSide:i,
+        fleetNations:sides.map(group => group[0]!.nationId)}});
   });
 }
 

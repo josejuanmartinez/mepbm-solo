@@ -1,3 +1,4 @@
+import { hexLabel } from '../../engine/hex';
 import type { RankKind } from '../../engine/types';
 import { resultLine, type ResultSource } from '../logic/resultLine';
 import { ICONS, icon, type IconName, PHASE_ICONS, RESOURCE_ICONS, RANK_ICONS } from '../icons';
@@ -56,7 +57,21 @@ export function renderResult(e: ResultSource, fallback?: string, write = appendV
   const title = h('div', 'result-title', glyph(symbol), r.who ? shieldFor(r.who) ?? h('b', '', r.who) : null,
     h('span', 'result-action', r.title), r.status ? h('span', 'result-status', r.status) : null);
   const body = h('div', 'result-detail');
-  write(body, r.detail);
+  const sunk = e.data?.sunk, drowned = e.data?.drowned;
+  if (e.data?.naval && Array.isArray(sunk) && Array.isArray(drowned)) {
+    const table = h('table','fleet-losses');
+    table.append(h('caption','','Losses'),h('thead','',h('tr','',...['Side','Warships','Transports','Troops'].map(label=>h('th','',label)))));
+    const rows = h('tbody');
+    for (const own of [true,false]) {
+      const index = own === (e.data.viewerSide===1) ? 1 : 0;
+      const label = h('th','',own ? 'Yours' : 'Enemy');
+      label.scope='row';
+      rows.append(h('tr','',label,...[sunk[index*2],sunk[index*2+1],drowned[index]].map(n=>h('td','',String(n)))));
+    }
+    table.append(rows);
+    body.append(table);
+    if (e.hexes?.[0]) title.append(h('span','result-status',hexLabel(e.hexes[0])));
+  } else write(body, r.detail);
   const found = e.data?.allyFind || e.data?.find || ((e.orderCode === 'find_artifact' || e.orderCode === 'pick_up_artifact') && e.success);
   const extra = found ? ' ally-find' : e.category === 'rumour' ? ' rumour-line' : '';
   const row = h('article', 'result-line ' + r.tone + extra, title, body);

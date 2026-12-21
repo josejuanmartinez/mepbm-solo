@@ -224,7 +224,7 @@ export function renderCharactersTab(el: HTMLElement, ui: GameUi): void {
     const card = h(
       'div',
       `char-card${c.id === sel ? ' selected' : ''}${c.status !== 'active' ? ` status-${c.status}` : ''}`,
-      portrait(c, state.scenarioId, false),
+      portrait(c, state.scenarioId, false,state.playerNationId),
       h(
         'div',
         'char-head',

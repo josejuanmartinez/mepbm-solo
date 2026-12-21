@@ -38,8 +38,12 @@ function frame(cls: string, source: string | HTMLImageElement, name: string, ins
   return el;
 }
 
-export function portrait(c: Character, scenario: string, inspect = true) {
+export function portrait(c: Character, scenario: string, inspect = true, viewer?: string) {
   const el = frame('portrait', portraitImage(c, scenario), c.name, inspect, () => characterView?.(c) ?? null);
+  if (viewer === c.nationId && c.artifacts.length && c.status !== 'dead') {
+    el.dataset.equipped = 'true';
+    el.title = c.name + ' carries ' + c.artifacts.length + (c.artifacts.length === 1 ? ' artifact' : ' artifacts');
+  }
   const condition = c.status === 'active' ? c.health < 100 ? 'wounded' : '' : c.status;
   if (condition) {
     el.dataset.condition = condition;

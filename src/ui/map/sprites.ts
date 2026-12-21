@@ -207,24 +207,32 @@ export function clearSpriteCaches(): void {
   unitCache.clear();
 }
 
-export function terrainTile(terrain: Terrain, variant: number, R: number, style: TerrainStyle = 'plain', wind = 0): Sprite {
-  const key = `${terrain}|${variant}|${R}|${style}|${wind}`;
+export function terrainTile(terrain: Terrain, variant: number, R: number, style: TerrainStyle = 'plain', wind = 0, season = ''): Sprite {
+  const palette = isWater(terrain) ? (season==='Winter' || season==='Summer' ? season : '') : season === 'Autumn' && terrain === 'forest' ? season : '';
+  const key = `${terrain}|${variant}|${R}|${style}|${wind}|${palette}`;
   let s = tileCache.get(key);
   if (!s) {
-    s = paintTerrain(terrain, variant, R, style, wind);
+    s = paintTerrain(terrain, variant, R, style, wind, palette);
     tileCache.set(key, s);
   }
   return s;
 }
 
-function paintTerrain(terrain: Terrain, variant: number, R: number, style: TerrainStyle, wind: number): Sprite {
+function paintTerrain(terrain: Terrain, variant: number, R: number, style: TerrainStyle, wind: number, season: string): Sprite {
   const W = Math.ceil(SQ3 * R * TILE_OVERDRAW) + 2;
   const H = Math.ceil(2 * R * TILE_OVERDRAW) + 2;
   const ox = W / 2;
   const oy = H / 2;
   const [cv, ctx] = newCanvas(W, H);
   const seed = TERRAIN_SEED[terrain] * 101 + variant * 7;
-  const shades = (GROUNDS[style] ?? BASE[terrain]).map(hexToRgb);
+  const autumn = season === 'Autumn' && style === 'plain' && terrain === 'forest';
+  const winter = season === 'Winter', summer = season === 'Summer';
+  const seasonal = autumn ? ['#816234','#97743a','#ae8747']
+    : terrain === 'sea' && winter ? ['#29435b','#385671','#496b81']
+    : terrain === 'coastalWaters' && winter ? ['#486f82','#548698','#70a3ab']
+    : terrain === 'sea' && summer ? ['#174e68','#1e6279','#27778b']
+    : terrain === 'coastalWaters' && summer ? ['#247c80','#329598','#51aa9e'] : undefined;
+  const shades = (seasonal ?? GROUNDS[style] ?? BASE[terrain]).map(hexToRgb);
   const img = ctx.createImageData(cv.width, cv.height);
   const water = isWater(terrain);
   for (let y = 0; y < cv.height; y++) {
@@ -288,13 +296,14 @@ function paintTerrain(terrain: Terrain, variant: number, R: number, style: Terra
         p.tri(tip - r * 0.22, top + 1, top + h * 0.3, r * 0.34, gloom ? '#659467' : '#80a947');
       }
     } else {
-      const leaf = rnd() > 0.45 ? '#779b36' : '#548235';
+      const bright = rnd() > 0.45;
+      const leaf = autumn ? (bright ? '#dda13b' : '#b95525') : bright ? '#779b36' : '#548235';
       for (const [dx, dy, size] of [[0,0.44,1],[-0.43,0.46,0.64],[0.44,0.43,0.63],[0,0.28,0.72]] as const) {
         const x = cx + w * dx + wind * (1.45 - dy * 2), mid = y + h * dy, r = w * size;
         p.oval(x, mid, r + 1, r * 0.86 + 1, '#1b371d');
-        p.oval(x, mid, r, r * 0.86, '#305726');
+        p.oval(x, mid, r, r * 0.86, autumn ? '#79371e' : '#305726');
         p.oval(x - r * 0.16, mid - r * 0.23, r * 0.76, r * 0.57, leaf);
-        p.rect(x - r * 0.52, mid - r * 0.59, r * 0.64, 1, '#afc85a');
+        p.rect(x - r * 0.52, mid - r * 0.59, r * 0.64, 1, autumn ? '#ffd976' : '#afc85a');
       }
     }
   }

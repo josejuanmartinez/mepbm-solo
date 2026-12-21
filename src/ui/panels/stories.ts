@@ -6,7 +6,7 @@ import { resultLine, type ResultSource } from '../logic/resultLine';
 import { playback, setPlayback, storyOf, type Playback } from '../logic/stories';
 import { shipSprite, drawSprite, pcArchitecture, pcSprite } from '../map/sprites';
 import { actor, chest, clamp, flame, hall, panorama, seasonalAir, setting, sparks, standard } from './scenery';
-import { box } from './landscape';
+import { landscape, box } from './landscape';
 import { button, h } from './dom';
 
 type Brush = CanvasRenderingContext2D;
@@ -86,6 +86,49 @@ function film(state:GameState,e:ResultSource) {
   const id=c?.nationId ?? state.playerNationId, color=state.nations[id]?.color ?? '#9c4a31';
   const hex=e.hexes?.[0], failed=e.success===false;
   const title=resultLine(e).title;
+  if (kind==='naval') {
+    const sea = landscape('sea',hex ?? '0,0');
+    const nations = Array.isArray(d?.fleetNations) ? d.fleetNations : [];
+    const sunk = Array.isArray(d?.sunk) ? d.sunk : [];
+    // Show representative vessels, never infer how many ships the enemy has left.
+    return panorama('Naval battle. '+e.text,(ctx,t) => {
+      ctx.drawImage(sea,0,0);
+      for (let j=0;j<52;j++) box(ctx,'#c1f3ea88',(j*79+t*18)%560,81+j*31%76,4+j%9,1);
+      for (const side of [0,1]) {
+        const index = d?.viewerSide===1 ? 1-side : side;
+        const tint = state.nations[String(nations[index])]?.color ?? (side ? '#b43630' : color);
+        const dir = side ? -1 : 1;
+        const approach = 64*clamp(t/1.6);
+        for (const kind of [1,0]) {
+          const war = kind===0;
+          const hit = Number(sunk[index*2+kind] ?? 0)>0;
+          const age = t-1.6-kind*.52-side*.16;
+          const sink = hit ? clamp((age-.35)/1.8) : 0;
+          const x = (side ? 560 : 0)+dir*((war ? 148 : 38)+approach);
+          const y = war ? 138 : 107;
+          ctx.save();
+          ctx.beginPath(); ctx.rect(0,0,560,y+6); ctx.clip();
+          ctx.translate(x,y+sink*sink*126);
+          ctx.scale(dir,1);
+          ctx.rotate(sink*.8);
+          drawSprite(ctx,shipSprite(tint,war,true,Math.floor(t*4+side)%4),0,0,war ? 94 : 66);
+          if (hit && age>0 && sink<.94) {
+            flame(ctx,-10,-20,t,.9);
+            sparks(ctx,0,-28,t,'#ffd44e',12);
+          }
+          ctx.restore();
+          if (sink>0 && age<3) for (let j=0;j<16;j++) {
+            const u=(t*1.6+j*.37)%1;
+            box(ctx,'#cdf7f1',x+(j-8)*(3+u*2),y-38*u*(1-u),3,2);
+          }
+          if (age>-.78 && age<0) {
+            const p=1+age/.78;
+            box(ctx,'#ffe898',x+dir*(war ? 138 : 230)*(1-p),y-20-190*p*(1-p),6,3);
+          }
+        }
+      }
+    },2.65).canvas;
+  }
   if(kind==='encounter') return encounterScene(state,hex ?? '',c,String(d?.sceneStage),String(d?.sceneTitle),String(d?.sceneResponse ?? ''),d?.sceneFailed===true,d?.sceneReward===true);
   if(kind==='journey' && Array.isArray(d?.path)) {
     const route=d.path.filter((h): h is string=>typeof h==='string' && !!state.hexes[h]);

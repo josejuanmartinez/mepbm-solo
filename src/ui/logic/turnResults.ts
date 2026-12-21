@@ -224,7 +224,7 @@ export function turnResultCards(before: GameState, after: GameState, report: Tur
       continue;
     }
     if (e.data?.battle === undefined && e.category === 'combat' && hex) {
-      events.push({ kind: 'event', hex, title: e.data?.duel ? 'Duel' : e.data?.pcFall ? 'Population centre' : 'Combat', text: e.text, tone: toneOf(e) });
+      events.push({ kind: 'event', hex, title: e.data?.naval ? 'Naval battle' : e.data?.duel ? 'Duel' : e.data?.pcFall ? 'Population centre' : 'Combat', text: e.text, tone: toneOf(e) });
       continue;
     }
     const who = e.characterId ? (after.characters[e.characterId]?.name ?? before.characters[e.characterId]?.name ?? '') : '';

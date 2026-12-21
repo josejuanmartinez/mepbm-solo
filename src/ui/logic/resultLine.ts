@@ -18,6 +18,7 @@ export function resultLine(e: ResultSource, fallback?: string) {
   if (e.data?.duel) { title = 'Challenge'; symbol = 'challenge'; }
   if (e.data?.pcFall) { title = 'Settlement'; symbol = 'castle'; }
   let who = '', detail = e.text, cost = '', status = e.success === false ? 'Failed' : e.success ? 'Success' : '';
+  if (e.data?.naval) { title = 'Naval battle'; symbol = 'anchor'; }
   if (e.data?.battle) title = 'Battle';
   if (e.data?.assault) title = 'Assault';
   if (e.data?.agentCaught) title = 'Agent caught';

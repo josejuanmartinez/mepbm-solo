@@ -602,3 +602,9 @@ Keep handoff notes ≤ 15 lines.
 - fightNavalBattle resolves before land combat. Warship ratings in rules.json follow nation number for 1650 and 2950. Simultaneous damage and the 3% open-sea hazard rate are solo estimates.
 - tests/movement.test.ts and tests/ai.test.ts cover navigation, loading, upkeep, hazards, ship screening and AI landfall.
 - characterSprite in sprites.ts retains existing pose anchors. turnCard.ts and turnCard.css render a capital-specific dawn with reduced motion and skip controls.
+
+### 2026-12-21 - Campaign visuals and illustrated fleet reports
+- Map renderer adds blended edges, seasonal forests/water, animated mist and fortified flags. Extra ranks are restricted to own forces. Storm forks use existing weather bands.
+- Naval reports include sunk (warships, transports for each side), drowned, fleetNations and viewerSide. renderResult shows exact losses, storyFilm uses representative ships. Old dispatches retain their text.
+- Battlefield assaults include a trebuchet. Portrait equipment badges require an explicit matching viewer. HUD styles live in command.css and council.css.
+- Chrome checks covered 1650/2950, order overflow at 1024/1280/1440, terrain palettes and sample assault and naval scenes.

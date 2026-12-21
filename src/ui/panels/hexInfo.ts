@@ -170,7 +170,7 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
   if (chars.length) {
     const sec = h('section', 'info-sec', h('h3', '', `Characters (${chars.length})`));
     for (const c of chars) {
-      const item = h('div', 'unit', h('div', 'unit-name', portrait(c, state.scenarioId), c.name, c.champion ? h('span', 'badge', 'Champion') : null));
+      const item = h('div', 'unit', h('div', 'unit-name', portrait(c, state.scenarioId,true,state.playerNationId), c.name, c.champion ? h('span', 'badge', 'Champion') : null));
       item.append(h('div', 'unit-sub', nationTag(state, c.nationId), c.status !== 'active' ? ` · ${c.status}` : ''));
       item.append(h('div', 'unit-sub', rankChips(c), c.nationId === viewer ? statChips(c) : null, healthBar(c.health)));
       sec.append(item);
@@ -205,7 +205,7 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
       const row = h('div', 'ally-plan-row');
       if (army) row.append(h('div', 'ally-host', armyPortrait(state, army),
         h('div', 'ally-who-info', h('span', 'muted small', `${Object.values(army.troops).reduce((t, x) => t + (x?.count ?? 0), 0)} troops`), troopChips(army))));
-      if (c) row.append(h('div', 'ally-who', portrait(c, state.scenarioId), h('div', 'ally-who-info', h('div', 'ally-who-line', h('span', 'unit-name', c.name), healthBar(c.health)), rankChips(c, state))));
+      if (c) row.append(h('div', 'ally-who', portrait(c, state.scenarioId,true,state.playerNationId), h('div', 'ally-who-info', h('div', 'ally-who-line', h('span', 'unit-name', c.name), healthBar(c.health)), rankChips(c, state))));
       if (row.childElementCount) body.append(row);
       if (m.destination) body.append(h('div', 'unit-sub muted', `Ordered to ${hexLabel(m.destination)}: arrives a later turn`));
       grid.append(card);

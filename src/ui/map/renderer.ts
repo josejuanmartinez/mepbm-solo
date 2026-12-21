@@ -27,7 +27,8 @@ import { ownerStripe, ownerStroke } from './ownerStripe';
 import { ruins } from '../pixelArt/ruins';
 import { EDGE_CORNERS, hexLabel, hexToPixel, inBounds, neighborOffset, type Point } from '../../engine/hex';
 import { hasWarships, armySide, showMapCharacter } from '../logic/nation';
-import { mapOwner, isArmyVisible, isPcVisible, type HexSet } from '../../engine/state';
+import { calendar } from '../../engine/calendar';
+import { armyTroopCount, mapOwner, isArmyVisible, isPcVisible, type HexSet } from '../../engine/state';
 import type {
   Army,
   Character,
@@ -252,6 +253,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
 
   // 1. Terrain tiles (row order so the overdraw of lower rows lies on top consistently).
   let animated = false;
+  const {season} = calendar(state);
   for (const v of vis) {
     const variant = tileVariant(v.hex.col, v.hex.row);
     const art = terrainArtFor(state.scenarioId, v.hex);
@@ -259,7 +261,41 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     if (moves) animated = true;
     const phase = tick * (isWater(art) ? .56 : .33) - v.hex.col * .78 + v.hex.row * .34 + variant * .07;
     const wind = moves ? Math.round(Math.sin(phase)) : 0;
-    drawSprite(ctx, terrainTile(art, variant, R, terrainStyle(state.scenarioId, v.hex), wind), v.c.x, v.c.y);
+    drawSprite(ctx, terrainTile(art, variant, R, terrainStyle(state.scenarioId, v.hex), wind, season), v.c.x, v.c.y);
+  }
+
+  // Feather unlike land edges with a seeded mix of grass, leaf litter and scree.
+  // Draw each shared edge once, before roads, grid and hidden-territory overlays.
+  if (z >= 23) for (const {hex,c} of vis) {
+    if (isWater(hex.terrain)) continue;
+    for (const e of [0,1,2] as const) {
+      const n = neighborOffset(hex,e);
+      const other = state.hexes[n.col+','+n.row];
+      if (!other || isWater(other.terrain) || other.terrain === hex.terrain) continue;
+      const [a,b] = edgePts(c,e);
+      const dx=b.x-a.x, dy=b.y-a.y;
+      const pair = [hex.terrain,other.terrain];
+      const forest = pair.includes('forest');
+      const rock = pair.includes('mountains');
+      // Soften the join without washing out the tile centres or the grid.
+      const midX=(a.x+b.x)/2, midY=(a.y+b.y)/2;
+      const tint = forest ? (season==='Autumn' ? '#995425' : '#748541') : rock ? '#9a845a' : '#b99f5e';
+      const fade=ctx.createLinearGradient(midX-dy*.18,midY+dx*.18,midX+dy*.18,midY-dx*.18);
+      fade.addColorStop(0,tint+'00');
+      fade.addColorStop(.5,tint+'80');
+      fade.addColorStop(1,tint+'00');
+      ctx.strokeStyle=fade;
+      ctx.lineWidth=.36;
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      ctx.fillStyle = forest ? (season==='Autumn' ? '#96532360' : '#48663455') : rock ? '#73654e55' : '#bf994945';
+      for (let j=0;j<20;j++) {
+        const t = (j+.5)/20;
+        const d = (hash01(hex.col,hex.row,e*23+j)-.5)*.25;
+        const x=a.x+t*dx-dy*d, y=a.y+t*dy+dx*d;
+        const w = .032 + Math.abs(d)*.46;
+        ctx.fillRect(x-w/2,y-w/3,w,w*.65);
+      }
+    }
   }
 
   // 2. Shoreline: ripples in the water, a sand band and an inked coastline.
@@ -445,7 +481,21 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   // 6. Fog of war: cloudy parchment over unobserved hexes.
   if (layers.fog) {
     const fog = fogTile(R);
-    for (const v of vis) if (!scene.visible[v.hex.id]) drawSprite(ctx, fog, v.c.x, v.c.y);
+    for (const v of vis) if (!scene.visible[v.hex.id]) {
+      drawSprite(ctx, fog, v.c.x, v.c.y);
+      if (z < 32 || !tick || hash01(v.hex.col,v.hex.row,19) > .42) continue;
+      animated = true;
+      const drift = Math.sin(tick*.055+v.hex.row*13+v.hex.col)*.23;
+      ctx.save();
+      ctx.translate(v.c.x+drift,v.c.y-.14);
+      ctx.scale(.62,.27);
+      const haze = ctx.createRadialGradient(0,0,0,0,0,1);
+      haze.addColorStop(0,'#fffae238');
+      haze.addColorStop(1,'#fffae200');
+      ctx.fillStyle=haze;
+      ctx.fillRect(-1,-1,2,2);
+      ctx.restore();
+    }
   }
 
   // Stand and Defend: a palisade along each guarded side, and the hexes beyond it tinted.
@@ -605,6 +655,26 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const buildings = mapBuildings(siteArt(pc, state.scenarioId));
         const sprite = pcSprite(pc.size, pc.fortification, color, pc.capital, RS, style, buildings);
         drawSprite(ctx, sprite, v.c.x, v.c.y, scale * .9);
+        if (pc.live && pc.ownerKnown && pc.nationId && z>=48 && pc.fortification!=='none') {
+          // A narrow forked standard at the left wall, away from the crown.
+          const step = Math.max(px,scale/54);
+          const x = v.c.x-.32*scale, y = v.c.y-.10*scale;
+          ctx.fillStyle='#422b22';
+          ctx.fillRect(x-step,y-16*step,2*step,27*step);
+          ctx.fillStyle='#ffda82';
+          ctx.fillRect(x-step,y-17*step,2*step,2*step);
+          if (tick) animated=true;
+          for (let j=0;j<12;j++) {
+            const wave = Math.round(Math.sin(j*.55-tick*.55+v.hex.row)*j/10);
+            const top=y+(-16+wave)*step, notch=Math.max(0,j-8);
+            ctx.fillStyle='#38242a';
+            ctx.fillRect(x-j*step,top-step,step,(5-notch)*step);
+            ctx.fillRect(x-j*step,top+(4+notch)*step,step,(5-notch)*step);
+            ctx.fillStyle=j===3 ? '#ffdb83' : color;
+            ctx.fillRect(x-j*step,top,step,(4-notch)*step);
+            ctx.fillRect(x-j*step,top+(4+notch)*step,step,(4-notch)*step);
+          }
+        }
         if (pc.docks && z>=16) {
           const moving=pc.live && tick && z>=32;
           if (moving) animated=true;
@@ -674,6 +744,16 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
           : (i - (parties.size - 1) / 2) * 1.24 / (parties.size - 1);
         const x = v.c.x + offset;
         const y = v.c.y + (hasPc ? .33 : .37);
+        // Extra ranks only for the viewer's own force. Never reveal enemy numbers.
+        if (force && own && !hasPc && parties.size===1 && z>=44) {
+          const count = sailing ? (force.navy?.warships ?? 0)+(force.navy?.transports ?? 0) : armyTroopCount(force);
+          const ranks = count >= (sailing ? 12 : 3000) ? 2 : count >= (sailing ? 5 : 1000) ? 1 : 0;
+          for (let j=0;j<ranks;j++) {
+            const escort = sailing ? shipSprite(color,j===0 && hasWarships(force),false,(wave+j+1)%4)
+              : characterSprite(color,unitLook(nation,state.scenarioId),idlePose(tick+j,force.id));
+            drawSprite(ctx,escort,x+(j===0 ? -.38 : .38),y-.14,size*.61);
+          }
+        }
         drawSprite(ctx, sprite, x, y, size);
         if (forces.length) {
           const foot = toScreen({ x, y });

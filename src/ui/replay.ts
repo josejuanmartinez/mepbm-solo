@@ -140,7 +140,7 @@ async function showResults(map: MapView, guard: HTMLDialogElement, scenes: Scene
     const scene = scenes[i]!;
     prev.disabled = i === 0;
     meter.value = i + 1;
-    const priority = scene.entries?.some(e=>e.combat || e.data?.pcFall) ? 'Battle' :
+    const priority = scene.entries?.some(e=>e.combat || e.data?.naval || e.data?.pcFall) ? 'Battle' :
       scene.entries?.some(e=>e.success===false) ? 'Setback' : '';
     panel.classList.toggle('priority-result',!!priority);
     if (scene.flash) {

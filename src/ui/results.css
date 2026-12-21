@@ -185,3 +185,10 @@ dialog.march-guard::backdrop { background:transparent; }
 .story-board .result-line { color:#f0e2c7; background:#172125; border-bottom-color:#b1965f55; --accent:#99c4dd; }
 .story-board .result-line:nth-child(even) { background:#10191d; }
 .story-board .result-action { color:#ffda8b; }
+
+.result-detail:has(.fleet-losses) {margin-left:0;min-width:0;overflow:auto}
+.fleet-losses {width:100%;border-collapse:collapse;font:13px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.fleet-losses caption {text-align:left;font-weight:bold}
+.fleet-losses :is(th,td) {padding:3px;text-align:right;border-bottom:1px solid #aa874577}
+.fleet-losses tr > :first-child {text-align:left}
+.fleet-losses tbody tr:first-child {background:#af925122}

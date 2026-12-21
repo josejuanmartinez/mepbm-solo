@@ -125,6 +125,31 @@ export function battlefield(state: GameState, view: CombatView) {
         }
       }
     }
+    if (view.kind==='assault' && view.pc && view.pc.fortification!=='none' && !sea) {
+      // Counterweight trebuchet behind the advancing line.
+      const cycle = (ms%1950)/1950;
+      const shot = Math.min(1,Math.max(0,(cycle-.24)/.6));
+      const x=75, y=82;
+      ctx.save();
+      ctx.translate(x,y);
+      for (const s of [-1,1]) {
+        box(ctx,'#251720',s*17-6,-6,12,12);
+        box(ctx,'#c88a44',s*17-3,-3,6,6);
+        ctx.save(); ctx.translate(0,-29); ctx.rotate(s*.47);
+        box(ctx,'#432229',-3,0,6,31); box(ctx,'#b67b43',-2,0,2,31); ctx.restore();
+      }
+      box(ctx,'#623c29',-26,-8,52,5);
+      ctx.translate(0,-29);
+      ctx.rotate(contact ? -1.42*ease(Math.min(1,cycle/.24))*(1-ease(Math.max(0,(cycle-.72)/.28))) : 0);
+      box(ctx,'#382329',-39,-3,55,6); box(ctx,'#d7a65a',-39,-2,55,2);
+      box(ctx,'#745340',9,-5,13,14); box(ctx,'#ffd57c',-2,-2,4,4);
+      ctx.restore();
+      if (contact && shot>0 && shot<1) {
+        const sx=x+(fortX-x)*shot, sy=18+43*shot-110*shot*(1-shot);
+        box(ctx,'#382d35',sx,sy,7,7); box(ctx,'#bfb5a1',sx,sy,5,2);
+      }
+      if (contact && cycle>.84) flash(ctx,fortX,61,'#ffc461',(cycle-.84)*3);
+    }
     for (const f of figures) {
       if (losses >= f.loss) continue;
       const dir = f.side ? -1 : 1;
@@ -138,7 +163,7 @@ export function battlefield(state: GameState, view: CombatView) {
       const start = duel ? 152 : 196-depth;
       const end = duel ? 258 : front-(sea ? 19 : 10)-depth-(bow ? 12 : 0);
       const retreat = finished && view.winner !== f.side ? 44 : 0;
-      const pos = start+(end-start)*ease(advance)-retreat+(contact && !bow ? swing*4 : 0);
+      const pos = start+(end-start)*ease(mounted && !sea ? Math.min(1,advance*1.28) : advance)-retreat+(contact && !bow ? swing*4 : 0);
       const x = Math.round(f.side ? W-pos : pos);
       const y = duel ? 132 : 84+f.row*15+(f.column%2)*3;
       const { color, look } = f;

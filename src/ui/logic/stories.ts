@@ -2,12 +2,13 @@ import type { ReportEntry } from '../../engine/types';
 
 type Result = Partial<ReportEntry>;
 export type Playback = 'cinematic' | 'standard' | 'fast';
-export type Story = 'journey' | 'season' | 'encounter' | 'capture' | 'escape' | 'diplomacy' | 'spell' | 'theft' | 'infiltration'
+export type Story = 'naval' | 'journey' | 'season' | 'encounter' | 'capture' | 'escape' | 'diplomacy' | 'spell' | 'theft' | 'infiltration'
   | 'kidnap' | 'execution' | 'influence' | 'recruit' | 'hero' | 'treasure' | 'construction' | 'trade' | 'scout' | 'training';
 
 export function storyOf(e: Result): Story | undefined {
   const d=e.data, code=e.orderCode ?? '';
   if (e.combat || d?.observed || e.category==='rumour') return;
+  if (d?.naval) return 'naval';
   if (Array.isArray(d?.path) && d.path.length>1) return 'journey';
   if (d?.received && d.resource && e.category==='economy') return 'trade';
   if (d?.newSeason) return 'season';
