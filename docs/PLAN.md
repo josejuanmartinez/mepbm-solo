@@ -679,3 +679,6 @@ Keep handoff notes ≤ 15 lines.
 - **Spell list room:** `magicPills.ts collapseOverflow` pins the character card's `.oe-head` to the top (`.spells-tight`) when the spells overflow, so the list uses the space above/below before folding into "+N more".
 - **Eagles:** `ambience.ts` eagles drawn at half size (z*.55) with half the loop radius around the eyrie.
 - **Khand caravans:** landmark hexes moved south into Khand (4032, 4334, 4036, around the capital 4133); caravan walkers use a round range (ry = rx = span+1.8) instead of the flat oval. Stale `node_modules/.vite/lock` (left by a killed Playwright vite server) also breaks vitest with 'reading config': delete it.
+- Northmen (n02) use northmenFish in both campaigns. Verified at 18 to 96 px in Chrome.
+- Revised northmenFish to a curved silver fish biting a gold hook. Checked at badge sizes.
+- Dúnadan Rangers use a dedicated drawn longbow emblem in scenes.ts. Generic archers unchanged. Checked 18-96px in Chrome.

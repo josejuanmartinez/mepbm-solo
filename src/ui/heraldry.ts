@@ -3,7 +3,7 @@ import { artUrl } from './art';
 
 const devices: Record<string, string> = {
   n01: 'bear',
-  n02: 'elk',
+  n02: 'northmenFish',
   n03: 'redsun',
   n04: 'brokenstartower',
   n05: 'cardolanTower',

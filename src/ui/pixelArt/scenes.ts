@@ -28,14 +28,31 @@ const devices: Record<string, IconName> = {
   browntree: 'tForest',
   sauronthedarkeye: 'burningEye',
   hillmen: 'tMountains',
-  greenbowssword: 'archers',
 };
 export function device(name: string) {
   const { canvas, box, oval, line, poly, star } = brush(48, 48, name);
   const base = ['#213849', '#582431', '#214741', '#3b3062', '#143355'][hash(name) % 5]!;
   box(0, 0, 48, 48, base);
   for (let x = 0; x < 48; x += 8) box(x, 0, 4, 48, shade(base, 0.08));
-  if (name === 'greenhorse') {
+  if (name === 'greenbowssword') {
+    // Ranger longbow at full draw. Both limbs meet the string at the nocks.
+    box(0,0,48,48,'#093d32');
+    for (const side of [-1,1]) {
+      const y = (d:number) => 24 + side*d;
+      line(6,23,15,y(19)-1,'#e2efe2',2);
+      poly('#edac49',15,y(20),24,y(16),29,y(10),32,y(4),32,24,
+        26,24,26,y(6),23,y(12),15,y(18));
+      line(15,y(19)-1,23,y(15)-1,'#ffe899',2);
+      line(23,y(15)-1,29,y(6)-1,'#ffe899',2);
+      box(14,y(19)-1,4,3,'#fff1c1');
+      poly('#e7c976',4,24,3,y(5),9,y(5),14,24);
+    }
+    box(26,19,6,11,'#844423');
+    for (const y of [19,28]) box(25,y,8,2,'#ffdc7f');
+    box(5,23,34,3,'#fffcea');
+    poly('#fffcea',35,17,46,24,35,31,37,24);
+    poly('#aecbd1',37,25,45,25,35,31);
+  } else if (name === 'greenhorse') {
     // Rohan. Keep the muzzle and neck separated even in a tiny round badge.
     const field='#064a33', ivory='#fffbe3', silver='#a6c8bc';
     box(0,0,48,48,field);
@@ -205,14 +222,26 @@ export function device(name: string) {
       oval(x, y - 1, 3, 4, fill);
       box(x - 2, y - 4, 2, 2, lit);
     }
-  } else if (name === 'elk') {
-    for (const d of [-1, 1]) {
-      line(24, 25, 24 + d * 15, 14, gold, 3);
-      for (let i = 1; i <= 3; i++) line(24 + d * i * 5, 25 - i * 4, 24 + d * i * 5, 14 - i * 3, light, 2);
-    }
-    poly(light, 16, 19, 32, 19, 26, 37, 22, 37);
-    box(19, 23, 3, 3, ink);
-    box(27, 23, 3, 3, ink);
+  } else if (name === 'northmenFish') {
+    // A leaping silver fish caught on a gold hook.
+    const blue='#103c68', silver='#fff9dc', goldFin='#ffca50';
+    box(0,0,48,48,blue);
+    poly(goldFin,12,17,5,21,6,30,14,28);
+    poly(goldFin,18,33,23,42,30,36);
+    poly(silver,29,34,32,22,37,28,45,24,41,33,34,36);
+    poly(silver,23,9,20,16,24,15,19,23,19,28,24,32,34,32,31,37,
+      21,38,13,34,9,27,10,19,15,13);
+    poly('#88cde0',23,16,17,23,16,28,21,34,31,36,34,32,24,32,19,27,19,23);
+    poly(goldFin,16,24,25,26,21,30,16,28);
+    box(14,17,4,4,blue);
+    // Keep the open bend wide enough for a circular 18px badge.
+    box(30,0,3,16,goldFin);
+    oval(31,8,3,3,goldFin);
+    oval(31,8,1,1,blue);
+    line(30,15,27,18,goldFin,3);
+    line(27,18,24,18,goldFin,3);
+    line(24,18,22,15,goldFin,3);
+    poly(goldFin,22,17,22,10,27,15);
   } else {
     const rows = ICONS[devices[name] ?? 'shield'];
     rows.forEach((row, y) =>
