@@ -157,6 +157,9 @@ export function nationUpkeep(state: GameState, nationId: NationId, rules: RulesC
   }
   u.armies = Math.round(u.armies * armyUpkeepFactor(state, nationId, rules));
   u.fortifications = Math.round(u.fortifications * fortUpkeepFactor(state, nationId, rules));
+  for (const ships of Object.values(state.anchoredShips?.[nationId] ?? {})) {
+    u.navy += ships.warships * rules.economy.navyUpkeep.warships + ships.transports * rules.economy.navyUpkeep.transports;
+  }
   u.gold = u.characters + u.armies + u.navy + u.fortifications + u.docks;
   return u;
 }

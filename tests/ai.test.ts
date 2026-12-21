@@ -61,6 +61,17 @@ describe('generateBotOrders', () => {
 });
 
 describe('bot behaviour in small worlds', () => {
+  it('orders a commander at sea to sail to a nearby enemy port', () => {
+    const s = smallWorld();
+    addPc(s,'1,1','n01','town','none','port');
+    addPc(s,'3,1','n11','camp','none','harbor');
+    s.hexes['2,1']!.terrain = 'coastalWaters';
+    addArmy(s,'a1','n01','2,1',{heavyInf:stack(600)},{navy:{warships:4,transports:3}});
+    const orders = generateNationOrders(s,'n01');
+    expect(orders.find(o => o.code === 'move_navy')?.params.path).toEqual(['3,1']);
+    expect(resolveTurn(s,{n01:orders}).state.armies.a1!.hex).toBe('3,1');
+  });
+
   it('attacks a much weaker enemy army in its hex, defends against a stronger one', () => {
     const s = smallWorld();
     addPc(s, '1,1', 'n01', 'town');

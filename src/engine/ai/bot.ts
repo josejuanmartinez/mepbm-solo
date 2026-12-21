@@ -30,7 +30,7 @@
  * and PCs it sees or knows from its intel snapshots (sightings, scouting).
  */
 import { isWater, type ResourceKind } from '../types';
-import { armyFoodNeed, commandedArmy, troopTypesPresent } from '../army';
+import { isNavalCapable, armyFoodNeed, commandedArmy, troopTypesPresent } from '../army';
 import { activeCommander, armyBaseStrength, commandMultiplier, moraleMultiplier, pcDefenseStrength } from '../combat';
 import { effectiveRank, effectiveStealth, knownSpells, protectionOf, spellPrerequisite } from '../effects';
 import { artifactPower, artifactUsable, researchBlocks } from '../arcana';
@@ -45,7 +45,7 @@ import { characterUpkeep, nationIncome, nationUpkeep } from '../economy';
 import { distanceIds, hexId, neighborIds, neighbors, parseHexId } from '../hex';
 import { knownArmySize } from '../intel';
 import { buyCost, buyoutPlan } from '../market';
-import { planArmyMove, relationToward } from '../movement';
+import { canAnchor, planArmyMove, relationToward } from '../movement';
 import { actionChance, applyProtection, nationSide } from '../odds';
 import { countedCharacters } from '../orders/admin';
 import type { OrderRegistry } from '../orders/registry';
@@ -162,7 +162,7 @@ export class NationBot {
     this.chars = Object.keys(state.characters)
       .sort()
       .map((id) => state.characters[id]!)
-      .filter((c) => c.nationId === nationId && isCharacterFree(c) && c.createdTurn <= state.turn && !isWater(state.hexes[c.hex]?.terrain));
+      .filter((c) => c.nationId === nationId && isCharacterFree(c) && c.createdTurn <= state.turn && (!isWater(state.hexes[c.hex]?.terrain) || !!commandedArmy(state,c)));
     this.ownPcs = Object.keys(state.pcs)
       .sort()
       .map((id) => state.pcs[id]!)
@@ -873,6 +873,17 @@ export class NationBot {
     for (const { a, cmd } of order) {
       if (committed.has(a.id)) continue;
       if (this.fightHere(a, cmd)) continue;
+      if (isNavalCapable(a,this.rules)) {
+        const offshore = isWater(this.state.hexes[a.hex]?.terrain);
+        const targets = this.objectives.filter(p => p.hex !== a.hex && p.nationId && this.isEnemy(p.nationId) && canAnchor(this.state,p.hex))
+          .sort((x,y) => distanceIds(a.hex,x.hex)-distanceIds(a.hex,y.hex));
+        if (offshore) targets.push(...this.ownPcs.filter(p => p.docks !== 'none'));
+        const sailed = targets.some(p => {
+          const plan = planArmyMove(this.state,a,{destination:p.hex,naval:true,forced:false},this.rules);
+          return typeof plan !== 'string' && plan.steps.length > 0 && this.add(cmd,'move_navy',{path:plan.steps.map(s => s.hex)});
+        });
+        if (sailed || offshore) continue;
+      }
       // Small 2950 hosts can raid exposed camps. Strength checks still apply to every target.
       const threshold = this.rules.ai.minStrikeTroops * (this.strategic ? 0.5 : 1);
       const mayStrike = !!this.side && a.id !== garrisonId && strikes < this.d.maxStrikeArmies &&

@@ -13,7 +13,7 @@
  *   dock PC or, if movement.coastLanding, any `coast` hex (cost = land terrain cost).
  */
 import { isWater } from './types';
-import { armyLandPoints, isNavalCapable, troopTypesPresent } from './army';
+import { anchored, transportsNeeded, armyLandPoints, isNavalCapable, troopTypesPresent } from './army';
 import { edgeBetween, findPath, hexId, line, parseHexId } from './hex';
 import { armyTroopCount, pcAt } from './state';
 import type { Army, EdgeFeature, GameState, Hex, HexEdge, HexId, NationId, RulesConfig, TerrainCostTable } from './types';
@@ -213,7 +213,25 @@ export function armyAllowance(state: GameState, army: Army, route: readonly HexI
   return forced && !naval ? rules.movement.forcedMarchPoints : base;
 }
 
+export function riverBank(state: GameState, hex: HexId): boolean {
+  return Object.values(state.hexes[hex]?.edges ?? {}).some(features => features?.includes('major_river'));
+}
+
+export function canAnchor(state: GameState, hex: HexId): boolean {
+  const docks = pcAt(state, hex)?.docks;
+  return state.hexes[hex]?.terrain === 'coast' || !!docks && docks !== 'none';
+}
+
+export function navyStepCost(state: GameState, army: Army, from: HexId, to: HexId, rules: RulesConfig): number | null {
+  if (!state.hexes[to] || edgeBetween(parseHexId(from), parseHexId(to)) === null) return null;
+  const water = (h: HexId) => isSea(state,h) || riverBank(state,h);
+  if (!(water(from) || canAnchor(state,from)) || !(water(to) || canAnchor(state,to))) return null;
+  if (!water(from) && !water(to)) return null;
+  return rules.movement.navalPoints * (army.food > 0 ? 1 : 2);
+}
+
 export interface ArmyMoveRequest {
+  naval?: boolean;
   destination?: HexId;
   path?: readonly HexId[];
   forced: boolean;
@@ -234,8 +252,13 @@ export function evasionChance(command: number, army: Army): number {
 }
 
 export function planArmyMove(state: GameState, army: Army, req: ArmyMoveRequest, rules: RulesConfig): ArmyMovePlan | string {
+  if (req.naval) {
+    const need = transportsNeeded(army,rules);
+    if ((army.navy?.transports ?? 0) + anchored(state,army).transports < need) return 'Need ' + need + ' transports to sail';
+  }
   const cost: StepCost = (a, b) => {
-    const step = armyStepCost(state, army, a, b, rules);
+    if (req.naval && a !== army.hex && !isSea(state,a) && !riverBank(state,a)) return null;
+    const step = (req.naval ? navyStepCost : armyStepCost)(state, army, a, b, rules);
     return step === null || !req.evasive ? step : step * 2;
   };
   let route: HexId[];
@@ -249,8 +272,13 @@ export function planArmyMove(state: GameState, army: Army, req: ArmyMoveRequest,
   } else {
     return 'give a destination or a path';
   }
-  const allowance = armyAllowance(state, army, route, req.forced, rules);
-  if (req.forced && (isSea(state, army.hex) || route.some(h => isSea(state, h)))) return 'Force March Army requires a land route.';
+  // Legacy Move Army sea routes must obey the same landfall rule as 830.
+  if (!req.naval && (isSea(state,army.hex) || route.some(h => isSea(state,h)))) {
+    const voyage = [army.hex,...route];
+    if (voyage.slice(1,-1).some(h => !isSea(state,h))) return 'Sail from shore and end movement at landfall';
+  }
+  const allowance = req.naval ? rules.movement.navyPoints : armyAllowance(state, army, route, req.forced, rules);
+  if (req.forced && (req.naval || isSea(state, army.hex) || route.some(h => isSea(state, h)))) return 'Force March Army requires a land route.';
   const plan = planRoute(army.hex, route, cost, allowance);
   if (typeof plan === 'string') return plan;
   return { ...plan, allowance, route };

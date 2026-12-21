@@ -45,6 +45,8 @@ import {
 } from '../combat';
 import { hexLabel } from '../hex';
 import { areHostile, relationToward } from '../movement';
+import { fightNavalBattle, landForBattle } from '../combat';
+import { isNavalCapable } from '../army';
 import { armyTroopCount, isCharacterFree, nationName, pcAt } from '../state';
 import { TACTICS, type Army, type CombatView, type CombatViewFate, type Order, type OrderParamSpec, type Tactic } from '../types';
 import { nationSide } from '../odds';
@@ -160,6 +162,7 @@ function attackArmyTargets(ctx: OrderExecContext | OrderValidationContext, army:
     (a) =>
       a.hex === army.hex &&
       a.nationId !== army.nationId &&
+      (isNavalCapable(army,rules) || !isNavalCapable(a,rules)) &&
       !neutralFirstStrike(state, army.nationId, a.nationId) &&
       armyTroopCount(a) > 0 &&
       (target ? a.nationId === target : areHostile(state, army.nationId, a.nationId, rules)),
@@ -452,6 +455,7 @@ const siege: OrderDefinition = {
   validate(ctx) {
     const { army, errors } = needCommander(ctx);
     if (!army) return errors;
+    if (isNavalCapable(army,ctx.rules)) errors.push('Anchor ships before laying siege');
     return [...errors, ...enemyPcHere(ctx, army).errors];
   },
   execute(ctx) {
@@ -501,7 +505,16 @@ export function resolveCombat(ctx: TurnContext): void {
   primeVisibility(ctx, cache);
   const hexes = [...new Set(attackers.map((i) => state.armies[i.armyId]!.hex))].sort();
   for (const hex of hexes) {
-    for (const plan of formBattles(state, hex, intents, rules)) fightBattle(ctx, plan, intents, cache);
+    const plans = formBattles(state,hex,intents,rules);
+    for (const plan of plans) fightNavalBattle(ctx,plan,intents);
+    for (const i of attackers) {
+      const a = state.armies[i.armyId];
+      if (!a || a.hex !== hex || !a.navy) continue;
+      const landTarget = Object.values(state.armies).some(b => b.hex === hex && !isNavalCapable(b,rules)
+        && (i.attackNations.includes(b.nationId) || i.attackAll && areHostile(state,a.nationId,b.nationId,rules)));
+      if (i.pc || landTarget) landForBattle(state,a);
+    }
+    for (const plan of plans) fightBattle(ctx,plan,intents,cache);
   }
   const pcIds = [...new Set(attackers.filter((i) => i.pc).map((i) => i.pc!.pcId))].sort();
   for (const id of pcIds) {

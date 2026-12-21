@@ -90,10 +90,10 @@ function routeOf(state: GameState, order: Order, rules: RulesConfig): { path: He
   if (!c) return null;
   const dest = str(order.params.destination);
   const path = Array.isArray(order.params.path) ? (order.params.path as unknown[]).filter((x): x is string => typeof x === 'string') : undefined;
-  if (order.code === 'move_army' || order.code === 'force_march') {
+  if (order.code === 'move_navy' || order.code === 'move_army' || order.code === 'force_march') {
     const army = commandedArmy(state, c);
     if (!army) return null;
-    const plan = planArmyMove(state, army, { ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), evasive: order.params.evasive === true, forced: order.code === 'force_march' }, rules);
+    const plan = planArmyMove(state, army, { naval:order.code === 'move_navy', ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), evasive: order.params.evasive === true, forced: order.code === 'force_march' }, rules);
     if (typeof plan === 'string' || !plan.steps.length) return null;
     const reached = plan.steps[plan.steps.length - 1]!.hex;
     return { path: [army.hex, ...plan.steps.map((s) => s.hex)], army: true, target: path?.length ? path[path.length - 1]! : dest || reached };
@@ -183,7 +183,7 @@ function objectiveText(state: GameState, list: readonly Order[], o: Order, end: 
   if (pc && pc.nationId === state.characters[o.characterId]?.nationId) return 'to reinforce it';
   const side = nationSide(state, state.characters[o.characterId]?.nationId ?? '');
   // Only armies can threaten or confront; a lone character just goes there (its orders, if any, were matched above).
-  const army = o.code === 'move_army' || o.code === 'force_march';
+  const army = o.code === 'move_navy' || o.code === 'move_army' || o.code === 'force_march';
   // A lone character: say what its best skill can do there; a plain commander can do nothing to it.
   const ch = state.characters[o.characterId];
   const best = ch ? (['agent', 'emissary', 'mage', 'command'] as const).reduce((b, k) => (ch.ranks[k] > ch.ranks[b] ? k : b), 'command') : 'command';

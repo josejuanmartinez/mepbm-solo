@@ -10,7 +10,7 @@ import { artifactLocation, knownSpells, spellDifficulty, spellPrerequisite } fro
 import { researchBlocks } from '../../engine/arcana';
 import { relationChangeBlock } from '../../engine/orders/admin';
 import { distanceIds, hexLabel } from '../../engine/hex';
-import { armyStepCost, relationToward, characterRoute, characterStepCost, findRoute, planArmyMove, planRoute, type StepCost } from '../../engine/movement';
+import { navyStepCost, armyStepCost, relationToward, characterRoute, characterStepCost, findRoute, planArmyMove, planRoute, type StepCost } from '../../engine/movement';
 import { validateOrders } from '../../engine/orders/validate';
 import { type OrderRegistry } from '../../engine/orders';
 import { ordersAllowed, RULES } from '../../engine/rules';
@@ -480,7 +480,7 @@ export function isMovementOrder(code: string): boolean {
 }
 
 export function isArmyMove(code: string): boolean {
-  return code === 'move_army' || code === 'force_march';
+  return code === 'move_navy' || code === 'move_army' || code === 'force_march';
 }
 
 /**
@@ -495,7 +495,7 @@ export function previewRoute(state: GameState, c: Character, order: Order, rules
   if (isArmyMove(order.code) && !disbandsArmy(state, c)) {
     const army = prospectiveArmy(state, c);
     if (!army) return { route: [c.hex], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance: 0, outOfPoints: false, error: `${c.name} does not command an army` };
-    const plan = planArmyMove(state, army, { ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), evasive: order.params.evasive === true, forced: order.code === 'force_march' || order.params.forcedMarch === true }, rules);
+    const plan = planArmyMove(state, army, { naval: order.code === 'move_navy', ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), evasive: order.params.evasive === true, forced: order.code === 'force_march' || order.params.forcedMarch === true }, rules);
     if (typeof plan === 'string') return { route: [army.hex, ...(path ?? (dest ? [dest] : []))], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance: 0, outOfPoints: false, error: plan };
     return {
       route: [army.hex, ...plan.route],
@@ -539,7 +539,7 @@ export function extendPath(state: GameState, c: Character, code: string, path: H
   const start = path[path.length - 1] ?? c.hex;
   if (hex === start) return path;
   const army = isArmyMove(code) ? prospectiveArmy(state, c) : undefined;
-  const cost: StepCost = army ? (a, b) => armyStepCost(state, army, a, b, rules) : (a, b) => characterStepCost(state, a, b, rules);
+  const cost: StepCost = army ? (a, b) => (code === 'move_navy' ? navyStepCost : armyStepCost)(state, army, a, b, rules) : (a, b) => characterStepCost(state, a, b, rules);
   if (dist(start, hex) === 1) return [...path, hex];
   const found = findRoute(state, start, hex, cost);
   return found ? [...path, ...found.hexes] : [...path, hex];

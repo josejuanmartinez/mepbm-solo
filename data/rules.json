@@ -90,7 +90,14 @@
     "fortPassageMinRelation": 1,
     "dockAccessMinRelation": 1,
     "navyPoints": 14,
-    "transportCapacity": 100,
+    "transportCapacity": 250,
+    "cavalryCapacity": 150,
+    "seaRiskPercent": 3,
+    "warshipPower": {
+      "1650": [3,5,3,4,4,4,5,2,5,5,3,2,3,3,4,3,4,3,4,3,5,5,3,3,3],
+      "2950": [3,5,3,4,5,4,5,2,5,5,3,2,3,3,4,3,4,3,4,3,5,3,3,3,3]
+    },
+    "shipConstitution": 3,
     "coastLanding": true
   },
   "production": {

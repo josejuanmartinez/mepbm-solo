@@ -595,3 +595,10 @@ Keep handoff notes ≤ 15 lines.
 - Council task detail line (level 2+) now reads "<Character> can do it" (letters: "Send a letter to an ally"); the tier name (Tactics/Building/...) is no longer shown.
 - Autoplay toggle (topbar `.autoplay-btn`, `setAutoplay` in game.ts): when on, `endTurnFlow(true)` fills the player's orders with `generateNationOrders(state, playerNationId)`, seals without dialogs, plays the results, then starts the next turn after 1.5 s. Off = stops after the current turn; stops on game over, resolution error or an open modal. Council XP is not earned while autoplay is on. Session-only (not saved).
 - End screen: a fallen player nation (eliminated or bankrupt) is always a defeat (`declareGameOver` checks it first), even if its alliance leads. Neutral offers: `rules.allegiance.maxOffersPerTurn` (1) caps new offers map-wide per turn; neutrals are tried in shuffled order; new offers avoid PCs asked for by pending/recent offers (`buildDemands(..., avoid)`). Test: tests/allegiance.test.ts.
+
+### 2026-12-21 - Navies and pixel art
+- Orders 794, 798 and 830 share optional GameState.anchoredShips[nationId][hex]. Use transportsNeeded and shiftShips in army.ts. Anchored ships still incur upkeep.
+- planArmyMove with naval:true covers water, river banks and shore stops. The order editor, ally previews and AI use the same planner. Legacy direct port-to-sea Move Army routes remain supported.
+- fightNavalBattle resolves before land combat. Warship ratings in rules.json follow nation number for 1650 and 2950. Simultaneous damage and the 3% open-sea hazard rate are solo estimates.
+- tests/movement.test.ts and tests/ai.test.ts cover navigation, loading, upkeep, hazards, ship screening and AI landfall.
+- characterSprite in sprites.ts retains existing pose anchors. turnCard.ts and turnCard.css render a capital-specific dawn with reduced motion and skip controls.

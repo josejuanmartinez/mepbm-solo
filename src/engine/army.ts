@@ -34,7 +34,30 @@ export function armyFoodCapacity(army: Army, rules: RulesConfig): number {
 /** Can the army travel by sea (transports enough for all troops)? */
 export function isNavalCapable(army: Army, rules: RulesConfig): boolean {
   const transports = army.navy?.transports ?? 0;
-  return transports > 0 && transports * rules.movement.transportCapacity >= armyTroopCount(army);
+  return transports > 0 && transports >= transportsNeeded(army, rules);
+}
+
+export function transportsNeeded(army: Army, rules: RulesConfig): number {
+  const m = rules.movement;
+  const cavalry = m.cavalryTroopTypes.reduce((sum,t) => sum + (army.troops[t]?.count ?? 0), 0);
+  return Math.ceil((cavalry*m.transportCapacity + (armyTroopCount(army)-cavalry)*m.cavalryCapacity)
+    / (m.transportCapacity*m.cavalryCapacity));
+}
+
+export function anchored(state: GameState, army: Army) {
+  return state.anchoredShips?.[army.nationId]?.[army.hex] ?? { warships: 0, transports: 0 };
+}
+
+export function shiftShips(state: GameState, army: Army, warships: number, transports: number) {
+  const ports = (state.anchoredShips ??= {})[army.nationId] ??= {};
+  const shore = ports[army.hex] ??= {warships:0, transports:0};
+  const fleet = army.navy ??= {warships:0, transports:0};
+  shore.warships += warships;
+  shore.transports += transports;
+  fleet.warships -= warships;
+  fleet.transports -= transports;
+  if (!shore.warships && !shore.transports) delete ports[army.hex];
+  if (!fleet.warships && !fleet.transports) delete army.navy;
 }
 
 /** Add troops to a stack; quality values become the count-weighted average. */

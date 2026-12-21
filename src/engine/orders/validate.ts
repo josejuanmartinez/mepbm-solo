@@ -157,7 +157,7 @@ export function checkOrderSet(state: GameState, nationId: NationId, orders: read
     if (errors.length === 0 && ch && def) {
       const e = perChar.get(ch.id) ?? { count: 0, codes: new Set<string>(), types: new Set<string>() };
       perChar.set(ch.id, e);
-      const key = def.code === 'force_march' ? 'move_army' : def.code;
+      const key = def.code === 'force_march' || def.code === 'move_navy' ? 'move_army' : def.code;
       const type = orderTypeOf(state, opts.registry, order);
       const max = ordersAllowed(opts.rules, ch);
       if (e.count >= max) errors.push(`${ch.name} may issue only ${max} orders per turn`);

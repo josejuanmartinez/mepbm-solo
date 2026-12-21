@@ -42,7 +42,7 @@ export interface LetterRequest {
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const MOVES = new Set(['move_army', 'force_march', 'move_character', 'move_company']);
+const MOVES = new Set(['move_navy', 'move_army', 'force_march', 'move_character', 'move_company']);
 const ATTACKS = new Set(['attack_pc', 'destroy_pc', 'attack_army', 'threaten_pc', 'siege_pc']);
 const CLASS_NAMES: Record<CompanyClass, string> = { agent: 'agents', emissary: 'emissaries', mage: 'mages', command: 'captains' };
 
@@ -57,10 +57,10 @@ function plannedPath(state: GameState, c: Character, orders: readonly Order[], r
   const army = commandedArmy(state, c);
   for (const o of orders) {
     if (o.characterId !== c.id || !MOVES.has(o.code)) continue;
-    if (army && (o.code === 'move_army' || o.code === 'force_march')) {
+    if (army && (o.code === 'move_navy' || o.code === 'move_army' || o.code === 'force_march')) {
       const path = Array.isArray(o.params.path) ? (o.params.path as unknown[]).map(str).filter(Boolean) : undefined;
       const dest = str(o.params.destination);
-      const plan = planArmyMove(state, army, { ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), forced: o.code === 'force_march' }, rules);
+      const plan = planArmyMove(state, army, { naval:o.code === 'move_navy', ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), forced: o.code === 'force_march' }, rules);
       if (typeof plan !== 'string' && plan.steps.length) return [army.hex, ...plan.steps.map((s) => s.hex)];
     } else {
       const route = characterRoute(state, c.hex, str(o.params.destination));

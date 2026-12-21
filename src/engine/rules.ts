@@ -34,11 +34,14 @@ export function validateRules(raw: unknown): RulesConfig {
     for (const k of [
       'characterPoints', 'armyPoints', 'cavalryArmyPoints', 'roadMultiplier', 'riverCrossingCost', 'navalPoints', 'slowArmyPoints',
       'forcedMarchPoints', 'forcedMarchMoraleLoss', 'forcedMarchFoodPercent', 'hostileRelationMax', 'blockRelationMax', 'forcePastRatio', 'overrunRatio', 'fortPassageMinRelation',
-      'dockAccessMinRelation', 'navyPoints', 'transportCapacity',
+      'dockAccessMinRelation', 'navyPoints', 'transportCapacity', 'cavalryCapacity', 'seaRiskPercent', 'shipConstitution',
     ]) {
       need(`movement.${k}`, isNum(r.movement[k]));
     }
     need('movement.navalPoints', isNum(r.movement.navalPoints) && r.movement.navalPoints > 0);
+    for (const k of ['transportCapacity','cavalryCapacity','shipConstitution']) need('movement.'+k, Number(r.movement[k]) > 0);
+    need('movement.warshipPower', !!r.movement.warshipPower && Object.values(r.movement.warshipPower).every(row =>
+      Array.isArray(row) && row.length === 25 && row.every(n => isNum(n) && n > 0)));
     const troopList = (v: unknown): boolean => Array.isArray(v) && v.every((t) => (TROOP_TYPES as readonly unknown[]).includes(t));
     need('movement.cavalryTroopTypes', troopList(r.movement.cavalryTroopTypes));
     need('movement.slowTroopTypes', troopList(r.movement.slowTroopTypes));

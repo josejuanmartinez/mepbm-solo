@@ -25,6 +25,7 @@ import { armyTroopCount, pcAt, isArmyVisible, nationName } from '../../engine/st
 import { PHASES, RESOURCE_KINDS } from '../../engine/types';
 import { confirmDialog } from '../modal';
 import { families, familyByCode, confirmActions, type OrderFamily } from '../logic/orderFamilies';
+import { anchored, transportsNeeded } from '../../engine/army';
 import { armyAllowance, evasionChance } from '../../engine/movement';
 import { EDGE_NAMES, hexLabel } from '../../engine/hex';
 import { ORDER_TYPE_LABELS, estimateOrder, orderTypeOf, spellCategory, validateOrder } from '../../engine/orders';
@@ -281,6 +282,9 @@ export class OrderEditor {
           Object.assign(h('span','', icon(TROOP_ICONS[k],'sm'), TROOP_LABELS[k],h('b','',String(army.troops[k]!.count))), { title: troopTitle(k, rules) }))),
         h('div','char-line',icon('flag','sm'),'Morale ' + army.morale, icon('food','sm'), 'Food ' + army.food +
           (line.foodTurns === null ? '' : ' (' + line.foodTurns + ' turns)')));
+      const shore = anchored(state,army);
+      if (shore.warships || shore.transports) panel.append(h('div','', 'Anchored here: ' + shore.warships + ' warships / ' + shore.transports + ' transports'));
+      if (army.navy || shore.transports) panel.append(h('div','', 'Transports needed: ' + transportsNeeded(army,rules)));
       if (army.navy) panel.append(h('div','',army.navy.warships + ' warships / ' + army.navy.transports + ' transports'));
       if (army.dragon) panel.append(h('strong','',army.dragon.name + ' through turn ' + army.dragon.throughTurn));
       // Travelling with someone else's army: the card leads to its commander.
@@ -362,7 +366,7 @@ export class OrderEditor {
     const slotOf = (code: string): number => characterOrders(this.ui.state.pendingOrders, c.id).findIndex(o => o.code === code);
     const issue = async (code: string, label: string, manual: boolean) => {
       const existing = characterOrders(this.ui.state.pendingOrders, c.id).find(o => isMovementOrder(o.code));
-      if (existing && isArmyMove(existing.code) && isArmyMove(code)) code = existing.code;
+      if (existing && existing.code === 'force_march' && code === 'move_army') code = existing.code;
       const created = !existing || existing.code !== code;
       if (created) {
         const at = existing ? characterOrders(this.ui.state.pendingOrders, c.id).indexOf(existing) : mine.length;
@@ -400,6 +404,16 @@ export class OrderEditor {
     const entries: { seq: number; phase: Phase; el: HTMLElement }[] = [];
     const moveInfo = registry.info(move, rules);
     entries.push({ seq: moveInfo?.sequence ?? Number.MAX_SAFE_INTEGER, phase: moveInfo?.phase ?? 'movement', el: first });
+    if (army && (army.navy || anchored(state,army).transports)) {
+      const sail = button(h('span','',icon('anchor'),'Move Navy'),'quick-order',() => {
+        bar.replaceChildren(
+          button('Destination','btn primary',()=>void issue('move_navy','Move Navy',false)),
+          button('Draw path','btn',()=>void issue('move_navy','Move Navy',true)),
+          button('Cancel','btn',()=>this.render()));
+      },'830 | Sail with transports');
+      sail.disabled = !!reason;
+      entries.push({seq:registry.info('move_navy',rules)?.sequence ?? 830,phase:'movement',el:sail});
+    }
     const flush = () => {
       let phase: Phase | '' = '';
       const at = (x: Phase) => PHASES.indexOf(x);
@@ -831,6 +845,11 @@ export class OrderEditor {
     if (isArmyMove(order.code)) {
       const army = prospectiveArmy(state,c);
       if (army) {
+        if (order.code === 'move_navy') {
+          const m = rules.movement;
+          card.append(h('div','small','One transport carries ' + m.transportCapacity + ' infantry or ' + m.cavalryCapacity +
+            ' cavalry. Missing transports are collected here automatically. Open sea has a ' + m.seaRiskPercent + '% risk per hex of storms or pirates.'));
+        }
         const chance = evasionChance(effectiveRank(state,c,'command'),army);
         card.append(h('div','small', 'Evasive travel costs double. ' + chance +
           '% chance to pass each blocked hex. Cannot evade a guarded exit from your starting hex.'));
@@ -928,6 +947,11 @@ export class OrderEditor {
         const cands = paramCandidates(this.candCtx(c, info.code), spec)?.filter((x) => !x.context);
         if (cands && (cands.length === 1 || (info.code === 'attack_army' && cands.length > 0))) out[spec.name] = cands[0]!.value;
       }
+    }
+    if (info.code === 'anchor_ships' || info.code === 'pick_up_ships') {
+      const army = commandedArmy(this.ui.state,c);
+      const ships = army && (info.code === 'anchor_ships' ? army.navy : anchored(this.ui.state,army));
+      if (ships) Object.assign(out, ships);
     }
     if (info.code === 'set_tax') out.rate = this.ui.state.nations[c.nationId]?.taxRate ?? 0;
     if (info.code === 'market_sell') {
@@ -1373,7 +1397,7 @@ export class OrderEditor {
   private initialBudget(c: Character, order: Order): string {
     const { state, rules } = this.ui;
     const army = isArmyMove(order.code) && prospectiveArmy(state, c);
-    const points = army ? armyAllowance(state, army, [], order.code === 'force_march' || order.params.forcedMarch === true, rules) : rules.movement.characterPoints;
+    const points = order.code === 'move_navy' ? rules.movement.navyPoints : army ? armyAllowance(state, army, [], order.code === 'force_march' || order.params.forcedMarch === true, rules) : rules.movement.characterPoints;
     return `0 / ${fmt(points)} MP`;
   }
 
@@ -1408,8 +1432,9 @@ export class OrderEditor {
     if (!c) return null;
     const army = prospectiveArmy(state, c);
     const leads = willLeadCompany(state,c);
-    const code = army ? 'move_army' : leads ? 'move_company' : 'move_character';
-    const label = (army ? 'Move Army' : leads ? 'Move Company' : 'Move Character') + ' | ' + c.name;
+    const sailing = army && (isWater(state.hexes[from]?.terrain) || isWater(state.hexes[to]?.terrain));
+    const code = sailing ? 'move_navy' : army ? 'move_army' : leads ? 'move_company' : 'move_character';
+    const label = (sailing ? 'Move Navy' : army ? 'Move Army' : leads ? 'Move Company' : 'Move Character') + ' | ' + c.name;
     const mine = characterOrders(state.pendingOrders, c.id);
     const index = mine.findIndex(o => isMovementOrder(o.code));
     const slot = index < 0 ? mine.length : index;
@@ -1424,7 +1449,7 @@ export class OrderEditor {
     if (!route || route.error) return { message: target + (route?.error || 'No route') };
     // Out of normal movement but a forced march gets there: offer Force March Army (orange path).
     let forcedFrom: number | undefined;
-    if (army && route.outOfPoints) {
+    if (army && order.code !== 'move_navy' && route.outOfPoints) {
       const normal = route.allowance;
       const forcedOrder: Order = { ...order, code: 'force_march', params: cleanParams({ ...order.params, forcedMarch: undefined }) };
       const forced = previewRoute(state, c, forcedOrder, rules);

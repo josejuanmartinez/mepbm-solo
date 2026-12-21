@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { nationUpkeep } from '../src/engine/economy';
 import { armyLandPoints } from '../src/engine/army';
 import { hexLabel } from '../src/engine/hex';
 import { evasionChance, planArmyMove, armyStepCost, characterStepCost, findRoute, landStepCost, planRoute } from '../src/engine/movement';
@@ -365,6 +366,61 @@ describe('navies', () => {
   };
   const seaPath = [h(0, 1), h(1, 1), h(2, 1), h(3, 1), h(4, 1), h(4)];
 
+  it('794, 798 and 830 share anchored ships and auto-load only the required mixed capacity', () => {
+    const s = coastWorld();
+    const a = addArmy(s,'A','n01',h(0),{heavyInf:stack(125),lightCav:stack(75)},{navy:{warships:3,transports:4}});
+    const order = (code:string,params:Order['params']) => ({characterId:a.commanderId,code,params});
+    const anchored = run(s,{n01:[order('anchor_ships',{warships:3,transports:4})]}).state;
+    expect(anchored.armies.A!.navy).toBeUndefined();
+    setTerrain(anchored,h(0,1),'coastalWaters');
+    const sailed = run(anchored,{n01:[order('pick_up_ships',{warships:1}),order('move_navy',{path:[h(0,1)]})]}).state;
+    expect(sailed.armies.A!.hex).toBe(h(0,1));
+    expect(sailed.armies.A!.navy).toEqual({warships:1,transports:1});
+    expect(sailed.anchoredShips?.n01?.[h(0)]).toEqual({warships:2,transports:3});
+  });
+
+  it('830 follows a major river at double cost when evasive and stops at shore', () => {
+    const s = coastWorld();
+    const a = addArmy(s,'A','n01',h(0),{heavyInf:stack(250)},{navy:{warships:0,transports:1}});
+    setEdge(s,h(1),h(2),['major_river']);
+    setTerrain(s,h(3),'coast');
+    const req = {naval:true,forced:false,evasive:true};
+    expect(planArmyMove(s,a,{...req,path:[h(1),h(2),h(3)]},RULES)).toMatchObject({allowance:14,fullCost:6});
+    expect(typeof planArmyMove(s,a,{...req,path:[h(1),h(2),h(3),h(2)]},RULES)).toBe('string');
+  });
+
+  it('storms or piracy interrupt open-sea travel but spare coastal water', () => {
+    const s = coastWorld();
+    setTerrain(s,h(0,1),'coastalWaters');
+    const a = addArmy(s,'A','n01',h(0),{heavyInf:stack(100)},{navy:{warships:0,transports:1}});
+    const rules = {...RULES,movement:{...RULES.movement,seaRiskPercent:100}};
+    const r = resolveTurn(s,{n01:[{characterId:a.commanderId,code:'move_navy',params:{path:seaPath}}]},{...opts,rules});
+    expect(r.state.armies.A!.hex).toBe(h(0,1));
+    expect(r.reports.n01!.entries.some(e => /pirates|storm/.test(e.text))).toBe(true);
+  });
+
+  it('an inland march leaves the fleet at its port and keeps charging upkeep', () => {
+    const s = coastWorld();
+    addArmy(s,'A','n01',h(0),{heavyInf:stack(150)},{navy:{warships:2,transports:1}});
+    const upkeep = nationUpkeep(s,'n01',RULES).navy;
+    const r = run(s,{n01:[moveArmy(s,'A',{path:[h(1)]})]}).state;
+    expect(r.armies.A!.navy).toBeUndefined();
+    expect(r.anchoredShips?.n01?.[h(0)]).toEqual({warships:2,transports:1});
+    expect(nationUpkeep(r,'n01',RULES).navy).toBe(upkeep);
+  });
+
+  it('naval combat screens transports with warships', () => {
+    const s = coastWorld();
+    const hex = h(1,1);
+    setRelation(s,'n01','n11',-2);
+    const a = addArmy(s,'A','n01',hex,{heavyInf:stack(100)},{navy:{warships:1,transports:1}});
+    addArmy(s,'B','n11',hex,{heavyInf:stack(100)},{navy:{warships:10,transports:1}});
+    const r = resolveTurn(s,{n01:[{characterId:a.commanderId,code:'attack_army',params:{nationId:'n11'}}]},{rules:RULES,registry:createRegistry()});
+    expect(r.state.armies.B!.navy!.warships).toBeLessThan(10);
+    expect(r.state.armies.B!.navy!.transports).toBe(1);
+    expect(r.state.armies.A).toBeUndefined();
+  });
+
   it('armies with enough transports embark at docks, sail and land on a coast', () => {
     const s = coastWorld();
     addArmy(s, 'A', 'n01', h(0), { heavyInf: stack(300) }, { navy: { warships: 0, transports: 3 } });
@@ -377,7 +433,7 @@ describe('navies', () => {
     const s = coastWorld();
     addArmy(s, 'A', 'n01', h(0), { heavyInf: stack(300) });
     expect(validateOrder(s, 'n01', moveArmy(s, 'A', { path: seaPath }), opts).join()).toMatch(/cannot move/);
-    s.armies.A!.navy = { warships: 0, transports: 2 };
+    s.armies.A!.navy = { warships: 0, transports: 1 };
     expect(validateOrder(s, 'n01', moveArmy(s, 'A', { path: seaPath }), opts).join()).toMatch(/cannot move/);
     s.armies.A!.navy = { warships: 0, transports: 3 };
     s.pcs[`pc-${h(0)}`]!.docks = 'none';

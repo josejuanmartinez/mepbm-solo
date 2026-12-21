@@ -131,6 +131,11 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
     container.insertBefore(sec, container.querySelector('.hex-features'));
   }
 
+  const ships = state.anchoredShips?.[viewer]?.[hex.id];
+  if (ships) {
+    const berth = h('div','unit-sub',icon('anchor','sm'), 'Anchored: ' + ships.warships + ' warships, ' + ships.transports + ' transports');
+    container.append(berth);
+  }
   // Armies
   const armies = Object.values(state.armies).filter((a) => a.hex === hex.id && isArmyVisible(a, viewer, visible));
   if (armies.length) {

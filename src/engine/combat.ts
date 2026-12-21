@@ -31,12 +31,12 @@
  * beats the defence by pcCaptureRatio and no garrison is left, the PC falls in phase 8
  * (captured, or razed with mode "raze").
  */
-import { armyCharacters } from './army';
+import { isNavalCapable, shiftShips, transportsNeeded, armyCharacters } from './army';
 import { characterEffects, effectiveRank, sumEffect } from './effects';
 import { hexLabel } from './hex';
 import { creditKill } from './ivc';
 import { noteArmySize } from './intel';
-import { areHostile, relationToward } from './movement';
+import { canAnchor, areHostile, relationToward } from './movement';
 import type { ReportInput, TurnContext } from './orders/registry';
 import { canHoldHostage, holdBy, hostageCount } from './hostages';
 import { createRng, type Rng } from './rng';
@@ -798,13 +798,70 @@ export interface BattleResult {
   view: CombatView;
 }
 
+// Resolve both broadsides from the pre-battle fleets, screening all transports first.
+export function fightNavalBattle(ctx: TurnContext, plan: BattlePlan, intents: Record<ArmyId, CombatIntent>): void {
+  const {state,rules} = ctx;
+  const m = rules.movement;
+  const present = Object.values(state.armies).filter(a => a.hex === plan.hex).sort((a,b) => a.id.localeCompare(b.id));
+  const sides = plan.sides.map(ids => present.filter(a => ids.includes(a.nationId) && isNavalCapable(a,rules)));
+  if (!sides.every(side => side.length)) return;
+  const tactic = (a: Army) => intents[a.id]?.tactic ?? rules.combat.tactics.default;
+  const totals = sides.map((side,i) => {
+    const enemy = sides[1-i]![0]!;
+    let power = 0, shield = 0;
+    for (const a of side) {
+      const fleet = a.navy!;
+      const rating = m.warshipPower[state.scenarioId]?.[Number(a.nationId.slice(1))-1] ?? m.shipConstitution;
+      const stats = armyStrength(state,a,{terrain:state.hexes[a.hex]!.terrain,tactic:tactic(a),enemyTactic:tactic(enemy),enemyNation:enemy.nationId},rules);
+      power += (fleet.warships*rating + fleet.transports + (stats.artifacts+stats.spells)/100)
+        * (1+stats.command/100)*stats.tactic*stats.relation;
+      shield += stats.shield/100;
+    }
+    return {power,shield};
+  });
+  const losses = sides.map((side,i) => {
+    let hits = Math.max(0,Math.floor((totals[1-i]!.power - totals[i]!.shield)/m.shipConstitution));
+    const sunk = {warships:0,transports:0};
+    for (const kind of ['warships','transports'] as const) for (const a of side) {
+      const n = Math.min(hits,a.navy![kind]);
+      a.navy![kind] -= n;
+      sunk[kind] += n;
+      hits -= n;
+    }
+    let drowned = 0;
+    for (const a of side) {
+      if (canAnchor(state,a.hex) || isNavalCapable(a,rules)) continue;
+      const before = armyTroopCount(a);
+      applyCasualties(a,100*(1-a.navy!.transports/transportsNeeded(a,rules)));
+      while (armyTroopCount(a) && !isNavalCapable(a,rules)) {
+        const stack = Object.values(a.troops).find(t => t.count > 0)!;
+        stack.count--;
+      }
+      drowned += before - armyTroopCount(a);
+      if (!armyTroopCount(a)) {
+        for (const c of armyCharacters(state,a.id)) killCharacter(state,c,rules);
+        delete state.armies[a.id];
+      }
+    }
+    return sunk.warships + ' warships, ' + sunk.transports + ' transports, ' + drowned + ' troops lost';
+  });
+  sides.forEach((side,i) => {
+    for (const id of new Set(side.map(a => a.nationId))) ctx.report(id,{category:'combat',hexes:[plan.hex],
+      text:'Naval battle at ' + hexLabel(plan.hex) + '. Your side: ' + losses[i] + '. Enemy: ' + losses[1-i] + '.',data:{naval:true,losses}});
+  });
+}
+
+export function landForBattle(state: GameState, army: Army): void {
+  if (army.navy && canAnchor(state,army.hex)) shiftShips(state,army,army.navy.warships,army.navy.transports);
+}
+
 export function fightBattle(ctx: TurnContext, plan: BattlePlan, intents: Record<ArmyId, CombatIntent>, cache: VisibilityCache): BattleResult | null {
   const { state, rules, rng } = ctx;
   const hex = plan.hex;
   const terrain = state.hexes[hex]!.terrain;
   const sideOf = (n: NationId): 0 | 1 | undefined => (plan.sides[0].includes(n) ? 0 : plan.sides[1].includes(n) ? 1 : undefined);
   const armies = Object.values(state.armies)
-    .filter((a) => a.hex === hex && armyTroopCount(a) > 0 && sideOf(a.nationId) !== undefined)
+    .filter((a) => a.hex === hex && armyTroopCount(a) > 0 && sideOf(a.nationId) !== undefined && !isNavalCapable(a,rules))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   if (!armies.some((a) => sideOf(a.nationId) === 0) || !armies.some((a) => sideOf(a.nationId) === 1)) return null;
 

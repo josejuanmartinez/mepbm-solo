@@ -22,11 +22,11 @@
 import { darkBenefits } from '../balance';
 import { hasAbility } from '../abilities';
 import { isWater } from '../types';
-import { armyCharacters, armyFoodNeed, commandedArmy, disbandsArmy, estimateTroops, prospectiveArmy, willLeadCompany, SCRATCH_DISBANDED } from '../army';
+import { isNavalCapable, anchored, shiftShips, transportsNeeded, armyCharacters, armyFoodNeed, commandedArmy, disbandsArmy, estimateTroops, prospectiveArmy, willLeadCompany, SCRATCH_DISBANDED } from '../army';
 import { detachCharacter } from '../combat';
 import { edgeBetween, hexLabel, parseHexId } from '../hex';
 import { effectiveRank } from '../effects';
-import { evasionChance, blocksMovement, characterRoute, fortificationStops, planArmyMove, relationToward } from '../movement';
+import { canAnchor, evasionChance, blocksMovement, characterRoute, fortificationStops, planArmyMove, relationToward } from '../movement';
 import { killCharacter, SCRATCH_COMBAT_INTENTS, type CombatIntent } from '../combat';
 import { nationSide } from '../odds';
 import { armyTroopCount, isCharacterFree, isArmyVisible, visibleHexes } from '../state';
@@ -49,6 +49,7 @@ export interface MoveIntent {
   allowance: number;
   outOfPoints: boolean;
   forced: boolean;
+  naval?: boolean;
   evasive?: boolean;
   /** Final hex of the full requested route. */
   goal: HexId;
@@ -168,10 +169,10 @@ const moveCharacter: OrderDefinition = {
 // move_army
 // ---------------------------------------------------------------------------
 
-function armyRequest(order: Order): { destination?: HexId; path?: HexId[]; forced: boolean; evasive: boolean } {
+function armyRequest(order: Order): { destination?: HexId; path?: HexId[]; naval: boolean; forced: boolean; evasive: boolean } {
   const path = strList(order.params.path);
   const dest = str(order.params.destination);
-  return { ...(path ? { path } : {}), ...(dest ? { destination: dest } : {}), evasive: order.params.evasive === true, forced: order.code === 'force_march' || order.params.forcedMarch === true };
+  return { naval: order.code === 'move_navy', ...(path ? { path } : {}), ...(dest ? { destination: dest } : {}), evasive: order.params.evasive === true, forced: order.code === 'force_march' || order.params.forcedMarch === true };
 }
 
 /** A commander whose army is disbanded this turn (planned, or done in the recruitment phase). */
@@ -201,7 +202,7 @@ const moveArmy: OrderDefinition = {
   validate(ctx, order) {
     const { state, rules, character, turn } = ctx;
     // The army is disbanded (or emptied) before movement: the commander travels alone.
-    if (alone(state, character, turn?.scratch)) return moveCharacter.validate!(ctx, asCharacterMove(order));
+    if (order.code !== 'move_navy' && alone(state, character, turn?.scratch)) return moveCharacter.validate!(ctx, asCharacterMove(order));
     // Planning (UI): an army the character takes over or hires earlier this turn counts.
     const army = turn ? commandedArmy(state, character) : prospectiveArmy(state, character);
     if (!army) return [`${character.name} does not command an army`];
@@ -223,7 +224,13 @@ const moveArmy: OrderDefinition = {
     const plan = planArmyMove(ctx.state, army, req, ctx.rules);
     if (typeof plan === 'string') return { success: false, text: plan };
     const intents = (ctx.scratch[SCRATCH_INTENTS] as MoveIntent[] | undefined) ?? [];
+    const naval = req.naval || isWater(ctx.state.hexes[army.hex]?.terrain) || plan.steps.some(s => isWater(ctx.state.hexes[s.hex]?.terrain));
+    if (req.naval) {
+      const missing = transportsNeeded(army,ctx.rules) - (army.navy?.transports ?? 0);
+      if (missing > 0) shiftShips(ctx.state,army,0,-missing);
+    }
     intents.push({
+      naval,
       armyId: army.id,
       nationId: ctx.nationId,
       characterId: ctx.character.id,
@@ -248,7 +255,7 @@ const moveArmy: OrderDefinition = {
 // simultaneous resolution
 // ---------------------------------------------------------------------------
 
-type HaltReason = { kind: 'engaged'; hex: HexId; others: string[] } | { kind: 'enemy'; hex: HexId; others: string[] } | { kind: 'pinned'; hex: HexId; by: string } | { kind: 'fort'; hex: HexId; pcId: string };
+type HaltReason = {kind:'weather'; hex:HexId; pirates:boolean} | { kind: 'engaged'; hex: HexId; others: string[] } | { kind: 'enemy'; hex: HexId; others: string[] } | { kind: 'pinned'; hex: HexId; by: string } | { kind: 'fort'; hex: HexId; pcId: string };
 
 export function resolveArmyMovement(ctx: TurnContext): void {
   const { state, rules } = ctx;
@@ -334,6 +341,14 @@ export function resolveArmyMovement(ctx: TurnContext): void {
     if (halted[m.armyId]) continue;
     const hex = m.steps[ev.j]!.hex;
     const from = ev.j === 0 ? m.start : m.steps[ev.j - 1]!.hex;
+    if (m.naval && state.hexes[hex]?.terrain === 'sea' && ctx.rng.int(1,100) <= rules.movement.seaRiskPercent) {
+      const fleet = state.armies[m.armyId]!;
+      const pirates = ctx.rng.int(0,1) === 1;
+      if (pirates) fleet.food = Math.floor(fleet.food / 2);
+      else fleet.morale = Math.max(0, fleet.morale - rules.movement.forcedMarchMoraleLoss);
+      halted[m.armyId] = {kind:'weather', hex:from, pirates};
+      continue;
+    }
     const stood = standers.length ? standCheck(m, from, hex) : { blocked: null };
     if (stood.blocked) {
       halted[m.armyId] = { kind: 'pinned', hex: from, by: stood.blocked };
@@ -342,12 +357,17 @@ export function resolveArmyMovement(ctx: TurnContext): void {
     pos[m.armyId] = hex;
     taken[m.armyId]!.push(hex);
     const hostile = armyIds.filter((id) => id !== m.armyId && state.armies[id] && pos[id] === hex && armyTroopCount(state.armies[id]!) > 0 &&
+      (!m.naval || isNavalCapable(state.armies[id]!,rules)) &&
       blocksMovement(state, m.nationId, state.armies[id]!.nationId, rules));
     const last = ev.j === m.steps.length - 1;
     if (hostile.length > 0 && !last) {
       // Rulebook E: a much larger army forces its way past, or overruns the blockers outright.
-      const mine = armyTroopCount(state.armies[m.armyId]!);
-      const theirs = hostile.reduce((sum, id) => sum + armyTroopCount(state.armies[id]!), 0);
+      const strength = (id: string) => {
+        const a = state.armies[id]!;
+        return m.naval && a.navy ? a.navy.warships + a.navy.transports : armyTroopCount(a);
+      };
+      const mine = strength(m.armyId);
+      const theirs = hostile.reduce((sum, id) => sum + strength(id), 0);
       if (mine >= theirs * rules.movement.overrunRatio) {
         const victims = hostile.map((id) => {
           const v = state.armies[id]!;
@@ -366,7 +386,7 @@ export function resolveArmyMovement(ctx: TurnContext): void {
         continue;
       }
     }
-    const fortified = fortificationStops(state, hex, m.nationId, rules);
+    const fortified = !m.naval && fortificationStops(state, hex, m.nationId, rules);
     if (!last && (hostile.length || fortified) && avoids(m.armyId)) {
       slips.set(m.armyId, [...(slips.get(m.armyId) ?? []), hex]);
       continue;
@@ -393,6 +413,7 @@ export function resolveArmyMovement(ctx: TurnContext): void {
   movers.splice(0, movers.length, ...movers.filter((m) => state.armies[m.armyId]));
   for (const m of movers) {
     const a = state.armies[m.armyId]!;
+    if (!m.naval && a.navy && taken[m.armyId]!.length) shiftShips(state,a,a.navy.warships,a.navy.transports);
     a.hex = pos[m.armyId]!;
     for (const c of armyCharacters(state, a.id)) c.hex = a.hex;
   }
@@ -404,7 +425,9 @@ export function resolveArmyMovement(ctx: TurnContext): void {
     const path = [m.start, ...taken[m.armyId]!];
     const h = halted[m.armyId];
     let why: string;
-    if (h?.kind === 'engaged') {
+    if (h?.kind === 'weather') {
+      why = h.pirates ? 'pirates halted the fleet and stole half its food' : 'a storm halted the fleet and lowered morale';
+    } else if (h?.kind === 'engaged') {
       why = `could not march off: engaged by ${h.others.map((id) => `an army of ${nationName(state.armies[id]!.nationId)}`).join(', ')} at ${hexLabel(h.hex)}`;
     } else if (h?.kind === 'enemy') {
       const others = h.others.map((id) => state.armies[id]).filter((o): o is NonNullable<typeof o> => !!o);
@@ -435,7 +458,7 @@ export function resolveArmyMovement(ctx: TurnContext): void {
     if (pushed.length || crushed.length) why = [...crushed, ...pushed, why].join('; ');
     ctx.report(m.nationId, {
       category: 'movement',
-      text: `${a.name}: ${path.length > 1 ? `marched ${labels(path)}` : 'did not move'}${m.forced ? ' (forced march)' : ''}; ${why}.`,
+      text: `${a.name}: ${path.length > 1 ? `${m.naval ? 'sailed' : 'marched'} ${labels(path)}` : 'did not move'}${m.forced ? ' (forced march)' : ''}; ${why}.`,
       hexes: path,
       armyId: a.id,
       characterId: m.characterId,
@@ -590,9 +613,40 @@ const forceMarch: OrderDefinition = {
   params: moveArmy.params.filter(p => p.name !== 'forcedMarch'),
 };
 
+const moveNavy: OrderDefinition = {
+  ...moveArmy, code:'move_navy', name:'Move Navy',
+  description:'Sail up to 14 points. Automatically collect missing transports here. Open sea risks storms and piracy. Stop on reaching shore.',
+  params: moveArmy.params!.filter(p => p.name !== 'forcedMarch'),
+};
+
+function shipOrder(pickup: boolean): OrderDefinition {
+  return {
+    description: pickup ? 'Collect your anchored ships here.' : 'Leave ships here for another army to collect.',
+    code: pickup ? 'pick_up_ships' : 'anchor_ships',
+    name: pickup ? 'Pick Up Ships' : 'Anchor Ships',
+    phase:'movement', priority: pickup ? -8 : -9,
+    params:['warships','transports'].map(name => ({name,type:'number',integer:true,min:0,optional:true,label:name})),
+    validate({state,character},order) {
+      const army = commandedArmy(state,character);
+      if (!army) return ['Requires an army commander'];
+      if (!pickup && !canAnchor(state,army.hex)) return ['Anchor at a shore, port or harbor'];
+      const source = pickup ? anchored(state,army) : army.navy;
+      const w = Number(order.params.warships ?? 0), t = Number(order.params.transports ?? 0);
+      if (!w && !t) return ['Specify ships to move'];
+      return !source || w > source.warships || t > source.transports ? ['Not enough ships here'] : [];
+    },
+    execute({state,character},order) {
+      const army = commandedArmy(state,character)!;
+      const w = Number(order.params.warships ?? 0), t = Number(order.params.transports ?? 0);
+      shiftShips(state,army,pickup ? -w : w,pickup ? -t : t);
+      return {success:true,armyId:army.id,text:army.name + (pickup ? ' picked up ' : ' anchored ') + w + ' warships and ' + t + ' transports.'};
+    }
+  };
+}
+
 export const movementModule: EngineModule = {
   id: 'movement',
-  orders: [...companies, joinArmy, leaveArmy, moveCharacter, moveArmy, forceMarch],
+  orders: [...companies, joinArmy, leaveArmy, moveCharacter, moveArmy, forceMarch, moveNavy, shipOrder(false), shipOrder(true)],
   phaseHandlers: [{id:'companies.cleanup',phase:'ranks',stage:'after',priority:55,run:cleanCompanies},
     { id: 'movement.resolve', phase: 'movement', stage: 'after', priority: 0, run: resolveArmyMovement }],
 };

@@ -18,6 +18,8 @@ import { artUrl } from '../art';
 
 const RANK_ART = { command: 'commander', agent: 'agent', emissary: 'emmissary', mage: 'mage' } as const;
 import { ICONS, PALETTE, type IconName } from '../icons';
+import { isNavalCapable } from '../../engine/army';
+import { RULES } from '../../engine/rules';
 import { isWater } from '../../engine/types';
 import { dockEdge } from './dockEdge';
 import { dockSprite } from '../pixelArt/docks';
@@ -649,12 +651,13 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       const place = layers.pcs ? knownPcAt(scene,v.hex) : null;
       const hasPc = !!place;
       const berth = place?.docks ? dockEdge(state,v.hex) : undefined;
-      const sailing = isWater(v.hex.terrain);
+      const water = isWater(v.hex.terrain);
       const size = scale * (parties.size === 1 ? 1 : parties.size === 2 ? .82 : Math.min(.66, 2.45 / parties.size));
       let i = 0;
       for (const [key, forces] of parties) {
         const own = key === scene.viewer || key === LOOSE;
-        const force = forces.find(a => a.commanderId === scene.focusedCharacter) ?? (sailing ? forces.find(hasWarships) : undefined) ?? forces[0];
+        const force = forces.find(a => a.commanderId === scene.focusedCharacter) ?? (water ? forces.find(hasWarships) : undefined) ?? forces[0];
+        const sailing = water || !!force && isNavalCapable(force,RULES);
         const person = force ? knownCommander(state, scene.viewer, force)
           : loose.find(c => c.id === scene.focusedCharacter) ?? loose[0];
         const nation = force?.nationId ?? scene.viewer;

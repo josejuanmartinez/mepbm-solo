@@ -852,7 +852,9 @@ export interface Encounter {
   armyId?: ArmyId;
 }
 
+export type Fleet = { warships: number; transports: number };
 export interface GameState {
+  anchoredShips?: Record<NationId, Record<HexId, Fleet>>;
   balancedDarkServants?: boolean;
   /**
    * Army economy chosen at the start. simplified: troops cost gold + resources to raise and no
@@ -1025,6 +1027,10 @@ export interface MovementRules {
   navyPoints: number;
   /** Troops one transport ship carries. */
   transportCapacity: number;
+  cavalryCapacity: number;
+  seaRiskPercent: number;
+  warshipPower: Record<string,number[]>;
+  shipConstitution: number;
   /** Allow disembarking onto any `coast` terrain hex (not just PCs with docks). */
   coastLanding: boolean;
 }

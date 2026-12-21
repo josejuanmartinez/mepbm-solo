@@ -5,7 +5,7 @@
  * heap. One flood per unit gives the distance to every hex in range, so the AI
  * can score many targets without running a pathfinder per target.
  *
- * Armies are planned over land only (naval moves are left to the player).
+ * This graph covers land. The bot uses planArmyMove directly for naval routes.
  */
 import { neighborIds } from '../hex';
 import { characterStepCost, landStepCost } from '../movement';

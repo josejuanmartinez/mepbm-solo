@@ -1390,12 +1390,15 @@ export function characterSprite(color: string, look: Look = 'ranger', pose: Pose
   const light = shade(cloth, dark ? .4 : .36), deep = shade(cloth, -.45);
   const metal = look === 'east' || look === 'rider' ? '#ce943a' : '#8298af';
   const gold = '#ffcf65', silver = '#eaf3fa';
-  const hair = white ? silver : look === 'elf' ? '#f0ce7e' : look === 'highlander' ? '#673a27' : '#ae5020';
+  const hair = look === 'corsair' ? '#332330' : look === 'northman' ? '#dfab55' : look === 'ranger' ? '#563629' : white ? silver : look === 'elf' ? '#f0ce7e' : look === 'highlander' ? '#673a27' : '#ae5020';
   const skin = orc ? '#94a454' : look === 'desert' || look === 'corsair' ? '#bd7044' : '#f4b578';
   const palette: Record<string,string> = {
     x:dark ? '#101019' : INK, a:cloth, b:light, c:deep, s:skin, t:shade(skin,-.28), h:hair, d:shade(hair,-.47),
     l:shade(hair,.42), m:metal, v:silver, g:gold, r:'#e94924', w:'#54311c', k:'#070810',
   };
+  palette.f = shade(skin,.41);
+  palette.u = shade(metal,-.44);
+  palette.j = '#56e1ca';
   const frame = walkFrames.findIndex(p => p === pose);
   const stride = pose === 'left' ? -1 : pose === 'right' ? 1 : 0;
   const walking = frame >= 0 || stride !== 0 || pose === 'pass';
@@ -1537,13 +1540,36 @@ export function characterSprite(color: string, look: Look = 'ranger', pose: Pose
     stamp(5, 14, ['b.........b','.b.......b','..b.....b','...bgggb','....grg','.....g']);
   }
   if (look === 'rider') stamp(0,0,['...xxxxxxx','..xvvvgggx','.xvvxxxxxx','.xvx','xvx','xvx','xx']);
+  // Break the brow line and keep the eye highlights legible at map zoom.
+  if (!dark && !orc) {
+    const y = squat ? 14 : 10;
+    stamp(8,y,['xx.f.xx','vk.s.vk','ts.f.ts']);
+    if (look === 'corsair') {
+      stamp(5,8,['x........xx','.xx.....xx','..xxxx.xxx','..xkkx','..xxxx']);
+      stamp(3,14,['gg','g.g','.g']);
+    }
+    if (white && !angle) {
+      stamp(17,0,['..xxx','.xvjgx','xvjjjgx','xgjjjgx','.xgggx','..xgx','..xwx','..xgx']);
+    }
+    if (look === 'east') stamp(4,11,['x..g...g..x','xg.ggggg.gx','.xgummmugx','..xgggggx','...xxxxx']);
+    if (look === 'ranger') stamp(1,14,['.xxbaaacx','xbbaaaaaccxx','xaacccaaagvgx','.xccxxaaacgx','......xxxx']);
+    if (look === 'dwarf') stamp(5,18,['.hhdhhdhh','..hghdhg','..hdhhdh','..hgddgh','...hggd','....hd']);
+  }
+  if (!hero && !dark) {
+    // Layered shoulder plate and leather baldric, fastened with a gilt brooch.
+    stamp(2,squat ? 21 : 18,['.xvvmmx','xvmmuux','xmuugx','xxxx']);
+    stamp(7,squat ? 22 : 19,['.....xgx','....xgvgg','...xwxgx','..xwwx','.xwwx','xggx']);
+  }
   if (pose === 'blink') {
     if (dark) p.rect(7,10,8,1,palette.k!);
     else if (orc) {
       p.rect(6,9,2,1,INK);
       p.rect(12,9,2,1,INK);
     } else {
-      for (const x of [8,13]) p.rect(x,squat ? 15 : 11,2,1,skin);
+      for (const x of [8,13]) {
+        p.rect(x,squat ? 15 : 11,2,1,INK);
+        p.rect(x,squat ? 16 : 12,2,1,skin);
+      }
     }
   }
   // Rotate a pixel spear about the hand while the feet and banner stay planted.
