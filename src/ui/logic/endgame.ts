@@ -1,7 +1,9 @@
+import type { IconName } from '../icons';
 /**
  * Pure view-model helpers for the end screen and the Nation tab's victory table.
  */
-import { nationRankings, sideVictoryPoints } from '../../engine/victory';
+import { nationRankings, oneRingInPlay, sideVictoryPoints } from '../../engine/victory';
+import { RULES } from '../../engine/rules';
 import { VP_CATEGORIES, type GameOver, type GameState, type NationRanking, type RulesConfig, type VpKey } from '../../engine/types';
 
 export const VP_LABELS: Record<VpKey, string> = {
@@ -40,8 +42,11 @@ export function victoryRows(state: GameState, nationId: string, rules: RulesConf
 }
 
 /** Plain-language description of the scenario's victory conditions. */
-export function victoryConditionTexts(state: GameState): string[] {
-  return state.scenario.victory.map((v, index) => {
+export function victoryConditionTexts(state: GameState, rules: RulesConfig = RULES): string[] {
+  const ring = oneRingInPlay(state, rules)
+    ? [`Either alliance wins at once if one of its characters carries the One Ring to Mount Doom (${rules.victory.oneRing.hex}) and disposes of it there with the Dispose of the Ring order: the Free People cast it into the fire, the Dark Servants give it to their Master`]
+    : [];
+  return [...ring, ...state.scenario.victory.map((v, index) => {
     switch (v.kind) {
       case 'eliminate_alliance':
         return v.alliance === 'neutral' ? 'Every neutral nation is eliminated' : `The ${v.alliance === 'free' ? 'Dark Servants' : 'Free People'} alliance wins if the ${v.alliance === 'free' ? 'Free People' : 'Dark Servants'} alliance is destroyed or collapses`;
@@ -55,7 +60,32 @@ export function victoryConditionTexts(state: GameState): string[] {
       case 'turn_limit':
         return `After turn ${v.turn} the side with more victory points wins`;
     }
-  });
+  })];
+}
+
+/** Short, glyph-led summary of how the war is won (Council Room, Nation tab); the briefing keeps the full texts. */
+export interface VictoryLine { glyph: IconName; text: string; detail?: string }
+export function victoryConditionShort(state: GameState, rules: RulesConfig = RULES): VictoryLine[] {
+  const side = (a: string) => (a === 'free' ? 'Free People' : 'Dark Servants');
+  const ring: VictoryLine[] = oneRingInPlay(state, rules)
+    ? [{ glyph: 'burningEye', text: `One Ring destroyed at Mount Doom (${rules.victory.oneRing.hex}): instant win`, detail: 'A lone Ring-bearer of either side disposes of it there with the Dispose of the Ring order.' }]
+    : [];
+  return [...ring, ...state.scenario.victory.map((v, index): VictoryLine => {
+    switch (v.kind) {
+      case 'eliminate_alliance':
+        return v.alliance === 'neutral'
+          ? { glyph: 'skull', text: 'Every neutral nation eliminated' }
+          : { glyph: 'skull', text: `${side(v.alliance)} destroyed: ${side(v.alliance === 'free' ? 'dark' : 'free')} win`, detail: 'Eliminated or collapsed.' };
+      case 'victory_points':
+        return { glyph: 'crown', text: `First nation to ${v.points} VP` };
+      case 'hold_pcs': {
+        const progress = state.victoryProgress?.['hold_pcs:' + index];
+        return { glyph: 'castle', text: `Hold ${v.pcIds.map((p) => state.pcs[p]?.name ?? p).join(', ')} for ${v.turns} turns` + (progress ? ` (${side(progress.side)} ${progress.turns}/${v.turns})` : '') };
+      }
+      case 'turn_limit':
+        return { glyph: 'hourglass', text: `Turn ${v.turn}: most VP wins` };
+    }
+  })];
 }
 
 export interface CampaignStats {

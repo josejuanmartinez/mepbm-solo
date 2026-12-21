@@ -227,6 +227,19 @@ export function iconScale(zoom: number): number {
 }
 
 export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Camera, vp: Viewport, dpr: number, tick = 0) {
+  // All marker reservations use CSS pixels, independent of the canvas DPR.
+  const occupiedRects: DOMRect[] = [];
+  const plates: DOMRect[] = [];
+  const overlap = (x:number,y:number,w:number,h:number,boxes:DOMRect[]) => {
+    let area=0;
+    for (const b of boxes) {
+      const dx=Math.min(x+w,b.right+2)-Math.max(x,b.left-2);
+      if (dx<=0) continue;
+      const dy=Math.min(y+h,b.bottom+2)-Math.max(y,b.top-2);
+      if (dy>0) area+=dx*dy;
+    }
+    return area;
+  };
   const banners: { hex: HexId; left: number; top: number; width: number; height: number; own: boolean }[] = [];
   let selectedToken: { sprite: Sprite; point: Point; size: number } | null = null;
   const z = cam.zoom;
@@ -405,48 +418,67 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     }
   }
 
-  // 5. Roads (dotted trails centre to centre) + bridges/fords at edge midpoints.
+  // 5. Each hex supplies the road between its edge midpoints. Matching tangents
+  // at those midpoints keep turns smooth and bridge approaches straight.
   if (layers.roads) {
-    const roads: { a: Point; b: Point; bend: number }[] = [];
     const crossings: { mid: Point; dir: Point; kind: 'bridge' | 'ford' }[] = [];
-    for (const v of vis) {
-      for (const [k, feats] of Object.entries(v.hex.edges)) {
+    ctx.save();
+    ctx.beginPath();
+    for (const {hex,c} of vis) {
+      const exits: Point[] = [];
+      for (const [k, feats] of Object.entries(hex.edges)) {
         const e = Number(k) as HexEdge;
-        if (!feats || !ownsEdge(v.hex, e)) continue;
-        const nb = neighborOffset({ col: v.hex.col, row: v.hex.row }, e);
-        const nc = hexToPixel(nb, HEX_SIZE);
-        const mid = { x: (v.c.x + nc.x) / 2, y: (v.c.y + nc.y) / 2 };
-        if (feats.includes('road')) roads.push({ a: v.c, b: nc, bend: (hash01(v.hex.col, v.hex.row, 40 + e) - 0.5) * 0.3 });
-        const dir = { x: (nc.x - v.c.x) / SQRT3, y: (nc.y - v.c.y) / SQRT3 };
-        if (feats.includes('bridge')) crossings.push({ mid, dir, kind: 'bridge' });
-        else if (feats.includes('ford')) crossings.push({ mid, dir, kind: 'ford' });
+        if (!feats) continue;
+        const nc = hexToPixel(neighborOffset(hex,e),HEX_SIZE);
+        const mid = { x:(c.x+nc.x)/2, y:(c.y+nc.y)/2 };
+        if (feats.includes('road')) exits.push(mid);
+        if (!ownsEdge(hex,e)) continue;
+        const dir = { x:(nc.x-c.x)/SQRT3, y:(nc.y-c.y)/SQRT3 };
+        if (feats.includes('bridge')) crossings.push({mid,dir,kind:'bridge'});
+        else if (feats.includes('ford')) crossings.push({mid,dir,kind:'ford'});
+      }
+      if (!exits.length) continue;
+      const bend = (hash01(hex.col,hex.row,41)-.5)*.24;
+      const hub = {x:c.x+bend,y:c.y+bend*.55};
+      if (exits.length===2) {
+        const a=exits[0]!, b=exits[1]!;
+        const turn = Math.hypot(a.x+b.x-2*c.x,a.y+b.y-2*c.y)>.01;
+        ctx.moveTo(a.x,a.y);
+        if (turn) {
+          ctx.bezierCurveTo(c.x,c.y,c.x,c.y,b.x,b.y);
+        } else {
+          const mx=c.x+(a.y-c.y)*bend, my=c.y-(a.x-c.x)*bend;
+          const dx=(b.x-a.x)*.18, dy=(b.y-a.y)*.18;
+          ctx.bezierCurveTo(a.x+dx,a.y+dy,mx-dx,my-dy,mx,my);
+          ctx.bezierCurveTo(mx+dx,my+dy,b.x-dx,b.y-dy,b.x,b.y);
+        }
+      } else for (const exit of exits) {
+        ctx.moveTo(exit.x,exit.y);
+        ctx.quadraticCurveTo((exit.x+c.x)/2,(exit.y+c.y)/2,hub.x,hub.y);
       }
     }
-    if (roads.length) {
-      ctx.beginPath();
-      for (const r of roads) curve(ctx, r.a, r.b, r.bend);
-      ctx.lineCap = 'round';
-      if (z >= 20) {
-        ctx.strokeStyle = '#53371da8';
-        ctx.lineWidth = .135;
-        ctx.stroke();
-        ctx.strokeStyle = '#d9af72';
-        ctx.lineWidth = .09;
-        ctx.stroke();
-      }
-      ctx.strokeStyle = COLORS.roadCasing;
-      ctx.lineWidth = Math.max(0.12, 3.5 * px);
+    ctx.lineJoin=ctx.lineCap='round';
+    const strokeRoad = (color:string, width:number) => {
+      ctx.strokeStyle=color;
+      ctx.lineWidth=width;
       ctx.stroke();
-      ctx.strokeStyle = COLORS.road;
-      if (z >= 10) {
-        ctx.lineWidth = Math.max(0.043, 1.6 * px);
-        ctx.setLineDash([0.001, Math.max(0.17, 5 * px)]);
-      } else {
-        ctx.lineWidth = Math.max(0.06, 1.2 * px);
+    };
+    if (z<21) {
+      strokeRoad(COLORS.roadCasing,3*px);
+      strokeRoad(COLORS.road,1.35*px);
+    } else {
+      // Earth shoulder, sunlit verge and two shallow wheel ruts.
+      strokeRoad('#51351ec2',Math.max(.127,3.8*px));
+      strokeRoad('#efd395',Math.max(.096,2.4*px));
+      strokeRoad('#b9824b',.071);
+      strokeRoad('#e2bc7c',.041);
+      if (z>=44) {
+        ctx.lineCap='butt';
+        ctx.setLineDash([.038,.14,.02,.28,.05,.22]);
+        strokeRoad('#fff0ba99',.064);
       }
-      ctx.stroke();
-      ctx.setLineDash([]);
     }
+    ctx.restore();
     if (z >= 10) for (const cr of crossings) drawCrossing(ctx, cr.mid, cr.dir, cr.kind, px);
   }
 
@@ -470,7 +502,9 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       // Roaming scenery (heath dragons, mûmakil, caravans, chariots) moves in the ambience layer when it
       // runs (zoom 22+, motion allowed); else a sprite in its hex.
       const flying = !!mark && ROAMING_LANDMARKS.has(mark.kind) && z >= 22 && !motion.matches;
-      if (mark && !flying && !(crowded && mark.kind === 'amonSul') && !(dragon && mark.kind === 'heathDragon')) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);
+      if (mark?.kind==='snowCaves') draw(mark.kind,-.24,-.58,.39);
+      else if (mark?.kind==='webTunnel') draw(mark.kind,.4,-.31,.32);
+      else if (mark && !flying && !(crowded && mark.kind === 'amonSul') && !(dragon && mark.kind === 'heathDragon')) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);
       if (dragon) {
         const shared = crowded || (mark && mark.kind !== 'heathDragon');
         draw('dragon', shared ? .48 : 0, shared ? .36 : .12, shared ? .34 : .5);
@@ -653,8 +687,26 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       } else {
         const style = pcArchitecture(state.scenarioId, pc.nationId);
         const buildings = mapBuildings(siteArt(pc, state.scenarioId));
-        const sprite = pcSprite(pc.size, pc.fortification, color, pc.capital, RS, style, buildings);
-        drawSprite(ctx, sprite, v.c.x, v.c.y, scale * .9);
+        const sprite = pcSprite(pc.size, pc.fortification, color, false, RS, style, buildings);
+        const busy = layers.units && (scene.armiesByHex[v.hex.id]?.some(a=>isArmyVisible(a,scene.viewer,scene.visible)) ||
+          scene.charsByHex[v.hex.id]?.some(c=>showMapCharacter(c,scene.viewer)));
+        const buildingScale = scale * (busy ? .76 : .9);
+        drawSprite(ctx,sprite,v.c.x,v.c.y,buildingScale);
+        const site = toScreen(v.c);
+        // At tactical zoom the crown belongs to the nameplate. At atlas zoom
+        // centre it over the keep, clear of the two flank positions for units.
+        if (pc.capital && z<40) {
+          ctx.save();
+          screenT();
+          const width=z<18 ? 9 : 15;
+          const top=Math.round(site.y-z*.52-width*.34);
+          const left=Math.round(site.x-width/2);
+          capitalCrown(ctx,left,top,width);
+          occupiedRects.push(new DOMRect(left,top,width,Math.ceil(width*.68)));
+          ctx.restore();
+        }
+        const head = pc.size==='city' ? .74 : pc.size==='major_town' ? .56 : .41;
+        occupiedRects.push(new DOMRect(site.x-.39*z,site.y-head*z,.78*z,(head+.34)*z));
         if (pc.live && pc.ownerKnown && pc.nationId && z>=48 && pc.fortification!=='none') {
           // A narrow forked standard at the left wall, away from the crown.
           const step = Math.max(px,scale/54);
@@ -698,13 +750,38 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
 
   // 8. One figure for our party, with a standard when an army is present.
   // Keep other forces separate so a visitor never inherits a foreign banner.
-  const counts: { c: Point; text: string }[] = [];
+  const counts: { p: Point; text: string; selected:boolean; side:number }[] = [];
   if (layers.units && !ownership) {
     for (const v of vis) {
       const march = scene.marching;
       const armies = (scene.armiesByHex[v.hex.id] ?? []).filter(a => isArmyVisible(a, scene.viewer, scene.visible) &&
         !march?.some((m) => m.nationId === a.nationId && m.hexes.includes(v.hex.id)));
       const chars = (scene.charsByHex[v.hex.id] ?? []).filter(c => showMapCharacter(c, scene.viewer));
+      // Unassigned ships are visible to their owner even without a commander.
+      const anchored = state.anchoredShips?.[scene.viewer]?.[v.hex.id];
+      if (anchored && (anchored.warships || anchored.transports)) {
+        const color = state.nations[scene.viewer]?.color ?? '#866642';
+        const occupied = armies.length || chars.length || (layers.pcs && knownPcAt(scene,v.hex));
+        if (!occupied) {
+          drawSprite(ctx,shipSprite(color,anchored.warships>0,false,0,true),v.c.x,v.c.y+.3,scale*.9);
+        } else {
+          // A second hull would obscure the roofs or appear to float above them.
+          ctx.save();
+          ctx.translate(v.c.x+.48,v.c.y-.46);
+          const center=toScreen(v.c);
+          occupiedRects.push(new DOMRect(center.x+.48*z-9,center.y-.46*z-9,18,18));
+          const unit = Math.max(px,.021);
+          ctx.scale(unit,unit);
+          ctx.fillStyle='#271919';
+          ctx.fillRect(-8,-8,16,16);
+          ctx.fillStyle='#e2bc68';
+          ctx.fillRect(-7,-7,14,14);
+          ctx.fillStyle='#1a3645';
+          ctx.fillRect(-6,-6,12,12);
+          drawPixelIcon(ctx,'anchor',-6,-6,12);
+          ctx.restore();
+        }
+      }
       if (!armies.length && !chars.length) continue;
       // Characters without command get their own figure, so selecting one never
       // highlights the army banner standing in the same hex (and vice versa).
@@ -733,31 +810,33 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const nation = force?.nationId ?? scene.viewer;
         const color = state.nations[nation]?.color ?? '#999999';
         const look = unitLook(nation, state.scenarioId, person);
-        if (tick) animated = true;
+        if (tick && (!sailing || water)) animated = true;
         const ordered = own && person?.nationId === scene.viewer && state.pendingOrders.some(o => o.characterId === person.id);
         const pose = ordered ? orderedPose(tick) : idlePose(tick, person?.id ?? force?.id ?? nation);
         const wave = tick ? (tick + v.hex.col + 3*v.hex.row + i) % 4 : 0;
-        const sprite = sailing ? shipSprite(color, hasWarships(force), !!force, wave)
+        const tokenSize = !hasPc ? size : Math.min(size,scale*(sailing ? .64 : .74));
+        const sprite = sailing ? shipSprite(color, hasWarships(force), !!force, wave, !water)
           : forces.length ? armySprite(color, armySide(state, nation), look, pose) : characterSprite(color, look, pose);
-        const offset = parties.size === 1 ? (hasPc ? (berth!==undefined && berth<3 ? -.55 : .55) : 0)
-          : parties.size === 2 ? (i ? -1 : 1) * (hasPc ? .57 : sailing ? .4 : .28)
+        const offset = parties.size === 1 ? (hasPc ? (berth!==undefined && berth<3 ? -.59 : .59) : 0)
+          : parties.size === 2 ? (i ? -1 : 1) * (hasPc ? .59 : sailing ? .4 : .28)
           : (i - (parties.size - 1) / 2) * 1.24 / (parties.size - 1);
         const x = v.c.x + offset;
-        const y = v.c.y + (hasPc ? .33 : .37);
+        const y = v.c.y + (hasPc ? .29 : .37);
         // Extra ranks only for the viewer's own force. Never reveal enemy numbers.
         if (force && own && !hasPc && parties.size===1 && z>=44) {
           const count = sailing ? (force.navy?.warships ?? 0)+(force.navy?.transports ?? 0) : armyTroopCount(force);
           const ranks = count >= (sailing ? 12 : 3000) ? 2 : count >= (sailing ? 5 : 1000) ? 1 : 0;
           for (let j=0;j<ranks;j++) {
-            const escort = sailing ? shipSprite(color,j===0 && hasWarships(force),false,(wave+j+1)%4)
+            const escort = sailing ? shipSprite(color,j===0 && hasWarships(force),false,(wave+j+1)%4,!water)
               : characterSprite(color,unitLook(nation,state.scenarioId),idlePose(tick+j,force.id));
             drawSprite(ctx,escort,x+(j===0 ? -.38 : .38),y-.14,size*.61);
           }
         }
-        drawSprite(ctx, sprite, x, y, size);
+        drawSprite(ctx, sprite, x, y, tokenSize);
+        const foot = toScreen({ x, y });
+        const k = z * tokenSize / sprite.r;
+        occupiedRects.push(new DOMRect(foot.x-sprite.ox*k,foot.y-sprite.oy*k,sprite.canvas.width*k,sprite.canvas.height*k));
         if (forces.length) {
-          const foot = toScreen({ x, y });
-          const k = z * size / sprite.r;
           banners.push({ hex: v.hex.id, own, left: foot.x - sprite.ox * k, top: foot.y - sprite.oy * k,
             width: sprite.canvas.width * k, height: (sailing ? sprite.canvas.height : sprite.oy - characterSprite(color, look).oy) * k });
         }
@@ -765,14 +844,14 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const picked = key === LOOSE ? loose.some(c => c.id === focused)
           : own && forces.some(a => a.commanderId === focused);
         if (focused && picked) {
-          selectedToken = { sprite, point: toScreen({ x, y }), size: z * size };
+          selectedToken = { sprite, point: toScreen({ x, y }), size: z * tokenSize };
         }
         const totals: string[] = [];
         if (forces.length > 1) totals.push(forces.length + 'A');
         if (key === LOOSE && loose.length > 1) totals.push('\u00d7' + loose.length); // characters sharing this figure
         // Above the figure; for a standard, clear of the flag's top (badge is ~20px tall).
-        const lift = forces.length && !sailing ? sprite.oy / sprite.r * size + 11 / z : .98 * size;
-        if (totals.length) counts.push({ c: { x, y: y - lift }, text: totals.join('/') });
+        if (totals.length) counts.push({p:{x:foot.x,y:foot.y-sprite.oy*k-12},
+          selected:scene.selected===v.hex.id,side:offset<0 ? -1 : 1,text:totals.join('/')});
         i++;
       }
     }
@@ -819,14 +898,6 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   ctx.textBaseline = 'middle';
   const countBounds: DOMRect[] = [];
   const marquees: Marquee[] = [];
-  if (layers.units && z >= 14) {
-    ctx.font = canvasFont(Math.round(Math.min(13, Math.max(10, z * 0.2))));
-    for (const b of counts) {
-      const point=toScreen(b.c);
-      if (z<24 && countBounds.some(r=>Math.abs(r.x+r.width/2-point.x)<32 && Math.abs(r.y+r.height/2-point.y)<18)) continue;
-      countBounds.push(badge(ctx,point,b.text));
-    }
-  }
   if (layers.labels && !ownership && z >= 22) {
     const fs = Math.round(Math.min(14, Math.max(10, z * 0.2)));
     ctx.font = canvasFont(fs);
@@ -917,9 +988,12 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       let crestX = x, crestY = Math.round(y - (showText ? .18 * z : 0));
       const focus = scene.hover === hex.id || scene.selected === hex.id;
       const detail = !ownership && focus;
+      const crowdedBelow = !ownership && overlap(x-.83*z,y+.86*z,1.66*z,.39*z,occupiedRects)>0;
       ctx.globalAlpha = pc.live || focus ? 1 : .9;
       if (showText) {
-        const limit = Math.floor(Math.min(spacing - Math.max(9, z * .16), 2.45 * z));
+        const crown = pc.capital && !ownership ? (z>=74 ? 21 : z>=52 ? 18 : 15) : 0;
+        const crownSpace = crown ? crown+3 : 0;
+        const limit = Math.floor(Math.min(spacing - Math.max(9, z * .16), 2.45 * z + crownSpace)) - crownSpace;
         const fit = (text: string, start: number, _family: string) => {
           let fs = start;
           ctx.font = canvasFont(fs);
@@ -927,7 +1001,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
             ctx.font = canvasFont(--fs);
           }
           const full = text;
-          const overflow = ctx.measureText(text).width > (limit - 12) * 1.1;
+          const overflow = ctx.measureText(text).width > (limit - 12) * 1.34;
           // When the map animates, a name that does not fit scrolls (see Marquee); otherwise "…".
           if (overflow && tick) return { text, font: ctx.font, width: limit - 12, scroll: full };
           if (overflow) {
@@ -938,19 +1012,20 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
           return { text, font: ctx.font, width: Math.min(limit - 12, ctx.measureText(text).width), scroll: '' };
         };
         const title = fit(ownership ? name : pc.name, fs, '"IM Fell English", Georgia, serif');
-        const subtitle = detail ? fit(name, Math.max(11,fs-2), '"IM Fell English", Georgia, serif') : null;
+        const subtitle = detail && (!crowdedBelow || z>=84) ? fit(name, Math.max(11,fs-2), '"IM Fell English", Georgia, serif') : null;
         const textWidth = Math.ceil(Math.max(title.width, subtitle?.width ?? 0)) + 12;
         // Never shrink or truncate a name to fit a crest in a crowded row.
         const diameter = Math.min(32, limit - textWidth - 4);
-        if (detail && owner && diameter >= 15) size = diameter;
-        const inset = ownership || !size ? 0 : size + 4;
+        if (detail && !crown && owner && diameter >= 15) size = diameter;
+        const inset = crownSpace || (ownership || !size ? 0 : size + 4);
         const width = textWidth + inset;
         const textX = x + inset / 2;
         const left = Math.round(x - width / 2), right = left + width;
         const bank = pc.docks && !ownership ? dockEdge(state,hex) : undefined;
-        const top = Math.round(y + (ownership ? .34 : bank===2 || bank===3 ? .72 : .42) * z);
+        const top = Math.round(y + (ownership ? .34 : (bank===2 || bank===3) && !crowdedBelow ? .61 : .42) * z);
         const bottom = top + fs + 7 + (subtitle ? fs : 0);
-        if (inset) {
+        plates.push(new DOMRect(left-1,top-1,width+2,bottom-top+6));
+        if (inset && !crown) {
           crestX = left + 5 + Math.floor(size / 2);
           crestY = Math.round((top + bottom) / 2);
         }
@@ -974,6 +1049,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         ctx.strokeStyle = gold;
         ctx.lineWidth = 1;
         ctx.stroke();
+        if (crown) capitalCrown(ctx,left+5,Math.round((top+bottom-crown*.67)/2),crown);
         ctx.font = title.font;
         ctx.fillStyle = pc.capital && !ownership ? '#ffdb83' : '#fff3d4';
         if (title.scroll) marquees.push({ text: title.scroll, font: title.font, color: ctx.fillStyle, left: textX - (textWidth - 12) / 2, top: top + 2, width: textWidth - 12, height: fs + 4, y: top + fs / 2 + 4 });
@@ -1021,6 +1097,27 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       }
     }
     ctx.restore();
+  }
+  // Place counters after the nameplates. Look above the relevant figure first,
+  // then to either side. Never erase scrolling text with a badge cutout.
+  if (layers.units && z>=14) {
+    ctx.font=canvasFont(Math.round(Math.min(13,Math.max(10,z*.2))));
+    for (const {p,text,side,selected} of counts.sort((a,b)=>Number(b.selected)-Number(a.selected))) {
+      const w=Math.max(16,ctx.measureText(text).width+9)+2;
+      const room=Math.min(.36*z,w*.79);
+      const offsets=[[0,0],[-side*room*.5,0],[side*room*.5,0],[side*room,0],[-side*room,0],
+        [0,-9],[side*room,8],[-side*room,8],[0,9]] as const;
+      let best: Point | undefined;
+      let min=Infinity;
+      for (const [dx,dy] of offsets) {
+        const x=p.x+dx-w/2, y=p.y+dy-10;
+        if (overlap(x,y,w,20,plates) || overlap(x,y,w,20,countBounds)) continue;
+        const cost=overlap(x,y,w,20,occupiedRects)+Math.abs(dx)+Math.abs(dy);
+        if (cost<min) { best={x:p.x+dx,y:p.y+dy}; min=cost; }
+        if (!cost) break;
+      }
+      if (best && (selected || z>=32 || min<w*7)) countBounds.push(badge(ctx,best,text));
+    }
   }
   // Allied intentions: small lettered seals at the upper right of each hex.
   if (!ownership && layers.allyPlans && scene.allyMarks && z >= 9) {
@@ -1084,8 +1181,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   const focus = scene.focusedCharacter ? state.characters[scene.focusedCharacter] : undefined;
   if (!ownership && !path?.length && focus && focus.nationId === scene.viewer && focus.hex === scene.selected && z >= 24) {
     const point = toScreen(hexToPixel(state.hexes[focus.hex]!, HEX_SIZE));
-    const x = Math.round(point.x);
-    const y = Math.round(point.y - z * 1.08 - 19);
+    const center = Math.round(point.x);
     ctx.save();
     ctx.font = canvasFont(14);
     ctx.textAlign = 'center';
@@ -1102,7 +1198,20 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     ctx.font = canvasFont(14);
     const half = Math.ceil(Math.max(Math.min(160, ctx.measureText(focus.name).width), row2) / 2) + 10;
     const hgt = chips.length ? 38 : 22;
-    const top = y - 11 - (chips.length ? 16 : 0);
+    // Search nearby empty space for the selected character's two-line panel.
+    // Keep its pointer over the selected hex even when shifted horizontally.
+    let x=center, top=0, bestScore=Infinity;
+    for (const rise of [.9,1.15,1.48,1.85,2.2]) for (const offset of [0,-.55,.55,-1,1]) {
+      const cx=Math.max(half+4,Math.min(vp.width-half-4,center+Math.round(offset*(half-9))));
+      const ty=Math.max(4,Math.round(point.y-z*rise-hgt-9));
+      const score=overlap(cx-half,ty,half*2,hgt+5,plates)*10+
+        overlap(cx-half,ty,half*2,hgt+5,countBounds)*10+
+        overlap(cx-half,ty,half*2,hgt+5,occupiedRects)+rise*40+Math.abs(offset)*20;
+      if (score<bestScore) {x=cx;top=ty;bestScore=score;}
+    }
+    plates.push(new DOMRect(x-half,top,half*2,hgt));
+    const pointer=Math.max(x-half+8,Math.min(x+half-8,center));
+    const y=top+hgt-11;
     ctx.beginPath();
     ctx.roundRect(x - half, top, 2 * half, hgt, 3);
     ctx.lineWidth = 3;
@@ -1118,9 +1227,9 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     ctx.fillRect(x - half + 2, top + 2, 2 * half - 4, chips.length ? 18 : hgt - 4);
     ctx.fillStyle = brass;
     ctx.beginPath();
-    ctx.moveTo(x - 6, y + 10);
-    ctx.lineTo(x, y + 17);
-    ctx.lineTo(x + 6, y + 10);
+    ctx.moveTo(pointer - 6, y + 10);
+    ctx.lineTo(pointer, y + 17);
+    ctx.lineTo(pointer + 6, y + 10);
     ctx.stroke();
     ctx.fill();
     ctx.fillStyle = '#ffe3a2';
@@ -1182,7 +1291,33 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     ctx.restore();
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  return { animated, banners, countBounds, marquees, token: selectedToken, terrain: layers.fog ? vis.filter(v => scene.visible[v.hex.id]) : vis };
+  return { animated, banners, countBounds, plates, marquees, token: selectedToken, terrain: layers.fog ? vis.filter(v => scene.visible[v.hex.id]) : vis };
+}
+
+// Dedicated map glyph. Snap each pixel boundary once so the centre jewel
+// and the three points remain symmetrical at fractional display scales.
+function capitalCrown(ctx:CanvasRenderingContext2D,x:number,y:number,width:number) {
+  const rows = [
+    '.......k.......',
+    'kk....kwk....kk',
+    'kwk..kwyyk..kwk',
+    'kyykkwyyyykkyyk',
+    'kyyyyyyyyyyyyyk',
+    '.kyywyyryywyyk.',
+    '.kYyyyrrryyyYk.',
+    '.kwwyyyyyyywyk.',
+    '.kYYYYYYYYYYYk.',
+    '.kkkkkkkkkkkkk.',
+  ];
+  const step = (i:number) => Math.round(i*width/15);
+  rows.forEach((row,j)=>{
+    for (let i=0;i<row.length;i++) {
+      const color=PALETTE[row[i]!];
+      if (!color) continue;
+      ctx.fillStyle=color;
+      ctx.fillRect(x+step(i),y+step(j),step(i+1)-step(i),step(j+1)-step(j));
+    }
+  });
 }
 
 /** Draw a 12x12 palette icon (icons.ts) at (x, y) with size `size` px. */
@@ -1255,13 +1390,17 @@ function drawMarchLine(ctx: CanvasRenderingContext2D, state: GameState, path: He
 
 function badge(ctx: CanvasRenderingContext2D, p: Point, text: string): DOMRect {
   const w = Math.max(16, ctx.measureText(text).width + 9);
+  const height = Math.min(19,parseInt(ctx.font,10)+6);
+  const bounds = new DOMRect(Math.round(p.x-w/2)-1,Math.round(p.y-height/2),Math.round(w)+2,height);
+  ctx.beginPath();
+  ctx.roundRect(bounds.x+.75,bounds.y+.75,bounds.width-1.5,height-1.5,4);
+  ctx.fillStyle='#ffda78';
+  ctx.fill();
+  ctx.lineWidth=1.5;
+  ctx.strokeStyle='#352010';
+  ctx.stroke();
   ctx.fillStyle = '#26170c';
-  const bounds = new DOMRect(Math.round(p.x - w / 2) - 1, Math.round(p.y - 9) - 1, Math.round(w) + 2, 20);
-  ctx.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
-  ctx.fillStyle = '#f4c542';
-  ctx.fillRect(Math.round(p.x - w / 2), Math.round(p.y - 9), Math.round(w), 18);
-  ctx.fillStyle = '#26170c';
-  ctx.fillText(text, p.x, p.y + 1);
+  ctx.fillText(text, Math.round(p.x), Math.round(p.y)+1);
   return bounds;
 }
 
@@ -1282,23 +1421,70 @@ function drawCrossing(ctx: CanvasRenderingContext2D, mid: Point, dir: Point, kin
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    // Plank highlights, raised handrails and stone abutments.
+    ctx.save();
+    ctx.translate(mid.x,mid.y);
+    ctx.rotate(Math.atan2(dir.y,dir.x));
+    for (let j=0;j<7;j++) {
+      const x=-L+j*2*L/7;
+      ctx.fillStyle=j%2 ? '#a06939' : '#c08b53';
+      ctx.fillRect(x,-W,2*L/7,2*W);
+      ctx.fillStyle='#edd097';
+      ctx.fillRect(x,-W,.012,2*W);
+    }
+    for (const sign of [-1,1]) {
+      ctx.fillStyle='#402618';
+      ctx.fillRect(-L,sign*W-.022,2*L,.044);
+      ctx.fillStyle='#e2ab62';
+      ctx.fillRect(-L,sign*W-.016,2*L,.012);
+      for (const end of [-1,1]) {
+        ctx.fillStyle='#342319';
+        ctx.fillRect(end*L-.038,sign*W-.038,.076,.076);
+        ctx.fillStyle='#ceb588';
+        ctx.fillRect(end*L-.024,sign*W-.025,.045,.04);
+      }
+    }
+    ctx.restore();
     // planks
-    ctx.strokeStyle = 'rgba(38,23,12,0.6)';
+    ctx.strokeStyle = 'rgba(38,23,12,0.38)';
     ctx.beginPath();
-    for (const t of [-0.5, 0, 0.5]) {
+    for (const t of [-5/7,-3/7,-1/7,1/7,3/7,5/7]) {
       ctx.moveTo(mid.x + dir.x * L * t + perp.x * W, mid.y + dir.y * L * t + perp.y * W);
       ctx.lineTo(mid.x + dir.x * L * t - perp.x * W, mid.y + dir.y * L * t - perp.y * W);
     }
     ctx.stroke();
   } else {
-    ctx.fillStyle = '#d8cdb6';
-    ctx.strokeStyle = '#26170c';
-    ctx.lineWidth = Math.max(1 * px, 0.015);
-    for (const s of [-1, 0, 1]) {
+    // Flood the track between sandy banks. The stones follow the road.
+    ctx.save();
+    ctx.translate(mid.x, mid.y);
+    ctx.rotate(Math.atan2(dir.y, dir.x));
+    const pool = ctx.createLinearGradient(0, -.14, 0, .14);
+    pool.addColorStop(0, '#4287a000');
+    pool.addColorStop(.26, '#438fa7');
+    pool.addColorStop(.5, '#76c2bc');
+    pool.addColorStop(.74, '#438fa7');
+    pool.addColorStop(1, '#4287a000');
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, .155, .14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (const i of [-1, 0, 1]) {
+      const x = i * .092, y = i === 0 ? -.018 : .014;
+      ctx.fillStyle = '#285766';
       ctx.beginPath();
-      ctx.arc(mid.x + perp.x * s * 0.1 + dir.x * s * 0.03, mid.y + perp.y * s * 0.1 + dir.y * s * 0.03, 0.045, 0, Math.PI * 2);
+      ctx.ellipse(x, y, .043, .033, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
+      ctx.fillStyle = '#d4ba88';
+      ctx.beginPath();
+      ctx.ellipse(x, y - .009, .034, .022, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (px < .03) {
+        ctx.fillStyle = '#fff0bd';
+        ctx.fillRect(x - .021, y - .026, .039, .012);
+        ctx.fillStyle = '#ccfafa';
+        ctx.fillRect(x - .023, y + .031, .056, .012);
+      }
     }
+    ctx.restore();
   }
 }

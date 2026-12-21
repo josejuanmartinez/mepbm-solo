@@ -1,6 +1,13 @@
 {
   "_comment": "Purely visual map landmarks (no gameplay effect). hexes use Joverseer labels XXYY; scenarios limits a landmark to those campaigns (all when absent).",
   "landmarks": [
+    { "kind": "snowCaves", "name": "Snowbound troll caves", "hexes": ["2007"] },
+    { "kind": "shipwreck", "name": "Shipwreck", "hexes": ["0903"] },
+    {
+      "kind": "webTunnel",
+      "name": "The Webbed Tunnel",
+      "hexes": ["3214"]
+    },
     {
       "kind": "heathDragon",
       "name": "Withered Heath (decorative dragon)",

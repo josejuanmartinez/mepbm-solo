@@ -45,6 +45,7 @@ export const families: OrderFamily[] = [
   group('Magic','Study Magic',{prentice_magery:'Improve Mage Rank',research_spell:'Research Spell'}),
   group('Artifacts','Find Artifact',{pick_up_artifact:'Pick Up',find_artifact:'Search'}),
   group('Artifacts','Use Artifact',{use_scrying_artifact:'Scry',use_hiding_artifact:'Conceal PC'}),
+  group('Artifacts','One Ring',{one_ring:'Dispose of the Ring'}),
   group('Artifacts','Manage Artifacts',{transfer_artifact:'Give',drop_artifact:'Hide'}),
   group('Hostages','Interact with Hostage',{
     interrogate_hostage:'Interrogate',demand_ransom:'Demand Ransom',offer_ransom:'Offer Ransom',

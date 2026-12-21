@@ -620,3 +620,48 @@ Keep handoff notes ≤ 15 lines.
 - Numbers that come from rules.json are interpolated from `RULES` (hire army, manoeuvres, equip/ship costs, food carry, movement points, company size, threaten force); no more config keys leaking into text.
 - resultLine tokens keep ranges together ("+1-5", "1-10 command"), including in dispatches.
 - tests/ui/orderDetails.test.ts checks the parser and that every order has a lead and no leaked keys.
+
+### Map readability and road artwork
+- renderer.ts reserves settlement captions, sprites and badges in screen pixels. Stack badges look for free spaces, with priority for the selected hex. Crowded rows may omit the owner subtitle.
+- MapView.speechPosition uses the same label bounds for spoken lines. MapEffects clears weather and selection bursts under captions before scrolling any long names.
+- Roads run through edge midpoints with continuous curves, paired ruts, and plank bridges. No route or movement costs changed.
+- Checked Fornost Erain, Bree and Havens of Umbar at 25, 42, 60 and 90 zoom in Chrome.
+- Capital crowns now occupy a dedicated slot in the PC nameplate at zoom 40 and above. At atlas zoom a smaller crown is centred over the keep. Checked Buhr Widufiras in 2950 at four zoom levels.
+
+### 2026-12-21 - Council level per nation and scenario
+- Council XP is stored per `councilKey(scenarioId, nationId)` in localStorage `mepbm.councilXp.byNation` (JSON map). A new nation or scenario starts at level 1; a new campaign with the same pair keeps it. The old global `mepbm.councilXp` is ignored.
+- Menu > "Reset Council level" (confirm) calls `resetCouncilXp` and `CouncilDock.resetLevel()` (no level-up burst), then re-renders the to-do list.
+- Title: the main-menu badge shows the Continue campaign's Council level (hidden without an autosave); the New Campaign badge follows the selected nation and scenario.
+- Start-of-game note: "Help needed?" plus "Experienced player instead? Minimize the Council...".
+
+### Council Room and fords
+- The nation plaque and council table open GameScreen.openCouncilRoom. The Nation tab and popup share victoryObjectives in sidebar.ts for live conditions and endgame scoring.
+- drawCrossing in renderer.ts paints ford shallows and stepping stones along the road. Movement rules unchanged.
+- Verified both entry points and ford rendering in Chrome. Typecheck, 559 tests and production build passed.
+
+### 2026-12-21 - Compact order grid
+- The order picker (`renderQuickOrders`, orderEditor.ts) shows 40px square glyph tiles (`orderTile`), one per family, glyph from `FAMILY_ICONS`. Each phase is a `.qo-group` (small header + `.qo-tiles`), and groups flow side by side.
+- The name is visually hidden (`.qo-label`, kept for aria and innerText). Hover or keyboard focus shows a shared fixed tooltip (src/ui/panels/hoverTip.ts `attachTip`): name, difficulty chip and the description's lead line.
+- `scripts/smoke.mjs` waits for `.hall-dialogue`, which no longer exists in src, so smoke fails at the intro before the order panel (stale already, not from this change).
+
+### Company and scouting dispatches
+- Movement saves companyIds at formation, each join, departure and movement. Agent scouts record spottedIds or spottedArmies and estimatedTroops for historical playback.
+- peopleSummary feeds report rows and enlarged scenes. Scouting draws up to 12 discoveries with full totals in text. Older reports lack these snapshots.
+- Verified Chrome dispatches, reduced motion and enlarged view. Typecheck, 560 tests and build passed.
+
+### 2026-12-21 - One Ring (990) and group-order exclusion
+- Order `one_ring` (990, victory.ts, phase ranks, allowDuplicate): Free/Dark character alone (no army/company) at `rules.victory.oneRing.hex` (3423) carrying `oneRing.artifactId` (ja014), in scenarios `oneRing.scenarios`. It works only if every one of the character's orders that turn is 990 (SCRATCH_ORDERS), then sets `state.ringDisposed`; `evaluateVictory` ends the game first thing (`condition: 'one_ring'`). Bots don't pursue it yet.
+- "How the war is won" (`victoryConditionTexts`) lists the Ring when `oneRingInPlay`. The picker lets One Ring be picked again for the second slot.
+- `GROUP_ORDERS` (validate.ts): Hire Army, Join Army, Create Company, Join Company exclude each other per character (`checkOrderSet` rejects the later one; the tile picker hides them).
+- tests/oneRing.test.ts.
+
+### The beacon pass and webbed tunnel
+- screens/turnCard.ts shares paintPass with the sealing sequence. Await seal.ready before synchronous resolution, then call hide. The chapter supports skipping and reduced motion.
+- data/landmarks.json maps 3214 to webTunnel. The upper-right offset keeps this decorative sprite off the road and under fog.
+- Checked the pass, Escape skip and landmark in Chrome. Typecheck, 564 tests and build passed.
+- Both turn scenes use Monogram and smooth opacity fades. Await hide() before map replay. Verified both transitions in Chrome, typecheck and build.
+- Rohan uses a dedicated greenhorse pixel device in scenes.ts. Checked the nation badge at 18 to 96 px in Chrome.
+- Snowbound troll caves above Penmorva (2007) and a wreck in coastal waters (0903) use the decorative landmark layer. Terrain unchanged. Checked in Chrome.
+- **Nation roulette (New Campaign):** `title.ts` `suggestNation()` hops a blue `.roulette` highlight (the selected look) over the shields for 2s (fixed total, ease-out), slowing down, and lands on a random recommended nation (marked `.suggested` + "Suggested" tag) and selects it. Nothing is preselected (Begin disabled until a pick); clicking any card bumps `spin` and stops the roulette on that choice; changing scenario reruns it. Instant under reduced motion. UI-only `Math.random`.
+- **Single Move tile:** the order grid shows one `Move` tile (boot); for an army that can sail (navy or anchored transports) its choices add "Sail: destination / Sail: draw path" (`move_navy`) — the separate Move Navy tile is gone. Build Ships uses the new `ship` icon. Player text never shows order numbers (Ring victory line now names "Dispose of the Ring").
+- **Council Room redesign:** `game.ts openCouncilRoom` = full-width `.room-banner` (council table canvas, nation emblem/name/turn + gold/armies/VP pills overlaid) above `.room-goals` (How the war is won | IVCs). `endgame.ts victoryConditionShort()` gives glyph+short text (+detail tooltip) used there and in the Nation tab; the briefing keeps the long `victoryConditionTexts`. Council level badge (`title.ts playerBadge`) now shows the nation's emblem (`.pb-crest`).

@@ -938,6 +938,17 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
     ctx.globalAlpha = 1;
   };
 
+  // A low stepped footprint separates the settlement from roads and hill textures.
+  const radius = {camp:5.2,village:6,town:7,major_town:7.8,city:8.6}[size];
+  const ground = size==='camp' ? 3.4 : size==='village' ? 3.9 : 4.7;
+  const soil = darkFortress ? '#503238' : timber ? '#826038' : '#98754c';
+  p.oval(ox,Y(ground+.38),radius*u,1.42*u,'#26172488');
+  p.oval(ox,Y(ground),radius*u,1.22*u,soil);
+  p.oval(ox,Y(ground-.18),(radius-.32)*u,1.04*u,darkFortress ? '#6d4c48' : '#cda669');
+  for (let i=0;i<8;i++) {
+    const x=(i-3.5)*radius/4;
+    p.rect(X(x),Y(ground+.53-.42*(x/radius)**2),u*.62,one,i%2 ? soil : trim);
+  }
   let crownAnchor: [number, number] = [0, -4];
   if (buildings) {
     const layer = buildings.draw();
@@ -952,10 +963,20 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
     ctx.beginPath();
     ctx.ellipse(ox, Y(top + height * .53), width * u * .54, height * u * .57, 0, 0, Math.PI * 2);
     ctx.clip();
-    ctx.drawImage(layer.canvas, layer.left, layer.top, layer.width, layer.height,
-      X(-width / 2), Y(top), width * u, height * u);
+    // Downsample the card first. Outline its actual skyline at map resolution.
+    const w=Math.round(width*u), h=Math.round(height*u);
+    const [cutout,brush]=newCanvas(w,h);
+    brush.imageSmoothingEnabled=false;
+    brush.drawImage(layer.canvas,layer.left,layer.top,layer.width,layer.height,0,0,w,h);
+    const left=Math.round(ox-w/2), upper=Math.round(Y(top));
+    brush.globalCompositeOperation='source-in';
+    brush.fillStyle=darkFortress ? '#be8354' : '#302027';
+    brush.fillRect(0,0,w,h);
+    for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]] as const)
+      ctx.drawImage(cutout,left+dx*one,upper+dy*one);
+    ctx.drawImage(layer.canvas,layer.left,layer.top,layer.width,layer.height,left,upper,w,h);
     ctx.restore();
-    crownAnchor = [-5.9, -4.4];
+    crownAnchor = [-5.5, Math.max(-6.3,Math.min(-4.4,top+1.6))];
   } else if (timber && size !== 'camp' && size !== 'village') {
     const wide = size === 'town' ? 5 : size === 'major_town' ? 6 : 7;
     shadow(wide, 4);
@@ -1086,20 +1107,29 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
         house(1,2.8,3,1.7,1.3,ROOF);
         house(-3.8,3.6,4,2,1.7,ROOF);
       } else {
-        tent(2.6, 2.8, 2.1, 2.9);
-        tent(-1.4, 3.6, 2.7, 3.7);
+        tent(2.4, 2.6, 2.4, 3.5);
+        tent(-1.5, 3.6, 3.1, 4.8);
+        p.rect(X(-1.5),Y(-3.1),one,1.9*u,INK);
+        p.rect(X(-1.5),Y(-3.1),2.2*u,.8*u,color);
+        p.rect(X(-1.5),Y(-3.1),2.2*u,one,trim);
       }
-      p.rect(X(2.4), Y(3.4), one * 2, one * 2, '#e57b2c');
-      p.rect(X(2.4) + one * 0.5, Y(3.4) - one, one, one, '#f4c542');
-      crownAnchor = [0, -.6];
+      p.oval(X(2.5),Y(3.8),u*1.1,u*.48,INK);
+      p.tri(X(2.5),Y(1.7),Y(3.8),.74*u,'#e65120');
+      p.tri(X(2.4),Y(2.4),Y(3.8),.42*u,'#fff093');
+      crownAnchor = [0, -3.4];
       break;
     }
     case 'village': {
       shadow(5.2, 3.8);
-      house(-0.6, 2.4, 3.8, 2.7, 2, THATCH);
-      house(-4.8, 3.4, 3.4, 2.3, 1.7, ROOF);
-      house(2.6, 3.9, 3, 2.2, 1.6, ROOF);
-      crownAnchor = [0, -2.8];
+      p.rect(X(.8),Y(-4.2),u,3*u,INK);
+      p.rect(X(.95),Y(-4),u*.55,2*u,'#ad7653');
+      house(-2.1, 2.6, 4.6, 3.4, 2.9, THATCH);
+      house(-5.3, 3.6, 3.7, 2.6, 1.9, ROOF);
+      house(1.8, 3.9, 3.6, 2.5, 2, ROOF);
+      p.rect(X(-.64),Y(.45),1.3*u,2.4*u,INK);
+      p.rect(X(-.35),Y(.74),.7*u,1.8*u,'#7c4223');
+      for (const x of [-4.3,2.8]) p.rect(X(x),Y(2.1),.6*u,.7*u,'#ffcb57');
+      crownAnchor = [0, -4.7];
       break;
     }
     case 'town':
@@ -1157,15 +1187,14 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
 
   // Fortification in front of the settlement.
   // Leave the card gates visible above the fortification marker.
-  if (buildings) {
-    ctx.save();
-    ctx.translate(ox, Y(6));
-    ctx.scale(.86, .57);
-    ctx.translate(-ox, -Y(6));
-  }
   const level = FORT_LEVEL[fort];
+  ctx.save();
+  ctx.translate(ox,Y(ground+1));
+  ctx.scale(Math.min(1,radius/8),buildings ? .81 : .88);
+  ctx.translate(-ox,-Y(6));
   if (level === 1) {
-    tower(5.6, 4.2, 1.7, 4.8, null);
+    tower(5.35, 5.7, 2.1, 6, null);
+    p.rect(X(6.1),Y(.5),.52*u,.94*u,darkFortress ? '#ff5d29' : '#ffde8a');
   } else if (level === 2 && timber) {
     wall(-6.7, 6.7, 5.7, 2);
   } else if (level === 2) {
@@ -1182,7 +1211,21 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
     if (level === 5) wall(-6.0, 6.0, 7.4, 0.9);
   }
 
-  if (buildings) ctx.restore();
+  if (level>=2) {
+    // Reopen the gate through each wall, including the double ring of a citadel.
+    const base=level===5 ? 7.4 : level===2 ? 5.6 : 6.4;
+    const lintel=base-(level>=4 ? 3.3 : 2.5);
+    p.rect(X(-1.35),Y(lintel),2.7*u,(base-lintel)*u,INK);
+    p.rect(X(-1.04),Y(lintel+.25),2.08*u,(base-lintel-.25)*u,wallLight);
+    p.oval(ox,Y(lintel+1.35),.74*u,.73*u,INK);
+    p.rect(X(-.74),Y(lintel+1.28),1.48*u,(base-lintel-1.28)*u,INK);
+    p.rect(X(-.38),Y(base-.7),.76*u,.7*u,darkFortress ? '#e85520' : '#9d592f');
+    for (const dir of [-1,1]) {
+      p.rect(X(dir*1.57)-one,Y(lintel+.64),2*one,3*one,INK);
+      p.rect(X(dir*1.57)-one,Y(lintel+.71),2*one,2*one,'#ffca51');
+    }
+  }
+  ctx.restore();
   if (capital) {
     if (R >= 24) {
       const s = Math.max(1, Math.round(R / 26));
@@ -1203,9 +1246,10 @@ function paintPc(size: PcSize, fort: Fortification, color: string, capital: bool
 // Units
 // ---------------------------------------------------------------------------
 
-/** Four cached phases. The waterline stays fixed while hull, cloth and oars move. */
-export function shipSprite(color: string, war: boolean, army: boolean, phase = 0): Sprite {
-  const key = ['ship', color, war, army, phase].join('|');
+/** Moored fleets share one still frame with bundled canvas and shipped oars. */
+export function shipSprite(color: string, war: boolean, army: boolean, phase = 0, moored = false): Sprite {
+  if (moored) phase = 0;
+  const key = ['ship', color, war, army, phase, moored].join('|');
   const cached = unitCache.get(key);
   if (cached) return cached;
   const [canvas, ctx] = newCanvas(44, 44);
@@ -1213,10 +1257,15 @@ export function shipSprite(color: string, war: boolean, army: boolean, phase = 0
   const swell = [0,-1,0,1][phase] ?? 0;
   const wind = [0,1,2,1][phase] ?? 0;
   const trim = '#ffcb63', foam = '#dcffff';
-  p.oval(22,39,19,3,'#103852');
-  p.rect(2+wind,40,12,1,foam);
-  p.rect(26-wind,41,12,1,'#81e3ed');
-  p.rect(12+phase,43,9,1,'#81e3ed');
+  if (moored) {
+    p.oval(22,38,19,3,'#30211d66');
+    p.oval(22,37,15,2,'#24172099');
+  } else {
+    p.oval(22,39,19,3,'#103852');
+    p.rect(2+wind,40,12,1,foam);
+    p.rect(26-wind,41,12,1,'#81e3ed');
+    p.rect(12+phase,43,9,1,'#81e3ed');
+  }
   ctx.translate(0,swell);
   const mast = war ? 16 : 21;
   const sail = (x: number, top: number, half: number, height: number) => {
@@ -1224,6 +1273,20 @@ export function shipSprite(color: string, war: boolean, army: boolean, phase = 0
     p.rect(x,top-4,1,34-top,'#e6b369');
     p.rect(x-half-2,top-1,half*2+5,3,INK);
     p.rect(x-half-1,top,half*2+3,1,trim);
+    if (moored) {
+      // Rigging, scalloped sailcloth and three bindings along the yard.
+      for (const dir of [-1,1]) for (let i=0;i<27-top;i++) {
+        p.rect(x+dir*Math.round((half-1)*i/(27-top)),top+i,1,1,'#4e372b');
+      }
+      for (let i=-half;i<=half;i++) {
+        const tie = i===0 || Math.abs(i)===half-1;
+        const drop = Math.round(Math.sin(Math.abs(i)*Math.PI/half)*2);
+        p.rect(x+i,top+1,1,4+drop,INK);
+        p.rect(x+i,top+1,1,3+drop,tie ? '#785031' : war ? color : '#c8a373');
+        p.rect(x+i,top+1+drop,1,1,tie ? trim : war ? shade(color,.5) : '#fff5ce');
+      }
+      return;
+    }
     for (let i=0; i<height; i++) {
       const t = i/height;
       const bow = Math.round(Math.sin(t*Math.PI)*(2+wind));
@@ -1263,7 +1326,7 @@ export function shipSprite(color: string, war: boolean, army: boolean, phase = 0
   }
   if (war) {
     for (let x=9; x<=33; x+=6) {
-      for (let j=0; j<7; j++) p.rect(x-1-j*(.52+swell*.24),33+j,2,1,'#ecd196');
+      if (!moored) for (let j=0; j<7; j++) p.rect(x-1-j*(.52+swell*.24),33+j,2,1,'#ecd196');
       p.oval(x,32,3,3,INK);
       p.oval(x,32,2,2,trim);
       p.rect(x-1,31,2,3,color);
@@ -1272,8 +1335,13 @@ export function shipSprite(color: string, war: boolean, army: boolean, phase = 0
     for (let x=13; x<=31; x+=5) p.rect(x,34,2,2,'#ffdb85');
   }
   ctx.resetTransform();
-  p.rect(35+wind,37,6,1,foam);
-  p.rect(39+wind,35-swell,2,1,foam);
+  if (moored) {
+    p.rect(37,27,1,7,INK);
+    p.grid(ICONS.anchor,31,31,1);
+  } else {
+    p.rect(35+wind,37,6,1,foam);
+    p.rect(39+wind,35-swell,2,1,foam);
+  }
   const sprite = { canvas, ox:22, oy:39, r:army ? 46 : 54 };
   unitCache.set(key,sprite);
   return sprite;

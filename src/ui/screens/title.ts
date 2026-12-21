@@ -1,4 +1,4 @@
-import { councilLevel, loadCouncilXp } from '../logic/councilLevel';
+import { councilKey, councilLevel, loadCouncilXp } from '../logic/councilLevel';
 import { livingPlace } from '../pixelArt/livingPlace';
 import { RULES } from '../../engine/rules';
 /**
@@ -26,6 +26,7 @@ import { musicEnabled, onMusicChange, setMusicEnabled } from '../music';
 import { onSoundChange, setSoundEnabled, sfx, soundEnabled } from '../sound';
 import { startTitleScene } from './titleScene';
 import { characterSprite, idlePose, unitLook } from '../map/sprites';
+import { motion } from '../logic/motion';
 import './title.css';
 
 export const DIFFICULTIES = ['easy', 'normal', 'hard'] as const;
@@ -245,20 +246,24 @@ function renderMenu(o: TitleOptions, onNew: () => void): HTMLElement {
   ];
   // Continue first when there is a campaign to continue.
   if (auto?.meta) items.splice(0, 2, cont, items[0]!);
-  const menu=h('nav','main-menu',playerBadge(),...items);
+  const menu=h('nav','main-menu',auto?.meta ? playerBadge(auto.meta.scenarioId, auto.meta.nationId, auto.meta.nationName) : null,...items);
   menu.style.setProperty('--menu-orb','url("data:image/svg+xml,'+encodeURIComponent(iconSvg('palantir'))+'")');
   return menu;
 }
 
-/** The player's level: the Council level, earned across every campaign (councilLevel.ts). */
-export function playerBadge(): HTMLElement {
-  const xp = loadCouncilXp();
+/** The Council level of one nation in one scenario (councilLevel.ts); each starts at level 1. */
+export function playerBadge(scenarioId: string, nationId: string, nationName = ''): HTMLElement {
+  const xp = loadCouncilXp(councilKey(scenarioId, nationId));
   const { level, into, need } = councilLevel(xp);
   const fill = h('span', 'pb-fill');
   fill.style.width = Math.round(100 * into / need) + '%';
-  const badge = h('div', 'player-badge', h('span', 'pb-level', h('small', '', 'Player'), h('strong', '', 'Level ' + level)),
+  // The nation's own emblem, as on its shield card.
+  let nation: NationSummary | undefined;
+  try { nation = playableNations(scenarioId).find((n) => n.id === nationId); } catch { nation = undefined; }
+  const crest = nation ? h('span', 'pb-crest', nation.alliance === 'neutral' ? nationBadge(nation.color, nation.id, scenarioId) : allianceEmblem(nation.alliance, nation.color, nation.id, scenarioId)) : null;
+  const badge = h('div', 'player-badge', crest, h('span', 'pb-level', h('small', '', 'Council'), h('strong', '', 'Level ' + level)),
     h('span', 'pb-xp', h('span', 'pb-bar', fill), h('small', '', into + ' / ' + need + ' to level ' + (level + 1))));
-  badge.title = 'Your level grows as you complete Council suggestions, in every campaign. Total: ' + xp + ' XP.';
+  badge.title = `Council level${nationName ? ' of ' + nationName : ''} in ${scenarioId}. It grows as you complete Council suggestions and is kept per nation and scenario: another nation or scenario starts at level 1. Reset it from the game menu.`;
   return badge;
 }
 
@@ -298,6 +303,10 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
   diffSel.value = difficulty;
   diffSel.addEventListener('change', () => (difficulty = diffSel.value as Difficulty));
   const start = h('button', 'btn primary big begin-btn', icon('crown'), 'Begin Campaign');
+  const badgeSlot = h('span', 'spacer');
+  /** The roulette's pick (marked "Suggested"); `spin` cancels a running roulette when it changes. */
+  let suggested: string | null = null;
+  let spin = 0;
   start.type = 'button';
 
   const renderNations = (): void => {
@@ -309,7 +318,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
     } catch (e) {
       nationHost.append(h('p', 'error', e instanceof Error ? e.message : String(e)));
     }
-    if (!nations.some((n) => n.id === nationId)) nationId = nations[0]?.id ?? null;
+    if (!nations.some((n) => n.id === nationId)) nationId = null; // no preselection: the roulette or the player picks
     for (const a of ALLIANCES) {
       const group = nations.filter((n) => n.alliance === a);
       if (!group.length) continue;
@@ -319,7 +328,9 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
         if (a==='neutral') sh.append(nationBadge(n.color,n.id,scenarioId));
         else sh.append(allianceEmblem(a,n.color,n.id,scenarioId));
         sh.style.borderBottom = '2px solid ' + n.color;
-        const b = h('button', `shield-card${n.id === nationId ? ' selected' : ''}`, sh, h('span', 'shield-name', n.name), h('span', 'shield-short', n.short));
+        const b = h('button', `shield-card${n.id === nationId ? ' selected' : ''}${n.id === suggested ? ' suggested' : ''}`, sh, h('span', 'shield-name', n.name), h('span', 'shield-short', n.short));
+        b.dataset.nation = n.id;
+        if (n.id === suggested) b.append(h('span', 'suggested-tag', 'Suggested'));
         sh.append(idleFigure(n.color, n.id, scenarioId));
         b.type = 'button';
         const profile = opening(scenarioId,n.id);
@@ -329,6 +340,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
           b.title += ' / Recommended first campaign';
         }
         b.addEventListener('click', () => {
+          spin++; // a choice stops the roulette
           nationId = n.id;
           sfx('select');
           renderNations();
@@ -340,6 +352,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
     }
     nationHost.scrollTop = scroll;
     const sel = nations.find((n) => n.id === nationId);
+    badgeSlot.replaceChildren(sel ? playerBadge(scenarioId, sel.id, sel.name) : '');
     nationInfo.replaceChildren();
     if (sel) {
       const sh = h('span', 'shield big');
@@ -376,7 +389,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
           })(),
         ),
       );
-    } else nationInfo.append(h('span', 'muted', 'No playable nation in this scenario.'));
+    } else nationInfo.append(h('span', 'muted', nations.length ? 'Choose a nation, or wait for the Council\u2019s suggestion.' : 'No playable nation in this scenario.'));
     start.disabled = !sel;
   };
 
@@ -394,8 +407,11 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
       b.addEventListener('click', () => {
         scenarioId = s.id;
         sfx('select');
+        suggested = null;
+        nationId = null;
         renderScenarios();
         renderNations();
+        suggestNation();
       });
       scenarioList.append(b);
     }
@@ -408,8 +424,51 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
     o.onNewGame({ scenarioId, nationId, seed: Number.isFinite(seed) ? seed : randomSeed(), difficulty, balancedDarkServants: balance.checked, simplifiedArmyEconomy: simple.checked });
   });
 
+  /**
+   * A short roulette over the nation shields that slows down and stops on one, suggested to start
+   * with (a recommended first campaign when the scenario has any). Instant with reduced motion.
+   */
+  const suggestNation = (): void => {
+    const run = ++spin;
+    const cards = [...nationHost.querySelectorAll<HTMLButtonElement>('.shield-card')];
+    const ids = cards.map((c) => c.dataset.nation ?? '');
+    if (ids.length < 2) return;
+    const recommended = ids.filter((id) => opening(scenarioId, id).recommended);
+    const pool = recommended.length ? recommended : ids;
+    const pick = pool[Math.floor(Math.random() * pool.length)]!;
+    const land = () => {
+      if (run !== spin) return;
+      suggested = nationId = pick;
+      sfx('select');
+      renderNations();
+      nationHost.querySelector('.suggested')?.scrollIntoView({ block: 'nearest', behavior: motion.matches ? 'auto' : 'smooth' });
+    };
+    if (motion.matches) return land();
+    const hops = 18 + Math.floor(Math.random() * 6);
+    // Ease-out delays scaled so the whole roulette lasts DURATION ms whatever the hop count.
+    const DURATION = 2000;
+    const raw = Array.from({ length: hops }, (_, i) => 1 + 6 * ((i + 1) / hops) ** 2.4);
+    const unit = DURATION / raw.reduce((a, b) => a + b, 0);
+    let at = (((ids.indexOf(pick) - hops) % ids.length) + ids.length) % ids.length;
+    let step = 0;
+    let due = performance.now();
+    const tick = () => {
+      if (run !== spin || !nationHost.isConnected) return;
+      for (const c of cards) c.classList.remove('roulette');
+      if (step === hops) return land();
+      at = (at + 1) % cards.length;
+      step++;
+      cards[at]!.classList.add('roulette');
+      // Fast at first, then slowing down; timed against the clock so slow frames don't stretch it.
+      due += raw[step - 1]! * unit;
+      setTimeout(tick, Math.max(0, due - performance.now()));
+    };
+    tick();
+  };
+
   renderScenarios();
   renderNations();
+  setTimeout(suggestNation, 350);
   const back = h('button', 'btn', '‹ Back');
   back.type = 'button';
   back.addEventListener('click', onBack);
@@ -417,7 +476,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
   return h(
     'section',
     'campaign-setup',
-    h('div', 'setup-head', back, h('h2', '', 'New Campaign'), h('span', 'spacer', playerBadge())),
+    h('div', 'setup-head', back, h('h2', '', 'New Campaign'), badgeSlot),
     h(
       'div',
       'setup-body',

@@ -30,7 +30,9 @@
 import { killCharacter } from './combat';
 import { ivcPoints, ivcText, updateIndividualConditions } from './ivc';
 import { nationSide } from './odds';
-import type { EngineModule, TurnContext } from './orders/registry';
+import { SCRATCH_ORDERS, type EngineModule, type OrderDefinition, type TurnContext } from './orders/registry';
+import { hexLabel, parseHexLabel } from './hex';
+import { ordersAllowed } from './rules';
 import { changePcOwner, armyTroopCount, isCharacterFree, nationName } from './state';
 import {
   RANK_KINDS,
@@ -392,7 +394,17 @@ type PartialGameOver = Omit<GameOver, 'rankings' | 'playerOutcome' | 'topNationI
 export function evaluateVictory(state: GameState, rules: RulesConfig, turn: number): GameOver | null {
   if (state.gameOver) return state.gameOver;
   let result: PartialGameOver | null = null;
-  for (const [i, v] of state.scenario.victory.entries()) {
+  const ring = state.ringDisposed;
+  if (ring) {
+    const who = state.characters[ring.characterId]?.name ?? 'A character';
+    result = {
+      turn, winner: ring.side, alliance: ring.side, condition: 'one_ring',
+      reason: ring.side === 'free'
+        ? `${who} of ${nationName(state, ring.nationId)} cast the One Ring into the fire of Mount Doom. The Free People are victorious.`
+        : `${who} of ${nationName(state, ring.nationId)} gave the One Ring to its Master at Mount Doom. The Dark Servants are victorious.`,
+    };
+  }
+  if (!result) for (const [i, v] of state.scenario.victory.entries()) {
     result = conditionMet(state, rules, turn, v, i);
     if (result) break;
   }
@@ -505,8 +517,51 @@ export function checkVictory(ctx: TurnContext): void {
   }
 }
 
+/** Whether order 990 exists in this scenario (rulebook: 1650 and 2950 only). */
+export function oneRingInPlay(state: GameState, rules: RulesConfig): boolean {
+  return rules.victory.oneRing.scenarios.includes(state.scenarioId) && !!state.artifacts[rules.victory.oneRing.artifactId];
+}
+
+/**
+ * 990 One Ring (rulebook L-990, automatic): a character of a Free or Dark nation, not with an army
+ * or company, carrying the One Ring at Mount Doom, gives this order in every one of its slots.
+ * The Free People cast it into the fire, the Dark Servants give it to Sauron; either way the game
+ * ends with victory for that alliance (checked by victory.check at the end of the turn).
+ */
+const oneRing: OrderDefinition = {
+  code: 'one_ring',
+  phase: 'ranks',
+  name: 'One Ring',
+  orderType: 'misc',
+  allowDuplicate: true,
+  description: 'Automatic. Dispose of the One Ring at Mount Doom and end the war. The Free People cast it into the fire; the Dark Servants give it to their Master. The character must carry the Ring, stand alone (no army or company) at Mount Doom and give this order in every order slot this turn. Not for neutral nations. Victory goes at once to the character\'s alliance.',
+  params: [],
+  validate({ state, rules, character }) {
+    const cfg = rules.victory.oneRing;
+    if (!oneRingInPlay(state, rules)) return ['The One Ring is not in this scenario.'];
+    const errors: string[] = [];
+    if (!nationSide(state, character.nationId)) errors.push('A neutral nation cannot dispose of the One Ring.');
+    if (!character.artifacts.includes(cfg.artifactId)) errors.push(`${character.name} does not carry the One Ring.`);
+    if (character.hex !== parseHexLabel(cfg.hex)) errors.push(`The One Ring can only be disposed of at Mount Doom (${cfg.hex}).`);
+    if (character.armyId || character.companyLeaderId) errors.push(`${character.name} must be alone: not with an army or company.`);
+    return errors;
+  },
+  execute(ctx) {
+    const { state, rules, character: c } = ctx;
+    if (state.ringDisposed) return { success: true, text: 'the One Ring is gone.', hexes: [c.hex] };
+    const codes = ((ctx.scratch[SCRATCH_ORDERS] as Record<string, string[]> | undefined) ?? {})[c.id] ?? [];
+    const slots = ordersAllowed(rules, c);
+    if (codes.length < slots || codes.some((k) => k !== 'one_ring'))
+      return { success: false, text: `hesitated at Mount Doom: every one of ${c.name}'s orders this turn must be One Ring (${slots}).`, hexes: [c.hex] };
+    const side = nationSide(state, c.nationId)!;
+    state.ringDisposed = { side, nationId: c.nationId, characterId: c.id, turn: ctx.turn };
+    return { success: true, text: side === 'free' ? `cast the One Ring into the fire at ${hexLabel(c.hex)}.` : `gave the One Ring to its Master at ${hexLabel(c.hex)}.`, hexes: [c.hex] };
+  },
+};
+
 export const victoryModule: EngineModule = {
   id: 'victory',
+  orders: [oneRing],
   phaseHandlers: [
     { id: 'victory.elimination', phase: 'ranks', stage: 'after', priority: 40, run: resolveEliminations },
     { id: 'victory.collapse', phase: 'ranks', stage: 'after', priority: 41, run: resolveCollapses },

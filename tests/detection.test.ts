@@ -70,6 +70,7 @@ describe('foreign character sightings', () => {
     spy.stealth = 80;
     const run = (code: string) => resolveTurn(s, { n01: [{ code, characterId: 'scout', params: {} }] }, { rules: unbounded, registry });
     const result = run('scout_character');
+    expect(result.reports.n01!.entries.find(e => e.orderCode === 'scout_character')?.data?.spottedIds).toEqual(['visitor']);
     expect(Object.keys(result.state.characterSightings?.n01 ?? {})).toEqual(['visitor']);
     expect(result.state.characterSightings?.n01?.visitor?.source).toBe('scout');
     const area = run('scout_area');

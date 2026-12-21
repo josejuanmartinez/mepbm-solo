@@ -3,9 +3,9 @@ import { CouncilDock } from './panels/councilDock';
 import { OrderGuide } from './panels/orderGuide';
 import { roster,planning,planOrder } from './logic/deeds';
 import { briefing } from './screens/briefing';
-import { playTurnCard } from './screens/turnCard';
+import { playTurnCard, showTurnResolution } from './screens/turnCard';
 import { familyByCode } from './logic/orderFamilies';
-import { councilLevel, loadCouncilXp, saveCouncilXp, taskXp } from './logic/councilLevel';
+import { councilKey, councilLevel, loadCouncilXp, resetCouncilXp, saveCouncilXp, taskXp } from './logic/councilLevel';
 import { nextTask } from './logic/councilTasks';
 import { Adviser } from './panels/adviser';
 import { SelectionVoice } from './voices';
@@ -21,7 +21,7 @@ import { openGameMenu, sizePanels } from './panels/settings';
 import { prepareRoutines } from './logic/routines';
 import './council.css';
 import { playback } from './logic/stories';
-import { settlementScene, courtScene, councilTable } from './panels/scenery';
+import { settlementScene, councilTable } from './panels/scenery';
 import { glyphLine, setNationGlyphs } from './panels/resultLine';
 /**
  * Main game screen: top bar, left tabs (Nation/Characters/Armies/Intel), the
@@ -58,14 +58,14 @@ import { matchShortcut, type ShortcutAction } from './logic/shortcuts';
 import type { SaveFile } from './logic/save';
 import { MapView } from './map';
 import type { DestinationPreview } from './map/MapView';
-import { closeTopModal, confirmDialog, hasOpenModal, nextPaint, openModal, showTurnResolution, toast } from './modal';
+import { closeTopModal, confirmDialog, hasOpenModal, nextPaint, openModal, toast } from './modal';
 import { button, h } from './panels/dom';
 import { renderHexInfo } from './panels/hexInfo';
 import { renderLayersPanel } from './panels/layersPanel';
 import { renderLegend } from './panels/legend';
 import { OrderEditor } from './panels/orderEditor';
 import { renderHelp, renderOrdersSummary, renderReportViewer } from './panels/reportViews';
-import { ownCharacters, renderArmiesTab, renderCharactersTab, renderIntelTab, renderNationTab } from './panels/sidebar';
+import { ownCharacters, renderArmiesTab, renderCharactersTab, renderIntelTab, renderNationTab, victoryObjectives } from './panels/sidebar';
 import { autosave, openSaveMenu } from './saveMenu';
 import { showEndScreen } from './screens/endScreen';
 
@@ -78,7 +78,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 ];
 
 const RESOURCE_TITLES: Record<ResourceKind, string> = { food: 'Food', timber: 'Timber', ore: 'Ore', mounts: 'Mounts', leather: 'Leather', rare: 'Mithril' };
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
 const signedText = (v: number): string => (v > 0 ? '+' : v < 0 ? '\u2212' : '\u00b1') + Math.abs(v);
 
 export interface GameScreenOptions {
@@ -170,7 +170,6 @@ export class GameScreen implements GameUi, LetterHost {
       this.topInfo,
       h('div', 'topbar-spacer'),
       this.autoplayBtn,
-      button('Council','btn council-open',()=>this.dock.toggle(),'Show or minimize the Council: what to do this turn'),
       this.ordersBtn,
       reportBtn,
       button('Menu', 'btn', () => this.openMenu(), 'Realm records, save/load, sound, music and display (Esc)'),
@@ -259,7 +258,8 @@ export class GameScreen implements GameUi, LetterHost {
       this.map.setLayers({pcs:true,units:true});
     });
     mapHost.append(legendStrip, h('div', 'atlas-controls', layersMenu, legendBtn, owners, mode));
-    this.dock=new CouncilDock(mapHost);
+    this.dock=new CouncilDock(mapHost, () => this.openCouncilRoom());
+    this.dock.onReset = () => void this.resetCouncil();
     this.dock.setRealm(this.roll);
     this.guide=new OrderGuide(this,this.dock.guideHost,()=>this.openOrdersSummary());
     this.editor = new OrderEditor(this.editorEl, ordersContent, this, this.guide, direction => this.run(direction));
@@ -328,13 +328,15 @@ export class GameScreen implements GameUi, LetterHost {
       if (!p || performance.now() > until || this.selectedChar !== c.id) { bubble.remove(); return; }
       const inside = p.x > p.rect.left && p.x < p.rect.right && p.y > p.rect.top && p.y < p.rect.bottom;
       bubble.style.visibility = inside ? 'visible' : 'hidden';
-      let top = p.y - p.radius * .75;
+      const speech = this.map.speechPosition(p,bubble.offsetWidth,bubble.offsetHeight);
+      let top = speech.bottom;
+      bubble.style.setProperty('--tail',speech.tail+'px');
       const hint = document.querySelector('.dock-spotlight .dock-beacon')?.getBoundingClientRect();
-      if (hint && p.x - 12 < hint.right && p.x + bubble.offsetWidth > hint.left &&
+      if (hint && speech.left < hint.right && speech.left + bubble.offsetWidth > hint.left &&
           top > hint.top && top - bubble.offsetHeight < hint.bottom) {
         top = hint.bottom + bubble.offsetHeight + 6;
       }
-      bubble.style.left = `${p.x}px`;
+      bubble.style.left = `${speech.left+12}px`;
       bubble.style.top = `${top}px`;
       requestAnimationFrame(place);
     };
@@ -684,6 +686,27 @@ export class GameScreen implements GameUi, LetterHost {
     this.renderFocus();
   }
 
+  private openCouncilRoom(): void {
+    const s = this.state;
+    const n = s.nations[s.playerNationId];
+    if (!n) return;
+    const armies = Object.values(s.armies).filter(a => a.nationId === n.id);
+    const members = planning(this).progress.active.map(r => r.character);
+    const objectives = victoryObjectives(this);
+    // Top: the Council at its table as a full-width banner, the nation and its standing over it.
+    // Below: how the war is won (short) beside this nation's own conditions.
+    const banner = h('div', 'room-banner',
+      councilTable(s, members, () => this.councilSpeaker),
+      h('div', 'room-banner-head',
+        h('h3', 'room-nation', nationBadge(n.color, n.id, s.scenarioId), h('span', '', n.name), h('small', '', 'Turn ' + s.turn)),
+        h('div', 'room-roster',
+          h('span', '', icon('gold', 'sm'), n.gold.toLocaleString()),
+          h('span', '', icon('army', 'sm'), armies.length + ' armies'),
+          h('span', 'vp', icon('crown', 'sm'), n.victoryPoints + ' VP'))));
+    openModal('Council Room', h('div', 'council-room', banner, h('div', 'room-goals', ...objectives.reverse())),
+      [{ label:'Close' }], { wide:true });
+  }
+
   private renderTop(): void {
     const s = this.state;
     const n = s.nations[s.playerNationId];
@@ -723,15 +746,9 @@ export class GameScreen implements GameUi, LetterHost {
     gold.setAttribute('aria-label', `Gold ${n?.gold ?? 0}, expected next turn ${next.gold}`);
     gold.append(this.goldPopover(gold, n?.gold ?? 0, next));
     const nation = h('span', 'plaque nation', nationBadge(n?.color ?? '#999', s.playerNationId, s.scenarioId), nationName(s, s.playerNationId));
-    const visit = () => {
-      if (!n) return;
-      const armies = Object.values(s.armies).filter(a => a.nationId === n.id);
-      openModal(n.name, h('div','living-inspection',courtScene(s,n.id),
-        h('div','scene-roster',h('span','',n.gold+' gold'), h('span','',armies.length+' armies'), h('span','',n.victoryPoints+' victory points'))),
-        [{ label:'Close' }], { wide:true });
-    };
+    const visit = () => this.openCouncilRoom();
     nation.tabIndex = 0;
-    nation.title = s.scenario.name + ' · Visit the throne room';
+    nation.title = s.scenario.name + ' · Open Council Room and victory objectives';
     nation.setAttribute('role','button');
     nation.onclick = visit;
     nation.onkeydown = e => { if(e.key==='Enter'||e.key===' ') { e.preventDefault(); visit(); } };
@@ -870,7 +887,8 @@ export class GameScreen implements GameUi, LetterHost {
       return li;
     };
     // Level 1: the basic order steps. Level 2+: harder tasks (tactics, building, then victory goals).
-    const level = councilLevel(loadCouncilXp()).level;
+    const xpKey = councilKey(state.scenarioId, state.playerNationId);
+    const level = councilLevel(loadCouncilXp(xpKey)).level;
     const items = [level <= 1 ? this.orderStep(progress, item, memo, finished) : this.taskStep(level, progress, item, finished)];
     for (const order of memo) {
       const info = registry.info(order.code, rules);
@@ -894,8 +912,8 @@ export class GameScreen implements GameUi, LetterHost {
       // Harder tasks are worth more: tier 2 = 2, tier 3 = 3, victory goals = 4; the rest 1.
       if (!this.todoCredited.has(key)) { this.todoCredited.add(key); earned += taskXp(key); }
     }
-    if (earned && !this.autoplay) saveCouncilXp(loadCouncilXp() + earned); // the AI's moves earn the player nothing
-    const leveled = this.dock.setXp(loadCouncilXp());
+    if (earned && !this.autoplay) saveCouncilXp(xpKey, loadCouncilXp(xpKey) + earned); // the AI's moves earn the player nothing
+    const leveled = this.dock.setXp(loadCouncilXp(xpKey));
     if (leveled) sfx('fanfare'); else if (cheers) sfx('done');
     this.todoOpen = open;
     this.dock.setTodo(items.filter((x): x is HTMLElement => !!x));
@@ -959,12 +977,22 @@ export class GameScreen implements GameUi, LetterHost {
       }));
   }
 
+  /** Council level back to 1 for this nation and scenario (asks first); the to-do list starts over. */
+  private async resetCouncil(): Promise<void> {
+    const nation = this.state.nations[this.state.playerNationId]?.name ?? 'this nation';
+    if (!await confirmDialog('Reset Council level', `Start the Council over at level 1 for ${nation} in ${this.state.scenarioId}? Other nations and scenarios keep their levels.`, 'Reset', 'Cancel')) return;
+    resetCouncilXp(councilKey(this.state.scenarioId, this.state.playerNationId));
+    this.dock.resetLevel();
+    this.renderTodo();
+  }
+
   private openMenu(): void {
     openGameMenu(this.shell, {
       briefing: () => briefing(this.state, () => this.adviser.startTour()),
       save: () => this.openSaveMenu(),
       help: () => this.openHelp(),
       quit: () => void this.quit(),
+      resetCouncil: () => void this.resetCouncil(),
     });
   }
 
@@ -1070,10 +1098,12 @@ export class GameScreen implements GameUi, LetterHost {
     this.busy = true;
     this.adviser.root.hidden = true;
     sfx('seal');
-    const hide = playback()==='fast' ? () => {} : showTurnResolution(this.state.turn);
+    const seal = playback()==='fast' ? null : showTurnResolution(this.state);
     try {
       await nextPaint();
-      if (playback()!=='fast') await sleep(700); // let the seal stamp land before the (blocking) resolution
+      await seal?.ready;
+      // Finish the fade before synchronous turn resolution can stall it.
+      await seal?.hide();
       await nextPaint();
       // Allies follow the plans shown during the turn.
       const bots = applyLetters(this.state, { ...generateBotOrders(this.state), ...(this.allyOrderCache?.turn === this.state.turn ? this.effectiveAllyOrders : {}) });
@@ -1085,7 +1115,6 @@ export class GameScreen implements GameUi, LetterHost {
       setNationGlyphs(this.state);
       this.map.setState(this.state);
       autosave(this.state, this.opts.difficulty);
-      hide();
       try {
         const cards = turnResultCards(before, this.state, res.reports[this.state.playerNationId], this.registry, this.rules);
         await playScenes(this.map, this.shell.querySelector<HTMLElement>('.map-host')!, replayScenes(before, this.state, res.reports, cards), this.state);
@@ -1101,7 +1130,7 @@ export class GameScreen implements GameUi, LetterHost {
       if (this.autoplay) this.setAutoplay(false);
       return;
     } finally {
-      hide();
+      await seal?.hide();
       this.busy = false;
       this.adviser.root.hidden = !this.adviser.root.classList.contains('touring');
     }

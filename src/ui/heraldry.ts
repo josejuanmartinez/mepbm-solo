@@ -17,7 +17,7 @@ const devices: Record<string, string> = {
   n22: 'haradSerpent',
   n23: 'wolfman',
   n24: 'hillmen',
-  n25: 'ovatha',
+  n25: 'khandCamel', // Easterlings in both scenarios: the Khand camel
 };
 import { wraiths } from './pixelArt/portrait';
 const nazgul = (nation: string) => wraiths[Number(nation.slice(1)) - 11];
@@ -27,7 +27,6 @@ const late: Record<string, string> = {
   n05: 'elvenleaf',
   n22: 'rhunSun',
   n24: 'sarumanthewhitehand',
-  n25: 'khandCamel',
 };
 
 // Arthedain: a silver northern star over an open crown on midnight blue.

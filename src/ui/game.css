@@ -304,16 +304,6 @@ kbd {
 .hourglass { width: 64px; height: 64px; animation: hourglass-turn 1.6s steps(1) infinite; }
 .hourglass .px-icon { width: 64px; height: 64px; }
 @keyframes hourglass-turn { 0% { transform: rotate(0deg); } 50% { transform: rotate(180deg); } }
-.seal-stamp {
-  width: 120px; height: 120px; position: relative; display: flex; align-items: center; justify-content: center;
-  background: radial-gradient(circle at 38% 32%, #d45246 0%, #a32a20 45%, #6e140f 100%);
-  clip-path: polygon(50% 0%, 61% 5%, 72% 2%, 79% 11%, 90% 13%, 91% 25%, 99% 33%, 95% 44%, 100% 54%, 93% 63%, 95% 75%, 85% 81%, 81% 92%, 69% 93%, 60% 100%, 50% 95%, 40% 100%, 31% 93%, 19% 92%, 15% 81%, 5% 75%, 7% 63%, 0% 54%, 5% 44%, 1% 33%, 9% 25%, 10% 13%, 21% 11%, 28% 2%, 39% 5%);
-  animation: stamp 0.55s cubic-bezier(0.3, 1.6, 0.6, 1) both;
-}
-.seal-stamp .px-icon { width: 48px; height: 48px; filter: sepia(1) saturate(0.5) brightness(1.15); opacity: 0.85; }
-.seal-stamp::before { content: ''; position: absolute; inset: 14px; border-radius: 50%; box-shadow: inset 3px 3px 0 rgba(0, 0, 0, 0.35), inset -3px -3px 0 rgba(255, 170, 150, 0.3); }
-@keyframes stamp { from { transform: scale(2.6) rotate(-20deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
-
 /* ---------- dispatches (turn report) ---------- */
 .report-screen {
   position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 26px 24px;
@@ -1383,11 +1373,11 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .standings-prices .pt.buyout { color: #ffd27a; font-weight: bold; animation: buyout-pulse 1.2s ease-in-out infinite; }
 @keyframes buyout-pulse { 50% { color: #ff7a5c; } }
 @media (prefers-reduced-motion: reduce) { .standings-prices .pt.buyout { animation: none; } }
-/* Voice line bubble beside the selected character: shifted right, tail pointing down-left at the figure. */
+/* Voice bubble follows the speaker and shifts around nearby labels. */
 .voice-bubble { position: fixed; z-index: 40; transform: translate(-12px, -100%); transform-origin: 12px 100%; pointer-events: none; white-space: nowrap;
   background: #fff8e6; color: #3b2a14; border: 2px solid #5a3d1a; border-radius: 10px; padding: 3px 10px;
   font: bold 14px var(--font-body); box-shadow: 0 3px 0 rgba(0,0,0,.35); animation: bubble-pop .18s ease-out; }
-.voice-bubble::after { content: ''; position: absolute; left: 6px; bottom: -11px;
+.voice-bubble::after { content: ''; position: absolute; left: var(--tail,6px); bottom: -11px;
   border-style: solid; border-width: 11px 12px 0 0; border-color: #5a3d1a transparent transparent transparent; }
 @keyframes bubble-pop { from { transform: translate(-12px, -100%) scale(.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .voice-bubble { animation: none; } }

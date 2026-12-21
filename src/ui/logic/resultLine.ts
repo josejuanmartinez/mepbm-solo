@@ -10,6 +10,28 @@ const kinds: Record<ReportCategory, [string, IconName]> = {
 
 export type ResultSource = Pick<ReportEntry, 'text'> & Partial<ReportEntry>;
 
+export function peopleSummary(e: ResultSource): string {
+  const d = e.data;
+  if (Array.isArray(d?.companyIds)) {
+    const n = d.companyIds.length;
+    if (e.orderCode === 'disband_company') return n + ' released';
+    if (e.orderCode === 'leave_company') return (n - 1) + ' remaining';
+    if (n === 1 && e.orderCode === 'create_company') return 'No companions joined';
+    return n + ' in company';
+  }
+  if (Array.isArray(d?.spottedIds)) {
+    const n = d.spottedIds.length;
+    return n + (n === 1 ? ' character spotted' : ' characters spotted');
+  }
+  if (Array.isArray(d?.spottedArmies)) {
+    const n = d.spottedArmies.length;
+    if (!n) return 'No foreign armies spotted';
+    return n + (n === 1 ? ' foreign army' : ' foreign armies') +
+      (typeof d.estimatedTroops === 'number' ? ' / ~' + d.estimatedTroops + ' troops' : '');
+  }
+  return '';
+}
+
 /** Keep unfamiliar dispatches intact. Only split recognised engine message formats. */
 export function resultLine(e: ResultSource, fallback?: string) {
   let [title, symbol] = kinds[e.category ?? 'event'];

@@ -1,46 +1,19 @@
-/* New-turn cinematic (turnCard.ts): letterbox, rising sun, stamped title. */
-.turn-card { position:fixed; inset:0; z-index:60; overflow:hidden; cursor:pointer; background:#000;
-  animation:tc-in .35s steps(6) both; }
-.turn-card.leaving { animation:tc-out .35s steps(6) forwards; }
-.tc-sky { position:absolute; inset:0; background:linear-gradient(var(--sky) 0%, var(--sky) 29%, var(--sun) 76%); filter:brightness(.45);
-  animation:tc-dawn 2.4s steps(16) forwards; }
-.tc-sun { position:absolute; left:50%; top:62%; width:22vmin; height:22vmin; margin-left:-11vmin; background:var(--sun);
-  box-shadow:0 0 0 2vmin color-mix(in srgb,var(--sun) 40%,transparent), 0 0 12vmin var(--sun);
-  clip-path:polygon(30% 0,70% 0,70% 10%,90% 10%,90% 30%,100% 30%,100% 70%,90% 70%,90% 90%,70% 90%,70% 100%,30% 100%,30% 90%,10% 90%,10% 70%,0 70%,0 30%,10% 30%,10% 10%,30% 10%);
-  animation:tc-rise 2.4s steps(20) forwards; }
-.tc-ridges { position:absolute; width:100%; height:58%; bottom:0; image-rendering:pixelated; }
-.tc-bar { position:absolute; left:0; right:0; height:10vh; background:#0b0806; z-index:2; }
-.tc-bar.top { top:0; animation:tc-bar-top .5s steps(8) both; }
-.tc-bar.bottom { bottom:0; animation:tc-bar-bottom .5s steps(8) both; }
-.tc-text { position:absolute; inset:0; z-index:3; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.6vmin;
-  color:#ffe7a6; text-shadow:0 3px 0 #221321,0 5px 16px #211327; text-align:center; justify-content:flex-start; padding-top:21vh; }
-.tc-text small { font-size:clamp(14px,2vmin,22px); letter-spacing:.4em; text-transform:uppercase; color:#f6d8a0; animation:tc-fade .6s .5s steps(6) both; }
-.tc-text strong { font-size:clamp(48px,11vmin,132px); line-height:1; color:#ffd76a; animation:tc-stamp .55s .75s steps(8) both; }
-.tc-text span { font-size:clamp(18px,3.4vmin,40px); letter-spacing:.2em; animation:tc-fade .6s 1.2s steps(6) both; }
-.turn-card.still *, .turn-card.still { animation-duration:.01s !important; animation-delay:0s !important; }
-.turn-card.still .tc-sun { top:50%; }
-@keyframes tc-in { from { opacity:0; } }
-@keyframes tc-out { to { opacity:0; } }
-@keyframes tc-dawn { to { filter:brightness(1); } }
-@keyframes tc-rise { to { top:50%; } }
-@keyframes tc-bar-top { from { transform:translateY(-100%); } }
-@keyframes tc-bar-bottom { from { transform:translateY(100%); } }
-@keyframes tc-fade { from { opacity:0; transform:translateY(8px); } }
-@keyframes tc-stamp { 0% { opacity:0; transform:translateY(8px) scale(1.09); } 70% { opacity:1; transform:scale(.94); } 100% { transform:scale(1); } }
-
-.tc-sky::after { content:''; position:absolute; inset:0; background:radial-gradient(ellipse at 50% 67%,#ffe6ad99,transparent 42%),linear-gradient(90deg,#140f2733,transparent 30% 70%,#140f2733); }
-.tc-stars { position:absolute; top:14%; left:6%; width:2px; height:2px; background:#fff6ce;
-  box-shadow:8vw 6vh #fff6ce,16vw 18vh #ffe7ad,23vw 4vh #fffa,29vw 12vh #ffa,6vw 25vh #fffb,10vw 12vh #fffb,36vw 1vh #fff7,61vw 9vh #ffa,69vw 18vh #ffda,71vw 5vh #fff,84vw 21vh #fff,89vw 4vh #fff9,76vw 12vh #fff8,80vw 7vh #fff;
-  animation:tc-twilight 2.4s both; }
-.tc-text small { max-width:90%; line-height:1.4; }
-.tc-text span::before,.tc-text span::after {content:''; display:inline-block; width:6vmin; margin:0 2vmin; vertical-align:middle; height:1px; background:#ffd686aa; }
-.tc-flight { position:absolute; top:43%; left:67%; animation:tc-fly 3s linear both; }
-.tc-flight i { position:absolute; width:2px; height:2px; background:#2b2034; box-shadow:-2px -2px #2b2034,-4px -2px #2b2034,2px -2px #2b2034,4px -2px #2b2034; animation:tc-wing .53s steps(2) infinite alternate; }
-.tc-flight i:nth-child(2){left:16px;top:-7px;animation-delay:-.2s}
-.tc-flight i:nth-child(3){left:29px;top:-13px;animation-delay:-.35s}
-.tc-flight i:nth-child(4){left:12px;top:10px;animation-delay:-.42s}
-.tc-flight i:nth-child(5){left:27px;top:16px}
-@keyframes tc-wing { to {transform:scaleY(-1)} }
-@keyframes tc-fly { from {transform:translate(16vw,5vh)} to {transform:translate(-5vw,-1vh)} }
-@keyframes tc-twilight { to {opacity:.16} }
-.turn-card.still .tc-flight i { animation:none; }
+﻿.turn-card { position:fixed; inset:0; z-index:100; background:#060912; overflow:hidden; cursor:pointer; animation:tc-open .3s ease-in-out both; }
+.tc-pass { position:absolute; width:100%; height:100%; object-fit:fill; image-rendering:pixelated; }
+.turn-card::after { content:''; position:absolute; inset:0; background:radial-gradient(ellipse,#0000 45%,#02040a99 100%); box-shadow:inset 0 5vh #05070c,inset 0 -5vh #05070c; }
+.tc-inscription { position:absolute; z-index:1; top:10%; left:0; width:100%; display:grid; justify-items:center; gap:1vh; text-align:center; text-transform:uppercase; font:normal clamp(16px,3.2vh,3.6vw)/1.2 var(--font-ui); color:#ffe4a8; text-shadow:0 2px 3px #100914,0 0 16px #0c0815; letter-spacing:.22em; }
+.tc-dawn .tc-inscription { top:16%; }
+.tc-inscription small { letter-spacing:.38em; font-size:1em; }
+.tc-inscription strong { font:normal min(9vh,7.8vw)/1.15 var(--font-ui); color:#fff1c9; letter-spacing:.105em; animation:tc-script .4s both; }
+.tc-dawn strong { font-size:min(11vh,12vw); animation-duration:.55s; }
+.tc-knot { display:flex; align-items:center; gap:.4em; line-height:1; color:#ffd47d; }
+.tc-knot::before,.tc-knot::after { content:''; height:5px; width:min(16vw,24vh); background:linear-gradient(90deg,transparent,#ebb962); clip-path:polygon(0 45%,88% 30%,94% 0,100% 50%,94% 100%,88% 70%,0 55%); }
+.tc-knot::after { transform:scaleX(-1); }
+.tc-wax { width:12vmin; aspect-ratio:1; border-radius:50%; padding:.85vmin; background:radial-gradient(at 35% 20%,#ef6d4e,#801620 65%,#441018); box-shadow:0 .5vmin #470d14,0 .8vmin 2vmin #050411; animation:tc-press .42s both; }
+.tc-wax .nation-badge { width:100%; height:100%; border:2px solid #f3bb6a; box-shadow:0 0 0 2px #660e17; }
+.tc-wax img { filter:sepia(.75) brightness(1.15); }
+.turn-card.still,.turn-card.still * { animation:none; }
+@keyframes tc-open { from {opacity:0} }
+@keyframes tc-press { from {transform:scale(2) rotate(-23deg); opacity:0} 75% {transform:scale(.94)} }
+@keyframes tc-script { from {opacity:0} }
+@media (max-aspect-ratio: 4/3) { .tc-pass { height:76%; top:12%; } .tc-inscription { top:17%; } }

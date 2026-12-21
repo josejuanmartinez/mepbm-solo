@@ -4,6 +4,7 @@ import { repeating,repeatable,setRepeat } from '../logic/routines';
 import { characterScene } from './scenery';
 import { appendValues, glyphLine } from './resultLine';
 import { appendAdvice } from './adviceText';
+import { attachTip } from './hoverTip';
 import { orderDetail } from '../logic/orderDetails';
 import type { DestinationPreview } from '../map/MapView';
 import { magicPills } from './magicPills';
@@ -31,6 +32,7 @@ import { anchored, transportsNeeded } from '../../engine/army';
 import { armyAllowance, evasionChance } from '../../engine/movement';
 import { EDGE_NAMES, hexLabel } from '../../engine/hex';
 import { ORDER_TYPE_LABELS, estimateOrder, orderTypeOf, spellCategory, validateOrder } from '../../engine/orders';
+import { GROUP_ORDERS } from '../../engine/orders/validate';
 import { effectiveRank, effectTargetParams, validateEffectTarget, type EffectTarget } from '../../engine/effects';
 import type { OrderEstimate } from '../../engine/types';
 import type { Character, HexId, Order, OrderInfo, OrderParamSpec, OrderParamValue, Phase, PopulationCenter, RankKind, ResourceKind, RulesConfig, TroopType } from '../../engine/types';
@@ -78,6 +80,34 @@ const ACTION_ICONS: Record<string, IconName> = {
   pick_up_food:'food', defend:'shield', create_army:'army', join_army:'army', influence_pc:'banner', influence_up:'banner', influence_down:'banner', improve_pc:'town',
   create_camp:'camp', fortify_pc:'fort', prentice_magery:'mage', cast_spell:'palantir', research_spell:'scroll',
 };
+/** One glyph per order family for the compact order grid (the name shows on hover or focus). */
+const FAMILY_ICONS: Record<string, IconName> = {
+  'Manage Company':'company', 'Transfer Command':'command', 'Join Army':'banner',
+  Attack:'swords', Defend:'shield', 'Conquer PC':'castle', 'Manage Troops':'army', 'Train Troops':'xp',
+  'Upgrade Equipment':'helmet', 'Anchor Ships':'anchor', 'Pick Up Ships':'tCoastal', 'Build Ships':'ship',
+  'Supply Army':'food', 'Challenge Character':'challenge',
+  'Influence PC':'loyalty', 'Develop PC':'village', 'Manage Fortifications':'fort', 'Manage Bridge':'mounts',
+  Trade:'gold', 'Transport by Caravans':'camel', 'Change Taxes':'taxes',
+  Scout:'eye', 'Guard Location':'torch', Sabotage:'fail', Steal:'rare', 'Act Against Character':'blood', 'Rescue Hostage':'heart',
+  'Change Relations':'flag', 'Propose Allegiance':'crown', 'Gather or Spread Intelligence':'scroll',
+  'Recruit Character':'recruitChar', 'Retire Character':'skull',
+  'Cast Spell':'mage', 'Study Magic':'book',
+  'Find Artifact':'artifact', 'Use Artifact':'palantir', 'Manage Artifacts':'encounter', 'One Ring':'burningEye', 'Interact with Hostage':'chains',
+};
+/** A square order tile: the glyph, the name hidden but read aloud, and a hover/focus tip with the name and summary. */
+function orderTile(glyph: IconName, name: string, cls: string, onClick: () => void, about: () => string): HTMLButtonElement {
+  const tile = button(h('span', '', icon(glyph), h('span', 'qo-label', name)), cls + ' qo-tile', onClick);
+  tile.setAttribute('aria-label', name);
+  tile.removeAttribute('title');
+  attachTip(tile, () => {
+    const text = about();
+    const d = text ? orderDetail(text) : null;
+    const head = h('div', 'hover-tip-head', h('strong', '', name));
+    if (d?.difficulty) head.append(h('span', 'oe-diff oe-diff-' + d.difficulty.toLowerCase().replace(' ', '-'), d.difficulty));
+    return h('div', '', head, d?.lead ? h('div', 'hover-tip-body', d.lead) : text ? h('div', 'hover-tip-body', text) : '');
+  });
+  return tile;
+}
 const PHASE_RANK: Partial<Record<Phase, RankKind>> = { emissary: 'emissary', agent: 'agent', mage: 'mage', recruitment: 'command' };
 const phaseSymbol = (phase: Phase, title?: string): HTMLElement => {
   const rank = PHASE_RANK[phase];
@@ -356,7 +386,7 @@ export class OrderEditor {
 
   private renderQuickOrders(c: Character, mine: Order[], heading: HTMLElement): void {
     const { state, rules, registry } = this.ui;
-    const bar = h('div', 'quick-orders');
+    const bar = h('div', 'quick-orders qo-grid');
     // Use command as it will stand when movement resolves.
     // A commander disbanding the army this turn moves alone.
     const army = prospectiveArmy(state, c);
@@ -391,44 +421,47 @@ export class OrderEditor {
       if (created && now && !now.params.destination && !(Array.isArray(now.params.path) && now.params.path.length)) this.write(c, slotOf(code), null);
     };
     const current = mine.find(o => isMovementOrder(o.code));
-    const first = button(h('span','',icon('boot'),name),'quick-order move-first',() => {
+    const reason = full && !current ? 'Clear an order slot first' :
+      !army && isWater(state.hexes[c.hex]?.terrain) ? 'Cannot leave at sea' : '';
+    // One Move tile: an army that can sail (navy or anchored transports) gets the sea route as extra choices.
+    const canSail = !!army && (!!army.navy || anchored(state, army).transports > 0);
+    const first = orderTile('boot', 'Move', 'quick-order move-first', () => {
       if (!army) return void issue(move, name, false);
       bar.replaceChildren(
         button('Destination','btn primary',()=>void issue(move, name, false),'Choose the quickest route'),
         button('Draw path','btn',()=>void issue(move, name, true),'Choose each step'),
+        ...(canSail ? [
+          button('Sail: destination','btn',()=>void issue('move_navy','Move Navy',false),'Move by sea with the fleet'),
+          button('Sail: draw path','btn',()=>void issue('move_navy','Move Navy',true),'Choose each sea step'),
+        ] : []),
         button('Cancel','btn',()=>this.render()));
-    }, current ? 'Change movement order' : name);
-    const reason = full && !current ? 'Clear an order slot first' :
-      !army && isWater(state.hexes[c.hex]?.terrain) ? 'Cannot leave at sea' : '';
-    if (reason) { first.disabled=true; first.title=reason; }
+    }, () => reason || (current ? 'Change movement order. ' : '') + (registry.describe(move, state, rules) ?? '') +
+      (canSail ? ' By sea: ' + (registry.describe('move_navy', state, rules) ?? 'sail with transports') : ''));
+    if (reason) first.disabled=true;
     // Every order this character can give now, one button per family (no dropdown), listed in the order
     // they resolve: earliest at the top (dawn), latest at the bottom (dusk), under their phase.
     // A button fills the next free slot with the family's first playable form; the slot's form buttons switch it.
     const entries: { seq: number; phase: Phase; el: HTMLElement }[] = [];
     const moveInfo = registry.info(move, rules);
     entries.push({ seq: moveInfo?.sequence ?? Number.MAX_SAFE_INTEGER, phase: moveInfo?.phase ?? 'movement', el: first });
-    if (army && (army.navy || anchored(state,army).transports)) {
-      const sail = button(h('span','',icon('anchor'),'Move Navy'),'quick-order',() => {
-        bar.replaceChildren(
-          button('Destination','btn primary',()=>void issue('move_navy','Move Navy',false)),
-          button('Draw path','btn',()=>void issue('move_navy','Move Navy',true)),
-          button('Cancel','btn',()=>this.render()));
-      },'830 | Sail with transports');
-      sail.disabled = !!reason;
-      entries.push({seq:registry.info('move_navy',rules)?.sequence ?? 830,phase:'movement',el:sail});
-    }
     const flush = () => {
       let phase: Phase | '' = '';
+      let tiles: HTMLElement | null = null;
       const at = (x: Phase) => PHASES.indexOf(x);
+      // Each phase is a small group (header + its tiles); groups sit side by side and wrap.
       for (const e of entries.sort((a, b) => at(a.phase) - at(b.phase) || a.seq - b.seq)) {
-        if (e.phase !== phase) { phase = e.phase; bar.append(h('div', 'quick-section', PHASE_CATEGORY[phase])); }
-        bar.append(e.el);
+        if (e.phase !== phase || !tiles) {
+          phase = e.phase;
+          tiles = h('div', 'qo-tiles');
+          bar.append(h('div', 'qo-group', h('div', 'quick-section', PHASE_CATEGORY[phase]), tiles));
+        }
+        tiles.append(e.el);
       }
       this.commands.append(h('div', 'order-day quick-day', timingBar(), bar));
     };
     const shortcuts = new Set<string>();
     const picks: { code: string; params: Order['params']; type: string }[] = [];
-    if (full) { flush(); return; }
+    if (full) return; // Both slots used: no order tiles until one is cleared (X).
     const pc = pcAt(state, c.hex);
     const playable = new Map(ordersForCharacter(c, registry, rules, true, state).flatMap(x => x.orders)
       .filter(o => !o.unavailable).map(o => [o.info.code, o.info] as const));
@@ -440,7 +473,10 @@ export class OrderEditor {
       let pick: { code: string; info: OrderInfo; params: Order['params'] } | null = null;
       for (const code of codes) {
         const info = playable.get(code);
-        if (!info || mine.some(o => o.code === code)) continue;
+        // 990 must fill every slot, so it may be picked again.
+        if (!info || (code !== 'one_ring' && mine.some(o => o.code === code))) continue;
+        // Hire Army, Join Army, Create Company and Join Company exclude each other (engine GROUP_ORDERS).
+        if (GROUP_ORDERS.includes(code) && mine.some(o => o.code !== code && GROUP_ORDERS.includes(o.code))) continue;
         if (info.type !== 'misc' && code !== 'cast_spell' && usedTypes.has(info.type)) continue;
         const probe = probeOrder(this.candCtx(c,code),rules,registry,info,this.defaultParams(c,info));
         if (probe.reason) continue;
@@ -452,8 +488,8 @@ export class OrderEditor {
       const { code, info, params } = pick;
       shortcuts.add(family.name);
       const rank = info.requiredRank?.kind ?? 'misc';
-      const key = button(h('span','',icon(ACTION_ICONS[code] ?? (rank === 'misc' ? 'quill' : rank)),family.name),'quick-order',() =>
-        this.write(c,mine.length,{characterId:c.id,code,params}),registry.describe(code,state,rules) ?? info.description);
+      const key = orderTile(FAMILY_ICONS[family.name] ?? ACTION_ICONS[code] ?? (rank === 'misc' ? 'quill' : rank), family.name, 'quick-order', () =>
+        this.write(c,mine.length,{characterId:c.id,code,params}), () => registry.describe(code,state,rules) ?? info.description);
       key.dataset.skill = rank;
       key.dataset.family = family.name;
       entries.push({ seq: info.sequence, phase: info.phase, el: key });

@@ -108,8 +108,9 @@ body:has(.order-guide:not([hidden])) .voice-bubble { display:none; }
 
 /* The Council: a small popup on the map, always there, minimizable. */
 .council-dock {
-  position:absolute; z-index:34; top:54px; left:12px;
-  width:min(320px,42%); max-height:calc(100% - 112px);
+  /* Below the map compass (top 14px, 62px wide: about 70px tall). */
+  position:absolute; z-index:34; top:92px; left:12px;
+  width:min(320px,42%); max-height:calc(100% - 150px);
   display:flex; flex-direction:column; pointer-events:auto;
   color:#fff1cf; background:linear-gradient(125deg,#183f42,#0c2127);
   border:3px ridge #d4ae69; box-shadow:0 6px 20px #0008;
@@ -121,6 +122,10 @@ body:has(.order-guide:not([hidden])) .voice-bubble { display:none; }
 .dock-title { flex:1; padding:7px 9px; color:#ffdd85; font-size:14px; }
 .dock-head button { font-size:12px; cursor:pointer; padding:8px; border:0; background:none; color:#f1dbb4; }
 .dock-head button:hover,.dock-head button:focus-visible { background:#644121; color:white; }
+.dock-head .dock-reset { padding:5px 6px; line-height:1; }
+.dock-head .dock-fold { line-height:1; padding:5px 8px; }
+.council-dock.compact .dock-reset { display:none; }
+.dock-head .px-icon { width:16px; height:16px; }
 .dock-scene .story-canvas { display:block; width:100%; max-height:120px; object-fit:cover; object-position:50% 70%; border:0; border-bottom:1px solid #ad8b54; }
 .dock-todo { list-style:none; margin:0; padding:6px; display:grid; gap:5px; }
 .todo-item { display:flex; align-items:center; gap:8px; padding:6px 7px; background:#0c2a2fcc; border:1px solid #6d5632; }
@@ -138,7 +143,7 @@ body:has(.order-guide:not([hidden])) .voice-bubble { display:none; }
 .council-dock .guide-actions button { padding:5px 7px; font-size:12px; }
 .dock-realm { padding:6px; border-top:1px solid #ba9653; background:#1b1512cc; }
 .dock-realm .roster-strip { margin:0; }
-@media(max-width:1100px){ .council-dock { width:min(300px,52%); top:50px; left:6px; } }
+@media(max-width:1100px){ .council-dock { width:min(300px,52%); top:76px; left:6px; max-height:calc(100% - 130px); } }
 /* Game menu: actions and every setting */
 .game-menu { display:grid; gap:6px; min-width:min(380px,80vw); }
 .game-menu .menu-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:4px; }
@@ -178,7 +183,7 @@ body:has(.order-guide:not([hidden])) .voice-bubble { display:none; }
 /* Beginning of a game: the Council pulses and a tag points at it until the player uses it. */
 .council-dock.beaconed { animation:dock-beacon 1.3s steps(13) infinite; }
 @keyframes dock-beacon { 50% { box-shadow:0 0 0 4px #ffd76a, 0 0 26px 6px #ffcf55; } }
-.dock-beacon { position:fixed; z-index:2; width:190px; padding:8px 10px; pointer-events:auto;
+.dock-beacon { position:fixed; z-index:2; width:220px; padding:8px 10px; pointer-events:auto;
   background:#2a160bf2; border:3px double #ffd76a; color:#ffe7a6; box-shadow:3px 3px 0 #000; animation:dock-tag .9s steps(9) infinite alternate; }
 .dock-beacon::before { content:''; position:absolute; left:-14px; top:14px; border:7px solid transparent; border-right-color:#ffd76a; }
 .dock-beacon strong { display:block; font-size:17px; color:#ffd76a; text-transform:uppercase; letter-spacing:.08em; }
@@ -228,6 +233,8 @@ body:has(.adviser.touring) .council-dock.beaconed { animation:none; }
 .dock-shade { position:absolute; inset:0; background:rgba(8,5,2,.62); pointer-events:auto; animation:dock-shade-in .5s ease-out; }
 @keyframes dock-shade-in { from { opacity:0; } }
 .dock-beacon-ok { margin-top:8px; padding:3px 14px; }
+.dock-beacon .dock-beacon-hint { margin-top:6px; font-size:11.5px; opacity:.85; }
+.dock-beacon-hint b { color:#ffd76a; }
 body:has(.overlay) .dock-spotlight, body:has(.adviser.touring) .dock-spotlight { display:none; }
 /* Autoplay toggle: lit while the AI plays the player's nation. */
 .game .topbar .btn.autoplay-btn.on { background:#2f6b2a; border-color:#9fe07a; color:#eaffd8; box-shadow:0 0 10px #7fd35a88; animation:autoplay-pulse 1.6s steps(8) infinite; }
@@ -258,3 +265,21 @@ body:has(.overlay) .dock-spotlight, body:has(.adviser.touring) .dock-spotlight {
   background:#ffdfb4; clip-path:polygon(33% 0,67% 0,67% 33%,100% 33%,100% 67%,67% 67%,67% 100%,33% 100%,33% 67%,0 67%,0 33%,33% 33%); pointer-events:none;
 }
 .game .portrait[data-condition=wounded] img {outline-color:#a92f2b;box-shadow:none}
+.dock-scene { display:block; position:relative; padding:0; width:100%; border:0; cursor:pointer; }
+.dock-scene:hover .story-canvas, .dock-scene:focus-visible .story-canvas { filter:brightness(1.15); }
+.dock-scene:hover, .dock-scene:focus-visible { outline:2px solid #ffd76a; outline-offset:-2px; }
+.council-room { display:flex; flex-direction:column; gap:14px; }
+/* Full-width banner: the Council at its table, with the nation and its standing laid over the top. */
+.room-banner { position:relative; border:3px double #663b18; box-shadow:0 3px 8px #50230040; overflow:hidden; }
+.room-banner canvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
+.room-banner-head { position:absolute; inset:0 0 auto 0; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 12px 18px; background:linear-gradient(#0b1f22e6,#0b1f2299 70%,transparent); color:#ffe7b0; }
+.room-nation { display:flex; align-items:baseline; gap:10px; margin:0; font-size:20px; color:#ffd76a; text-shadow:2px 2px 0 #000; }
+.room-nation small { font-size:13px; color:#d9bd84; letter-spacing:.08em; }
+.room-roster { display:flex; gap:8px; flex-wrap:wrap; }
+.room-roster > span { display:inline-flex; align-items:center; gap:5px; padding:2px 8px; background:#0b1f22cc; border:1px solid #bd984f; font-size:13px; }
+.room-roster .vp { color:#ffd76a; }
+.room-goals { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:18px; align-items:start; }
+.room-goals > :only-child { grid-column:1 / -1; }
+.council-room .info-sec { line-height:1.45; }
+@media(max-width:760px) { .room-goals { grid-template-columns:minmax(0,1fr); } .room-banner-head { position:static; background:#0b1f22; flex-wrap:wrap; } }
+.realm-dialog .modal-foot button.btn.tutorial-q { min-width:40px; align-self:stretch; padding:0 12px; font-size:18px; font-weight:bold; }

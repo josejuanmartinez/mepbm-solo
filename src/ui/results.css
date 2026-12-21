@@ -192,3 +192,4 @@ dialog.march-guard::backdrop { background:transparent; }
 .fleet-losses :is(th,td) {padding:3px;text-align:right;border-bottom:1px solid #aa874577}
 .fleet-losses tr > :first-child {text-align:left}
 .fleet-losses tbody tr:first-child {background:#af925122}
+.result-headcount { display:flex; align-items:center; gap:6px; margin:5px 0 0 28px; color:var(--accent); font-size:13px; }

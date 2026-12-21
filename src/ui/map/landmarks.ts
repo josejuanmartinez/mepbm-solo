@@ -13,7 +13,7 @@ import type { GameState, HexId } from '../../engine/types';
 import { Px, newCanvas, rand, type Sprite } from './sprites';
 
 export type LandmarkKind =
-  | 'argonath' | 'eyrie' | 'pathOfDead' | 'erech' | 'webs' | 'ruinsTharbad' | 'hobbiton'
+  | 'snowCaves' | 'shipwreck' | 'webTunnel' | 'argonath' | 'eyrie' | 'pathOfDead' | 'erech' | 'webs' | 'ruinsTharbad' | 'hobbiton'
   | 'rhosgobel' | 'beorn' | 'deadFaces' | 'barrows' | 'elvenShips' | 'ruinsFornost' | 'ruinsAnnuminas' | 'ruinsMoria'
   | 'mumakil' | 'caravan' | 'chariot' | 'amonSul' | 'trollCave' | 'whiteTowers' | 'ruinsEregion' | 'lake' | 'ruinsErebor'
   | 'ents' | 'gollumLake' | 'dragon' | 'heathDragon';
@@ -25,7 +25,7 @@ interface LandmarkEntry { kind: string; name: string; hexes: string[]; scenarios
 /** Drawn smaller than a hex (fraction of the normal landmark size). */
 /** Scenery that wanders its region in the ambience layer (zoom 22+, motion allowed) instead of standing in its hex. */
 export const ROAMING_LANDMARKS: ReadonlySet<LandmarkKind> = new Set<LandmarkKind>(['heathDragon', 'mumakil', 'caravan', 'chariot', 'eyrie']);
-export const LANDMARK_SIZE: Partial<Record<LandmarkKind, number>> = { beorn: .58, rhosgobel: .58, trollCave: .6, ents: .95, gollumLake: .7 };
+export const LANDMARK_SIZE: Partial<Record<LandmarkKind, number>> = { beorn: .58, rhosgobel: .58, trollCave: .6, snowCaves: .83, shipwreck: .78, ents: .95, gollumLake: .7 };
 
 /** Joverseer label XXYY to the 0-based hex id "col,row". */
 export function labelToHexId(label: string): HexId {
@@ -752,8 +752,6 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       break;
     }
     case 'caravan': {
-      p.oval(ox,Y(5),8*u,1.4*u,'#ba8348');
-      p.oval(X(-2),Y(4.7),6*u,.7*u,'#e7bc74');
       const camel = (cx: number, base: number, s: number, rider: boolean): void => {
         const k = (v: number): number => v * u * s;
         for (const lx of [-1.8, -1, 1, 1.8]) p.rect(cx + k(lx) - 1, base - k(2.6), Math.max(1, k(.35)) + 2, k(2.6), INK);
@@ -771,7 +769,6 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
         p.rect(cx-k(2),base-k(3.9),k(3.4),k(.5),'#ffcd56');
         if (rider) { figure(cx - k(.4), base - k(5.2), k(2.6), '#efe6cc', '#9a6a44'); p.rect(cx - k(.9), base - k(7.8), k(1), k(.4), '#efe6cc'); }
       };
-      for (let i = 0; i < (big ? 12 : 4); i++) dot(X(-8 + rnd() * 16), Y(5.2 + rnd() * .8), '#e8c88a');
       camel(X(-4), Y(5.4-frame%2*.38), .9, false);
       camel(X(2.6), Y(4.4-(1-frame%2)*.38), 1, true);
       line(X(-.8), Y(1.4), X(1.4), Y(1.4), '#5a3a1e');
@@ -810,14 +807,82 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       birds(-7);
       break;
     }
+    case 'webTunnel': {
+      // Split crags flanking a black arch, silk caught in the stone.
+      peak(X(-3),Y(4),6*u,14*u,GREY,0,.03);
+      peak(X(3),Y(4),6*u,12*u,GREY,0,.04);
+      mound(X(0),Y(4),6.8*u,10*u,GREY);
+      p.oval(X(0),Y(.5),5*u,5*u,'#18131d');
+      p.rect(X(-5),Y(0),10*u,4.6*u,'#18131d');
+      for(const side of [-1,1]) {
+        for(let i=0;i<4;i++) line(X(side*5),Y(-4),X(side*i*1.6),Y(1-i*.4),'#aa9fa6');
+        line(X(side*2),Y(-1),X(side*5),Y(-2),'#f2e7d2');
+        ball(X(side*6),Y(4),2*u,1.3*u,GREY);
+      }
+      const y=Y(2+[0,.22,.35,.22][frame]!);
+      line(X(0),Y(-4),X(0),y,'#eae3da');
+      for(const side of [-1,1]) for(let i=0;i<4;i++) {
+        const joint=X(side*(3.6+i*.35)), high=y+(i*1.55-3)*u;
+        line(X(0),y,joint,high,'#080710',one+1);
+        line(joint,high,X(side*(5+i*.6)),high+(1.6+i*.28)*u,'#080710',one+1);
+        line(X(side*1.6),y,joint,high,'#998196',one);
+      }
+      ball(X(0),y,2.4*u,2.5*u,['#b79aa7','#71526a','#462c42','#291325','#110b16']);
+      p.oval(X(0),y+2*u,1.9*u,1.5*u,'#090711');
+      for(const s of [-1,1]) p.rect(X(s*.9),y+1.6*u,one+1,one,'#ff693b');
+      break;
+    }
+    case 'shipwreck': {
+      // A broken keel, listing mast and scraps of sail above the waterline.
+      const timber='#46291e', wood='#a76236', sun='#efb66d';
+      p.oval(X(0),Y(3.5),9*u,1.8*u,'#26596899');
+      line(X(-4),Y(-8),X(0),Y(3),timber,one*3);
+      line(X(-4),Y(-8),X(0),Y(3),sun,one);
+      line(X(-7),Y(-4),X(2),Y(-7),timber,one*2);
+      line(X(-7),Y(-4),X(-8),Y(0),timber);
+      inkPoly([[X(-2),Y(-5.4)],[X(2),Y(-6.7)],[X(4),Y(-2)],[X(2),Y(-3)],
+        [X(2),Y(-1)],[X(.6),Y(-2.2)],[X(0),Y(0)]], '#d7bd85');
+      for (let j=0;j<4;j++) {
+        const x=1+j*1.6;
+        line(X(x),Y(3),X(x+.8),Y(1-j*.7),timber,one*3);
+        line(X(x),Y(3),X(x+.8),Y(1-j*.7),wood,one);
+      }
+      inkPoly([[X(-9),Y(-2)],[X(-5),Y(0)],[X(.5),Y(1)],[X(-1),Y(2)],
+        [X(1),Y(3.6)],[X(-6),Y(3.6)]],wood);
+      inkPoly([[X(3),Y(3.5)],[X(9),Y(-1.5)],[X(7),Y(3.5)]],wood);
+      line(X(-8),Y(-1),X(-1),Y(1),sun,one);
+      line(X(-7),Y(1),X(-2),Y(2),timber,one);
+      for(let j=0;j<6;j++) {
+        const x=-9+j*3+Math.sin(frame*Math.PI/2+j)*.65;
+        line(X(x),Y(3.5+j%3*.65),X(x+2.6),Y(3.5+j%3*.65),'#d0f4ee',one);
+      }
+      break;
+    }
+    case 'snowCaves':
     case 'trollCave': {
-      peak(X(-1), Y(5), 7.5 * u, 11 * u, GREY, 0, .05);
+      const snowy=kind==='snowCaves';
+      if (snowy) {
+        for(let i=0;i<36;i++) {
+          const x=rnd()*19-9.5, y=4+rnd()*4;
+          p.oval(X(x),Y(y),u*(.5+rnd()),u*.42,'#fffdf1');
+        }
+        p.oval(X(0),Y(5),9*u,2*u,'#bed1dc');
+        p.oval(X(-.5),Y(4.7),8.6*u,1.8*u,'#fffdf1');
+        peak(X(3),Y(4),5.5*u,10*u,GREY,.57,.1);
+      }
+      peak(X(-1), Y(5), 7.5 * u, 11 * u, GREY, snowy ? .54 : 0, .05);
       tree(X(-6.5), Y(5.2), 6 * u, true);
       tree(X(6.4), Y(5), 7 * u, true);
       p.oval(X(0), Y(2.6), 2.8 * u + 1, 2.4 * u + 1, INK);
       p.rect(X(-2.8) - 1, Y(2.6), 5.6 * u + 2, 2.6 * u, INK);
       p.oval(X(0), Y(2.6), 2.4 * u, 2 * u, '#0b0908');
       p.rect(X(-2.4), Y(2.6), 4.8 * u, 2.6 * u, '#0b0908');
+      if (snowy) {
+        for(let i=0;i<30;i++) {
+          const x=X(rnd()*18-9), y=Y(-11+((rnd()*16+frame*4)%16));
+          p.rect(x,y,one,one,'#ffffff');
+        }
+      }
       // three stone trolls frozen at dawn
       for (const [tx, tz] of [[-4.2, 1], [3.6, .9], [5.8, .7]] as const) {
         ball(X(tx), Y(5.2) - 2.2 * u * tz, 1.4 * u * tz, 2.1 * u * tz, GREY);

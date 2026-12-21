@@ -145,6 +145,14 @@ export function validateOrders(state: GameState, nationId: NationId, orders: rea
  * the character exists and belongs to the nation, per-character order count and
  * duplicate codes. State-dependent checks are deferred to execution time.
  */
+/**
+ * Orders that put the character into a group (rulebook 770, 785, 745, 755): hiring an army or
+ * creating a company makes it a commander, and joining requires not being one, so a character
+ * gives at most one of them a turn.
+ */
+export const GROUP_ORDERS: readonly string[] = ['create_army', 'join_army', 'create_company', 'join_company'];
+const GROUP_NAMES: Record<string, string> = { create_army: 'Hire Army', join_army: 'Join Army', create_company: 'Create Company', join_company: 'Join Company' };
+
 export function checkOrderSet(state: GameState, nationId: NationId, orders: readonly Order[], opts: ValidateOptions): OrderCheck[] {
   const perChar = new Map<string, { count: number; codes: Set<string>; types: Set<string> }>();
   return orders.map((order) => {
@@ -163,6 +171,10 @@ export function checkOrderSet(state: GameState, nationId: NationId, orders: read
       if (e.count >= max) errors.push(`${ch.name} may issue only ${max} orders per turn`);
       else if (e.codes.has(key) && !def.allowDuplicate) errors.push(`${ch.name} already issues "${def.code}" this turn`);
       else if (type !== 'misc' && e.types.has(type)) errors.push(`${ch.name} may issue only one ${ORDER_TYPE_LABELS[type]} order per turn`);
+      else if (GROUP_ORDERS.includes(def.code) && [...e.codes].some((k) => k !== def.code && GROUP_ORDERS.includes(k))) {
+        const other = [...e.codes].find((k) => GROUP_ORDERS.includes(k))!;
+        errors.push(`${ch.name} already gives ${GROUP_NAMES[other]} this turn: Hire Army, Join Army, Create Company and Join Company exclude each other`);
+      }
       else {
         e.count++;
         e.codes.add(key);

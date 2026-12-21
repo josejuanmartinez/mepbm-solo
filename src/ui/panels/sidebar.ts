@@ -24,7 +24,7 @@ import { nationRankings } from '../../engine/victory';
 import { ivcStatus } from '../../engine/ivc';
 import { abilityText } from '../../engine/abilities';
 import { offerView, visibleOffers } from './offers';
-import { victoryConditionTexts, victoryRows } from '../logic/endgame';
+import { victoryConditionShort, victoryRows } from '../logic/endgame';
 import { ALLIANCE_ICON, icon, abilityIcon } from '../icons';
 import { FORT_LABELS, PC_SIZE_LABELS } from '../map';
 import { h, hexLink } from './dom';
@@ -147,6 +147,21 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
       kv(`${ALLIANCE_LABELS.neutral} (uncommitted)`, String(vp.neutral)),
     ),
   );
+  if (n.abilities?.length) {
+    el.append(h('details', 'info-sec', h('summary', '', `Nation abilities (${n.abilities.length})`), h('ul', 'ability-list glyph-list', ...n.abilities.map((a) => h('li', '', icon(abilityIcon(a)), h('span', '', abilityText(a, state.scenarioId)))))));
+  }
+  const offers = visibleOffers(state);
+  if (offers.length) {
+    el.append(h('section', 'info-sec', h('h3', '', `Allegiance offers (${offers.length})`), ...offers.map((o) => offerView(state, o, rules, () => ui.setPendingOrders(ui.state.pendingOrders)))));
+  }
+  el.append(...victoryObjectives(ui));
+}
+
+export function victoryObjectives(ui: GameUi): HTMLElement[] {
+  const { state, rules } = ui;
+  const id = state.playerNationId;
+  const n = state.nations[id]!;
+  const sections: HTMLElement[] = [];
   const goals = (n.goals ?? []).map((g, i) => {
     const done = n.goalsDone?.includes(i);
     const text =
@@ -155,22 +170,15 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
         : g.kind === 'eliminate_nation'
           ? `Eliminate ${nationName(state, g.nationId)}`
           : `Hold ${g.count} population centres`;
-    return h('li', done ? 'done' : '', `${text} — ${g.points} VP${done ? ' ✓' : ''}`);
+    return h('li', done ? 'done' : '', icon(done ? 'check' : g.kind === 'eliminate_nation' ? 'skull' : 'castle'), h('span', '', `${text}: ${g.points} VP`));
   });
-  if (n.abilities?.length) {
-    el.append(h('details', 'info-sec', h('summary', '', `Nation abilities (${n.abilities.length})`), h('ul', 'ability-list glyph-list', ...n.abilities.map((a) => h('li', '', icon(abilityIcon(a)), h('span', '', abilityText(a, state.scenarioId)))))));
-  }
-  const offers = visibleOffers(state);
-  if (offers.length) {
-    el.append(h('section', 'info-sec', h('h3', '', `Allegiance offers (${offers.length})`), ...offers.map((o) => offerView(state, o, rules, () => ui.setPendingOrders(ui.state.pendingOrders)))));
-  }
   const ivcs = n.ivcs ?? [];
   if (ivcs.length) {
     const statuses = ivcs.map((c) => ({ c, s: ivcStatus(state, id, c) }));
     const metCount = statuses.filter((x) => x.s.met).length;
     const pts = rules.victory.individual.points;
     const scored = n.vp?.total.ivc;
-    el.append(
+    sections.push(
       h(
         'section',
         'info-sec ivc-sec',
@@ -187,16 +195,21 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
       ),
     );
   }
-  el.append(
+  sections.push(
     h(
       'section',
       'info-sec',
       h('h3', '', 'How the war is won'),
-      h('ul', 'cond-list', ...victoryConditionTexts(state).map((t) => h('li', '', t))),
+      h('ul', 'cond-list glyph-list', ...victoryConditionShort(state).map((c) => {
+        const li = h('li', '', icon(c.glyph), h('span', '', c.text));
+        if (c.detail) li.title = c.detail;
+        return li;
+      })),
       goals.length ? h('div', 'small', h('b', '', 'Our goals')) : null,
-      goals.length ? h('ul', 'cond-list', ...goals) : null,
+      goals.length ? h('ul', 'cond-list glyph-list', ...goals) : null,
     ),
   );
+  return sections;
 }
 
 // ---------------------------------------------------------------------------

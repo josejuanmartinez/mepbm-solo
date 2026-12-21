@@ -121,25 +121,6 @@ export function showBusy(text: string): () => void {
   return () => el.remove();
 }
 
-/** Turn-resolution overlay: a wax seal stamps the orders, an hourglass turns. Returns a hide function. */
-export function showTurnResolution(turn: number): () => void {
-  const el = h(
-    'div',
-    'overlay busy turn-resolving',
-    h(
-      'div',
-      'busy-box',
-      h('div', 'seal-stamp', icon('crown')),
-      h('div', 'busy-text', `Sealing the orders of turn ${turn}`),
-      h('div', 'hourglass', icon('hourglass')),
-      h('div', 'busy-sub', 'Couriers ride out… every nation’s orders resolve at once.'),
-    ),
-  );
-  el.setAttribute('role', 'status');
-  document.body.append(el);
-  return () => el.remove();
-}
-
 /** Let the browser paint (e.g. the busy indicator) before heavy synchronous work. */
 export function nextPaint(): Promise<void> {
   return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));

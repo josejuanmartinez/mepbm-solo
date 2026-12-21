@@ -463,6 +463,9 @@ it('forms and moves a company by destination and disbands when the companion lea
     {characterId:'member',code:'join_company',params:{characterId:'leader'}},
     {characterId:'leader',code:'move_company',params:{destination:h(3)}},
   ]});
+  for (const code of ['create_company','join_company','move_company']) {
+    expect(result.reports.n01!.entries.find(e => e.orderCode === code)?.data?.companyIds).toEqual(['leader','member']);
+  }
   expect(result.state.characters.member).toMatchObject({hex:h(3),companyLeaderId:'leader'});
   expect(result.state.characters.leader!.hex).toBe(h(3));
   const next=run(result.state,{n01:[{characterId:'member',code:'leave_company',params:{}}]});

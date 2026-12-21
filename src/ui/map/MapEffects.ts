@@ -40,7 +40,7 @@ export class MapEffects {
     this.schedule();
   }
 
-  update(cam: Camera, vp: Viewport, tiles: { hex: Hex; c: Point }[], state: GameState, layers: LayerFlags, countBounds: DOMRect[], marquees: Marquee[] = [], visible: Record<string, unknown> | null = null) {
+  update(cam: Camera, vp: Viewport, tiles: { hex: Hex; c: Point }[], state: GameState, layers: LayerFlags, countBounds: DOMRect[], marquees: Marquee[] = [], visible: Record<string, unknown> | null = null, plates: DOMRect[] = []) {
     const { canvas, ctx } = this;
     if (canvas.width !== vp.width) canvas.width = vp.width;
     if (canvas.height !== vp.height) canvas.height = vp.height;
@@ -156,6 +156,8 @@ export class MapEffects {
         }
       }
       ctx.globalAlpha = 1;
+      // Weather and the selection ripple sit behind the settlement lettering.
+      for (const plate of plates) ctx.clearRect(plate.x,plate.y,plate.width,plate.height);
       // Teleprompter: long settlement names hold, glide left and come round again.
       for (const m of marquees) {
         ctx.save();

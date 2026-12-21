@@ -2,10 +2,20 @@
 import { endTurn } from '../../src/engine/turn';
 import { RULES } from '../../src/engine/rules';
 import { addCharacter, addPc, smallWorld } from '../helpers/world';
+import { peopleSummary } from '../../src/ui/logic/resultLine';
 import { autoStory, storyOf } from '../../src/ui/logic/stories';
 import { parseSave, serializeSave } from '../../src/ui/logic/save';
 
 describe('illustrated dispatches',()=>{
+  it('uses recorded headcounts and distinguishes estimates from detections',()=>{
+    const company = {text:'',orderCode:'create_company',success:true,data:{companyIds:['a','b','c']}};
+    expect(storyOf(company)).toBe('company');
+    expect(peopleSummary(company)).toBe('3 in company');
+    expect(peopleSummary({text:'',data:{spottedIds:[]}})).toBe('0 characters spotted');
+    expect(peopleSummary({text:'',data:{spottedArmies:['n11'],estimatedTroops:850}})).toContain('~850 troops');
+    expect(peopleSummary({text:'',orderCode:'scout_hex'})).toBe('');
+  });
+
   it('shows caravan results for sales, purchases and incoming deliveries',()=>{
     for(const orderCode of ['market_buy','market_sell','nation_sell','nation_transport','caravan_transport']){
       expect(storyOf({orderCode,data:{resource:'timber'}})).toBe('trade');

@@ -25,7 +25,7 @@
  * PC difficulty = loyalty * pcLoyaltyFactor + fortificationDifficulty; character difficulty = target's
  * effective agent rank * targetAgentFactor (+ fortification of its own PC there).
  */
-import { isWater } from '../types';
+import { isWater, type IntelSnapshot } from '../types';
 import { captureCharacter, killCharacter, mutualAllies } from '../combat';
 import { effectiveRank, effectiveStealth, protectionOf } from '../effects';
 import { edgeBetween, hexLabel, parseHexId } from '../hex';
@@ -276,6 +276,16 @@ function scoutLand({ state, character }: OrderValidationContext): string[] {
   return isWater(state.hexes[character.hex]?.terrain) ? ['Scouting requires a character on land.'] : [];
 }
 
+// Keep the observation with the order. Later sightings may overwrite the intel map.
+function scoutedForces(viewer: string, snaps: IntelSnapshot[]) {
+  const armies = snaps.flatMap(s => s.armies ?? []).filter(a => a.nationId !== viewer);
+  return {
+    spottedArmies: armies.map(a => a.nationId),
+    estimatedTroops: armies.every(a => a.approxTroops !== undefined)
+      ? armies.reduce((sum,a) => sum + a.approxTroops!, 0) : null,
+  };
+}
+
 const scoutHex: OrderDefinition = {
   code: 'scout_hex',
   phase: 'postCombat',
@@ -292,7 +302,7 @@ const scoutHex: OrderDefinition = {
     const snap = snapshotHex(ctx.state, hex, ctx.nationId, ctx.rules, { includeHidden: true, details: true, production: true, source: 'scout' });
     recordIntel(ctx.state, ctx.nationId, snap);
     ctx.report(ctx.nationId, { category: 'intel', text: `Scouting report for ${hexLabel(hex)}: ${describeSnapshot(ctx.state, snap)}.`, hexes: [hex], data: { intel: true } });
-    return { success: true, text: `scouted ${hexLabel(hex)} (chance ${res.chance}%).`, hexes: [hex], data: { chance: res.chance } };
+    return { success: true, text: `scouted ${hexLabel(hex)} (chance ${res.chance}%).`, hexes: [hex], data: { chance: res.chance, ...scoutedForces(ctx.nationId, [snap]) } };
   },
 };
 
@@ -314,7 +324,7 @@ const scoutArea: OrderDefinition = {
       .filter((x) => x.snap.pc || x.snap.armies)
       .map((x) => `${hexLabel(x.h)}: ${describeSnapshot(ctx.state, x.snap)}`);
     ctx.report(ctx.nationId, { category: 'intel', text: `Area scouting around ${hexLabel(hex)}: ${lines.length ? lines.join(' | ') : 'nothing of note'}.`, hexes, data: { intel: true } });
-    return { success: true, text: `scouted ${hexes.length} hexes around ${hexLabel(hex)} (chance ${res.chance}%).`, hexes, data: { chance: res.chance } };
+    return { success: true, text: `scouted ${hexes.length} hexes around ${hexLabel(hex)} (chance ${res.chance}%).`, hexes, data: { chance: res.chance, ...scoutedForces(ctx.nationId, hexes.map(h => ctx.state.intel[ctx.nationId]![h]!)) } };
   },
 };
 
@@ -340,7 +350,7 @@ const scoutCharacter: OrderDefinition = {
     const names = found.map(c => `${c.name} (${nationName(ctx.state, c.nationId)})`);
     const text = `Characters at ${hexLabel(hex)}: ${names.join(', ') || 'none found'}.`;
     ctx.report(ctx.nationId, { category: 'intel', text, hexes: [hex], data: { intel: true } });
-    return { success: true, text, hexes: [hex] };
+    return { success: true, text, hexes: [hex], data: { spottedIds: found.map(c => c.id) } };
   },
 };
 
@@ -368,7 +378,7 @@ const scoutPc: OrderDefinition = {
       pcId: pc.id,
       data: { intel: true },
     });
-    return { success: true, text: `scouted ${pc.name} (chance ${res.chance}%).`, pcId: pc.id, hexes: [pc.hex], data: { chance: res.chance } };
+    return { success: true, text: `scouted ${pc.name} (chance ${res.chance}%).`, pcId: pc.id, hexes: [pc.hex], data: { chance: res.chance, ...scoutedForces(ctx.nationId, [snap]) } };
   },
 };
 

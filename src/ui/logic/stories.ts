@@ -3,7 +3,7 @@ import type { ReportEntry } from '../../engine/types';
 type Result = Partial<ReportEntry>;
 export type Playback = 'cinematic' | 'standard' | 'fast';
 export type Story = 'naval' | 'journey' | 'season' | 'encounter' | 'capture' | 'escape' | 'diplomacy' | 'spell' | 'theft' | 'infiltration'
-  | 'kidnap' | 'execution' | 'influence' | 'recruit' | 'hero' | 'treasure' | 'construction' | 'trade' | 'scout' | 'training';
+  | 'kidnap' | 'execution' | 'influence' | 'recruit' | 'hero' | 'treasure' | 'construction' | 'trade' | 'scout' | 'training' | 'company';
 
 export function storyOf(e: Result): Story | undefined {
   const d=e.data, code=e.orderCode ?? '';
@@ -20,6 +20,7 @@ export function storyOf(e: Result): Story | undefined {
   if (d?.commitment || d?.committed || d?.ransomDemand) return 'diplomacy';
   if (e.category==='diplomacy') return 'diplomacy';
   if (code==='respond_encounter' || !code) return;
+  if (/^(create|join|leave|disband)_company$/.test(code) && e.success && Array.isArray(d?.companyIds)) return 'company';
   if (code==='assassinate' || code.startsWith('sabotage')) return 'infiltration';
   if (code==='kidnap') return 'kidnap';
   if (code==='execute_hostage') return 'execution';

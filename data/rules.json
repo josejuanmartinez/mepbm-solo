@@ -730,6 +730,7 @@
     "threatenMinChance": 50
   },
   "victory": {
+    "oneRing": { "artifactId": "ja014", "hex": "3423", "scenarios": ["1650", "2950"] },
     "elimination": { "whenNoPcs": true, "whenNoArmies": true, "whenNoCharacters": false },
     "endOnPlayerElimination": true,
     "allianceCollapse": { "pcsPercent": 5, "capitalsPercent": 20 },

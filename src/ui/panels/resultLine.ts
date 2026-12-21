@@ -1,6 +1,6 @@
 import { hexLabel } from '../../engine/hex';
 import type { RankKind } from '../../engine/types';
-import { resultLine, type ResultSource } from '../logic/resultLine';
+import { peopleSummary, resultLine, type ResultSource } from '../logic/resultLine';
 import { ICONS, icon, type IconName, PHASE_ICONS, RESOURCE_ICONS, RANK_ICONS } from '../icons';
 import { rankSymbol } from './widgets';
 import { h } from './dom';
@@ -76,6 +76,8 @@ export function renderResult(e: ResultSource, fallback?: string, write = appendV
   const found = e.data?.allyFind || e.data?.find || ((e.orderCode === 'find_artifact' || e.orderCode === 'pick_up_artifact') && e.success);
   const extra = found ? ' ally-find' : e.category === 'rumour' ? ' rumour-line' : '';
   const row = h('article', 'result-line ' + r.tone + extra, title, body);
+  const summary = peopleSummary(e);
+  if (summary) row.append(h('div', 'result-headcount', icon(e.data?.spottedArmies ? 'banner' : 'figure', 'sm'), summary));
   const combat = e.combat;
   if (combat && viewState) {
     const st = viewState;

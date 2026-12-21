@@ -401,6 +401,9 @@
 }
 /* Player level (Council level, kept across campaigns): above the main menu and in the New Campaign header. */
 .player-badge { display:flex; align-items:center; gap:12px; padding:6px 12px; margin-bottom:6px; background:#0b1f22cc; border:2px ridge #bd984f; color:#ffe7b0; }
+.pb-crest { flex:none; display:grid; place-items:center; width:34px; height:34px; }
+.pb-crest > * { width:100%; height:100%; image-rendering:pixelated; }
+.setup-head .pb-crest { width:28px; height:28px; }
 .pb-level { display:flex; flex-direction:column; line-height:1; }
 .pb-level small { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:#d9bd84; }
 .pb-level strong { font-size:22px; color:#ffd76a; text-shadow:2px 2px 0 #000; }
@@ -456,3 +459,11 @@
 }
 .shield > .nation-badge { width:90%; height:auto; aspect-ratio:1; margin:auto; }
 .shield .alliance-emblem { width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
+
+/* Nation roulette on the New Campaign screen: a glow hops over the shields and lands on a suggestion. */
+.shield-card.roulette { color:#ffe49e; background:radial-gradient(ellipse at top,#426366,#112428); box-shadow:inset 0 0 0 2px #f4cb73, 0 0 12px 2px #42636699; transition:none; }
+.shield-card { position:relative; }
+.shield-card.suggested { animation:suggest-glow 1.4s ease-in-out 2 alternate; }
+@keyframes suggest-glow { to { box-shadow:0 0 0 3px var(--gold), 0 0 18px 5px #ffcf55; } }
+.suggested-tag { position:absolute; left:50%; bottom:-8px; transform:translateX(-50%); padding:0 6px; border-radius:7px; background:#18464a; color:#ffdc62; font-size:10px; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; pointer-events:none; }
+@media (prefers-reduced-motion: reduce) { .shield-card.suggested { animation:none; } }

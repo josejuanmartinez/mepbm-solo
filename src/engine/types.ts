@@ -811,7 +811,7 @@ export interface GameOver {
   winner: Alliance | NationId | 'draw';
   reason: string;
   /** What ended the game. */
-  condition?: VictoryCondition['kind'] | 'alliance_collapse' | 'player_eliminated';
+  condition?: VictoryCondition['kind'] | 'alliance_collapse' | 'player_eliminated' | 'one_ring';
   /** Winning side ('draw' when tied / undecided). */
   alliance?: CommittedAlliance | 'draw';
   /** Nation with the most victory points. */
@@ -917,6 +917,8 @@ export interface GameState {
   /** Progress of multi-turn victory conditions (hold_pcs), keyed "hold_pcs:<index>". */
   victoryProgress?: Record<string, { side: CommittedAlliance; turns: number }>;
   gameOver?: GameOver;
+  /** Set when a character disposed of the One Ring (order 990); the victory check ends the game. */
+  ringDisposed?: { side: CommittedAlliance; nationId: NationId; characterId: CharacterId; turn: number };
 }
 
 /** A ransom demand: the holding nation asks `amount` gold for the hostage. */
@@ -1578,6 +1580,12 @@ export interface AiScoutingRules {
 
 /** Elimination, victory points and alliance collapse (rules.victory, see victory.ts). */
 export interface VictoryRules {
+  /**
+   * Order 990 (rulebook I-6, L-990): a character of a Free or Dark nation, alone (no army or company),
+   * holding `artifactId` at hex label `hex` and giving 990 in every order slot, disposes of the Ring.
+   * The game ends at once with victory for that character's alliance. Only in the listed scenarios.
+   */
+  oneRing: { artifactId: ArtifactId; hex: string; scenarios: string[] };
   /** A nation is eliminated when every enabled condition holds (at least one must be enabled). */
   elimination: { whenNoPcs: boolean; whenNoArmies: boolean; whenNoCharacters: boolean };
   /** End the game (defeat) when the player's nation is eliminated. */

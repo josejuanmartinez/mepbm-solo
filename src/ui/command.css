@@ -273,3 +273,29 @@
   .game .topbar .gold-total {display:grid;grid-template-columns:20px auto;gap:2px}
   .game .topbar .gold-next {grid-column:2}
 }
+
+/* Compact order grid: square glyph tiles under slim section headers; the name shows in a hover/focus tip. */
+.game .orders-panel .quick-orders.qo-grid { display:flex; flex-wrap:wrap; gap:8px 12px; align-content:start; align-items:flex-start; }
+.game .orders-panel .quick-orders.qo-grid > .btn { flex:1 1 100%; }
+.game .orders-panel .quick-orders.qo-grid .qo-group { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.game .orders-panel .quick-orders.qo-grid .quick-section { margin:0; padding:0 0 2px; font-size:10px; letter-spacing:.08em; white-space:nowrap; }
+.game .orders-panel .quick-orders.qo-grid .qo-tiles { display:flex; flex-wrap:wrap; gap:4px; }
+.game .orders-panel .quick-orders.qo-grid .quick-order.qo-tile {
+  grid-column:auto; flex:0 0 40px; width:40px; max-width:40px; height:40px; min-height:0; padding:0; display:grid; place-items:center;
+}
+.game .orders-panel .quick-orders.qo-grid .quick-order.qo-tile > span { display:grid; place-items:center; width:auto; gap:0; }
+.game .orders-panel .quick-orders.qo-grid .quick-order.qo-tile .px-icon { width:24px; height:24px; }
+.game .orders-panel .quick-orders.qo-grid .quick-order.qo-tile:hover:not(:disabled),
+.game .orders-panel .quick-orders.qo-grid .quick-order.qo-tile:focus-visible { filter:brightness(1.2); outline:2px solid #ffd76a; outline-offset:1px; }
+.game .orders-panel .quick-orders.qo-grid .quick-order.qo-tile:disabled { opacity:.45; }
+/* The name stays in the button for screen readers and tests, off screen for the eye. */
+.qo-tile { position:relative; }
+.qo-tile .qo-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.hover-tip { position:fixed; z-index:60; max-width:260px; padding:6px 9px; pointer-events:none;
+  background:linear-gradient(#3a2716,#22150c); border:2px solid #ca9d52; box-shadow:2px 4px 10px #000a; color:#ffe7ab;
+  font:12.5px/1.35 system-ui,sans-serif; }
+.hover-tip[hidden] { display:none; }
+.hover-tip-head { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; }
+.hover-tip-head strong { font-size:13.5px; color:#ffd76a; overflow-wrap:break-word; min-width:0; }
+.hover-tip-head .oe-diff { margin-left:auto; padding:0 6px; border-radius:8px; font:bold 10.5px Verdana,Tahoma,sans-serif; border:1px solid #0003; color:#fff8e6; white-space:nowrap; }
+.hover-tip-body { margin-top:3px; color:#f1dfb6; }

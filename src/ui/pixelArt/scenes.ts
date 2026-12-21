@@ -28,7 +28,6 @@ const devices: Record<string, IconName> = {
   browntree: 'tForest',
   sauronthedarkeye: 'burningEye',
   hillmen: 'tMountains',
-  greenhorse: 'mounts',
   greenbowssword: 'archers',
 };
 export function device(name: string) {
@@ -36,7 +35,20 @@ export function device(name: string) {
   const base = ['#213849', '#582431', '#214741', '#3b3062', '#143355'][hash(name) % 5]!;
   box(0, 0, 48, 48, base);
   for (let x = 0; x < 48; x += 8) box(x, 0, 4, 48, shade(base, 0.08));
-  if (name === 'cardolanTower') {
+  if (name === 'greenhorse') {
+    // Rohan. Keep the muzzle and neck separated even in a tiny round badge.
+    const field='#064a33', ivory='#fffbe3', silver='#a6c8bc';
+    box(0,0,48,48,field);
+    poly('#eab74c',21,10,30,8,39,14,34,14,44,23,37,21,43,31,34,27,38,38,27,25);
+    poly(field,23,11,30,11,39,19,33,17,39,26,34,24,36,35,26,28);
+    poly(ivory,15,12,15,4,21,10,25,3,25,10,31,13,35,21,34,30,38,39,
+      23,44,15,40,22,32,24,23,19,26,12,28,10,32,5,31,3,26,13,16);
+    poly(silver,24,11,30,15,33,22,31,32,35,40,23,43,29,32,30,21);
+    poly(silver,10,27,18,22,25,18,22,24,12,28,10,31);
+    poly(field,14,18,21,15,18,19,15,20);
+    box(6,26,3,2,field);
+    poly('#edc05a',15,40,34,34,37,38,22,44);
+  } else if (name === 'cardolanTower') {
     box(0,0,48,48,'#104236');
     poly('#ffdf84',24,2,26,8,32,10,26,12,24,17,22,12,16,10,22,8);
     poly('#e7eff4',16,21,32,21,35,39,13,39);
@@ -154,20 +166,6 @@ export function device(name: string) {
     line(37,20,41,27,sand,2);
     box(40,27,3,4,shadow);
     line(23,14,27,10,light,2);
-  } else if (name === 'ovatha') {
-    box(0,0,48,48,'#681f24');
-    box(23,5,2,17,'#ffe7a0');
-    poly('#ffc848',25,5,39,9,25,13);
-    poly('#e7a639',9,17,39,17,34,29,14,29);
-    box(9,17,31,3,'#fff0aa');
-    box(15,23,19,3,'#8e391a');
-    for(const x of [14,34]) {
-      oval(x,32,9,9,ink);
-      oval(x,32,7,7,'#ffdc7a');
-      oval(x,32,5,5,'#793421');
-      for(const d of [-1,1]) line(x-4,32+d*4,x+4,32-d*4,'#ffdc7a',2);
-      oval(x,32,2,2,light);
-    }
   } else if (name === 'swans') {
     for (const d of [-1, 1]) {
       oval(24 + d * 8, 28, 8, 4, light);

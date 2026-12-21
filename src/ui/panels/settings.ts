@@ -18,6 +18,7 @@ export interface MenuActions {
   save: () => void;
   help: () => void;
   quit: () => void;
+  resetCouncil: () => void;
 }
 
 /** The game menu: realm records, save/load, shortcuts, main menu, and every setting (sound, music, display). */
@@ -30,6 +31,7 @@ export function openGameMenu(shell: HTMLElement, actions: MenuActions) {
     button('Save / load', 'btn', act(actions.save), 'Ctrl+S'),
     button('Keyboard shortcuts', 'btn', act(actions.help), '?'),
     button('Main menu', 'btn', act(actions.quit), 'Back to the title screen (Esc)'),
+    button('Reset Council level', 'btn', act(actions.resetCouncil), 'Start the Council over at level 1 for this nation and scenario'),
   ));
   const check = (label: string, on: boolean, set: (on: boolean) => void) => {
     const input = h('input');

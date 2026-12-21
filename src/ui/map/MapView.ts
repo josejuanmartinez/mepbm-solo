@@ -120,6 +120,7 @@ export class MapView {
   private readonly hoverCbs = new Set<(hex: HexId | null) => void>();
   private pickResolve: ((hex: HexId | null) => void) | null = null;
 
+  private labelBoxes: DOMRect[] = [];
   private banners: ReturnType<typeof renderMap>['banners'] = [];
   destinationPreview?: (from: HexId, to: HexId, banner: boolean) => DestinationPreview | null;
   private moveDrag: { id: number; from: HexId; start: Point | null; press?: Point; banner: boolean; to?: HexId | null; preview?: DestinationPreview | null } | null = null;
@@ -744,6 +745,30 @@ export class MapView {
     return { x: rect.left + p.x, y: rect.top + p.y, r: this.cam.zoom, radius: HEX_SIZE * this.cam.zoom, rect };
   }
 
+  /** Find room for speech above the speaker, avoiding nameplates and stack counts. */
+  speechPosition(at: {x:number;y:number;radius:number;rect:DOMRect}, width:number,height:number) {
+    const {rect,radius} = at;
+    const x=at.x-rect.left, y=at.y-rect.top;
+    let best=Infinity, left=0, bottom=0;
+    for (const shift of [.5,.2,.8]) {
+      const l=Math.max(5,Math.min(rect.width-width-5,x-shift*width));
+      for (let rise=0;rise<=154;rise+=7) {
+        const b=Math.round(y-radius*.83-10-rise);
+        if (b<height+6 && rise) break;
+        const top=Math.max(6,b-height);
+        let score=rise+Math.abs(shift-.5)*18;
+        for (const box of this.labelBoxes) {
+          const dx=Math.min(l+width,box.right+4)-Math.max(l,box.left-4);
+          const dy=Math.min(top+height+10,box.bottom+3)-Math.max(top,box.top-3);
+          if (dx>0 && dy>0) score+=dx*dy;
+        }
+        if (score<best) { best=score; left=l; bottom=top+height; }
+        if (score===rise+Math.abs(shift-.5)*18) break;
+      }
+    }
+    return {left:rect.left+left,bottom:rect.top+bottom,tail:Math.max(8,Math.min(width-24,x-left-6))};
+  }
+
   getCamera(): Camera {
     return { ...this.cam };
   }
@@ -886,10 +911,11 @@ export class MapView {
     const scene = preview ? { ...this.scene, liveRoute: true, highlightPath: preview.path ?? [], marchCosts: preview.costs ?? [], forcedFrom: preview.forcedFrom } : this.scene;
     clearTimeout(this.terrainTimer);
     const tick = this.cam.zoom >= 34 && !this.effects.motion.matches ? 1 + Math.floor(performance.now() / 250) : 0;
-    const { token, terrain, banners, countBounds, marquees, animated } = renderMap(this.ctx, scene, this.cam, this.vp, this.dpr, tick);
+    const { token, terrain, banners, countBounds, plates, marquees, animated } = renderMap(this.ctx, scene, this.cam, this.vp, this.dpr, tick);
     if (animated) this.terrainTimer = window.setTimeout(() => this.requestRedraw(), Math.max(16, tick * 250 - performance.now()));
     this.banners = banners;
-    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers, countBounds, marquees, scene.layers.fog ? scene.visible : null);
+    this.labelBoxes = [...plates,...countBounds];
+    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers, countBounds, marquees, scene.layers.fog ? scene.visible : null, plates);
     // Animate only a transparent copy of the focused sprite, never the whole map.
     this.pulse.hidden = !token;
     if (token) {

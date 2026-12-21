@@ -41,6 +41,7 @@
     "prentice_magery": { "numericCode": 710, "name": "Prentice Magery", "type": "mage" },
     "name_character": { "numericCode": 725, "name": "Name New Character", "type": "command" },
     "retire_character": { "numericCode": 740, "name": "Retire Character", "type": "misc" },
+    "one_ring": { "numericCode": 990, "name": "One Ring", "type": "misc" },
     "create_company": { "numericCode": 745, "name": "Create Company", "type": "command" },
     "disband_company": { "numericCode": 750, "name": "Disband Company", "type": "command" },
     "join_company": { "numericCode": 755, "name": "Join Company", "type": "misc" },

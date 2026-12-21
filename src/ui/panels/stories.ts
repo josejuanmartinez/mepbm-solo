@@ -2,7 +2,7 @@ import { flyingDragon } from '../pixelArt/flyingDragon';
 import { caravan, cargoOf } from '../pixelArt/caravan';
 import { motion } from '../logic/motion';
 import { isWater, FORTIFICATIONS, type Fortification, PC_SIZES, type Character, type GameState, type PcSize } from '../../engine/types';
-import { resultLine, type ResultSource } from '../logic/resultLine';
+import { peopleSummary, resultLine, type ResultSource } from '../logic/resultLine';
 import { playback, setPlayback, storyOf, type Playback } from '../logic/stories';
 import { shipSprite, drawSprite, pcArchitecture, pcSprite } from '../map/sprites';
 import { actor, chest, clamp, flame, hall, panorama, seasonalAir, setting, sparks, standard } from './scenery';
@@ -86,6 +86,33 @@ function film(state:GameState,e:ResultSource) {
   const id=c?.nationId ?? state.playerNationId, color=state.nations[id]?.color ?? '#9c4a31';
   const hex=e.hexes?.[0], failed=e.success===false;
   const title=resultLine(e).title;
+  const party = Array.isArray(d?.companyIds) ? d.companyIds.map(key => state.characters[String(key)]) : [];
+  if (kind==='company') {
+    const backdrop = setting(state,hex);
+    const leaving = code==='leave_company' || code==='disband_company';
+    if (!party.length && c) party.push(c);
+    const spacing = Math.min(95, 420 / Math.max(1,party.length-1));
+    return panorama(title,(ctx,t)=>{
+      ctx.drawImage(backdrop,0,0);
+      party.forEach((person,i)=>{
+        const arriving = code==='create_company' ? i>0 : person===c;
+        const moving = code==='disband_company' ? person!==c : arriving;
+        const end = 280 + (i-(party.length-1)/2)*spacing;
+        const dir = leaving && end<280 ? -1 : 1;
+        const p = clamp((t-.12-i*.65/party.length)/1.48);
+        const x = end + (moving ? (dir>0 ? 600-end : -40-end)*(leaving?p:1-p) : 0);
+        const walk = moving && p<1 && p>0;
+        const y = 132-i%2*10;
+        if(walk) for(let j=0;j<4;j++) {
+          const age=(t*2+j*.25)%1;
+          box(ctx,'#e7ce9888',x+dir*(leaving?-1:1)*(12+age*23),y-age*10,5-age*4,3);
+        }
+        actor(ctx,state,person?.nationId ?? id,x,y,t+i,{person,walk,left:walk ? (leaving ? dir<0 : true) : i>0,
+          ordered:!walk && i===0 && t<1.6,size:Math.min(i===0?94:82,spacing*1.35)});
+        if (!leaving && moving && p===1 && t<1.95+i*.65/party.length) sparks(ctx,x,y-70,t,gold,9);
+      });
+    }).canvas;
+  }
   if (kind==='naval') {
     const sea = landscape('sea',hex ?? '0,0');
     const nations = Array.isArray(d?.fleetNations) ? d.fleetNations : [];
@@ -139,6 +166,11 @@ function film(state:GameState,e:ResultSource) {
       const x=55+450*progress;
       ctx.drawImage(backdrops[step]!,0,0);
       if(isWater(state.hexes[route[step]!]!.terrain)) drawSprite(ctx,shipSprite(color,false,!!e.armyId,Math.floor(t*4)%4),x,124,94);
+      else if (party.length) party.forEach((person,i)=>{
+        const offset = i*Math.min(54,300/party.length);
+        actor(ctx,state,person?.nationId ?? id,45+offset+(460-Math.min(300,54*party.length))*progress,134-i%2*12,t+i,
+          {person,walk:progress<1,size:Math.min(76,460/party.length)});
+      });
       else actor(ctx,state,id,x,133,t,{person:c,walk:progress<1,banner:!!e.armyId,size:89});
     },3.5).canvas;
   }
@@ -148,15 +180,14 @@ function film(state:GameState,e:ResultSource) {
   const base=kind==='diplomacy'||prison ? hall(state,target,prison) : setting(state,hex);
   // Scouting: whoever was found (foreign armies and characters in the scouted hexes) steps out of the scene.
   const found:{nation:string;person?:Character;army:boolean}[]=[];
-  if(kind==='scout' && !failed) for(const h of e.hexes ?? []) {
-    const snap=state.intel[state.playerNationId]?.[h];
-    for(const a of snap?.armies ?? []) if(a.nationId!==state.playerNationId) found.push({nation:a.nationId,army:true});
-    for(const ch of snap?.characters ?? []) if(ch.nationId!==state.playerNationId) {
-      const person=state.characters[ch.id];
-      found.push({nation:ch.nationId,army:false,...(person?{person}:{})});
+  if(kind==='scout' && !failed) {
+    if(Array.isArray(d?.spottedArmies)) for(const nation of d.spottedArmies) found.push({nation:String(nation),army:true});
+    if(Array.isArray(d?.spottedIds)) for(const key of d.spottedIds) {
+      const person=state.characters[String(key)];
+      if(person) found.push({nation:person.nationId,person,army:false});
     }
   }
-  const shown=found.slice(0,4);
+  const shown=found.slice(0,12);
   return panorama(title,(ctx,t)=>{
     ctx.drawImage(base,0,0);
     if(kind==='trade'){
@@ -338,10 +369,12 @@ function film(state:GameState,e:ResultSource) {
       if(u===1) for(let i=0;i<4;i++) box(ctx,gold,265+i*19,102-i*8,12,2);
       // Found units appear one after another on the far side, facing the scout.
       shown.forEach((f,i)=>{
-        if(u<1 || v<i*.18) return;
-        const px=330+i*58, py=f.army?136:128;
-        actor(ctx,state,f.nation,px,py,t+i,{left:true,banner:f.army,size:f.army?72:60,...(f.person?{person:f.person}:{})});
-        if(v<i*.18+.15) sparks(ctx,px,py-40,t,gold,10);
+        const age=v-i*.62/shown.length;
+        if(u<1 || age<0) return;
+        const cols=Math.min(6,shown.length);
+        const px=324+i%cols*Math.min(58,204/Math.max(1,cols-1)), py=shown.length>6 ? (i<6?91:144) : 133;
+        actor(ctx,state,f.nation,px,py,t+i,{left:true,banner:f.army,size:cols>4?48:f.army?72:60,...(f.person?{person:f.person}:{})});
+        if(age<.15) sparks(ctx,px,py-40,t,gold,10);
       });
       if(u===1 && found.length>shown.length) box(ctx,gold,540,92,6,6);
     } else {
@@ -422,7 +455,8 @@ export function watchStory(state:GameState,e:ResultSource,auto=false):Promise<bo
     hold.textContent=paused?'Resume':'Pause';
     if(!paused) schedule();
   });
-  const dialog=h('dialog','story-dialog',h('h2','',title),scene,h('p','',e.text),
+  const summary = peopleSummary(e);
+  const dialog=h('dialog','story-dialog',h('h2','',title),scene,summary ? h('strong','',summary) : null,h('p','',e.text),
     h('footer','',auto?skip:null,auto?hold:null,replay,close));
   dialog.setAttribute('aria-label',title);
   let timer=0, paused=false;

@@ -253,6 +253,7 @@ export function validateRules(raw: unknown): RulesConfig {
     bools('victory.elimination', v.elimination, ['whenNoPcs', 'whenNoArmies', 'whenNoCharacters']);
     need('victory.elimination', !!v.elimination && (v.elimination.whenNoPcs || v.elimination.whenNoArmies || v.elimination.whenNoCharacters));
     bools('victory', v, ['endOnPlayerElimination']);
+    need('victory.oneRing', !!v.oneRing && typeof v.oneRing.artifactId === 'string' && /^\d{4,}$/.test(v.oneRing.hex) && Array.isArray(v.oneRing.scenarios));
     nums('victory.allianceCollapse', v.allianceCollapse, ['pcsPercent', 'capitalsPercent']);
     need('victory.rankPoints', Array.isArray(v.rankPoints) && v.rankPoints.every((x: unknown) => isNum(x)));
     table('victory.categories', v.categories, VP_CATEGORIES);

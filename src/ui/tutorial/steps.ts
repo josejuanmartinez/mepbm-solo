@@ -297,8 +297,8 @@ export function tutorialSteps(state: GameState, rules: RulesConfig): TutorialSte
     {
       id: 'adviser', glyph: 'help', title: 'The Council',
       body: 'The Council popup lists what to do this turn, from your first order to a full turn. Follow it or ignore it.',
-      points: ['Show me how walks you through a suggested order.', '[Council] hides or shows the popup.', '[Menu] holds Realm records, saving, sound and display.'],
-      spot: '.council-open',
+      points: ['Show me how walks you through a suggested order.', 'X in its corner tucks it away; Show brings it back.', 'The eraser starts the Council over at level 1.', '[Menu] holds Realm records, saving, sound and display.'],
+      spot: '.council-dock',
     },
     {
       id: 'report', glyph: 'scroll', title: 'Dispatches',

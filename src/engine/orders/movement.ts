@@ -161,7 +161,7 @@ const moveCharacter: OrderDefinition = {
       success: true,
       text: `moved ${labels([from, ...plan.route])} (${plan.cost} movement points)${left}.`,
       hexes: [from, ...plan.route],
-      data: { path: [from, ...plan.route], cost: plan.cost },
+      data: { path: [from, ...plan.route], cost: plan.cost, ...(party.length ? { companyIds: [c.id, ...party.map(m => m.id)] } : {}) },
     };
   },
 };
@@ -569,9 +569,12 @@ const companies: OrderDefinition[] = [
       return c.ranks.command && !c.armyId && !c.companyLeaderId && !isWater(state.hexes[c.hex]?.terrain) ? [] :
         ['Requires an unattached character with Command on land'];
     },
-    execute({character:c}) {
+    execute({character:c,scratch}) {
       c.companyLeaderId=c.id;
-      return {success:true,text:'raised a company and called for companions.'};
+      // Successful joins fill the founding roster before movement begins.
+      const companyIds = [c.id];
+      scratch['founders.' + c.id] = companyIds;
+      return {success:true,data:{companyIds},text:'raised a company and called for companions.'};
     } },
   { code:'join_company', phase:'movement', priority:-15, name:'Join Company',
     description:`Automatic. Travel with a company commander in this hex: one of yours, or an ally's (same alliance, both friendly toward each other). At most ${RULES.companies.maxMembers} characters per company.`,
@@ -585,20 +588,30 @@ const companies: OrderDefinition[] = [
       if (companyMembers(state, l.id).length >= rules.companies.maxMembers) return [`The company of ${l.name} is full (${rules.companies.maxMembers} characters)`];
       return [];
     },
-    execute({character:c,state,report},order) {
+    execute({character:c,state,report,scratch},order) {
       const l = state.characters[str(order.params.characterId)]!;
       c.companyLeaderId=l.id;
+      (scratch['founders.' + l.id] as string[] | undefined)?.push(c.id);
+      const companyIds = [l.id, ...followers(state,l).filter(m => m.id !== c.id).map(m => m.id), c.id];
       if (l.nationId !== c.nationId) report(l.nationId, { category: 'movement', characterId: l.id, hexes: [l.hex], text: `${c.name} of ${nationNameOf(state, c.nationId)} joined the company of ${l.name}.` });
-      return {success:true,text:'joined the company of ' + l.name + (l.nationId !== c.nationId ? ` (${nationNameOf(state, l.nationId)})` : '') + '.'};
+      return {success:true,data:{companyIds},text:'joined the company of ' + l.name + (l.nationId !== c.nationId ? ` (${nationNameOf(state, l.nationId)})` : '') + '.'};
     } },
   { code:'leave_company', phase:'movement', priority:-22, name:'Leave Company', params:[],
     description:'Automatic. Leave your company and stay in this hex.',
     validate({character:c}) {return c.companyLeaderId && c.companyLeaderId !== c.id ? [] : ['Requires a company member'];},
-    execute({character:c}) {delete c.companyLeaderId; return {success:true,text:'left the company.'};} },
+    execute({character:c,state}) {
+      const companyIds = companyMembers(state,c.companyLeaderId!).map(m => m.id);
+      delete c.companyLeaderId;
+      return {success:true,data:{companyIds},text:'left the company.'};
+    } },
   { code:'disband_company', phase:'movement', priority:-23, name:'Disband Company', params:[],
     description:'Automatic. Release everyone in your company.',
     validate({character:c}) {return c.companyLeaderId === c.id ? [] : ['Requires a company commander'];},
-    execute({state,character:c}) {dissolve(state,c.id); return {success:true,text:'disbanded the company.'};} },
+    execute({state,character:c}) {
+      const companyIds = companyMembers(state,c.id).map(m => m.id);
+      dissolve(state,c.id);
+      return {success:true,data:{companyIds},text:'disbanded the company.'};
+    } },
   { ...moveCharacter, code:'move_company', priority:1, name:'Move Company',
     description:`Automatic. Take your companions, allied ones too, to a land hex up to ${RULES.movement.characterPoints} hexes away.` },
 ];

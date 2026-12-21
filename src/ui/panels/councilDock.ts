@@ -1,4 +1,5 @@
 import {button,h} from './dom';
+import {icon} from '../icons';
 import {councilLevel} from '../logic/councilLevel';
 import {layoutRect,layoutViewport} from '../fitScreen';
 
@@ -15,18 +16,26 @@ export class CouncilDock {
   private readonly bar=h('span','dock-xp-fill');
   private readonly xp=h('div','dock-xp',this.bar);
   private shownLevel=0;
-  private readonly scene=h('div','dock-scene');
+  private readonly scene=h('button','dock-scene');
   private readonly todo=h('ol','dock-todo');
   /** Items just completed play their exit here, outside the list that re-renders. */
   private readonly cleared=h('ol','dock-todo dock-cleared');
   private readonly guide=h('div','dock-guide');
   private readonly realm=h('section','dock-realm');
   private readonly stage=h('div','dock-stage');
+  /** Set by the game: reset the Council level (asks first). */
+  onReset:()=>void=()=>{};
 
-  constructor(host:HTMLElement){
-    this.fold=button('Minimize','dock-fold',()=>this.setCompact(!this.root.classList.contains('compact')));
+  constructor(host:HTMLElement, visit:()=>void){
+    this.scene.type='button';
+    this.scene.onclick=visit;
+    this.scene.title='Open the Council Room: victory objectives';
+    this.scene.setAttribute('aria-label',this.scene.title);
+    this.fold=button('','dock-fold',()=>this.setCompact(!this.root.classList.contains('compact')));
+    const reset=button(icon('eraser'),'dock-reset',()=>this.onReset(),'Reset the Council to level 1');
+    reset.setAttribute('aria-label','Reset the Council to level 1');
     this.root.setAttribute('aria-label','Council');
-    this.root.append(h('header','dock-head',this.title,this.fold),this.xp,this.stage);
+    this.root.append(h('header','dock-head',this.title,reset,this.fold),this.xp,this.stage);
     this.stage.append(this.scene,this.cleared,this.todo,this.guide,this.realm);
     for(const event of ['pointerdown','wheel','click','dblclick','contextmenu'])this.root.addEventListener(event,e=>e.stopPropagation());
     host.append(this.root);
@@ -48,7 +57,8 @@ export class CouncilDock {
     if(!on)return;
     if(this.root.classList.contains('compact'))this.setCompact(false);
     const shade=h('div','dock-shade');
-    const tag=h('div','dock-beacon',h('strong','','Start here'),h('span','','Your Council suggests what to do each turn.'),
+    const tag=h('div','dock-beacon',h('strong','','Help needed?'),h('span','','Your Council suggests what to do, turn by turn, to steer your nation.'),
+      h('span','dock-beacon-hint','Experienced player instead? Close the Council with ',h('b','','X'),' and it stays out of your way.'),
       button('Got it','btn primary dock-beacon-ok',()=>this.beacon(false)));
     tag.setAttribute('role','note');
     const spot=h('div','dock-spotlight',shade,tag);
@@ -117,6 +127,11 @@ export class CouncilDock {
     return true;
   }
 
+  /** After a reset: the next setXp draws the new level without a level-up burst. */
+  resetLevel(){
+    this.shownLevel=0;
+  }
+
   /** The realm's order progress, shown below the to-do list. */
   setRealm(content:HTMLElement){
     if(content.parentElement!==this.realm)this.realm.replaceChildren(content);
@@ -133,7 +148,9 @@ export class CouncilDock {
 
   setCompact(compact:boolean){
     this.root.classList.toggle('compact',compact);
-    this.fold.textContent=compact?'Show':'Minimize';
+    this.fold.replaceChildren(compact?'Show':icon('close'));
+    this.fold.title=compact?'Show the Council':'Close the Council';
+    this.fold.setAttribute('aria-label',this.fold.title);
     this.fold.setAttribute('aria-expanded',String(!compact));
     try { localStorage.setItem('mepbm.council',compact?'min':'open'); } catch { /* session only */ }
   }
