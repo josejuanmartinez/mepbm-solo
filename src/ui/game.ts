@@ -311,7 +311,10 @@ export class GameScreen implements GameUi, LetterHost {
     }
     if (state.gameOver) this.openEndScreen();
     else if (opts.showLatestReport && state.history.length) this.openReport();
-    else if (!state.history.length) { briefing(state, () => this.adviser.startTour()); this.dock.beacon(true); }
+    else if (!state.history.length) {
+      this.dock.prepareIntro();
+      briefing(state, () => this.adviser.startTour(), () => this.dock.beacon(true));
+    }
     if (!state.gameOver) this.promptOffers();
   }
 

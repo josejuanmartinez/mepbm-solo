@@ -56,7 +56,7 @@ function realmSummary(state: GameState, id: string): HTMLElement {
 }
 
 /** The realm records: nation, objectives, how to win. Opens at a new campaign, and from the Menu. */
-export function briefing(state: GameState, startTutorial?: () => void) {
+export function briefing(state: GameState, startTutorial?: () => void, onClose?: () => void) {
   const id = state.playerNationId, n = state.nations[id]!;
   const year = state.scenarioId.endsWith('1650') ? 1650 : 2950;
   const capital = Object.values(state.pcs).find(p => p.capital && p.nationId === id);
@@ -117,7 +117,7 @@ export function briefing(state: GameState, startTutorial?: () => void) {
     tabs.append(button);
   }
   tabs.querySelector('button')!.click();
-  const dialog = openModal('Realm records',page,[...(startTutorial?[{label:'Start tutorial',onClick:()=>{setTimeout(startTutorial);}}]:[]),{label:'To the map',primary:true}],{wide:true});
+  const dialog = openModal('Realm records',page,[...(startTutorial?[{label:'Start tutorial',onClick:()=>{setTimeout(startTutorial);}}]:[]),{label:'To the map',primary:true}],{wide:true,onClose});
   dialog.root.classList.add('realm-dialog');
   // The tutorial button is a compact "?" (its name stays as tooltip and for screen readers).
   const tour=[...dialog.root.querySelectorAll<HTMLButtonElement>('.modal-foot button')].find(b=>b.textContent==='Start tutorial');

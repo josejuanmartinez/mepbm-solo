@@ -47,6 +47,8 @@ export class CouncilDock {
   private spot:HTMLElement|null=null;
   private dismissSpot=()=>this.beacon(false);
 
+  prepareIntro(){ this.renderCompact(true); }
+
   /** Spotlight the Council for two visible seconds after the briefing or tour. */
   beacon(on:boolean){
     this.root.removeEventListener('pointerdown',this.dismissSpot,true);
@@ -54,28 +56,35 @@ export class CouncilDock {
     this.spot=null;
     this.root.classList.remove('beaconed');
     if(!on)return;
-    this.renderCompact(true);
     const shade=h('div','dock-shade');
     const hint=h('div','dock-help',h('div','',h('strong','','NEED HELP?'),
       h('span','','The council can guide you step-by-step!')));
-    const spot=h('div','dock-spotlight',shade,hint);
+    const spot=h('div','dock-spotlight');
     this.spot=spot;
     document.body.append(spot);
     shade.addEventListener('pointerdown',this.dismissSpot);
     this.root.addEventListener('pointerdown',this.dismissSpot,true);
-    let remaining=2000, last:number|undefined;
+    let remaining=2000, last:number|undefined, mapVisibleAt:number|undefined;
     // Follow the Council if it moves or resizes; the hole is cut with an even-odd clip path.
     const place=()=>{
       if(this.spot!==spot)return;
       const now=performance.now();
       if(document.hidden || !spot.getClientRects().length){
         last=undefined;
+        mapVisibleAt=undefined;
         requestAnimationFrame(place);
         return;
       }
       if(!this.root.classList.contains('beaconed')){
+        // Let the player see the minimized panel before drawing attention to it.
+        mapVisibleAt??=now;
+        if(now-mapVisibleAt<600){
+          requestAnimationFrame(place);
+          return;
+        }
         this.renderCompact(false);
         this.root.classList.add('beaconed');
+        spot.append(shade,hint);
       }
       if(last!==undefined)remaining-=now-last;
       if(remaining<=0)return this.beacon(false);
