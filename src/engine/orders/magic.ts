@@ -87,7 +87,7 @@ const castSpell: OrderDefinition = {
   code: 'cast_spell',
   phase: 'mage',
   name: 'Cast Spell',
-  description: 'Cast a known spell at the target it needs, or just practise it (no target) to raise its proficiency. Two spells a turn at most, of different categories; the second one costs health.',
+  description: 'Varies. Cast a known spell at the target it needs, or practise it with no target to raise its proficiency. At most two spells a turn, of different kinds. The second one costs health.',
   params: [{ name: 'spellId', type: 'spellId', label: 'Spell' }, { name: 'practice', type: 'boolean', optional: true, label: 'Practice only (no target)' }, ...TARGET_PARAMS],
   allowDuplicate: true,
   validate(ctx, order) {
@@ -161,7 +161,7 @@ const researchSpell: OrderDefinition = {
   code: 'research_spell',
   phase: 'mage',
   name: 'Research Spell',
-  description: 'At one of our population centers, research a new spell. The gold is paid even if the research fails. Average spells need an easy or average spell of the same list, hard ones an average or hard one; lost lists need an ability or artifact.',
+  description: 'Varies. Research a new spell at one of our population centres. The gold is spent even when the research comes to nothing. Average spells need an easy or average spell of the same list first; hard ones an average or hard one. Lost lists need an ability or artifact.',
   requiredRank: { kind: 'mage', min: M.research.minRank },
   cost: (rules) => rules.magic.research.costGold, // rulebook 705: 1000 gold, paid even on failure
   params: [{ name: 'spellId', type: 'spellId', label: 'Spell' }],
@@ -230,7 +230,7 @@ const findArtifact: OrderDefinition = {
   code: 'find_artifact',
   phase: 'mage',
   name: 'Find Artifact',
-  description: 'Search this hex for an artifact (name it if you know it is here: easier). Mage rank helps; rough terrain and powerful artifacts are harder. Guarded artifacts lead to a riddle or a spirit to face.',
+  description: 'Hard. Search this hex for an artifact. Naming one you know is here makes it easier. Mage rank helps. Rough terrain and powerful artifacts are harder. Guarded artifacts bring a riddle or a spirit to face.',
   requiredRank: { kind: 'mage', min: 1 },
   params: [{ name: 'artifactId', type: 'artifactId', optional: true, label: 'Artifact (if known)' }],
   validate(ctx) {
@@ -259,7 +259,7 @@ const useScryingArtifact: OrderDefinition = {
   code: 'use_scrying_artifact',
   phase: 'mage',
   name: 'Use Scrying Artifact',
-  description: 'Use a carried scrying artifact to see a hex and the hexes around it.',
+  description: 'Automatic. Use a carried scrying artifact to see a hex and the hexes around it.',
   experience: null,
   params: [
     { name: 'artifactId', type: 'artifactId', label: 'Scrying artifact' },
@@ -286,7 +286,7 @@ const pickUpArtifact: OrderDefinition = {
   phase: 'mage',
   priority: -10,
   name: 'Pick Up Artifact',
-  description: 'Take an artifact lying openly in the character\'s hex (secreted ones need Find Artifact).',
+  description: 'Take an artifact lying openly in the character\'s hex. Hidden ones need Find Artifact.',
   experience: null,
   params: [{ name: 'artifactId', type: 'artifactId', label: 'Artifact' }],
   validate(ctx, order) {
@@ -313,7 +313,7 @@ const transferArtifact: OrderDefinition = {
   phase: 'mage',
   priority: -5,
   name: 'Transfer Artifact',
-  description: 'Give a carried artifact to another of our characters in the same hex.',
+  description: 'Automatic. Give a carried artifact to another of our characters in the same hex.',
   experience: null,
   allowDuplicate: true,
   params: [
@@ -344,7 +344,7 @@ const dropArtifact: OrderDefinition = {
   code: 'drop_artifact',
   phase: 'mage',
   name: 'Drop Artifact',
-  description: 'Hide a carried artifact in the current hex. Recovering it takes Find Artifact (easy for the nation that hid it).',
+  description: 'Automatic. Hide a carried artifact in this hex. Recovering it takes Find Artifact, which is easy for the nation that hid it.',
   experience: null,
   allowDuplicate: true,
   params: [{ name: 'artifactId', type: 'artifactId', label: 'Artifact' }],
@@ -366,7 +366,7 @@ const useHidingArtifact: OrderDefinition = {
   code: 'use_hiding_artifact',
   phase: 'postCombat',
   name: 'Use Hiding Artifact',
-  description: 'Use the Mantle of Doriath to hide the population centre here. Its previous location becomes visible again.',
+  description: 'Automatic. Use the Mantle of Doriath to hide the population centre here. The one it hid before becomes visible again.',
   params: [{ name: 'artifactId', type: 'artifactId', label: 'Hiding artifact' }],
   experience: null,
   validate(ctx, order) {
@@ -394,7 +394,7 @@ const useHidingArtifact: OrderDefinition = {
 
 const prentice: OrderDefinition = {
   code: 'prentice_magery', phase: 'mage', name: 'Prentice Magery',
-  description: 'Study at one of your settlements to gain 1-5 mage ranks.',
+  description: 'Automatic. Study at one of your settlements to gain 1-5 mage rank.',
   requiredRank: { kind: 'mage', min: 1 }, params: [], experience: null,
   validate({ state, character, nationId, rules }) {
     if (pcAt(state,character.hex)?.nationId !== nationId) return ['Requires a settlement of your nation'];

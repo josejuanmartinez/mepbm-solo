@@ -1271,6 +1271,18 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .oe-description .oe-desc .result-stat { background: none; border: 0; padding: 0; }
 .oe-desc .glyph-row-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 2px 0; border-top: 1px dotted #c9a96a; font: 12.5px Verdana, Tahoma, sans-serif; }
 .oe-desc .glyph-row-line:first-of-type { margin-top: 5px; }
+.oe-description .oe-lead { margin: 0 0 4px; font-weight: bold; }
+.oe-points { list-style: none; margin: 0; padding: 0; }
+.oe-points li { display: grid; grid-template-columns: 18px 1fr; gap: 6px; align-items: start; padding: 3px 0; border-top: 1px dotted #c9a96a; }
+.oe-points li > .px-icon { margin-top: 2px; }
+.oe-description > summary:has(.oe-diff) { display: flex; align-items: center; }
+.oe-diff { margin-left: auto; white-space: nowrap; flex: none; padding: 0 6px; border-radius: 8px; font: bold 11px Verdana, Tahoma, sans-serif; border: 1px solid #0003; color: #fff8e6; text-shadow: 0 1px 0 #0006; }
+.oe-diff-automatic { background: #4f6f8f; }
+.oe-diff-easy { background: #5d8a3a; }
+.oe-diff-varies { background: #7a5a8c; }
+.oe-diff-average { background: #b07d22; }
+.oe-diff-hard { background: #a4472a; }
+.oe-diff-very-hard { background: #6e1f1f; }
 .oe-desc .glyph-row-line > .result-stat:first-child { min-width: 112px; }
 /* Keep the dropdown caret on the order button's line (label shrinks/wraps inside instead). */
 /* The name never shrinks below its longest word: when the price pills do not fit beside it,

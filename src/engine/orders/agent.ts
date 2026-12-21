@@ -259,7 +259,7 @@ const guard: OrderDefinition = {
     const pc = pcAt(state, character.hex);
     return pc && (!pc.hidden || pc.nationId === nationId) ? [] : ['Guard Location requires a visible population centre here.'];
   },
-  description: 'Guard the population centre here (and the bridges on its hex sides) this turn against theft and sabotage. Agent rank +1-5 when ordered and again for each thwarted attempt; a guard holds off agents of up to about twice its rank. Thwarted agents may be killed, captured or wounded; a failing guard may be wounded or killed.',
+  description: 'Automatic. Guard the population centre here, and the bridges on its hex sides, against theft and sabotage this turn. Agent rank +1-5 when ordered, and again for each thwarted attempt. A guard holds off agents of up to about twice its rank. Thwarted agents may be killed, captured or wounded. A guard who fails may be wounded or killed.',
   requiredRank: rank(A.guard.minRank),
   experience: null,
   params: [],
@@ -280,7 +280,7 @@ const scoutHex: OrderDefinition = {
   code: 'scout_hex',
   phase: 'postCombat',
   name: 'Scout Hex',
-  description: 'Inspect local settlement details, production and armies. Does not reveal characters.',
+  description: 'Easy. Learn what this hex holds: the settlement\'s details, its production and the armies here. Characters stay unseen.',
   requiredRank: rank(A.scoutHex.minRank),
   params: [],
   validate: scoutLand,
@@ -300,7 +300,7 @@ const scoutArea: OrderDefinition = {
   code: 'scout_area',
   phase: 'postCombat',
   name: 'Scout Area',
-  description: 'Scout every hex around the agent (hidden things are not found).',
+  description: 'Automatic. Scout every hex around the agent. Hidden things are not found.',
   requiredRank: rank(A.scoutArea.minRank),
   validate: scoutLand,
   params: [],
@@ -322,7 +322,7 @@ const scoutCharacter: OrderDefinition = {
   code: 'scout_character',
   phase: 'postCombat',
   name: 'Scout for Characters',
-  description: 'Search this hex for foreign characters. Each can evade detection using agent skill and stealth. Smaller settlements help the scout most.',
+  description: 'Average. Search this hex for foreign characters. Each one may evade detection with agent rank and stealth. Smaller settlements help the scout most.',
   requiredRank: rank(A.scoutCharacter.minRank),
   params: [],
   validate: scoutLand,
@@ -348,7 +348,7 @@ const scoutPc: OrderDefinition = {
   code: 'scout_pc',
   phase: 'postCombat',
   name: 'Scout Population Center',
-  description: 'Learn local production, loyalty and docks, including at a suspected hidden settlement.',
+  description: 'Easy. Learn this population centre\'s production, loyalty and docks. Works on a suspected hidden settlement too.',
   requiredRank: rank(A.scoutPc.minRank),
   params: [],
   validate: scoutLand,
@@ -376,7 +376,7 @@ const stealGold: OrderDefinition = {
   code: 'steal_gold',
   phase: 'agent',
   name: 'Steal Gold',
-  description: "At a foreign population center: steal part of its owner's treasury (limited by the PC's size). Stealing from an enemy teaches the agent more; stealing from an ally of our side is far less risky but robs a friend.",
+  description: 'Hard. Steal part of the owner\'s treasury at a foreign population centre here. The PC\'s size limits the take. Stealing from an enemy teaches the agent more. Stealing from an ally is far less risky, but robs a friend.',
   requiredRank: rank(A.steal.minRank),
   params: [{ name: 'pcId', type: 'pcId', owner: 'other', label: 'Population center' }],
   validate(ctx, order) {
@@ -406,7 +406,7 @@ const sabotageFortification: OrderDefinition = {
   code: 'sabotage_fortification',
   phase: 'agent',
   name: 'Sabotage Fortification',
-  description: 'At a foreign population center: damage its fortifications (one level).',
+  description: 'Hard. Damage the fortifications of a foreign population centre here by one level.',
   requiredRank: rank(A.sabotageFortification.minRank),
   params: [{ name: 'pcId', type: 'pcId', owner: 'other', label: 'Population center' }],
   validate(ctx, order) {
@@ -430,7 +430,7 @@ const sabotageBridge: OrderDefinition = {
   code: 'sabotage_bridge',
   phase: 'agent',
   name: 'Sabotage Bridge',
-  description: 'Destroy the bridge between the agent\'s hex and an adjacent hex.',
+  description: 'Hard. Destroy the bridge between the agent\'s hex and an adjacent hex.',
   requiredRank: rank(A.sabotageBridge.minRank),
   params: [{ name: 'hexId', type: 'hexId', label: 'Across to hex' }],
   validate({ state, character }, order) {
@@ -458,7 +458,7 @@ const assassinate: OrderDefinition = {
   code: 'assassinate',
   phase: 'agent',
   name: 'Assassinate',
-  description: 'Try to kill a foreign character in the same hex. Experienced agents and protected characters are hard targets.',
+  description: 'Hard. Try to kill a foreign character in the same hex. Experienced agents and protected characters are harder targets.',
   requiredRank: rank(A.assassinate.minRank),
   params: [characterParam('other')],
   validate(ctx, order) {
@@ -480,7 +480,7 @@ const stealArtifact: OrderDefinition = {
   code: 'steal_artifact',
   phase: 'agent',
   name: 'Steal Artifact',
-  description: 'Steal an artifact carried by a foreign character in the same hex (a named one, else one at random). Hard; teaches the agent a lot.',
+  description: 'Hard. Steal an artifact carried by a foreign character in the same hex. Name one, or one is taken at random. Teaches the agent a lot.',
   requiredRank: rank(A.stealArtifact.minRank),
   params: [characterParam('other'), { name: 'artifactId', type: 'artifactId', optional: true, label: 'Artifact (optional)' }],
   validate(ctx, order) {
@@ -511,7 +511,7 @@ const kidnap: OrderDefinition = {
   code: 'kidnap',
   phase: 'agent',
   name: 'Kidnap',
-  description: 'Hard. Take a foreign character in the same hex hostage: the agent holds them (three at most, else they go to our capital\'s prison). Hostages can be interrogated, imprisoned, ransomed or executed, and try to escape every turn. They still count toward their own nation\'s character limit.',
+  description: 'Hard. Take a foreign character in the same hex hostage. The agent holds up to three; more go to our capital\'s prison. Hostages can be interrogated, imprisoned, ransomed or executed. They try to escape every turn. They still count toward their own nation\'s character limit.',
   requiredRank: rank(A.kidnap.minRank),
   params: [characterParam('other')],
   validate(ctx, order) {
@@ -535,7 +535,7 @@ const rescue: OrderDefinition = {
   code: 'rescue',
   phase: 'agent',
   name: 'Rescue Captive',
-  description: 'Free one of our characters held captive in the agent\'s hex.',
+  description: 'Hard. Free one of our characters held captive in the agent\'s hex.',
   requiredRank: rank(A.rescue.minRank),
   params: [characterParam('own')],
   validate({ state, character }, order) {

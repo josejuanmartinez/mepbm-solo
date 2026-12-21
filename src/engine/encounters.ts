@@ -349,7 +349,7 @@ const respondEncounter: OrderDefinition = {
   priority: -50,
   experience: null,
   name: 'Investigate Encounter',
-  description: 'React to the encounter waiting at this hex: pick one of its choices, say a word, answer a riddle, deal with a dragon, or flee. Without this order the party withdraws.',
+  description: 'Automatic. Respond to the encounter waiting in this hex: pick a choice, say a word, answer a riddle, deal with a dragon, or flee. Without this order the party withdraws.',
   params: [
     { name: 'response', type: 'enum', values: RESPONSES, label: 'Response' },
     { name: 'answer', type: 'string', optional: true, label: 'Answer' },

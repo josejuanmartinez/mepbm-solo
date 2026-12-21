@@ -20,6 +20,7 @@
  * moved army's final hex get a sighting entry.
  */
 import { darkBenefits } from '../balance';
+import { RULES } from '../rules';
 import { hasAbility } from '../abilities';
 import { isWater } from '../types';
 import { isNavalCapable, anchored, shiftShips, transportsNeeded, armyCharacters, armyFoodNeed, commandedArmy, disbandsArmy, estimateTroops, prospectiveArmy, willLeadCompany, SCRATCH_DISBANDED } from '../army';
@@ -64,7 +65,7 @@ const joinArmy: OrderDefinition = {
   phase: 'movement',
   priority: -20,
   name: 'Join Army',
-  description: 'The character joins an own army in the same hex and travels with it.',
+  description: 'Automatic. Join one of our armies in the same hex and travel with it.',
   params: [{ name: 'armyId', type: 'armyId', owner: 'own', label: 'Army' }],
   validate({ state, character }, order) {
     const army = state.armies[str(order.params.armyId)];
@@ -89,7 +90,7 @@ const leaveArmy: OrderDefinition = {
   phase: 'movement',
   priority: -20,
   name: 'Leave Army',
-  description: 'The character leaves the army it travels with (commanders must transfer command first).',
+  description: 'Automatic. Leave the army the character travels with. Commanders must hand over command first.',
   params: [],
   validate({ state, character }) {
     if (!character.armyId || !state.armies[character.armyId]) return [`${character.name} is not with an army`];
@@ -122,7 +123,7 @@ const moveCharacter: OrderDefinition = {
   code: 'move_character',
   phase: 'movement',
   name: 'Move Character',
-  description: 'Move up to 12 hexes between land locations. Terrain does not affect distance. Members leave their army or company. Commanders must move with their group.',
+  description: `Automatic. Move up to ${RULES.movement.characterPoints} hexes to a land hex; terrain does not matter. The character leaves any army or company. Commanders must move with their group.`,
   params: [{ name: 'destination', type: 'hexId', label: 'Destination' }],
   validate({ state, rules, character, turn }: OrderValidationContext, order) {
     const leader = leadsCompany(state,character,turn);
@@ -191,8 +192,7 @@ const moveArmy: OrderDefinition = {
   phase: 'movement',
   name: 'Move Army',
   description:
-    'The commander moves the army along a path or toward a destination (engine route) as far as its movement points allow. ' +
-    'Armies halt on meeting a hostile army or a hostile fortified PC. Use order 860 for a forced march.',
+    'Automatic. Move the army along a path or toward a destination, as far as its movement points allow. It halts on meeting a hostile army or a hostile fortified population centre. Force March gives more movement points.',
   params: [
     { name: 'destination', type: 'hexId', optional: true, label: 'Destination' },
     { name: 'path', type: 'hexPath', optional: true, label: 'Path' },
@@ -564,7 +564,7 @@ function leadsCompany(state: GameState, l: Character, turn: unknown): boolean {
 
 const companies: OrderDefinition[] = [
   { code:'create_company', phase:'movement', priority:-16, name:'Create Company', params:[],
-    description:'Form a company on land. Another character here must issue Join Company this turn. Members move with the commander\'s Move Company and keep both of their orders for other work.',
+    description:'Automatic. Form a company on land. Another character here must give Join Company this turn. Members move with the commander\'s Move Company, so both of their orders stay free for other work.',
     validate({state,character:c}) {
       return c.ranks.command && !c.armyId && !c.companyLeaderId && !isWater(state.hexes[c.hex]?.terrain) ? [] :
         ['Requires an unattached character with Command on land'];
@@ -574,7 +574,7 @@ const companies: OrderDefinition[] = [
       return {success:true,text:'raised a company and called for companions.'};
     } },
   { code:'join_company', phase:'movement', priority:-15, name:'Join Company',
-    description:'Travel with a company commander on this hex: one of your own, or of an allied nation (same allegiance, both friendly toward each other). At most 9 characters per company.',
+    description:`Automatic. Travel with a company commander in this hex: one of yours, or an ally's (same alliance, both friendly toward each other). At most ${RULES.companies.maxMembers} characters per company.`,
     params:[{name:'characterId',type:'characterId',owner:'any',label:'Company commander'}],
     validate({state,rules,character:c,turn},order) {
       const l = state.characters[str(order.params.characterId)];
@@ -592,15 +592,15 @@ const companies: OrderDefinition[] = [
       return {success:true,text:'joined the company of ' + l.name + (l.nationId !== c.nationId ? ` (${nationNameOf(state, l.nationId)})` : '') + '.'};
     } },
   { code:'leave_company', phase:'movement', priority:-22, name:'Leave Company', params:[],
-    description:'Leave your company and stay in this hex.',
+    description:'Automatic. Leave your company and stay in this hex.',
     validate({character:c}) {return c.companyLeaderId && c.companyLeaderId !== c.id ? [] : ['Requires a company member'];},
     execute({character:c}) {delete c.companyLeaderId; return {success:true,text:'left the company.'};} },
   { code:'disband_company', phase:'movement', priority:-23, name:'Disband Company', params:[],
-    description:'Release everyone in your company.',
+    description:'Automatic. Release everyone in your company.',
     validate({character:c}) {return c.companyLeaderId === c.id ? [] : ['Requires a company commander'];},
     execute({state,character:c}) {dissolve(state,c.id); return {success:true,text:'disbanded the company.'};} },
   { ...moveCharacter, code:'move_company', priority:1, name:'Move Company',
-    description:'Take your companions (allied ones too) to a land destination up to 12 hexes away.' },
+    description:`Automatic. Take your companions, allied ones too, to a land hex up to ${RULES.movement.characterPoints} hexes away.` },
 ];
 
 const nationNameOf = (state: GameState, id: NationId): string => state.nations[id]?.name ?? id;
@@ -609,19 +609,19 @@ const forceMarch: OrderDefinition = {
   ...moveArmy,
   code: 'force_march',
   name: 'Force March Army',
-  description: 'Move a land army with 14 points. Lose 1-5 morale, or 5-10 without food.',
+  description: `Automatic. Move a land army with ${RULES.movement.forcedMarchPoints} movement points instead of ${RULES.movement.armyPoints}. It loses 1-5 morale, or 5-10 without food.`,
   params: moveArmy.params.filter(p => p.name !== 'forcedMarch'),
 };
 
 const moveNavy: OrderDefinition = {
   ...moveArmy, code:'move_navy', name:'Move Navy',
-  description:'Sail up to 14 points. Automatically collect missing transports here. Open sea risks storms and piracy. Stop on reaching shore.',
+  description:`Automatic. Sail up to ${RULES.movement.navyPoints} movement points. Missing transports anchored here are collected. Open sea risks storms and piracy. The navy stops on reaching shore.`,
   params: moveArmy.params!.filter(p => p.name !== 'forcedMarch'),
 };
 
 function shipOrder(pickup: boolean): OrderDefinition {
   return {
-    description: pickup ? 'Collect your anchored ships here.' : 'Leave ships here for another army to collect.',
+    description: pickup ? 'Automatic. Collect your ships anchored here.' : 'Automatic. Leave ships anchored here for another army to collect. Anchored ships still cost upkeep.',
     code: pickup ? 'pick_up_ships' : 'anchor_ships',
     name: pickup ? 'Pick Up Ships' : 'Anchor Ships',
     phase:'movement', priority: pickup ? -8 : -9,

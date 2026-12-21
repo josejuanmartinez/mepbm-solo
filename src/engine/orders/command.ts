@@ -34,6 +34,7 @@ import { desert, goldShort, pcUnderSiege, spendableGold } from '../economy';
 import { ability, costPercent, hasAbility, recruitTrainingFloor } from '../abilities';
 import { addStores, availableStores, missingStores, takeStores } from '../stores';
 import { hexLabel } from '../hex';
+import { RULES } from '../rules';
 import { armyTroopCount, pcAt, isCharacterFree } from '../state';
 import {
   PC_SIZES,
@@ -122,7 +123,7 @@ const disbandArmy: OrderDefinition = {
   phase: 'recruitment',
   priority: 20,
   name: 'Disband Army',
-  description: 'Disband the army or navy this character commands or travels with (needs command skill). Everything in its baggage train, food included, is lost. Not at sea. Its characters then move on their own.',
+  description: 'Automatic. Disband the army or navy this character commands or travels with. Needs command rank. Everything in its baggage train, food included, is lost. Not at sea. Its characters then move on their own.',
   params: [],
   validate({ state, character }) {
     const army = character.armyId ? state.armies[character.armyId] : undefined;
@@ -153,7 +154,7 @@ const createArmy: OrderDefinition = {
   phase: 'recruitment',
   priority: -20,
   name: 'Hire Army',
-  description: 'The character hires a new army of one troop type at an own population center (not under siege) and commands it. At least the minimum army size; the troops cost what recruiting them would, plus the hiring fee in gold. Optional food is loaded from the PC stores.',
+  description: `Automatic. Hire a new army of one troop type at one of our population centres not under siege; the character commands it. At least ${RULES.command.hireArmy.minTroops} troops. They cost what recruiting them would, plus a hiring fee of ${RULES.command.hireArmy.gold} gold. Food can be loaded from the PC's stores.`,
   params: [troopParam, { ...countParam, label: 'Troops' }, { name: 'food', type: 'number', integer: true, min: 0, optional: true, label: 'Food to take' }],
   validate(ctx, order) {
     const { state, rules, nationId, character } = ctx;
@@ -229,7 +230,7 @@ const transferCommand: OrderDefinition = {
   phase: 'recruitment',
   priority: -10,
   name: 'Transfer Command',
-  description: 'Give another commander of your nation here control of your company or army. You stay with the group unless you move separately.',
+  description: 'Automatic. Give command of your army or company to another of your commanders here. You stay with the group unless you move separately.',
   params: [{ name: 'characterId', type: 'characterId', owner: 'own', label: 'New commander' }],
   validate(ctx, order) {
     const t = ctx.state.characters[str(order.params.characterId)];
@@ -318,13 +319,13 @@ export function recruitDescription(state: GameState, rules: RulesConfig): string
     const parts = [c.gold ? `${c.gold} gold` : '', ...(['food', 'timber', 'ore', 'mounts', 'leather', 'rare'] as const).filter((k) => c[k]).map((k) => `${c[k]} ${resourceName(k)}`)].filter(Boolean);
     return `${TROOP_WORDS[t]} ${parts.length ? parts.join(' ') : 'free'}`;
   };
-  const head = 'Raise troops of one type at the own population center where the commanded army stands.';
+  const head = 'Automatic. Raise troops of one type at our population centre where the army stands.';
   if (state.armyEconomy?.simplified !== false) {
-    return `${head} Each troop is paid once, with no upkeep afterwards. The PC size caps recruits per turn.\n${TROOP_TYPES.map(price).join('\n')}`;
+    return `${head} Each troop is paid once, with no upkeep afterwards. The PC's size caps recruits each turn.\n${TROOP_TYPES.map(price).join('\n')}`;
   }
   const f = armyUpkeepFactor(state, state.playerNationId, rules);
   const row = (t: TroopType): string => `${price(t)} then ${Math.round(rules.troops.upkeep[t].gold * f * 100) / 100} gold/turn`;
-  return `${head} Raising costs the materials below; every troop then costs gold each turn. The PC size caps recruits per turn.\n${TROOP_TYPES.map(row).join('\n')}`;
+  return `${head} Raising costs the materials below. Every troop then costs gold upkeep each turn. The PC's size caps recruits each turn.\n${TROOP_TYPES.map(row).join('\n')}`;
 }
 
 export function recruitCost(state: GameState, rules: RulesConfig, type: TroopType, count: number): Cost {
@@ -336,7 +337,7 @@ const recruit: OrderDefinition = {
   phase: 'recruitment',
   experience: 'command',
   name: 'Recruit Troops',
-  description: 'Raise troops of one type at the own population center where the commanded army stands. The PC size caps recruits per turn.',
+  description: 'Automatic. Raise troops of one type at our population centre where the army stands. The PC\'s size caps recruits each turn.',
   describe: (state, rules) => recruitDescription(state, rules),
   allowDuplicate: true,
   params: [troopParam, countParam],
@@ -385,7 +386,7 @@ const trainTroops: OrderDefinition = {
   phase: 'recruitment',
   experience: null, // command rank gains come from the manoeuvres themselves
   name: 'Put Troops or Army on Manoeuvres',
-  description: 'Free. With a troop type: that type trains +1-10 (up to 100) and the commander gains 1-7 command. Without one: every troop type trains +1-5, and the commander and each other commander with the army gain 1-5 command.',
+  description: `Automatic. Drill the army; it costs nothing. With a troop type, that type trains +${RULES.command.manoeuvres.troops[0]}-${RULES.command.manoeuvres.troops[1]} (up to ${RULES.command.trainMax}) and the commander gains ${RULES.command.manoeuvres.rankTroops[0]}-${RULES.command.manoeuvres.rankTroops[1]} command. Without one, every troop type trains +${RULES.command.manoeuvres.army[0]}-${RULES.command.manoeuvres.army[1]}, and each commander with the army gains ${RULES.command.manoeuvres.rankArmy[0]}-${RULES.command.manoeuvres.rankArmy[1]} command.`,
   params: [{ ...troopParam, optional: true }],
   validate(ctx, order) {
     const { army, errors } = needArmy(ctx, false);
@@ -426,7 +427,7 @@ const equipTroops: OrderDefinition = {
   code: 'equip_troops',
   phase: 'recruitment',
   name: 'Equip Troops',
-  description: 'Improve weapons or armor of one troop type by command.equipGain (cap command.equipMax). The army must be at an own population center; costs gold and resources per unit.',
+  description: `Automatic. Improve the weapons or armour of one troop type by ${RULES.command.equipGain}, up to ${RULES.command.equipMax}. The army must be at one of our population centres. Weapons cost ${RULES.command.equipCost.weapons.gold} gold and ${RULES.command.equipCost.weapons.ore ?? 0} ore per troop. Armour costs ${RULES.command.equipCost.armor.gold} gold, ${RULES.command.equipCost.armor.ore ?? 0} ore and ${RULES.command.equipCost.armor.leather ?? 0} leather per troop.`,
   allowDuplicate: true,
   params: [troopParam, { name: 'item', type: 'enum', values: ITEMS, label: 'Item' }],
   validate(ctx, order) {
@@ -466,7 +467,7 @@ const buildShips: OrderDefinition = {
   code: 'build_ships',
   phase: 'recruitment',
   name: 'Build Ships',
-  description: 'Build warships or transports for the army at an own population center with docks (cost in command.shipCost, per-turn cap by docks).',
+  description: `Automatic. Build warships or transports for the army at one of our population centres with docks. A warship costs ${RULES.command.shipCost.warships.gold} gold and ${RULES.command.shipCost.warships.timber ?? 0} timber. A transport costs ${RULES.command.shipCost.transports.gold} gold and ${RULES.command.shipCost.transports.timber ?? 0} timber. Docks cap the ships built each turn: a port ${RULES.command.maxShipsByDocks.port}, a harbour ${RULES.command.maxShipsByDocks.harbor}.`,
   allowDuplicate: true,
   params: [{ name: 'kind', type: 'enum', values: SHIP_KINDS, label: 'Ship type' }, countParam],
   validate(ctx, order) {
@@ -505,7 +506,7 @@ const transferTroops: OrderDefinition = {
   phase: 'recruitment',
   priority: 10,
   name: 'Transfer Troops',
-  description: 'Move troops of one type from the commanded army to another own army in the same hex.',
+  description: 'Automatic. Move troops of one type from this army to another of our armies in the same hex.',
   allowDuplicate: true,
   params: [{ name: 'armyId', type: 'armyId', owner: 'own', label: 'Receiving army' }, troopParam, countParam],
   validate(ctx, order) {
@@ -535,7 +536,7 @@ const disbandTroops: OrderDefinition = {
   phase: 'recruitment',
   priority: 10,
   name: 'Disband Troops',
-  description: 'Dismiss troops of one type from the commanded army. An army left with no troops and no ships is dissolved.',
+  description: 'Automatic. Dismiss troops of one type from the army. An army left with no troops and no ships is dissolved.',
   allowDuplicate: true,
   params: [troopParam, countParam],
   validate(ctx, order) {
@@ -564,7 +565,7 @@ const pickUpFood: OrderDefinition = {
   code: 'pick_up_food',
   phase: 'recruitment',
   name: 'Pick Up Food',
-  description: 'Load food from the nation stock into the army at an own population center (capacity: command.foodCarryPerTroop per troop).',
+  description: `Automatic. Load food from the stores of our population centre here into the army. Each troop carries up to ${RULES.command.foodCarryPerTroop} food.`,
   params: [amountParam],
   validate(ctx, order) {
     const { army, errors } = needArmy(ctx, true);
@@ -589,7 +590,7 @@ const dropFood: OrderDefinition = {
   code: 'drop_food',
   phase: 'recruitment',
   name: 'Drop Food',
-  description: 'Unload carried food into the nation stock at an own population center.',
+  description: 'Automatic. Unload the army\'s food into the stores of our population centre here.',
   params: [amountParam],
   validate(ctx, order) {
     const { army, errors } = needArmy(ctx, true);

@@ -333,7 +333,7 @@ const proposeAllegiance: OrderDefinition = {
   name: 'Propose Allegiance',
   orderType: 'misc',
   description:
-    'Neutral nations only: offer to join a side for a price. Ask for one of its quiet, non-capital major towns or cities (required) and optionally gold, a resource and an artifact it holds. Every giving nation must approve; then you join that side for good.',
+    'Neutral nations only: offer to join a side for a price. Ask for one of its quiet major towns or cities that is not a capital, and optionally gold, a resource and an artifact it holds. Every giving nation must approve. Then you join that side for good.',
   params: [
     { name: 'side', type: 'enum', values: ['free', 'dark'], label: 'Side' },
     { name: 'pcId', type: 'pcId', owner: 'other', label: 'Major town or city' },

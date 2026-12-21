@@ -42,7 +42,8 @@ const labels = Object.keys(symbols).sort((a,b) => b.length - a.length).join('|')
 const tokens = new RegExp(
   // label then number ("command 30"), number then label ("30 command"), a bare label, "a -> b", or a number.
   // Thousands commas only in groups of three, so "30, emissary" is not one amount.
-  '\\b(?<lab>' + labels + ')\\s+(?<num>[+-]?\\d+)(?![\\d.%]|\\s*\\u2192)|([+-]?\\d{1,3}(?:,\\d{3})+|[+-]?\\d+)\\s+(' + labels + ')\\b|\\b(' + labels + ')\\b|\\b(\\d+) \\u2192 (\\d+)\\b|[+-]?\\d+(?:\\.\\d+)?%?', 'gi');
+  // Ranges ("+1-5", "1-10 command") stay one value.
+  '\\b(?<lab>' + labels + ')\\s+(?<num>[+-]?\\d+(?:-\\d+)?)(?![\\d.%]|\\s*\\u2192)|([+-]?\\d{1,3}(?:,\\d{3})+|[+-]?\\d+(?:-\\d+)?)\\s+(' + labels + ')\\b|\\b(' + labels + ')\\b|\\b(\\d+) \\u2192 (\\d+)\\b|[+-]?\\d+(?:-\\d+(?![\\d,]))?(?:\\.\\d+)?%?', 'gi');
 
 function glyph(name: IconName) {
   if (!Object.hasOwn(RANK_ICONS, name)) return icon(name);

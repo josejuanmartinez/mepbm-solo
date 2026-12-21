@@ -82,7 +82,7 @@ const defend: OrderDefinition = {
   code: 'defend',
   phase: 'combat',
   name: 'Defend',
-  description: 'The commanded army takes a defensive stance this turn (defence bonus if attacked; protects a friendly PC in the hex).',
+  description: 'Automatic. The army takes a defensive stance this turn. It gets a defence bonus if attacked. It protects a friendly population centre in the hex.',
   params: [tacticParam(true)],
   validate(ctx) {
     return needCommander(ctx).errors;
@@ -109,7 +109,7 @@ const standAndDefend: OrderDefinition = {
   code: 'stand_and_defend',
   phase: 'combat',
   name: 'Stand and Defend',
-  description: 'The army stays put and guards a hex side and its two neighbours: enemy armies trying to leave this hex through those sides are stopped, whether they started here or are passing through. Beware: a much larger army overruns and destroys yours in passing.',
+  description: 'Automatic. The army stays put and guards a hex side and its two neighbours. Enemy armies trying to leave this hex through those sides are stopped, whether they started here or are passing through. Beware: a much larger army overruns yours and destroys it in passing.',
   params: [{ name: 'side', type: 'enum', values: [...SIDES], label: 'Guarded side' }],
   validate(ctx) {
     const { army, errors } = needCommander(ctx);
@@ -174,7 +174,7 @@ const attackArmy: OrderDefinition = {
   phase: 'combat',
   experience: 'command',
   name: 'Attack Army',
-  description: "The commanded army attacks the armies of a nation in its hex, or every hostile army there if no nation is given. Allies in the hex join the battle.",
+  description: 'Automatic. The army attacks a nation\'s armies in its hex, or every hostile army there if no nation is given. Allies in the hex join the battle.',
   params: [{ name: 'nationId', type: 'nationId', owner: 'other', optional: true, label: 'Nation' }, tacticParam(true)],
   validate(ctx, order) {
     const { army, errors } = needCommander(ctx);
@@ -216,7 +216,7 @@ const attackPc: OrderDefinition = {
   experience: 'command',
   name: 'Capture Population Center',
   description:
-    "The commanded army assaults the population center in its hex (fighting the owner's armies there first). A strong enough assault with no garrison left captures it: the PC drops one size and passes to the attacking nation with the most troops there.",
+    'Automatic. The army assaults the population centre in its hex, fighting the owner\'s armies there first. A strong enough assault that leaves no garrison captures it. The PC drops one size and passes to the attacking nation with the most troops there.',
   // One PC per hex, so no target to pick; razing is Destroy Population Center (250).
   params: [tacticParam(true)],
   validate(ctx) {
@@ -233,7 +233,7 @@ const destroyPc: OrderDefinition = {
   experience: 'command',
   name: 'Destroy Population Center',
   description:
-    "The commanded army assaults the population center in its hex (fighting the owner's armies there first). A strong enough assault with no garrison left reduces it to ruins: the PC is gone for everyone.",
+    'Automatic. The army assaults the population centre in its hex, fighting the owner\'s armies there first. A strong enough assault that leaves no garrison reduces it to ruins. The PC is gone for everyone.',
   params: [tacticParam(true)],
   validate(ctx) {
     return validatePcAssault(ctx);
@@ -278,7 +278,7 @@ const challenge: OrderDefinition = {
   phase: 'combat',
   priority: 10,
   name: 'Challenge',
-  description: 'The character challenges an enemy character in the same hex to single combat. Duel value: challenge, challenge/combat artifact bonuses, command and agent rank, scaled by health. The loser is wounded or killed.',
+  description: 'Automatic. Challenge an enemy character in the same hex to single combat. Duel value: challenge, challenge and combat artifact bonuses, command and agent rank, scaled by health. The loser is wounded or killed.',
   params: [{ name: 'characterId', type: 'characterId', owner: 'other', label: 'Opponent' }],
   validate(ctx, order) {
     const t = ctx.state.characters[str(order.params.characterId)];
@@ -413,7 +413,7 @@ const threaten: OrderDefinition = {
   experience: null,
   requiredRank: { kind: 'command', min: RULES.threaten.minRank },
   name: 'Threaten Population Centre',
-  description: 'Hard. The army demands the surrender of a disliked or hated nation\'s population centre here, without a fight. Fails if any army here is hostile to us or we to it. Success by command rank, the troops of all our armies here against the force needed (camp 100, village 200, town 1000, major town 2500, city 5000), loyalty and fortifications. Gains 1-10 command.',
+  description: `Hard. Demand the surrender of a disliked or hated nation's population centre here, without a fight. Fails if any army here is hostile to us, or we to it. Success by command rank, loyalty, fortifications and the troops of all our armies here against the force needed. Force needed: camp ${RULES.threaten.force.camp}, village ${RULES.threaten.force.village}, town ${RULES.threaten.force.town}, major town ${RULES.threaten.force.major_town}, city ${RULES.threaten.force.city}. Gains ${RULES.threaten.xp[0]}-${RULES.threaten.xp[1]} command.`,
   params: [],
   validate(ctx) {
     const { army, errors } = needCommander(ctx);
@@ -450,7 +450,7 @@ const siege: OrderDefinition = {
   experience: null,
   requiredRank: { kind: 'command', min: RULES.siege.minRank },
   name: 'Siege Population Centre',
-  description: 'Average. The army lays siege to an enemy population centre here without fighting its defenders (they make it harder). A sieged centre produces nothing, cannot trade, and eats its food stores; once they run out its loyalty falls. Success by command rank, our troops here, fortifications and defenders. Gains every commander with the army 1-5 command.',
+  description: 'Average. Besiege an enemy population centre here without fighting its defenders, who make it harder. A besieged centre produces nothing, cannot trade and eats its food stores. Once they run out, its loyalty falls. Success by command rank, our troops here, fortifications and defenders. Every commander with the army gains 1-5 command.',
   params: [],
   validate(ctx) {
     const { army, errors } = needCommander(ctx);

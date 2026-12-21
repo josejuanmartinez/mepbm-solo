@@ -2,7 +2,9 @@ import { layoutRect, layoutViewport } from '../fitScreen';
 import type { OrderGuide } from './orderGuide';
 import { repeating,repeatable,setRepeat } from '../logic/routines';
 import { characterScene } from './scenery';
-import { glyphLine } from './resultLine';
+import { appendValues, glyphLine } from './resultLine';
+import { appendAdvice } from './adviceText';
+import { orderDetail } from '../logic/orderDetails';
 import type { DestinationPreview } from '../map/MapView';
 import { magicPills } from './magicPills';
 import { familyOutcomes, type Outcome } from '../logic/outcomes';
@@ -31,7 +33,7 @@ import { EDGE_NAMES, hexLabel } from '../../engine/hex';
 import { ORDER_TYPE_LABELS, estimateOrder, orderTypeOf, spellCategory, validateOrder } from '../../engine/orders';
 import { effectiveRank, effectTargetParams, validateEffectTarget, type EffectTarget } from '../../engine/effects';
 import type { OrderEstimate } from '../../engine/types';
-import type { Character, HexId, Order, OrderInfo, OrderParamSpec, OrderParamValue, Phase, PopulationCenter, RankKind, ResourceKind, TroopType } from '../../engine/types';
+import type { Character, HexId, Order, OrderInfo, OrderParamSpec, OrderParamValue, Phase, PopulationCenter, RankKind, ResourceKind, RulesConfig, TroopType } from '../../engine/types';
 import type { GameUi } from '../context';
 import {
   canAct,
@@ -889,7 +891,7 @@ export class OrderEditor {
       }
       card.append(stacks,h('div','small','One troop type per order. An army with no troops or ships dissolves.'));
     }
-    card.append(h('details', 'oe-description', h('summary', '', 'Order details'), glyphLine('div', 'oe-desc small', registry.describe(order.code, state, rules) ?? info.description)));
+    card.append(orderDetailsCard(registry.describe(order.code, state, rules) ?? info.description, rules));
     const form = h('div', 'oe-params');
     for (const spec of info.params) {
       if (order.code === 'cast_spell' && spec.name !== 'spellId' && spec.name !== 'practice') {
@@ -1531,4 +1533,16 @@ function withTreeParents(cands: Candidate[], keep: (c: Candidate) => boolean): C
     }
   }
   return cands.filter((c) => out.has(c));
+}
+
+/** "Order details": difficulty chip, the lead sentence, then one glyph row per fact (terms carry tooltips). */
+export function orderDetailsCard(text: string, rules: RulesConfig): HTMLElement {
+  const d = orderDetail(text);
+  const seen = new Set<number>();
+  const summary = h('summary', '', 'Order details');
+  if (d.difficulty) summary.append(h('span', 'oe-diff oe-diff-' + d.difficulty.toLowerCase().replace(' ', '-'), d.difficulty));
+  const body = h('div', 'oe-desc small', appendAdvice(h('p', 'oe-lead'), d.lead, rules, seen));
+  if (d.points.length) body.append(h('ul', 'oe-points', ...d.points.map((p) => h('li', '', icon(p.glyph, 'sm'), appendAdvice(h('span'), p.text, rules, seen)))));
+  for (const row of d.rows) { const line = h('div', 'glyph-row-line'); appendValues(line, row, true); body.append(line); }
+  return h('details', 'oe-description', summary, body);
 }

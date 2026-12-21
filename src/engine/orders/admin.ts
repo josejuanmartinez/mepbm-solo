@@ -58,7 +58,7 @@ const setTax: OrderDefinition = {
   phase: 'admin',
   name: 'Change Tax Rate',
   requiredRank: { kind: 'command', min: 1 },
-  description: 'Change the nation tax rate (percent). Higher taxes raise gold but lower PC loyalty each turn.',
+  description: 'Automatic. Set the nation\'s tax rate (percent). Higher taxes raise more gold. They also lower loyalty in every population centre each turn.',
   params: [{ name: 'rate', type: 'number', integer: true, min: 1, max: 100, label: 'Tax rate %' }],
   validate({ state, nationId, character, rules }, order) {
     if (capitalOf(state, nationId)?.hex !== character.hex) return ['Change Tax Rate requires the national capital.'];
@@ -95,7 +95,7 @@ const nameCharacter: OrderDefinition = {
   code: 'name_character',
   phase: 'admin',
   name: 'Name New Character',
-  description: 'Name a character at your capital. Allocate 30 points in steps of 10. Unspent points go to command.',
+  description: `Automatic. Name a new character at your capital. Share ${RULES.characters.newCharacterRank} rank points among command, agent, emissary and mage, in steps of 10. Unspent points go to command.`,
   requiredRank: { kind: 'command', min: 1 },
   cost: (rules: RulesConfig) => rules.characters.nameCost,
   params: [
@@ -175,7 +175,7 @@ const retireCharacter: OrderDefinition = {
   code: 'retire_character',
   phase: 'admin',
   name: 'Retire Character',
-  description: 'The character leaves play permanently. Carried artifacts are left in the hex.',
+  description: 'Automatic. The character leaves play for good. Carried artifacts are left lying in the hex.',
   params: [],
   validate({ state, character }) {
     const army = character.armyId ? state.armies[character.armyId] : undefined;
@@ -238,8 +238,8 @@ function adjustRelations(delta: -1 | 1): OrderDefinition {
     phase: 'admin',
     requiredRank: { kind: 'command', min: RULES.command.relations.minRank },
     description: delta > 0
-      ? 'From your capital: improve your relation to another nation by one level (hated, disliked, neutral, tolerant, friendly). Not toward the opposing allegiance; with neutrals any level. Success by command rank.'
-      : 'From your capital: worsen your relation to another nation by one level (friendly, tolerant, neutral, disliked, hated). Not toward your allies; with neutrals any level. Success by command rank.',
+      ? 'Easy. From your capital, improve your relation with another nation by one level. Levels run hated, disliked, neutral, tolerant, friendly. Not toward the opposing alliance; toward neutrals any level. Success by command rank.'
+      : 'Easy. From your capital, worsen your relation with another nation by one level. Levels run friendly, tolerant, neutral, disliked, hated. Not toward your allies; toward neutrals any level. Success by command rank.',
     params: [{ name: 'nationId', type: 'nationId', owner: 'other', label: 'Nation' }],
     validate({ state, nationId, character }, order) {
       if (capitalOf(state, nationId)?.hex !== character.hex) return ['The character must be at the national capital.'];

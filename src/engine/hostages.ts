@@ -168,7 +168,7 @@ const transferHostages: OrderDefinition = {
   code: 'transfer_hostages',
   phase: 'agent',
   name: 'Transfer Hostages',
-  description: 'Hand up to three hostages you hold to another character here (who can hold three at most). The receiver\'s nation becomes the captor.',
+  description: 'Automatic. Hand up to three hostages you hold to another character here, who can hold three at most. The receiver\'s nation becomes the captor.',
   params: [
     { name: 'targetId', type: 'characterId', owner: 'any', label: 'Receiver' },
     hostageParam(), hostageParam('hostageId2', true), hostageParam('hostageId3', true),
@@ -206,7 +206,7 @@ const releaseHostage: OrderDefinition = {
   requiredRank: agentSkill,
   experience: null,
   name: 'Release Hostage',
-  description: 'Free a hostage you hold, or one imprisoned in our population centre here. They are set loose here or in an adjacent hex.',
+  description: 'Automatic. Free a hostage you hold, or one imprisoned in our population centre here. They are set loose here or in an adjacent hex.',
   params: [hostageParam()],
   validate(ctx, order) {
     return heldOrImprisonedHere(ctx, str(order.params.characterId));
@@ -226,7 +226,7 @@ const interrogate: OrderDefinition = {
   phase: 'agent',
   requiredRank: { kind: 'agent', min: RULES.hostages.interrogate.minRank },
   name: 'Interrogate Hostage',
-  description: 'Average. Question a hostage you hold or one in our prison here: ranks, health, artifacts and spells. Success by agent ranks.',
+  description: 'Average. Question a hostage you hold, or one in our prison here, about ranks, health, artifacts and spells. Success by agent rank.',
   params: [hostageParam()],
   validate(ctx, order) {
     return heldOrImprisonedHere(ctx, str(order.params.characterId));
@@ -254,7 +254,7 @@ const takeCustody: OrderDefinition = {
   requiredRank: agentSkill,
   experience: null,
   name: 'Take Custody of Hostage',
-  description: 'Take a hostage here from another of our characters or from our prison.',
+  description: 'Automatic. Take charge of a hostage here from another of our characters or from our prison.',
   params: [hostageParam()],
   validate(ctx, order) {
     const { t, errors } = controlledHostage(ctx, str(order.params.characterId));
@@ -276,7 +276,7 @@ const imprisonHostage: OrderDefinition = {
   requiredRank: agentSkill,
   experience: null,
   name: 'Imprison Hostage',
-  description: 'Lock a hostage you hold in our population centre here.',
+  description: 'Automatic. Lock a hostage you hold in our population centre here.',
   params: [hostageParam()],
   validate(ctx, order) {
     const { errors } = controlledHostage(ctx, str(order.params.characterId), { heldByMe: true });
@@ -298,7 +298,7 @@ const executeHostage: OrderDefinition = {
   requiredRank: agentSkill,
   experience: null,
   name: 'Execute Hostage',
-  description: 'Kill a hostage in our control here. It does not count as a kill for victory conditions.',
+  description: 'Automatic. Kill a hostage under our control here. It does not count as a kill for victory conditions.',
   params: [hostageParam()],
   validate(ctx, order) {
     return controlledHostage(ctx, str(order.params.characterId)).errors;
@@ -322,7 +322,7 @@ const demandRansom: OrderDefinition = {
   requiredRank: agentSkill,
   experience: null,
   name: 'Demand Ransom for Hostage',
-  description: 'Set the gold wanted for a hostage you hold or one in our prison here. The hostage\'s nation is told; the demand stays until changed or paid.',
+  description: 'Automatic. Set the gold wanted for a hostage you hold or one in our prison here. The hostage\'s nation is told. The demand stands until changed or paid.',
   params: [hostageParam(), { name: 'amount', type: 'number', min: 1, integer: true, label: 'Gold' }],
   validate(ctx, order) {
     const errors = heldOrImprisonedHere(ctx, str(order.params.characterId));
@@ -345,7 +345,7 @@ const offerRansom: OrderDefinition = {
   requiredRank: { kind: 'command', min: 1 },
   experience: null,
   name: 'Offer Ransom for Hostage',
-  description: 'At our capital: pay at least the gold demanded for a hostage. Our own characters are freed; another nation\'s become our hostage (or are set free with Release).',
+  description: 'Automatic. At our capital, pay at least the gold demanded for a hostage. Our own characters are freed. Another nation\'s become our hostage, or go free with Release Hostage.',
   params: [
     { name: 'characterId', type: 'characterId', owner: 'any', label: 'Hostage' },
     { name: 'amount', type: 'number', min: 1, integer: true, label: 'Gold' },

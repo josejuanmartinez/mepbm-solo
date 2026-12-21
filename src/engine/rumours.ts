@@ -164,7 +164,7 @@ const spreadRumours: OrderDefinition = {
   requiredRank: { kind: 'emissary', min: 1 },
   experience: null,
   name: 'Spread Rumours',
-  description: 'Automatic. Mix false tales into the rumours about our nation this turn: some that others hear (public or uncovered) name wrong places or settlements. Our allies may be fooled too.',
+  description: 'Automatic. Mix false tales into the rumours about our nation this turn. Some that others hear, public or uncovered, name wrong places or settlements. Our allies may be fooled too.',
   params: [],
   execute(ctx) {
     const list = (ctx.scratch[SCRATCH_SPREAD] as NationId[] | undefined) ?? [];
@@ -180,7 +180,7 @@ const uncoverSecrets: OrderDefinition = {
   requiredRank: { kind: 'emissary', min: RULES.rumours.uncover.minRank },
   experience: null,
   name: 'Uncover Secrets',
-  description: 'Average. Listen for rumours and secrets of other nations: capitals and large settlements (their locations become known), treasuries, armies, characters and this turn\'s events. 1 secret plus 1 per 25 emissary ranks. At another nation\'s settlement the emissary may learn about that nation only. Some may be false.',
+  description: 'Average. Listen for the rumours and secrets of other nations: capitals and large settlements (their locations become known), treasuries, armies, characters and this turn\'s events. 1 secret, plus 1 per 25 emissary rank. At another nation\'s settlement, only that nation\'s secrets. Some may be false.',
   params: [],
   execute(ctx) {
     const list = (ctx.scratch[SCRATCH_UNCOVER] as UncoverRequest[] | undefined) ?? [];

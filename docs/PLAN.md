@@ -608,3 +608,15 @@ Keep handoff notes ≤ 15 lines.
 - Naval reports include sunk (warships, transports for each side), drowned, fleetNations and viewerSide. renderResult shows exact losses, storyFilm uses representative ships. Old dispatches retain their text.
 - Battlefield assaults include a trebuchet. Portrait equipment badges require an explicit matching viewer. HUD styles live in command.css and council.css.
 - Chrome checks covered 1650/2950, order overflow at 1024/1280/1440, terrain palettes and sample assault and naval scenes.
+
+### Shore fleets and settlement icons
+- Map renderer uses shipSprite with moored=true for land-based fleets. All phases share one frame with furled sails, stowed oars and an anchor. Water travel keeps its animation.
+- Own unassigned ships use a hull or a compact anchor on occupied hexes. This display does not issue order 794 or change fleet ownership.
+- paintPc adds courtyard shading, outlined card skylines, distinct small settlements and scaled gatehouses. Checked all sizes and a crowded Corsairs port in Chrome.
+
+### 2026-12-21 - Order details cards
+- Order descriptions are written for `orderDetail()` (src/ui/logic/orderDetails.ts): an optional difficulty word first ("Automatic." / "Easy." / "Average." / "Hard." / "Very hard." / "Varies.", taken from the rulebook order table and set only where the engine rolls or the rulebook agrees), then a lead sentence, then one fact per sentence. Lines after the first newline are value rows (recruit prices).
+- `orderDetailsCard()` (orderEditor.ts) shows the difficulty chip in the summary, the bold lead line and one glyph per fact (keyword rules in `RULES`, first match wins, rank glyphs follow the rank named). Text goes through `appendAdvice`, so terms get tooltips.
+- Numbers that come from rules.json are interpolated from `RULES` (hire army, manoeuvres, equip/ship costs, food carry, movement points, company size, threaten force); no more config keys leaking into text.
+- resultLine tokens keep ranges together ("+1-5", "1-10 command"), including in dispatches.
+- tests/ui/orderDetails.test.ts checks the parser and that every order has a lead and no leaked keys.

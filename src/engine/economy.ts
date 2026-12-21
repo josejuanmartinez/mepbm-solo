@@ -307,7 +307,7 @@ const marketBuy: OrderDefinition = {
   phase: 'admin',
   priority: 50,
   name: 'Buy at Market',
-  description: 'Buy a resource from the shared market at the posted price (limited by market stock).',
+  description: 'Automatic. Buy a resource from the caravans at the posted price. Market stock limits the amount.',
   allowDuplicate: true,
   params: [resourceParam, amountParam],
   validate({ state, nationId, character, rules, turn }, order) {
@@ -346,7 +346,7 @@ const marketSell: OrderDefinition = {
   phase: 'admin',
   priority: 50,
   name: 'Sell at Market',
-  description: 'Sell an amount of one product from the stores of this population centre to the caravans at the market sell price. Not while the PC is under siege.',
+  description: 'Automatic. Sell one product from this population centre\'s stores to the caravans at the market price. Not while the PC is under siege.',
   allowDuplicate: true,
   params: [resourceParam, amountParam],
   validate({ state, rules, nationId, character }, order) {
@@ -379,7 +379,7 @@ const nationSell: OrderDefinition = {
   priority: 50,
   allowDuplicate: true,
   name: 'Nation Sell to Caravans',
-  description: 'From the capital: every own population centre not under siege sells this percentage of its stores of one product at the market sell price.',
+  description: 'Automatic. From the capital, every one of our population centres not under siege sells this percentage of its stores of one product at the market price.',
   params: [resourceParam, percentParam],
   validate({ state, nationId, character }) {
     const here = pcAt(state, character.hex);
@@ -427,7 +427,7 @@ const nationTransport: OrderDefinition = {
   code: 'nation_transport',
   phase: 'economy',
   name: 'Nation Transport',
-  description: 'From the capital: every other own population centre not under siege sends this percentage of its stores of one product to the destination PC. A fee is taken extra if available, otherwise out of the amount. Not gold.',
+  description: 'Automatic. From the capital, every other population centre of ours not under siege sends this percentage of its stores of one product to the destination. A fee is added if we can pay it, otherwise it comes out of the amount. Not gold.',
   allowDuplicate: true,
   params: [{ name: 'pcId', type: 'pcId', owner: 'own', label: 'Destination' }, resourceParam, percentParam],
   validate({ state, rules, nationId, character }, order) {
@@ -466,7 +466,7 @@ const caravanTransport: OrderDefinition = {
   code: 'caravan_transport',
   phase: 'economy',
   name: 'Transport by Caravans',
-  description: 'Given at the capital or at the origin PC: caravans carry an amount of one product from an own PC to any population centre, own or of another nation. Gold goes treasury to treasury and must be ordered at the capital. Neither PC may be under siege. A fee is taken extra if available, otherwise out of the amount.',
+  description: 'Automatic. Caravans carry an amount of one product from one of our population centres to any other, ours or another nation\'s. Give it at the capital or at the origin. Gold goes treasury to treasury and must be ordered at the capital. Neither PC may be under siege. A fee is added if we can pay it, otherwise it comes out of the amount.',
   allowDuplicate: true,
   params: [
     { name: 'fromPcId', type: 'pcId', owner: 'own', label: 'Origin' },

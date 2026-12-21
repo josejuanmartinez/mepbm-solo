@@ -97,7 +97,7 @@ const influencePc: OrderDefinition = {
   name: 'Influence Population Center',
   // Superseded by Influence Up / Influence Down (same effects); kept so old saves still run.
   hidden: true,
-  description: 'Own PC (520, automatic): loyalty +1-10, emissary rank +1-5. Other PC (525): loyalty -5-15 and emissary rank +1-10 on success; at loyalty 15 or less the PC may come over to us. Fails while armies of a nation that dislikes or hates us are present.',
+  description: 'Raise loyalty at our population centre, or lower it at another nation\'s. At our PC (automatic): loyalty +1-10 and emissary rank +1-5. At another PC (average): loyalty 5-15 lower and emissary rank +1-10 on success. At loyalty 15 or less that PC may come over to us. Fails while armies of a nation that dislikes or hates us are here.',
   requiredRank: rank(E.influence.minRank),
   experience: null,
   params: [pcParam()],
@@ -154,7 +154,7 @@ const influenceUp: OrderDefinition = {
   code: 'influence_up',
   hidden: false,
   name: 'Influence Up',
-  description: 'Own PC (automatic): loyalty +1-10, emissary rank +1-5. You may give it at a PC that is not yet yours, if you expect to take it earlier this turn; it fails if the PC is not yours when the emissary acts.',
+  description: 'Automatic. Raise loyalty at our population centre here: loyalty +1-10 and emissary rank +1-5. You may order it at a PC that is not yet ours if you expect to take it earlier this turn. It fails if the PC is not ours when the emissary acts.',
   execute(ctx, order): OrderResult {
     const pc = ctx.state.pcs[str(order.params.pcId)]!;
     if (pc.nationId !== ctx.nationId) return { success: false, text: `${pc.name} is not ours, so its loyalty cannot be raised.`, pcId: pc.id, hexes: [pc.hex] };
@@ -167,7 +167,7 @@ const influenceDown: OrderDefinition = {
   code: 'influence_down',
   hidden: false,
   name: 'Influence Down',
-  description: 'Another nation\'s or a free PC: loyalty -5-15 and emissary rank +1-10 on success; at loyalty 15 or less the PC may come over to us. Fails while armies of a nation that dislikes or hates us are present.',
+  description: 'Average. Lower loyalty at another nation\'s or a free population centre here: loyalty 5-15 lower and emissary rank +1-10 on success. At loyalty 15 or less the PC may come over to us. Fails while armies of a nation that dislikes or hates us are here.',
   validate(ctx, order) {
     const r = atPc(ctx, str(order.params.pcId));
     if (r.pc && r.pc.nationId === ctx.nationId) r.errors.push(`${r.pc.name} is already ours: use Influence Up`);
@@ -184,7 +184,7 @@ const createCamp: OrderDefinition = {
   code: 'create_camp',
   phase: 'emissary',
   name: 'Create Camp',
-  description: 'Found a camp on unoccupied land here. An army hostile to your nation blocks this order.',
+  description: 'Easy. Found a camp on unoccupied land here. An army hostile to your nation blocks it.',
   requiredRank: rank(E.camp.minRank),
   cost: (rules) => rules.emissary.camp.cost,
   params: [{ name: 'name', type: 'string', label: 'Camp name (up to 17 letters)' }],
@@ -230,7 +230,7 @@ const improvePc: OrderDefinition = {
   code: 'improve_pc',
   phase: 'emissary',
   name: 'Improve Population Center',
-  description: 'Grow an own population center by one size (camp > village > town > major town > city). Costs gold on success.',
+  description: 'Average. Grow our population centre here by one size: camp, village, town, major town, city. Costs gold on success.',
   requiredRank: rank(E.improve.minRank),
   params: [pcParam('own')],
   validate(ctx, order) {
@@ -266,7 +266,7 @@ const fortifyPc: OrderDefinition = {
   code: 'fortify_pc',
   phase: 'emissary',
   name: 'Upgrade Fortification',
-  description: 'Raise the fortification of an own population center by one level (limit depends on its size). Costs gold on success (plus timber and ore under the simplified army economy, which also removes fort upkeep).',
+  description: 'Average. Raise our population centre\'s fortification by one level. Its size sets the highest level. Costs gold on success. Under the simplified army economy it also costs timber and ore, and forts have no upkeep.',
   requiredRank: rank(E.fortify.minRank),
   params: [pcParam('own')],
   validate(ctx, order) {
@@ -305,7 +305,7 @@ const dismantleFortification: OrderDefinition = {
   code: 'dismantle_fortification',
   phase: 'emissary',
   name: 'Downgrade Fortification',
-  description: 'Lower the fortification of an own population center by one level (saves upkeep).',
+  description: 'Lower our population centre\'s fortification by one level. Saves its upkeep.',
   requiredRank: rank(E.dismantle.minRank),
   params: [pcParam('own')],
   validate(ctx, order) {
@@ -329,7 +329,7 @@ const recruitCharacter: OrderDefinition = {
   code: 'recruit_character',
   phase: 'emissary',
   name: 'Recruit Character',
-  description: 'Try to turn a foreign character in the same hex to our side. Very hard against experienced or protected characters.',
+  description: 'Average. Try to turn a foreign character in the same hex to our side. Very hard against experienced or protected characters.',
   requiredRank: rank(E.recruit.minRank),
   params: [{ name: 'characterId', type: 'characterId', owner: 'other', label: 'Character' }],
   validate(ctx, order) {
