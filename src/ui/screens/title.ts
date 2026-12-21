@@ -7,7 +7,8 @@ import { RULES } from '../../engine/rules';
  * nations as emblems grouped by alliance, seed, bot difficulty).
  * Keyboard: arrows move through the menu, Enter activates, Esc goes back.
  */
-import { gameTitle, listScenarios, playableNations, scenarioCapital, scenarioLeader, type NationSummary } from '../../engine/data';
+import { gameTitle, listScenarios, playableNations, scenarioCapital, scenarioLeader, scenarioMapPreview, type NationSummary } from '../../engine/data';
+import { TERRAIN_COLORS } from '../map/theme';
 import { nationArt } from '../art';
 import { portrait } from '../panels/portraits';
 import { rankChips } from '../panels/widgets';
@@ -267,6 +268,35 @@ export function playerBadge(scenarioId: string, nationId: string, nationName = '
   return badge;
 }
 
+/** A small terrain map of a scenario (odd-r hexes as offset cells), capitals dotted in their nation's colour. */
+function scenarioThumb(scenarioId: string, nations: { id: string; color: string }[]): HTMLElement {
+  const wrap = h('span', 'tome-map');
+  const map = scenarioMapPreview(scenarioId);
+  if (!map) return wrap;
+  const C = 4; // pixels per hex
+  const rows = map.terrain.length, cols = Math.max(...map.terrain.map((r) => r.length));
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * C + C / 2;
+  canvas.height = rows * C;
+  const g = canvas.getContext('2d')!;
+  map.terrain.forEach((row, y) => row.forEach((t, x) => {
+    g.fillStyle = TERRAIN_COLORS[t];
+    g.fillRect(x * C + (y % 2 === 0 ? C / 2 : 0), y * C, C, C); // even rows sit half a hex right
+  }));
+  const color = new Map(nations.map((n) => [n.id, n.color]));
+  for (const c of map.capitals) {
+    const [x, y] = c.hex.split(',').map(Number) as [number, number];
+    const px = x * C + (y % 2 === 0 ? C / 2 : 0);
+    g.fillStyle = '#1a0d06';
+    g.fillRect(px - 1, y * C - 1, C + 2, C + 2);
+    g.fillStyle = color.get(c.nationId) ?? '#fff';
+    g.fillRect(px, y * C, C, C);
+  }
+  canvas.setAttribute('aria-hidden', 'true');
+  wrap.append(canvas);
+  return wrap;
+}
+
 function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
   // Later campaign years first (2950 is the default).
   const scenarios = listScenarios().sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
@@ -399,9 +429,11 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
       const b = h(
         'button',
         `tome${s.id === scenarioId ? ' selected' : ''}`,
-        h('span', 'tome-title', s.name),
-        h('span', 'tome-desc', s.description),
-        h('span', 'tome-meta', `${s.nations.length} nations · ${s.width}×${s.height} hexes`),
+        scenarioThumb(s.id, s.nations),
+        h('span', 'tome-text',
+          h('span', 'tome-title', s.name),
+          h('span', 'tome-desc', s.description),
+          h('span', 'tome-meta', `${s.nations.length} nations · ${s.width}×${s.height} hexes`)),
       );
       b.type = 'button';
       b.addEventListener('click', () => {
@@ -433,9 +465,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
     const cards = [...nationHost.querySelectorAll<HTMLButtonElement>('.shield-card')];
     const ids = cards.map((c) => c.dataset.nation ?? '');
     if (ids.length < 2) return;
-    const recommended = ids.filter((id) => opening(scenarioId, id).recommended);
-    const pool = recommended.length ? recommended : ids;
-    const pick = pool[Math.floor(Math.random() * pool.length)]!;
+    const pick = ids[Math.floor(Math.random() * ids.length)]!; // every playable nation, equal odds
     const land = () => {
       if (run !== spin) return;
       suggested = nationId = pick;
@@ -444,19 +474,26 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
       nationHost.querySelector('.suggested')?.scrollIntoView({ block: 'nearest', behavior: motion.matches ? 'auto' : 'smooth' });
     };
     if (motion.matches) return land();
-    const hops = 18 + Math.floor(Math.random() * 6);
+    const hops = 8 + Math.floor(Math.random() * 3);
     // Ease-out delays scaled so the whole roulette lasts DURATION ms whatever the hop count.
-    const DURATION = 2000;
+    const DURATION = 500;
     const raw = Array.from({ length: hops }, (_, i) => 1 + 6 * ((i + 1) / hops) ** 2.4);
     const unit = DURATION / raw.reduce((a, b) => a + b, 0);
-    let at = (((ids.indexOf(pick) - hops) % ids.length) + ids.length) % ids.length;
+    const target = ids.indexOf(pick);
+    let at = -1;
     let step = 0;
     let due = performance.now();
     const tick = () => {
       if (run !== spin || !nationHost.isConnected) return;
       for (const c of cards) c.classList.remove('roulette');
       if (step === hops) return land();
-      at = (at + 1) % cards.length;
+      // Jump to a random other shield each hop; the last hop lands on the pick (never twice in a row).
+      if (step === hops - 1) at = target;
+      else {
+        let next = at;
+        while (next === at || (step === hops - 2 && next === target)) next = Math.floor(Math.random() * cards.length);
+        at = next;
+      }
       step++;
       cards[at]!.classList.add('roulette');
       // Fast at first, then slowing down; timed against the clock so slow frames don't stretch it.
@@ -468,7 +505,7 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
 
   renderScenarios();
   renderNations();
-  setTimeout(suggestNation, 350);
+  setTimeout(suggestNation, 150);
   const back = h('button', 'btn', '‹ Back');
   back.type = 'button';
   back.addEventListener('click', onBack);

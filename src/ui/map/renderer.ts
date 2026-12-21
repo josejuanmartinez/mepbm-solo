@@ -502,6 +502,15 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       // Roaming scenery (heath dragons, mûmakil, caravans, chariots) moves in the ambience layer when it
       // runs (zoom 22+, motion allowed); else a sprite in its hex.
       const flying = !!mark && ROAMING_LANDMARKS.has(mark.kind) && z >= 22 && !motion.matches;
+      // Decorative shallows only. Follow the bend drawn by the opposite hex.
+      if (mark?.kind==='crickhollow' && layers.rivers && v.hex.edges[5]?.includes('river')) {
+        const neighbor=neighborOffset(v.hex,5);
+        const [a,b]=edgePts(hexToPixel(neighbor,HEX_SIZE),2);
+        const bend=(hash01(neighbor.col,neighbor.row,22)-.5)*.18;
+        const dir={x:(a.y-b.y)/HEX_SIZE,y:(b.x-a.x)/HEX_SIZE};
+        const mid={x:(a.x+b.x)/2+dir.x*bend,y:(a.y+b.y)/2+dir.y*bend};
+        drawCrossing(ctx,mid,dir,'ford',px);
+      }
       if (mark?.kind==='snowCaves') draw(mark.kind,-.24,-.58,.39);
       else if (mark?.kind==='webTunnel') draw(mark.kind,.4,-.31,.32);
       else if (mark && !flying && !(crowded && mark.kind === 'amonSul') && !(dragon && mark.kind === 'heathDragon')) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);

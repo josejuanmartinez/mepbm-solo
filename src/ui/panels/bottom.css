@@ -61,7 +61,6 @@
 .game .bottom-panel .deck-body .unit-name { align-items:center; vertical-align:middle; }
 .game .bottom-panel .deck-body .unit-sub:nth-child(2) { vertical-align:middle; }
 .game .bottom-panel .deck-body .unit:has(.host-art) .unit-name { flex-wrap:nowrap; }
-.game .deck-body .unit .hbar-seg { width:3px; }
 .game .bottom-panel .deck-tabs ~ .character-profile .cycle-portrait { max-width:175px; }
 .game .bottom-panel .deck-tabs ~ .character-profile .oe-head { padding-left:min(41%,155px); }
 

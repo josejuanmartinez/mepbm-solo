@@ -83,8 +83,18 @@ function collapseOverflow(list: HTMLElement): void {
     for (const el of list.children) (el as HTMLElement).hidden = false;
     // In the character card the list may use all the height left below it.
     const body = list.closest<HTMLElement>('.character-profile .profile-body');
-    if (body) list.style.maxHeight = `${Math.max(42, Math.floor(layoutRect(body).bottom - layoutRect(list).top - 8))}px`;
-    if (list.scrollHeight <= list.clientHeight + 1) return;
+    // The card centres its content; when the spells overflow, pin it to the top so the list gets every row.
+    const head = list.closest<HTMLElement>('.oe-head');
+    head?.classList.add('spells-tight');
+    if (body) {
+      list.style.maxHeight = 'none';
+      list.style.maxHeight = `${Math.max(42, Math.floor(layoutRect(body).bottom - layoutRect(list).top - 4))}px`;
+    }
+    if (list.scrollHeight <= list.clientHeight + 1) {
+      head?.classList.remove('spells-tight');
+      if (body) list.style.maxHeight = `${Math.max(42, Math.floor(layoutRect(body).bottom - layoutRect(list).top - 4))}px`;
+      return;
+    }
     list.append(more);
     // Drop chips from the end until the pill itself fits in the visible rows.
     const chips = [...list.children].filter((el) => el !== more) as HTMLElement[];

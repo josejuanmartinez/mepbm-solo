@@ -247,12 +247,13 @@ export function renderCharactersTab(el: HTMLElement, ui: GameUi): void {
         h('span', 'spacer'),
         canAct(c) ? counter : null,
       ),
-      h('div', 'char-line', rankChips(c, ui.state), statChips(c), h('span', 'spacer'), healthBar(c.health), hexLink(hexLabel(c.hex), () => ui.showHex(c.hex, true))),
+      h('div', 'char-line', rankChips(c, ui.state), statChips(c), h('span', 'spacer'), hexLink(hexLabel(c.hex), () => ui.showHex(c.hex, true))),
     );
     card.style.setProperty('--nation-color', state.nations[c.nationId]?.color ?? '#999');
     if (army) card.append(h('div', 'char-line muted small', icon(ALLIANCE_ICON[armySide(state, army.nationId)], 'sm'), `${commands ? 'Commands' : 'With'} ${army.name}`));
     if (c.artifacts.length) card.append(h('div', 'char-line small', icon('rare', 'sm'), c.artifacts.map((a) => state.artifacts[a]?.name ?? a).join(', ')));
     if (c.spells.length) card.append(h('div', 'char-line small muted', icon('mage', 'sm'), c.spells.map((s) => state.spells[s]?.name ?? s).join(', ')));
+    card.append(healthBar(c.health));
     card.addEventListener('click', () => ui.selectCharacter(c.id, true));
     el.append(card);
   }
@@ -270,12 +271,13 @@ export function renderArmiesTab(el: HTMLElement, ui: GameUi): void {
     el.append(h('p', 'muted', 'No armies.'));
     return;
   }
+  const visible = ui.visible();
   for (const a of armies) {
     const l = armyLine(state, a, rules);
     const card = h(
       'div',
       'army-card',
-      armyPortrait(state, a),
+      armyPortrait(state, a, visible),
       h('div', 'char-head', icon(ALLIANCE_ICON[armySide(state, a.nationId)]), h('span', 'char-name', a.name), h('span', 'spacer'), hexLink(l.where, () => ui.showHex(a.hex, true))),
       h('div', 'char-line', icon('army', 'sm'), h('b', '', `${l.total}`), ' troops · ', troopChips(a)),
       h('div', 'char-line small', `Morale ${a.morale} · `, icon('food', 'sm'), `${a.food}${l.foodTurns !== null ? ` (${l.foodTurns} turns)` : ''}${a.tactic ? ` · ${a.tactic.replace(/_/g, ' ')}` : ''}`),

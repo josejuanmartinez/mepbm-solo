@@ -753,9 +753,11 @@ export class GameScreen implements GameUi, LetterHost {
     nation.onclick = visit;
     nation.onkeydown = e => { if(e.key==='Enter'||e.key===' ') { e.preventDefault(); visit(); } };
     const { season, year } = calendar(s);
-    const date = h('span', 'season', season + ' ' + year);
+    const glyph = ({ Spring: 'spring', Summer: 'summer', Autumn: 'autumn', Winter: 'winter' } as const)[season];
+    const date = h('span', 'season', icon(glyph, 'season-glyph'), String(year));
     date.dataset.season = season;
-    date.title = 'Seasons change every six turns. Local climate affects production. Map weather is decorative.';
+    date.title = season + ' ' + year + '. Seasons change every six turns. Local climate affects production. Map weather is decorative.';
+    date.setAttribute('aria-label', season + ' ' + year);
     this.topInfo.replaceChildren(nation, h('span', 'plaque turn', h('strong', '', 'Turn ' + s.turn), date), gold, res);
     this.sealBtn.hidden = !!s.gameOver;
     this.gameOverPlaque.hidden = !s.gameOver;

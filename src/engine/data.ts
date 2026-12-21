@@ -13,7 +13,7 @@ import artifactsJson from '../../data/artifacts.json';
 import namesJson from '../../data/names.json';
 import spellsJson from '../../data/spells.json';
 import { RULES } from './rules';
-import type { Alliance, Catalogs, Character, CommittedAlliance, GameState, NationId, RulesConfig, ScenarioBundle, ScenarioId } from './types';
+import type { Alliance, Catalogs, Character, CommittedAlliance, GameState, NationId, RulesConfig, ScenarioBundle, ScenarioId, Terrain } from './types';
 import { pickLeaderId } from './leaders';
 import { DEFAULT_TERRAIN_LEGEND, buildGameState, mergedNames, missingNameWarnings, ScenarioDataError, validateScenarioBundle } from './worldData';
 
@@ -153,6 +153,17 @@ export function scenarioCapital(scenarioId: ScenarioId, nationId: NationId) {
   return {
     ...pc, name: bundle.names.pcs?.[pc.id] ?? pc.id,
     terrain: (bundle.map.legend ?? DEFAULT_TERRAIN_LEGEND)[symbol],
+  };
+}
+
+/** A scenario's terrain grid (rows of terrains) and its capitals, for previews before a game exists. */
+export function scenarioMapPreview(scenarioId: ScenarioId): { terrain: Terrain[][]; capitals: { hex: string; nationId: NationId }[] } | undefined {
+  const bundle = SCENARIOS[scenarioId];
+  if (!bundle) return;
+  const legend = bundle.map.legend ?? DEFAULT_TERRAIN_LEGEND;
+  return {
+    terrain: bundle.map.terrain.map((row) => [...row].map((sym) => legend[sym]!)),
+    capitals: bundle.map.pcs.filter((p) => p.capital && p.nationId).map((p) => ({ hex: p.hex, nationId: p.nationId! })),
   };
 }
 

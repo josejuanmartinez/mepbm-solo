@@ -2,7 +2,9 @@
 .living-inspection { display:grid; gap:10px; min-width:0; }
 .living-inspection p { margin:0; }
 .living-inspection .scene-roster { display:flex; flex-wrap:wrap; gap:8px; }
-.scene-roster span { background:#22130c18; border:1px solid #967044; padding:6px; }
+.scene-inspection { position:relative; overflow:hidden; }
+.scene-target { position:absolute; cursor:help; }
+.scene-roster > span:not(.pp-pill) { background:#22130c18; border:1px solid #967044; padding:6px; }
 .living-inspection .full-art { max-height:34vh; object-fit:contain; }
 .living-inspection summary { cursor:pointer; padding:5px; }
 .encounter-card .story-canvas { margin-bottom:8px; }
@@ -48,3 +50,4 @@
 /* "+N more" opens the rest of the spells and artifacts in a floating panel. */
 .spell-popover:popover-open { position:fixed; inset:auto; margin:0; display:flex; flex-wrap:wrap; gap:3px 5px; max-width:340px; max-height:60vh; overflow:auto;
   padding:8px; background:#1d1426f2; border:1px solid #8e6bb6; box-shadow:0 6px 18px #000a; }
+.army-summary,.army-stat { display:flex; align-items:center; gap:6px; } .army-summary { flex-wrap:wrap; gap:16px; }

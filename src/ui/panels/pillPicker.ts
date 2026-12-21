@@ -25,7 +25,7 @@ function shield(state: GameState, id: string | null | undefined): HTMLElement | 
   return s;
 }
 
-function characterPill(state: GameState, c: Character, viewer: string): HTMLElement {
+export function characterPill(state: GameState, c: Character, viewer: string): HTMLElement {
   const ranks = RANK_KINDS.filter((k) => c.ranks[k] > 0).map((k) => h('span', 'pp-rank', rankSymbol(k), String(c.ranks[k])));
   const army = c.armyId ? state.armies[c.armyId] : undefined;
   const pill = h('span', 'pp-pill', shield(state, c.nationId), h('b', '', c.name), ...ranks,

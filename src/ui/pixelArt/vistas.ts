@@ -219,7 +219,9 @@ export function vista(
       for (let y = 114; y < 158; y += 4) box(305, y, 23, 3, '#bb8351');
     }
   }
+  const features: [string,number,number,number,number][] = [];
   function house(x: number, y: number, w: number, h: number, roof: string, wall: string, steep = 1) {
+    features.push([w>=24?'Great hall':'House',x,y,w*2+4,h+w*steep]);
     box(x - w, y - h, 2 * w, h, wall);
     box(x, y - h, w, h, '#321a304a');
     for (let j = x - w + 2; j < x + w - 3; j += 6) {
@@ -237,6 +239,7 @@ export function vista(
     box(x - w - 2, y, 2 * w + 4, 3, ink);
   }
   function spire(x: number, y: number, w: number, h: number) {
+    features.push(['Tower',x,y,2*w,h+10]);
     const t = y - h,
       metal = snow ? '#536381' : n === 24 ? '#34394b' : '#392838';
     box(x - w, t, w * 2, h, ink);
@@ -253,6 +256,7 @@ export function vista(
   }
 
   function gate(x: number, y: number, glow: string) {
+    features.push(['Gate',x,y,23,20]);
     oval(x, y - 8, 11, 11, '#211a2d');
     box(x - 11, y - 8, 23, 9, '#211a2d');
     for (let j = 0; j < 11; j++) {
@@ -603,11 +607,13 @@ export function vista(
       box(x,y-16,3,18,'#ad6936');
       poly('#ebbc7b',x,y-16,x+2,y-23,x+5,y-16);
     }
+    features.push(['Palisade',228,105,82,21],['Palisade',332,105,82,21],['Gate',280,108,23,28]);
     const span = central ? 24 : 74;
     for (const d of [-1,1]) {
       const x = 280 + d * span;
       for (const dx of [-9, 6]) box(x+dx,58,4,46,'#512919');
       house(x,72,13,16,'#633621','#bd7c3e');
+      features.push(['Watchtower',x,99,24,55]);
       line(x-9,77,x+8,99,'#d39652',3);
       line(x+8,77,x-9,99,'#81502e',3);
     }
@@ -859,5 +865,5 @@ export function vista(
       if (n === 25 || n === 14) dot(f * 560, 92 + ((j * 17) % 66), 8, 1, '#ffdc8155');
     }
   }
-  return { paint, lake, snow, fire, n, mounted: key === 'buhrwaldmarh' };
+  return { paint, features, lake, snow, fire, n, mounted: key === 'buhrwaldmarh' };
 }

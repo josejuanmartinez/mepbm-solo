@@ -13,7 +13,7 @@ import type { GameState, HexId } from '../../engine/types';
 import { Px, newCanvas, rand, type Sprite } from './sprites';
 
 export type LandmarkKind =
-  | 'snowCaves' | 'shipwreck' | 'webTunnel' | 'argonath' | 'eyrie' | 'pathOfDead' | 'erech' | 'webs' | 'ruinsTharbad' | 'hobbiton'
+  | 'crickhollow' | 'oldForest' | 'snowCaves' | 'shipwreck' | 'webTunnel' | 'argonath' | 'eyrie' | 'pathOfDead' | 'erech' | 'webs' | 'ruinsTharbad' | 'hobbiton'
   | 'rhosgobel' | 'beorn' | 'deadFaces' | 'barrows' | 'elvenShips' | 'ruinsFornost' | 'ruinsAnnuminas' | 'ruinsMoria'
   | 'mumakil' | 'caravan' | 'chariot' | 'amonSul' | 'trollCave' | 'whiteTowers' | 'ruinsEregion' | 'lake' | 'ruinsErebor'
   | 'ents' | 'gollumLake' | 'dragon' | 'heathDragon';
@@ -441,6 +441,30 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       dot(cx + u * .7, sy - u * .3, '#ff3b2f'); dot(cx + u * 1.3, sy - u * .3, '#ff3b2f');
       break;
     }
+    case 'crickhollow': {
+      // Low thatched house behind a hedge, with a round green door.
+      p.oval(ox,Y(4),9*u,2.7*u,GRASS[3]);
+      tree(X(7),Y(4),10*u);
+      p.rect(X(-6),Y(-1),12*u,5*u,INK);
+      p.rect(X(-5.7),Y(-.6),11.4*u,4.3*u,'#edc68a');
+      p.rect(X(-4.4),Y(-6),1.6*u,5*u,'#85482e');
+      p.rect(X(-4.7),Y(-6.3),2.2*u,.6*u,INK);
+      smoke(X(-3.6),Y(-7),4);
+      inkPoly([[X(-7),Y(0)],[X(-5),Y(-4)],[X(4),Y(-4)],[X(7),Y(0)]],THATCH[2]);
+      for(let i=0;i<19;i++) line(X(-5+i*.5),Y(-4),X(-6+i*.63),Y(-.4),THATCH[i%3]!,one);
+      for(const side of [-1,1]) {
+        const x=X(side*3.8);
+        p.oval(x,Y(1.7),1.25*u,1.25*u,INK);
+        p.oval(x,Y(1.7),u,u,'#ffec92');
+        line(x,Y(.7),x,Y(2.7),TIMBER[3]);
+        for(let i=0;i<6;i++) ball(X(side*(2.5+i*1.1)),Y(4.5),1.1*u,1.15*u,MOSSY);
+      }
+      poly([[X(-1),Y(3)],[X(1),Y(3)],[X(2),Y(6.7)],[X(-2),Y(6.7)]],'#f1cb85');
+      p.oval(ox,Y(2),2*u,2*u,INK);
+      p.oval(ox,Y(2),1.65*u,1.65*u,'#18634b');
+      p.rect(ox,Y(2),one+1,one+1,'#ffdf67');
+      break;
+    }
     case 'hobbiton': {
       mound(ox,Y(5),9*u,8*u,GRASS);
       p.rect(X(3),Y(-5),1.3*u,4*u,'#733927');
@@ -487,6 +511,39 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       // rabbits (Radagast's sledge team)
       for (const rx of [-5, 4.8]) { p.oval(X(rx), Y(5.4), u * .7, u * .45, '#c9b08a'); p.rect(X(rx + .4), Y(4.5), Math.max(1, u * .2), u * .6, '#c9b08a'); }
       for (const x of [-3,3]) p.rect(X(x),Y(2.4),u,1.2*u,'#ffcb52');
+      break;
+    }
+    case 'oldForest': {
+      // A hollow willow, tangled roots and trailing curtains of moss.
+      const shade: Ramp=['#84ad65','#51824e','#335d3f','#1d4332','#112f28'];
+      p.oval(ox,Y(5),9*u,1.7*u,'#183922');
+      for(const side of [-1,1]) {
+        tree(X(side*5),Y(3),12*u,true);
+        tree(X(side*8),Y(5),8*u,true);
+        for(let j=0;j<3;j++) {
+          const x=side*(3+j*1.6);
+          limb(X(side),Y(2),X(x),Y(6-j*.7),u*.55,TIMBER);
+        }
+        limb(ox,Y(-1),X(side*5),Y(-4),u,TIMBER);
+        limb(X(side*5),Y(-4),X(side*6),Y(-7),u*.65,TIMBER);
+      }
+      inkPoly([[X(-4),Y(5)],[X(-2),Y(1)],[X(-3),Y(-5)],[X(2),Y(-8)],
+        [X(1),Y(-2)],[X(4),Y(5)]],TIMBER[2]);
+      line(X(-2),Y(-4),X(-1),Y(-1),TIMBER[0],one);
+      line(X(-1),Y(-1),X(-3),Y(4),TIMBER[0],one);
+      p.oval(ox,Y(3),1.25*u,2.4*u,'#160f13');
+      foliage(X(-4),Y(-6),4*u,shade);
+      foliage(X(4),Y(-5),4*u,shade);
+      foliage(ox,Y(-8),4.5*u,MOSSY);
+      for(const side of [-1,1]) for(let i=0;i<7;i++) {
+        const x=side*(3+i*.8),y=-5+rnd()*2;
+        const sway=Math.sin(frame*Math.PI/2+i*.4)*.36;
+        line(X(x),Y(y),X(x+sway),Y(y+1+rnd()*5),i%2?shade[1]:MOSSY[1],one);
+      }
+      for(let i=0;i<6;i++) {
+        const x=X(-8+i*3.1), y=Y(2+2*Math.sin(i*4+frame*Math.PI/2));
+        if((i+frame)%4) p.rect(x,y,one+1,one,'#ffec89');
+      }
       break;
     }
     case 'ents': {

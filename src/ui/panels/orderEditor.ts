@@ -272,10 +272,10 @@ export class OrderEditor {
     const head = h(
         'div',
         'oe-head',
-        h('div', 'cycle-portrait', portrait(c, state.scenarioId,true,state.playerNationId)),
+        h('div', 'cycle-portrait', portrait(c, state.scenarioId,true,state.playerNationId), healthBar(c.health)),
         characterScene(state, c, pc),
         h('div', 'oe-name', c.name, c.champion ? h('span', 'badge champion', 'Champion') : null, c.status !== 'active' ? h('span', 'badge', c.status) : null),
-        h('div', 'oe-sub', ranks, healthBar(c.health)),
+        h('div', 'oe-sub', ranks),
         this.attachmentLine(c),
         magicPills(state, c, this.ui.rules, c.nationId === state.playerNationId ? (id) => {
           // a free choice, no order needed
@@ -307,7 +307,7 @@ export class OrderEditor {
     if (army) {
       const line = armyLine(state, army, rules);
       const panel = h('section', 'field-army',
-        armyPortrait(state, army),
+        armyPortrait(state, army, visible),
         h('div','army-role', icon(ALLIANCE_ICON[armySide(state, army.nationId)], 'sm'), 'Commands'),
         h('strong','',army.name),
         h('div','char-line',icon('army','sm'),line.total + ' troops',icon('boot','sm'),armyAllowance(state,army,[],false,rules) + ' MP'),

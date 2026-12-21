@@ -70,7 +70,9 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
   const walkers = [...herds].flatMap(([kind,pts])=>{
     const cx = pts.reduce((s,p)=>s+p.x,0)/pts.length, cy = pts.reduce((s,p)=>s+p.y,0)/pts.length;
     const span = Math.max(...pts.map(p=>Math.hypot(p.x-cx,p.y-cy)));
-    const rx = span+.6, ry = .7+span*.25;
+    // Caravans range over all of Khand in a round sweep; herds and chariots keep a flatter oval.
+    const round = kind === 'caravan';
+    const rx = round ? span+1.8 : span+.6, ry = round ? rx : .7+span*.25;
     return pts.map((_,i)=>({ kind, cx, cy, rx, ry, w:(PACE[kind] ?? .3)/rx, rest:REST[kind] ?? 0, seed:i*2.17+kind.length }));
   });
   const wander = (w: (typeof walkers)[number], t: number) => {
@@ -86,7 +88,7 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
   // mountains around it (several hexes out), higher and slower than the dragons.
   const eyries = [...landmarksFor(state.scenarioId)].filter(([,m])=>m.kind==='eyrie').map(([id])=>hexToPixel(parseHexId(id),HEX_SIZE));
   const eagles = layers.owners ? [] : eyries.flatMap((home,h)=>[0,1].map(i=>({
-    home, rx:3.2+i*1.4+h*.3, ry:1.6+i*.7, period:26+i*11, phase:h*1.7+i*3.1, dir:i%2 ? -1 : 1, height:1.1+i*.35,
+    home, rx:1.6+i*.7+h*.15, ry:.8+i*.35, period:20+i*8, phase:h*1.7+i*3.1, dir:i%2 ? -1 : 1, height:.7+i*.2, // half the old reach and size
   })));
   const size = z*.5, R = artBucket(size);
   /** True when a world point lies on a hex the viewer cannot see: roaming scenery there sits under the fog. */
@@ -241,7 +243,7 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
     if (eagles.length) {
       ctx.save();
       ctx.imageSmoothingEnabled=false;
-      const eagleSize=z*1.1, ER=artBucket(eagleSize);
+      const eagleSize=z*.55, ER=artBucket(eagleSize);
       for (const e of eagles) {
         const a=e.dir*t*2*Math.PI/e.period+e.phase;
         const wob=1+.22*Math.sin(t*2*Math.PI/(e.period*3.1)+e.phase);
@@ -254,7 +256,7 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
           ctx.globalAlpha=.18;
           ctx.fillStyle='#1d1408';
           ctx.beginPath();
-          ctx.ellipse(g.x,g.y,z*.3,z*.06,0,0,Math.PI*2);
+          ctx.ellipse(g.x,g.y,z*.15,z*.03,0,0,Math.PI*2);
           ctx.fill();
           ctx.globalAlpha=1;
         }

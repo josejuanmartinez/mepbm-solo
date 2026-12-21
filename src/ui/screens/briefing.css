@@ -4,7 +4,7 @@
 .realm-dialog .modal-head { display:none; }
 .realm-dialog .modal-body { padding:0; }
 .realm-dialog .modal-foot { background:#23170e; border-top:3px ridge #bd965a; padding:10px 20px; align-items:center; }
-.realm-dialog .modal-foot::before { content:'COUNCIL OF WAR'; letter-spacing:.5em; white-space:pre; margin-right:auto; font:14px Georgia,serif; color:#d5b675; }
+.realm-dialog .modal-foot::before { content:''; letter-spacing:.5em; white-space:pre; margin-right:auto; font:14px Georgia,serif; color:#d5b675; }
 .realm-dialog .modal-foot .btn { min-width:175px; font-size:18px; }
 .war-intro { display:grid; grid-template-columns:40% 1fr; min-height:0; height:min(660px,78dvh); }
 .realm-cover { display:flex; flex-direction:column; color:#ffedc7; background:#1a110c; border-right:5px ridge #bf9550; min-height:0; }

@@ -1,5 +1,7 @@
 import { livingPlace } from '../pixelArt/livingPlace';
-import { campScene } from './scenery';
+import type { HexSet } from '../../engine/state';
+import { knownPcAt } from '../map/renderer';
+import { armyScene } from './scenery';
 import type { Army, Character, GameState, HexId } from '../../engine/types';
 import type { KnownPc } from '../map';
 import { portraitImage } from './speaking';
@@ -59,15 +61,10 @@ export function settlement(state: GameState, pc: Pick<KnownPc, 'size' | 'name' |
   return el;
 }
 
-export function armyPortrait(state: GameState, a: Army) {
+export function armyPortrait(state: GameState, a: Army, visible: HexSet) {
   const url = artUrl('hosts', hostArt(state.scenarioId, a.nationId));
   return frame('host-art', url, a.name, true, () => {
     if (a.nationId !== state.playerNationId) return null;
-    const camp = campScene(state,a);
-    const art = h('img','full-art');
-    art.src = url;
-    art.alt = a.name;
-    camp.append(h('details','',h('summary','','Army artwork'),art));
-    return camp;
+    return armyScene(state,a,knownPcAt({state,viewer:state.playerNationId,visible},state.hexes[a.hex]!));
   });
 }

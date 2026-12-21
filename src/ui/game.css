@@ -165,11 +165,6 @@ kbd {
 .order-count.none { color: var(--cream); background: var(--warn); }
 .order-count.partial { color: var(--cream); background: var(--accent-2); }
 .order-count.full { color: var(--cream); background: var(--ok); }
-.hbar { display: inline-flex; gap: 1px; height: 10px; padding: 1px; background: var(--ink); }
-.hbar-seg { width: 5px; height: 100%; background: #4a3a2a; }
-.hbar-seg.on.ok { background: #5fae3a; }
-.hbar-seg.on.warn { background: #e0a030; }
-.hbar-seg.on.bad { background: #d2412f; }
 .intel-item { padding: 6px 0; border-bottom: 1px dashed rgba(92, 67, 41, 0.4); }
 .intel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
 .intel-list { margin-top: 8px; }
@@ -477,8 +472,6 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
 .game .char-card.selected .muted, .game .oe-head .muted { color: #eed9ac; }
 .game .char-card.selected .char-name, .game .oe-name { color: #ffdf8a; text-shadow: 1px 1px #120f0a; }
 .game .char-card .ranks { gap: 4px; }
-.game .char-card .hbar-seg { width: 3px; }
-.game .hbar-seg.on.ok { background: linear-gradient(#c0e67c,#52983c 65%,#326427); }
 .game .order-count, .game .hex-link { border-width: 1px; box-shadow: inset 0 0 0 1px #ffe59944, 1px 1px #422b16; }
 .game .order-count.none { background: #804321; }
 .game .bottom-panel h2 {
@@ -526,7 +519,6 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
   .game .char-card .char-name { font-size: 14px; }
   .game .char-card .char-line.small { clear: left; }
   .game .char-card > .portrait { width: 43px; height: 54px; margin-right: 7px; }
-  .game .char-card .hbar-seg { width: 2px; }
   .game .char-card .order-count { padding-inline: 3px; }
   .game .map-compass { width: 48px; }
 }
@@ -773,7 +765,6 @@ button.nearby-host:hover { background:#fff2cc; cursor:pointer; }
 
 .troop-chips, .stat-chips { display: inline-flex; flex-wrap: wrap; gap: 3px 6px; align-items: center; }
 .troop-chip, .stat-chip { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
-.hbar-wrap { display: inline-flex; align-items: center; gap: 3px; }
 
 /* selected character portrait (bottom panel): candle-like flicker */
 .cycle-portrait.flicker .portrait { animation: portrait-flicker 2.4s steps(1, end) infinite; }
@@ -848,6 +839,8 @@ button.nearby-host:hover { background:#fff2cc; cursor:pointer; }
 .sheet-label { font-weight: bold; color: #6b4a22; font-size: 13px; }
 .sheet-value { display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; }
 .sheet-block { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sheet-line { flex-wrap: nowrap; white-space: nowrap; }
+.sheet-sep { opacity: .45; }
 @media (max-width: 640px) { .char-sheet { grid-template-columns: 1fr; } }
 
 .map-effects {
@@ -907,6 +900,7 @@ button.nearby-host:hover { background:#fff2cc; cursor:pointer; }
   flex:1 0 auto; display:grid; grid-template-columns:auto 1fr; align-content:center;
   gap:5px 12px; border:none; box-shadow:none; padding:9px 12px;
 }
+.game .character-profile .oe-head.spells-tight { align-content:start; justify-content:start; padding-top:6px; padding-bottom:0; }
 .character-profile .cycle-portrait { grid-row:1/3; margin:0; width:auto; align-self:center; }
 .character-profile .portrait { width:clamp(54px,7.5vh,80px); height:clamp(62px,8.5vh,92px); }
 .game .character-profile .oe-name { font:bold clamp(17px,1.35vw,23px)/1.1 Georgia,serif; align-self:end; margin:0; }
@@ -1445,3 +1439,20 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
   background:#21160d; box-shadow:0 0 0 1.5px #f1cc82, 0 0 0 2.5px var(--nation, #704621), 1px 2px 2px #10090466; margin:2px 4px 2px 3px; }
 .nation-badge img { width:100%; height:100%; object-fit:cover; image-rendering:pixelated; }
 .nation-badge:not(:has(img)) { background:var(--nation, #704621); }
+
+/* Health uses the lower edge so ranks and equipment keep the full row. */
+:where(.unit,.ally-who,.pp-pill,.char-card):has(> .health-edge),
+.sheet-picture { position:relative; }
+.sheet-picture { align-self:start; }
+.sheet-picture .sheet-art { display:block; }
+.scene-roster .pp-pill:has(> .health-edge) { overflow:hidden; padding-bottom:5px; }
+.health-edge {
+  --life:#72be46;
+  position:absolute; inset:auto 0 0; z-index:2; height:5px;
+  background:linear-gradient(to right,var(--life) var(--hp),#483327 var(--hp));
+  box-shadow:inset 0 1px #171208aa,inset 0 -1px #17120899;
+  cursor:help;
+}
+.health-edge.warn { --life:#efad38; }
+.health-edge.bad { --life:#e45640; }
+.cycle-portrait > .health-edge, .sheet-picture > .health-edge { height:7px; }

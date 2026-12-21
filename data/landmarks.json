@@ -1,7 +1,9 @@
 {
   "_comment": "Purely visual map landmarks (no gameplay effect). hexes use Joverseer labels XXYY; scenarios limits a landmark to those campaigns (all when absent).",
   "landmarks": [
-    { "kind": "snowCaves", "name": "Snowbound troll caves", "hexes": ["2007"] },
+    { "kind": "crickhollow", "name": "Crickhollow and the Brandywine Ford", "hexes": ["1311"] },
+    { "kind": "oldForest", "name": "Old Forest", "hexes": ["1310"] },
+    { "kind": "snowCaves", "name": "The Ettenmoors", "hexes": ["2007"] },
     { "kind": "shipwreck", "name": "Shipwreck", "hexes": ["0903"] },
     {
       "kind": "webTunnel",
@@ -145,8 +147,9 @@
       "kind": "caravan",
       "name": "Caravans of Khand",
       "hexes": [
-        "4329",
-        "4131"
+        "4032",
+        "4334",
+        "4036"
       ]
     },
     {

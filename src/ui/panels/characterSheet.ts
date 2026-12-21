@@ -46,7 +46,7 @@ export function characterSheet(state: GameState, c: Character, viewer: NationId,
   if (held.length && (own || friendly)) line('Hostages', held.map((x) => x.name).join(', '));
 
   if (friendly) {
-    facts.append(h('div', 'sheet-block', rankChips(c)), h('div', 'sheet-block', healthBar(c.health), statChips(c)));
+    facts.append(h('div', 'sheet-block sheet-line', rankChips(c), h('span', 'sheet-sep', '|'), statChips(c)));
   } else {
     facts.append(h('div', 'sheet-block muted small', 'Skills, health and gear unknown. Scout the character to learn more.'));
   }
@@ -73,6 +73,6 @@ export function characterSheet(state: GameState, c: Character, viewer: NationId,
     line('Orders', `${orders} issued this turn`);
   }
   line('In play since', `turn ${c.createdTurn}`);
-  const sheet = h('div', 'char-sheet', art, facts);
+  const sheet = h('div', 'char-sheet', h('div','sheet-picture',art,friendly ? healthBar(c.health) : null), facts);
   return friendly ? h('div','living-inspection',characterScene(state,c,pc),sheet) : sheet;
 }

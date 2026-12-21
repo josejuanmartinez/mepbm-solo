@@ -37,11 +37,16 @@ export function rankChips(c: Pick<Character, 'ranks'>, state?: GameState): HTMLE
 /** 10-segment health bar. */
 export function healthBar(v: number): HTMLElement {
   const lvl = v >= 70 ? 'ok' : v >= 35 ? 'warn' : 'bad';
-  const bar = h('span', 'hbar');
-  const on = Math.round(Math.max(0, Math.min(100, v)) / 10);
-  for (let i = 0; i < 10; i++) bar.append(h('span', `hbar-seg${i < on ? ` on ${lvl}` : ''}`));
-  bar.title = `Health ${v}`;
-  return h('span', 'hbar-wrap', icon('heart', 'sm', `Health ${v}`), bar);
+  const hp = Math.max(0, Math.min(100, v));
+  const bar = h('span', 'health-edge ' + lvl);
+  bar.style.setProperty('--hp', hp + '%');
+  bar.title = hp + ' / 100 HP';
+  bar.setAttribute('role', 'meter');
+  bar.setAttribute('aria-label', 'Health');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', '100');
+  bar.setAttribute('aria-valuenow', String(hp));
+  return bar;
 }
 
 

@@ -54,7 +54,16 @@ export function settlementHeading(state: GameState, known: KnownPc, hex?: HexId,
   const tags = h('span', 'pc-tags',
     h('span', 'pc-tag', icon(PC_SIZE_ICONS[known.size]), PC_SIZE_LABELS[known.size]),
     ...(fortIcon ? [h('span', 'pc-tag', icon(fortIcon), FORT_LABELS[known.fortification])] : []));
-  const title = h('div', 'pc-name', picture ? settlement(state, known, hex) : null, h('span', 'pc-caption', known.name), tags);
+  const caption = h('span','pc-caption',known.name);
+  if (!picture && hex) {
+    const owner=known.ownerKnown && known.nationId ? state.nations[known.nationId] : undefined;
+    caption.className='pp-pill';
+    caption.tabIndex=0;
+    caption.replaceChildren(...(owner?[nationBadge(owner.color,owner.id,state.scenarioId)]:[]),
+      h('b','',known.name), h('small','pp-hex',hexLabel(hex)));
+    caption.title=[known.name,PC_SIZE_LABELS[known.size],owner?.name,known.live?'':'Last known',hexLabel(hex)].filter(Boolean).join(' / ');
+  }
+  const title = h('div', 'pc-name', picture ? settlement(state, known, hex) : null, caption, tags);
   if (known.capital) title.append(h('span', 'badge capital', 'Capital'));
   if (known.hidden) title.append(h('span', 'badge', 'Hidden'));
   if (!known.live) title.append(h('span', 'badge', 'Last known'));
@@ -147,7 +156,7 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
         `~${size.troops} troops${size.turn < state.turn ? ` (turn ${size.turn})` : ''}`;
       const cmd = knownCommander(state, viewer, a);
       const side = armySide(state, a.nationId);
-      const item = h('div', 'unit', h('div', 'unit-name', armyPortrait(state, a), icon(ALLIANCE_ICON[side], '', ALLIANCE_LABELS[side]), a.name), h('div', 'unit-sub', nationTag(state, a.nationId), ` · ${troops}`));
+      const item = h('div', 'unit', h('div', 'unit-name', armyPortrait(state, a, visible), icon(ALLIANCE_ICON[side], '', ALLIANCE_LABELS[side]), a.name), h('div', 'unit-sub', nationTag(state, a.nationId), ` · ${troops}`));
       if (own) item.append(h('div', 'unit-sub', troopChips(a)));
       if (cmd) item.append(h('div', 'unit-sub', icon('command', 'sm'), `Commander: ${cmd.name}`));
       if (a.dragon) item.append(h('div', 'unit-sub', 'Dragon: ' + a.dragon.name + (own ? ' through turn ' + a.dragon.throughTurn : '')));
@@ -172,7 +181,7 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
     for (const c of chars) {
       const item = h('div', 'unit', h('div', 'unit-name', portrait(c, state.scenarioId,true,state.playerNationId), c.name, c.champion ? h('span', 'badge', 'Champion') : null));
       item.append(h('div', 'unit-sub', nationTag(state, c.nationId), c.status !== 'active' ? ` · ${c.status}` : ''));
-      item.append(h('div', 'unit-sub', rankChips(c), c.nationId === viewer ? statChips(c) : null, healthBar(c.health)));
+      item.append(h('div', 'unit-sub', rankChips(c), c.nationId === viewer ? statChips(c) : null), healthBar(c.health));
       sec.append(item);
     }
     container.append(sec);
@@ -203,9 +212,9 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
       const body = card.lastElementChild as HTMLElement;
       // One compact row: the host (small art, troop chips) beside its leader (portrait, health, ranks).
       const row = h('div', 'ally-plan-row');
-      if (army) row.append(h('div', 'ally-host', armyPortrait(state, army),
+      if (army) row.append(h('div', 'ally-host', armyPortrait(state, army, visible),
         h('div', 'ally-who-info', h('span', 'muted small', `${Object.values(army.troops).reduce((t, x) => t + (x?.count ?? 0), 0)} troops`), troopChips(army))));
-      if (c) row.append(h('div', 'ally-who', portrait(c, state.scenarioId,true,state.playerNationId), h('div', 'ally-who-info', h('div', 'ally-who-line', h('span', 'unit-name', c.name), healthBar(c.health)), rankChips(c, state))));
+      if (c) row.append(h('div', 'ally-who', portrait(c, state.scenarioId,true,state.playerNationId), h('div', 'ally-who-info', h('div', 'ally-who-line', h('span', 'unit-name', c.name)), rankChips(c, state)), healthBar(c.health)));
       if (row.childElementCount) body.append(row);
       if (m.destination) body.append(h('div', 'unit-sub muted', `Ordered to ${hexLabel(m.destination)}: arrives a later turn`));
       grid.append(card);

@@ -4,9 +4,12 @@ import { vista } from '../pixelArt/vistas';
 import { motion } from '../logic/motion';
 import { calendar, climateAt } from '../../engine/calendar';
 import { isWater, TROOP_TYPES, type Army, type Character, type GameState, type Terrain } from '../../engine/types';
-import { armySide } from '../logic/nation';
+import { healthBar } from './widgets';
+import { characterPill } from './pillPicker';
+import { armySide, TROOP_LABELS } from '../logic/nation';
 import { armySprite, characterSprite, drawSprite, walkFrames, orderedPose, idlePose, pcArchitecture, pcSprite, shipSprite, unitLook } from '../map/sprites';
-import { terrainArtFor } from '../map/theme';
+import { icon, PC_SIZE_ICONS } from '../icons';
+import { PC_SIZE_LABELS, terrainArtFor } from '../map/theme';
 import type { KnownPc } from '../map/renderer';
 import { h } from './dom';
 import { box, landscape, surface } from './landscape';
@@ -191,6 +194,37 @@ export function seasonalAir(ctx: Brush,season:string,t:number) {
   }
 }
 
+type Mark = (label:string,x:number,feet:number,width:number,height:number)=>void;
+
+/** Match the canvas drawing order so the frontmost figure gets the tooltip. */
+function inspectedScene(label:string, paint:(ctx:Brush,t:number,mark:Mark)=>void) {
+  const wrap=h('div','scene-inspection');
+  const targets:HTMLElement[]=[];
+  let index=0;
+  const mark:Mark=(text,x,y,w,height)=>{
+    let target=targets[index++];
+    if(!target) {
+      target=h('span','scene-target');
+      target.title=text;
+      target.setAttribute('aria-label',text);
+      target.setAttribute('role','img');
+      targets.push(target);
+      wrap.append(target);
+    }
+    const bounds='left:'+(x-w/2)/5.6+'%;top:'+(y-height)/1.58+'%;width:'+w/5.6+'%;height:'+height/1.58+'%';
+    if(target.dataset.bounds!==bounds) {
+      target.dataset.bounds=bounds;
+      target.style.cssText=bounds;
+    }
+  };
+  const scene=panorama(label,(ctx,t)=>{
+    index=0;
+    paint(ctx,t,mark);
+  });
+  wrap.prepend(scene.canvas);
+  return wrap;
+}
+
 export function settlementScene(state:GameState, pc:KnownPc, hex:string) {
   const base=setting(state,hex);
   const owner=pc.ownerKnown ? pc.nationId : null;
@@ -201,23 +235,32 @@ export function settlementScene(state:GameState, pc:KnownPc, hex:string) {
     ['improve_pc','fortify_pc','build_ships'].includes(o.code) && state.characters[o.characterId]?.hex===hex);
   const season=calendar(state).season;
   const rank=['camp','village','town','major_town','city'].indexOf(pc.size);
+  const siteName=[pc.name,pc.size.replace('_',' '),pc.fortification==='none'?'':pc.fortification,
+    pc.capital?'Capital':'',pc.live?'':'Last known'].filter(Boolean).join(' / ');
+  const flag=owner ? state.nations[owner]?.name ?? 'Standard' : 'Settlement standard';
   const view=vista(pc.name,state.scenarioId,owner,color,pc.size,pc.fortification);
-  if(view)return panorama(pc.name+' settlement',(ctx,t)=>{
+  if(view)return inspectedScene(pc.name+' settlement',(ctx,t,mark)=>{
     view.paint(ctx,t);
+    mark(siteName,280,149,360,137);
+    for(const [name,x,y,w,height] of view.features) mark(name+' / '+pc.name,x,y,w,height);
+    if(pc.docks) mark(pc.docks,108,122,115,91);
+    if(building) mark('Construction',370,115,50,59);
     if(pc.docks) drawSprite(ctx,dockSprite(pc.docks,Math.floor(t*3)),108,102,84);
     if(view.lake){
+      if(view.n===2) mark("Resident",228+Math.sin(t*.6)*19,110,19,21);
       if(view.n===2)actor(ctx,state,owner??'',228+Math.sin(t*.6)*19,110,t,{size:21,walk:true,left:Math.cos(t*.6)<0})
     }else if(!view.mounted){
       const pathY=view.n===1||view.n===10?112:139
       for(let i=0;i<3;i++){
         const phase=t*.53+i*2.1
+        mark('Patrol',280+Math.sin(phase)*(view.fire?40:76),pathY+i*3,20,24);
         actor(ctx,state,owner??'',280+Math.sin(phase)*(view.fire?40:76),pathY+i*3,t+i,{size:24,walk:true,left:Math.cos(phase)<0})
       }
     }
     if(building){for(let j=0;j<4;j++)box(ctx,'#905435',352+12*j,61,3,52);sparks(ctx,366,80,t,gold,10)}
-  }).canvas;
+  });
   const snow=season==='Winter' && ['Polar','Severe','Cold','Cool'].includes(climateAt(state,state.hexes[hex]!).name);
-  return panorama(pc.name+' settlement', (ctx,t)=>{
+  return inspectedScene(pc.name+' settlement', (ctx,t,mark)=>{
     ctx.drawImage(base,0,0);
     if (snow) box(ctx,'#d7e1df',0,92,560,66);
     if (pc.docks) {
@@ -228,13 +271,19 @@ export function settlementScene(state:GameState, pc:KnownPc, hex:string) {
         box(ctx,'#a4e7e1',shore-3,y,3,1);
       }
       for(let j=0;j<25;j++) box(ctx,'#a4e7e1',(j*37+t*12)%156,86+j*13%70,9,1);
+      mark('Transport ship',75+Math.sin(t*.6)*33,126,76,61);
+      mark(pc.docks,132,119,78,68);
       drawSprite(ctx,shipSprite(color,false,true,Math.floor(t*5)%4),75+Math.sin(t*.6)*33,117,59);
       drawSprite(ctx,dockSprite(pc.docks,Math.floor(t*3)),132,105,78);
     }
     for(let i=0;i<rank;i++) {
       const x=i%2 ? (pc.docks ? 213 : 168)-i*9 : 385+i*33;
+      mark('Outlying buildings',x,107,65,57);
       drawSprite(ctx,pcSprite('camp','none',color,false,40,style),x,82+(i%2)*8,43);
     }
+    mark(siteName,278,117,131,110);
+    mark(flag,381,99,36,47);
+    if(building) mark('Construction',430,118,62,69);
     drawSprite(ctx,site,278,75,79);
     smoke(ctx,268,67-rank*9,t);
     standard(ctx,366,97,t,color);
@@ -245,14 +294,16 @@ export function settlementScene(state:GameState, pc:KnownPc, hex:string) {
     }
     for(let i=0;i<=rank+2;i++) {
       const wave=Math.sin(t*(.37+i*.035)+i*4.2);
+      mark('Resident',287+wave*(pc.docks?97:185),122+i%3*12,25,31+i%3*6);
       actor(ctx,state,owner ?? '',287+wave*(pc.docks?97:185),122+i%3*12,t+i,{size:31+i%3*6,left:Math.cos(t*(.37+i*.035)+i*4.2)<0,walk:true});
     }
     if (pc.fortification!=='none') for(const x of [198,358]) {
+      mark('Gate guard',x,127,33,44);
       actor(ctx,state,owner ?? '',x,127,t,{size:44,left:x>300});
       flame(ctx,x+13,113,t);
     }
     if (season!=='Winter'||snow) seasonalAir(ctx,season,t);
-  }).canvas;
+  });
 }
 
 function tent(ctx:Brush,x:number,y:number,color:string) {
@@ -276,55 +327,108 @@ function mount(ctx:Brush,x:number,y:number,t:number) {
   box(ctx,ink,x+11,y-36,4,13);
 }
 
-export function campScene(state:GameState,a:Army) {
+export function armyScene(state:GameState,a:Army,pc:KnownPc|null) {
   const base=setting(state,a.hex), color=state.nations[a.nationId]!.color;
+  const owner=pc?.ownerKnown ? pc.nationId : null;
+  const paintColor=state.nations[owner ?? '']?.color ?? '#92773b';
+  const siteName=pc ? [pc.name,PC_SIZE_LABELS[pc.size],pc.capital?'Capital':'',pc.live?'':'Last known'].filter(Boolean).join(' / ') : '';
+  const view=pc && vista(pc.name,state.scenarioId,owner,paintColor,pc.size,pc.fortification);
+  // Keep the formation on the near bank in riverside and lakeside vistas.
+  const bank=view && (view.lake || view.n===1 || view.n===10) ? surface() : null;
+  if(bank) {
+    for(let x=0;x<560;x++) {
+      const y=118+Math.round(4*Math.sin(x*.038)+2*Math.sin(x*.12));
+      box(bank,'#e1c590',x,y-2,1,3);
+      bank.drawImage(base,x,y,1,158-y,x,y,1,158-y);
+    }
+  }
+  const site=pc && !view && pcSprite(pc.size,pc.fortification,paintColor,pc.capital,80,pcArchitecture(state.scenarioId,owner));
   const troops=TROOP_TYPES.filter(k=>a.troops[k]?.count);
   const total=troops.reduce((s,k)=>s+a.troops[k]!.count,0);
   const campSize=Math.min(8,Math.ceil(Math.sqrt(total)/7));
   const crew=Object.values(state.characters).filter(c=>c.armyId===a.id && c.status!=='dead');
+  const commander=state.characters[a.commanderId];
+  if(commander && !crew.includes(commander)) crew.unshift(commander);
+  const officers=crew.filter(c=>c!==commander);
+  // Two staggered wings with a clear foreground for the commander.
+  const count=Math.min(total,36,Math.max(troops.length,Math.ceil(Math.sqrt(total)*.8)));
+  const ranks=Math.ceil(count/12);
   const sea=isWater(state.hexes[a.hex]?.terrain);
   const tired=a.food<=0 || a.morale<35;
-  const scene=panorama(a.name+' encampment',(ctx,t)=>{
-    ctx.drawImage(base,0,0);
-    for(let i=0;i<campSize;i++) {
-      const x=52+i*64;
+  const labels=troops.map(type=>{
+    const name=state.nations[a.nationId]?.troopNames?.[type] || TROOP_LABELS[type];
+    return name+' / '+a.troops[type]!.count.toLocaleString()+' troops';
+  });
+  const scene=inspectedScene(pc?a.name+' at '+pc.name:a.name,(ctx,t,mark)=>{
+    if(view) view.paint(ctx,t);
+    else ctx.drawImage(base,0,0);
+    if(pc) {
+      if(site) drawSprite(ctx,site,280,61,83);
+      mark(siteName,280,113,view?270:148,112);
+      if(pc.docks) {
+        drawSprite(ctx,dockSprite(pc.docks,Math.floor(t*3)),108,102,84);
+        mark(pc.docks+' / '+pc.name,108,113,95,65);
+      }
+    } else for(let i=0;i<campSize;i++) {
+      const x=280+(i-(campSize-1)/2)*64;
+      mark(sea?(a.navy?.warships?'Warship':'Transport ship'):'Camp tent',x,94,60,37);
       if(sea) drawSprite(ctx,shipSprite(color,!!a.navy?.warships,true,Math.floor(t*4+i)%4),x,89,55);
       else tent(ctx,x,88+i%2*4,color);
     }
+    if(bank) ctx.drawImage(bank.canvas,0,0);
     if (sea) box(ctx,'#754124',0,117,560,41);
+    if(a.dragon) mark('Dragon',400+Math.sin(t*.6)*100,78+Math.cos(t*2)*6,91,67);
     if(a.dragon) dragon(ctx,400+Math.sin(t*.6)*100,43+Math.cos(t*2)*6,t,.86);
-    if(!sea && (a.troops.heavyCav?.count || a.troops.lightCav?.count)) mount(ctx,465,109,t);
-    if(!sea) { smoke(ctx,278,120,t); flame(ctx,280,132,t,2); }
-    standard(ctx,305,102,t,color);
-    troops.forEach((type,i)=>{
-      const x=35+i*84, y=115;
-      if(tired && i%2===0) {
-        actor(ctx,state,a.nationId,x,y,t+i,{size:35});
-        box(ctx,'#775638',x-11,y-6,23,7);
-        return;
-      }
-      actor(ctx,state,a.nationId,x,y,t+i,{size:43});
+    if(!sea && (a.troops.heavyCav?.count || a.troops.lightCav?.count)) { mount(ctx,465,109,t); mark('Cavalry mount',471,109,53,38); }
+    if(!sea && !pc) { mark('Campfire',332,134,25,37); smoke(ctx,332,120,t); flame(ctx,332,132,t,1.6); }
+    for(let row=0;row<ranks;row++) for(let i=row;i<count;i+=ranks) {
+      const slot=Math.floor(i/ranks);
+      const side=slot%2 ? 1 : -1;
+      const x=280+side*(85+Math.floor(slot/2)*32+(ranks-row-1)*9);
+      const y=(sea || pc?131:120)-(ranks-row-1)*16;
+      const size=54-(ranks-row-1)*7;
+      const type=troops[i%troops.length];
+      mark(labels[i%labels.length]!,x,y,32,size);
+      actor(ctx,state,a.nationId,x,y,t+i,{size,left:side>0,banner:slot<2 && row===0 && count>=6});
       if(type==='archers') {
-        box(ctx,ink,x+12,91,2,19);
-        box(ctx,gold,x+14+(t*80)%46,99,9,1);
-        box(ctx,'#ecdfba',x+62,92,11,16);
-        box(ctx,'#ad3223',x+65,97,5,6);
-      } else {
-        ctx.save();ctx.translate(x+8,y-14);ctx.rotate(.8+.8*Math.sin(t*5+i));
-        box(ctx,'#e1e3df',0,-20,3,19);box(ctx,gold,-3,-3,9,2);ctx.restore();
+        ctx.strokeStyle=gold;
+        ctx.lineWidth=2;
+        ctx.beginPath();
+        ctx.moveTo(x-side*14,y-28);
+        ctx.quadraticCurveTo(x-side*25,y-17,x-side*14,y-6);
+        ctx.stroke();
       }
+    }
+    officers.forEach((c,i)=>{
+      const side=i%2 ? 1 : -1;
+      const x=280+side*(60+Math.floor(i/2)*Math.min(49,184/Math.max(1,Math.ceil(officers.length/2)-1)));
+      mark(c.name+' / '+c.health+' HP',x,151,46,57);
+      actor(ctx,state,c.nationId,x,151,t+i,{person:c,left:side>0,size:57});
+      if(c.health<60) {box(ctx,'#fff1da',x-6,129,13,5);box(ctx,'#c73627',x-1,128,3,7);}
     });
-    crew.forEach((c,i)=>{
-      const lead=c.id===a.commanderId;
-      const x=lead?245:40+(i*91)%475+12*Math.sin(t+i);
-      actor(ctx,state,c.nationId,x,146,t+i,{person:c,banner:lead,walk:!lead&&c.health>=60&&!tired,size:lead?64:49});
-      if(c.health<60) {box(ctx,'#fff1da',x-6,124,13,5);box(ctx,'#c73627',x-1,123,3,7);}
-    });
+    if(commander) {
+      mark(commander.name+' / Commander / '+commander.health+' HP',280,153,75,101);
+      actor(ctx,state,commander.nationId,280,153,t,{person:commander,banner:true,size:92});
+      if(commander.health<60) {box(ctx,'#fff1da',274,123,13,5);box(ctx,'#c73627',279,122,3,7);}
+    }
     if(tired) {ctx.globalAlpha=.27;box(ctx,'#2d2047',0,0,560,158);}
   });
-  return h('div','living-inspection',scene.canvas,
-    h('p','',total.toLocaleString()+' troops · Morale '+a.morale+' · '+a.food+' food'+(tired?' · Resting in camp':'')),
-    h('div','scene-roster',...crew.map(c=>h('span','',c.name+(c.id===a.commanderId?' · Commander':'')+' · '+c.health+' HP'))));
+  const roster=[...(commander?[commander]:[]),...officers].map(c=>{
+    const pill=characterPill(state,c,state.playerNationId);
+    if(c===commander) pill.append(h('small','','Commander'));
+    pill.append(healthBar(c.health));
+    pill.tabIndex=0;
+    return pill;
+  });
+  const stat=(glyph:'army'|'flag'|'food',label:string,value:number)=>{
+    const text=value.toLocaleString();
+    return Object.assign(h('span','army-stat',icon(glyph),text),{title:label+' '+text});
+  };
+  if(pc) roster.push(Object.assign(h('span','pp-pill',icon(PC_SIZE_ICONS[pc.size],'sm'),pc.name),{title:siteName}));
+  return h('div','living-inspection',scene,h('div','scene-roster',...roster),
+    h('div','army-summary',stat('army','Troops',total),stat('flag','Morale',a.morale),stat('food','Food',a.food),
+      tired ? h('span','',pc?'Resting at '+pc.name:sea?'Resting aboard':'Resting in camp') : null),
+  );
 }
 
 export function chest(ctx:Brush,x:number,y:number,open:boolean) {
