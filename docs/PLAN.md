@@ -824,4 +824,4 @@ Keep handoff notes ≤ 15 lines.
 - `pickStartingSpells` no longer hands out lost spells (nation ability only) or spells of the other side. Knowing one lost spell no longer opens its list (`knownSpellOpensLostList` removed). `fortify_pc`/`dismantle_fortification` need command rank (bots: `planWalls`).
 - Tests: `tests/personalOrders.test.ts`.
 - Gold mines (rulebook H-1 Mining): `production.goldMine` per terrain; `pcProduction().mined` is included in `.gold`; `NationIncome.mined`, forecast `mined`. Title hosts: horse/spears, foot, bows, drawn far rank first (`titleScene.ts` `battle`).
-- Naming: `namedRanks(state,c,params,rules)` gives the ranks and `own` (nothing above the namer's ranks: any own PC, 5000); else a commander at the capital, 10000. `orderVignette` draws a duel for challenge/refuse_challenges.
+- Naming: `namedRanks(state,c,params,rules)` gives the ranks and `own` (nothing above the namer's ranks: any own PC, 5000); else a commander at the capital, 10000. `orderVignette` draws a duel for challenge, and walking away for refuse_challenges.

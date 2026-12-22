@@ -138,20 +138,27 @@ export function orderVignette(state: GameState, c: Character, section: string, c
   const box: Box = (fill, x, y, w, h) => { ctx.fillStyle = fill; ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); };
   const mounted = isArmyMove(code) && !code.includes('navy') && base === 'rider';
   const kind: Motion['kind'] = section === 'Movement' ? 'walk' : section === 'Military' ? 'drill' : section === 'Agents' || section === 'Artifacts' ? 'idle' : 'speak';
-  // Challenges: two fighters trade blows, whatever army the character leads.
-  const duel = code === 'challenge' || code === 'refuse_challenges';
+  // Challenge: two fighters trade blows. Refuse Challenges: the character walks away from the challenger.
+  const duel = code === 'challenge', refuse = code === 'refuse_challenges';
   const foe = state.nations[c.nationId]?.alliance === 'dark' ? 'guard' : 'east', foeColor = foe === 'guard' ? '#3f6fb0' : '#a83428';
   const paintDuel = (t: number) => {
-    const beat = Math.floor(t * 9) % 32, ours = beat < 16, close = Math.sin(((beat % 16) / 16) * Math.PI) * 5;
+    const step = Math.floor(t * 9), beat = step % 32, ours = beat < 16, close = Math.sin(((beat % 16) / 16) * Math.PI) * 5;
     for (const x of [8, 150]) { box('#54382c', x, 32, 2, 22); glow(box, x + 1, 28, 10 + Math.sin(t * 9 + x), '#c8742c'); flame(box, x, 32, t + x); }
-    const fighter = (x: number, fill: string, coat: string, crest: typeof hero, strikes: boolean, left: boolean) => {
+    const fighter = (x: number, fill: string, coat: string, crest: typeof hero, strikes: boolean, left: boolean, walk = false) => {
       ctx.save();
-      ctx.translate(Math.round(x + (left ? -1 : 1) * (strikes ? close : -close / 2)), 0);
+      ctx.translate(Math.round(refuse ? x : x + (left ? -1 : 1) * (strikes ? close : -close / 2)), 0);
       if (left) ctx.scale(-1, 1);
       ctx.fillStyle = '#0a061066'; ctx.fillRect(-12, FOOT - 1, 27, 2);
-      ctx.drawImage(figure(fill, coat, { kind: strikes ? 'drill' : 'idle', beat: beat % 16 }, .88, crest), Math.round(-FIGURE.ox * .88), Math.round(FOOT - FIGURE.oy * .88));
+      ctx.drawImage(figure(fill, coat, { kind: walk ? 'walk' : strikes ? 'drill' : 'idle', beat: step % (walk ? 8 : 16) }, .88, crest), Math.round(-FIGURE.ox * .88), Math.round(FOOT - FIGURE.oy * .88));
       ctx.restore();
     };
+    if (refuse) {
+      // The gauntlet lies where it was thrown; the challenger waves a weapon at our back.
+      box('#160c18', 87, 50, 9, 5); box('#c9b28a', 88, 51, 5, 3); box('#fff0cc', 88, 51, 3, 1); box('#8c6c54', 93, 51, 2, 3);
+      fighter(120, foeColor, foe, null, true, true);
+      fighter(76 - (t * 15) % 98, color, base, hero, false, true, true);
+      return;
+    }
     fighter(56, color, base, hero, ours, false);
     fighter(104, foeColor, foe, null, !ours, true);
     const hit = beat % 16;
@@ -162,7 +169,7 @@ export function orderVignette(state: GameState, c: Character, section: string, c
   };
   const paint = (t: number) => {
     ctx.drawImage(backdrop(section), 0, 0);
-    if (duel) return paintDuel(t);
+    if (duel || refuse) return paintDuel(t);
     ctx.save(); ctx.translate(-SHIFT, 0);
     props(section, code, box, t, color, (x, beat) => ctx.drawImage(figure(color, troopLook, { kind: 'drill', beat }, .56), x, 48 - FIGURE.oy * .56 | 0));
     ctx.restore();
