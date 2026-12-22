@@ -447,9 +447,12 @@ function aidCall(state: GameState, allies: readonly NationId[], rules: RulesConf
   if (!helper) return null;
   const net = (id: NationId): number => nationIncome(state, id, rules).gold - nationUpkeep(state, id, rules).gold;
   const share = (n: number, step: number): number => Math.floor((n * a.maxSharePercent) / 100 / step) * step;
-  for (const id of allies) {
+  // A nation about to go under always writes, and before anyone short of mere goods.
+  const needs = new Map(allies.map((id) => [id, unavoidableShortfall(state, id, rules)]));
+  for (const id of [...allies].sort((x, y) => needs.get(y)! - needs.get(x)!)) {
+    const need = needs.get(id)!;
     const ally = state.nations[id], dest = capitalOf(state, id);
-    if (!ally || ally.eliminated || !dest || dest.hidden || nationSide(state, id) !== side || !seeded(state, `aid|${id}`).chance(a.chance)) continue;
+    if (!ally || ally.eliminated || !dest || dest.hidden || nationSide(state, id) !== side) continue;
     const writer = Object.values(state.characters).filter((c) => c.nationId === id && isCharacterFree(c))
       .sort((x, y) => y.ranks.emissary - x.ranks.emissary || (x.id < y.id ? -1 : 1))[0];
     if (!writer) continue;
@@ -459,9 +462,9 @@ function aidCall(state: GameState, allies: readonly NationId[], rules: RulesConf
       text: `${writer.name} of ${ally.name}: ${why} Could you send ${amount} ${resource === 'rare' ? 'mithril' : resource} by caravan to ${dest.name}?`,
     });
     // A deficit is routine: they ask only when neither selling everything nor the highest taxes gets them through the turn.
-    const need = unavoidableShortfall(state, id, rules);
     const gift = Math.min(Math.ceil(need / a.minGold) * a.minGold, share(us.gold + Math.min(0, net(me)) * rules.ai.reserveTurns, a.minGold));
     if (need > 0 && gift >= a.minGold) return call('gold', gift, home.id, 'even selling all our goods and raising taxes as high as they go, we cannot pay our upkeep this turn.');
+    if (!seeded(state, `aid|${id}`).chance(a.chance)) continue;
     for (const k of RESOURCE_KINDS) {
       if (k === 'rare' || (ally.resources[k] ?? 0) >= a.minGoods) continue;
       const store = Object.values(state.pcs).filter((p) => p.nationId === me).sort((x, y) => (y.stores?.[k] ?? 0) - (x.stores?.[k] ?? 0) || (x.id < y.id ? -1 : 1))[0];

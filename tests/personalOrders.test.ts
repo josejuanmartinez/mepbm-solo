@@ -213,6 +213,8 @@ describe('letters', () => {
     expect(pleads()).toBe(false);
     cap2.stores = {}; // nothing left to sell and top taxes fall short
     expect(pleads()).toBe(true);
+    rules.letters.aid.chance = 0; // a nation about to go under always writes
+    expect(pleads()).toBe(true);
     const call = allyCalls(s, {}, ['n02'], rules).find((c) => c.kind === 'aid')!;
     expect(call.orders[0]).toMatchObject({ code: 'caravan_transport', params: { resource: 'gold' } });
     expect(errs(s, call.orders[0]!)).toBe('');
