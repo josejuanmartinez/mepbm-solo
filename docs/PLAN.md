@@ -739,3 +739,13 @@ Keep handoff notes ≤ 15 lines.
   16 artifact auras (96x96, still when motion is reduced, stops once off the page). `paintMagic()` draws one still frame.
 - `glyphs.ts glyphAt(name, scale)` recuts a glyph at a larger size. `effectText` must cover every effect type (no default case).
 - `tests/ui/magicArt.test.ts`: a new spell needs a `LOOKS` entry, and no two artifacts of a scenario may look the same.
+
+### 2026-12-22 - Army roster and skill dice
+- Army panel (bottom centre): `panels/armyRoster.ts armyRoster()` draws one card per troop type: animated figures of the nation's own
+  people (more men, more figures), count, and training / weapons / armour gauges; numbers in the tooltip. Headline = `.army-facts` pills
+  in orderEditor.ts; ships and dragons are pills there too.
+- The panel is only ~190px high (148px at 1280x720) and `bottom.ts` swaps anything taller for a "View Army" button. Card layout
+  changes with `data-kinds` (number of troop types), CSS at the end of `theme/dialogs.css`; re-measure with 6 types after changing it.
+- Skill gains roll as dice in dispatches and reports: `logic/rankGains.ts` reads the gain from the result text, `panels/rankRoll.ts`
+  animates it (still when motion is reduced). Show only: the engine already rolled. `withoutRankUp` removes the words the dice replace.
+- A new wording for a skill gain in the engine needs a case in `rankGains` and `tests/ui/rankGains.test.ts`.

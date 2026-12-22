@@ -443,3 +443,69 @@
 .mc-note .px-icon { width:16px; height:16px; vertical-align:-3px; }
 .mc-note.good { color:#a8de8c; }
 .mc-note.bad { color:#ff9f86; }
+
+/* ---- Army panel: headline facts and regiments (panels/armyRoster.ts) ---- */
+.game .bottom-panel .local-forces .field-army { padding:8px 10px; }
+.army-head { display:flex; align-items:center; gap:9px; }
+.game .bottom-panel .field-army .army-head .host-art { flex:none; float:none; width:42px; height:46px; margin:0; }
+.army-title { flex:1; min-width:0; }
+.game .field-army .army-role { display:flex; align-items:center; gap:5px; margin:0; font-size:13px; line-height:20px; white-space:nowrap; }
+.game .bottom-panel .field-army .army-role strong { min-width:0; line-height:20px; overflow:hidden; text-overflow:ellipsis; }
+.army-facts { display:flex; flex-wrap:wrap; gap:3px 5px; margin-top:3px; }
+.army-fact { display:inline-flex; align-items:center; gap:4px; padding:0 7px 0 4px; font-size:13px; line-height:20px; color:#e2cd9c; background:#0b1216cc; border:1px solid #c9a24f66; white-space:nowrap; }
+.army-fact b { color:#fff2cc; font-size:15px; }
+.army-fact.good b { color:#a8e58a; }
+.army-fact.bad b { color:#ff9478; }
+.army-fact .px-icon { width:16px; height:16px; margin:0; }
+.army-roster { display:flex; gap:5px; padding-top:7px; }
+.ar-card { flex:1 1 0; min-width:0; max-width:240px; background:linear-gradient(#22170ff2,#100a08f5); border:1px solid #c9a24f; box-shadow:0 0 0 1px #0d0808,0 3px 6px #0009; }
+.ar-card:hover { border-color:#ffe08a; }
+.ar-scene { position:relative; border-bottom:1px solid #c9a24f88; }
+.ar-parade { display:block; width:100%; height:54px; object-fit:cover; object-position:50% 50%; image-rendering:pixelated; }
+.ar-name b { font:600 17px/20px var(--font-ui); color:#ffe9a8; }
+.ar-name { display:flex; align-items:center; gap:4px; padding:3px 6px 0; font-size:13px; line-height:18px; color:#f6e3b4; }
+.ar-name span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ar-name .px-icon, .ar-gauge .px-icon { flex:none; width:14px; height:14px; margin:0; }
+.ar-gauges { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; padding:2px 6px 5px; }
+.ar-gauge { display:flex; align-items:center; gap:3px; }
+.ar-gauge i { flex:1; height:7px; border:1px solid #000; background:repeating-linear-gradient(90deg,transparent 0 3px,#0007 3px 4px),linear-gradient(90deg,var(--g) var(--v),#3a2a20 var(--v)); }
+.ar-gauge.low { --g:#d8583c; } .ar-gauge.mid { --g:#e8b03a; } .ar-gauge.high { --g:#7cc858; }
+/* Narrower cards: the name under the count, then only the glyph and count, with the gauges stacked. */
+:is([data-kinds='3'],[data-kinds='4']) .ar-name { flex-wrap:wrap; }
+:is([data-kinds='3'],[data-kinds='4']) .ar-name { padding-inline:4px; }
+:is([data-kinds='3'],[data-kinds='4']) .ar-name span:last-child { flex:0 0 100%; font-size:12px; line-height:14px; letter-spacing:-.3px; }
+:is([data-kinds='5'],[data-kinds='6']) .ar-name span:last-child { display:none; }
+:is([data-kinds='5'],[data-kinds='6']) .ar-name { gap:3px; padding:1px 3px 0; }
+:is([data-kinds='5'],[data-kinds='6']) .ar-name b { font-size:15px; }
+:is([data-kinds='5'],[data-kinds='6']) .ar-gauges { grid-template-columns:1fr; gap:0; padding-bottom:3px; }
+:is([data-kinds='5'],[data-kinds='6']) .ar-gauge .px-icon { width:12px; height:12px; }
+@container (max-width:1450px) {
+  .game .bottom-panel .local-forces .field-army { padding:4px 7px; }
+  .army-roster { padding-top:3px; }
+  .ar-parade { height:37px; }
+  .ar-gauges { padding-bottom:3px; }
+  .army-fact { padding:0 5px 0 3px; font-size:12px; line-height:18px; }
+  .ar-name { padding-top:0; }
+  .army-roster .ar-name { padding-top:0; }
+  .army-roster .ar-name b { font-size:14px; line-height:18px; letter-spacing:-.3px; }
+  .army-roster:is([data-kinds='3'],[data-kinds='4']) .ar-name span:last-child { display:none; }
+  .army-roster:is([data-kinds='5'],[data-kinds='6']) .ar-gauges { grid-template-columns:repeat(3,1fr); }
+  .army-roster:is([data-kinds='5'],[data-kinds='6']) .ar-gauge .px-icon { display:none; }
+}
+
+/* ---- Skill gains as dice (panels/rankRoll.ts) ---- */
+.rank-rolls { display:flex; flex-wrap:wrap; gap:6px; margin:7px 0 2px 28px; }
+.rank-roll { display:inline-flex; align-items:center; gap:8px; padding:3px 12px 3px 5px; color:#f3e2b8; background:linear-gradient(110deg,#1d3a2a,#12231c 75%); border:1px solid #c9a24f; box-shadow:inset 0 0 0 1px #0008; overflow:hidden; }
+.rank-dice { display:block; height:54px; width:auto; image-rendering:pixelated; }
+.rr-text { display:flex; flex-direction:column; gap:1px; line-height:1.2; }
+.rr-who { font-size:12px; color:#c9b48c; }
+.rr-rank { display:flex; align-items:center; gap:5px; font-size:15px; }
+.rr-rank .rank-symbol { width:18px; height:18px; }
+.rr-gain { color:#ffd76a; font-size:19px; }
+.rr-score { font-size:14px; color:#c9b48c; }
+.rr-score b { color:#a8e58a; font-size:17px; }
+.rr-arrow { margin:0 5px; }
+.rank-roll :is(.rr-gain,.rr-score) { opacity:0; }
+.rank-roll.landed :is(.rr-gain,.rr-score) { opacity:1; animation:rr-land .32s cubic-bezier(.2,1.7,.4,1); }
+@keyframes rr-land { from { opacity:0; transform:scale(1.8); } }
+@media (prefers-reduced-motion:reduce) { .rank-roll.landed * { animation:none !important; } }

@@ -9,6 +9,8 @@ import type { GameState } from '../../engine/types';
 import { storyOf } from '../logic/stories';
 import { storyFilm, watchStory } from './stories';
 import { showCombatView } from './combatView';
+import { rankGains, withoutRankUp } from '../logic/rankGains';
+import { rankRoll } from './rankRoll';
 
 /** Nation names in dispatches are drawn as their shields (name kept as tooltip). */
 let nationNames: RegExp | null = null;
@@ -58,6 +60,7 @@ export function renderResult(e: ResultSource, fallback?: string, write = appendV
   const title = h('div', 'result-title', glyph(symbol), r.who ? shieldFor(r.who) ?? h('b', '', r.who) : null,
     h('span', 'result-action', r.title), r.status ? h('span', 'result-status', r.status) : null);
   const body = h('div', 'result-detail');
+  const rolls = rankGains(e);
   const sunk = e.data?.sunk, drowned = e.data?.drowned;
   if (e.data?.naval && Array.isArray(sunk) && Array.isArray(drowned)) {
     const table = h('table','fleet-losses');
@@ -72,10 +75,11 @@ export function renderResult(e: ResultSource, fallback?: string, write = appendV
     table.append(rows);
     body.append(table);
     if (e.hexes?.[0]) title.append(h('span','result-status',hexLabel(e.hexes[0])));
-  } else write(body, r.detail);
+  } else write(body, rolls.length ? withoutRankUp(r.detail) : r.detail);
   const found = e.data?.allyFind || e.data?.find || ((e.orderCode === 'find_artifact' || e.orderCode === 'pick_up_artifact') && e.success);
   const extra = found ? ' ally-find' : e.category === 'rumour' ? ' rumour-line' : '';
   const row = h('article', 'result-line ' + r.tone + extra, title, body);
+  if (rolls.length) row.append(h('div', 'rank-rolls', ...rolls.map(rankRoll)));
   const summary = peopleSummary(e);
   if (summary) row.append(h('div', 'result-headcount', icon(e.data?.spottedArmies ? 'banner' : 'figure', 'sm'), summary));
   const combat = e.combat;

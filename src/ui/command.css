@@ -78,7 +78,6 @@
 .game .local-forces strong,.game .location-body .pc-caption {
   font:normal clamp(17px,1.35vw,25px)/1.04 var(--font-body); color:#ffe3a3;
 }
-.game .local-forces .army-stacks span { border-color:#f8cc7755; color:#f4e3bf; }
 .game .local-forces .field-army .host-art { box-shadow:0 0 0 1px #c0995c; border:1px solid #120d0c; }
 .game .local-forces .nearby-host {
   display:block; width:100%; margin:0; padding:9px 10px; text-align:left;

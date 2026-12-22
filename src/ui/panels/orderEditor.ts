@@ -72,6 +72,7 @@ import { healthBar, rankChips, rankSymbol, RESOURCE_LABELS } from './widgets';
 import { marketFactor } from '../../engine/abilities';
 import { characterEffects, effectiveStealth, sumEffect } from '../../engine/effects';
 import { duelValue } from '../../engine/combat';
+import { armyRoster } from './armyRoster';
 import { candidatePill, pillPicker, PILL_TYPES } from './pillPicker';
 
 /** Phases whose orders belong to one skill: shown with that skill's emblem (as in the character widget). */
@@ -157,6 +158,13 @@ function enumGlyph(values: readonly string[]): ((v: string) => HTMLElement) | nu
   if (values.length && values.every((v) => EDGE_ORDER.includes(v))) return sideGlyph;
   return null;
 }
+
+/** One figure of the army's headline: glyph, value, what it is. */
+const fact = (glyph: IconName, value: string, what: string, tone = '', tip = ''): HTMLElement => {
+  const el = h('span', 'army-fact ' + tone, icon(glyph, 'sm'), h('b', '', value), what);
+  if (tip) el.title = tip;
+  return el;
+};
 
 export class OrderEditor {
   /** Show choices that cannot be used now (greyed out), e.g. spells still locked behind others. */
@@ -308,20 +316,24 @@ export class OrderEditor {
     this.el.append(this.locationPanel(c, pc));
     if (army) {
       const line = armyLine(state, army, rules);
+      const starving = line.foodTurns !== null && line.foodTurns < 1;
+      const facts = h('div','army-facts',
+        fact('army', line.total.toLocaleString('en-US'), 'troops'),
+        fact('boot', String(armyAllowance(state,army,[],false,rules)), 'MP', '', 'Movement points per turn'),
+        fact('flag', String(army.morale), '', army.morale < 30 ? 'bad' : army.morale >= 60 ? 'good' : '', 'Morale'),
+        fact('food', army.food.toLocaleString('en-US'), line.foodTurns === null ? '' : `${line.foodTurns} turn${line.foodTurns === 1 ? '' : 's'}`, starving ? 'bad' : '', 'Food carried, and how long it lasts'));
+      const named = h('strong','',army.name);
+      named.title = army.name;
       const panel = h('section', 'field-army',
-        armyPortrait(state, army, visible),
-        h('div','army-role', icon(ALLIANCE_ICON[armySide(state, army.nationId)], 'sm'), 'Commands'),
-        h('strong','',army.name),
-        h('div','char-line',icon('army','sm'),line.total + ' troops',icon('boot','sm'),armyAllowance(state,army,[],false,rules) + ' MP'),
-        h('div','army-stacks', ...TROOP_TYPES.filter(k => army.troops[k]?.count).map(k =>
-          Object.assign(h('span','', icon(TROOP_ICONS[k],'sm'), TROOP_LABELS[k],h('b','',String(army.troops[k]!.count))), { title: troopTitle(k, rules) }))),
-        h('div','char-line',icon('flag','sm'),'Morale ' + army.morale, icon('food','sm'), 'Food ' + army.food +
-          (line.foodTurns === null ? '' : ' (' + line.foodTurns + ' turns)')));
+        h('div','army-head', armyPortrait(state, army, visible), h('div','army-title',
+          h('div','army-role', icon(ALLIANCE_ICON[armySide(state, army.nationId)], 'sm'), army.commanderId === c.id ? 'Commands' : 'Travels with', named),
+          facts)),
+        armyRoster(state, army, rules));
       const shore = anchored(state,army);
-      if (shore.warships || shore.transports) panel.append(h('div','', 'Anchored here: ' + shore.warships + ' warships / ' + shore.transports + ' transports'));
-      if (army.navy || shore.transports) panel.append(h('div','', 'Transports needed: ' + transportsNeeded(army,rules)));
-      if (army.navy) panel.append(h('div','',army.navy.warships + ' warships / ' + army.navy.transports + ' transports'));
-      if (army.dragon) panel.append(h('strong','',army.dragon.name + ' through turn ' + army.dragon.throughTurn));
+      if (army.navy) facts.append(fact('anchor', `${army.navy.warships} / ${army.navy.transports}`, 'ships', '', 'Warships / transports sailing with the army'));
+      if (shore.warships || shore.transports) facts.append(fact('anchor', `${shore.warships} / ${shore.transports}`, 'anchored', '', 'Warships / transports anchored here'));
+      if (army.navy || shore.transports) facts.append(fact('anchor', String(transportsNeeded(army,rules)), 'needed', '', 'Transports needed to carry the whole army'));
+      if (army.dragon) facts.append(fact('swords', army.dragon.name, `to turn ${army.dragon.throughTurn}`, 'good', 'A dragon fights with this army'));
       // Travelling with someone else's army: the card leads to its commander.
       const leader = army.commanderId !== c.id && army.nationId === state.playerNationId ? state.characters[army.commanderId] : undefined;
       if (leader) {

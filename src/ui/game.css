@@ -624,10 +624,7 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
 .field-army .host-art { float:left; width:58px; height:62px; margin-right:9px; }
 .field-army strong { font: bold 16px var(--font-display); }
 .army-role { color:#78411a; display:flex; align-items:center; gap:4px; font-size:13px; }
-.army-stacks { clear:both; display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,180px)); justify-content:center; gap:3px 12px; padding:6px 0; }
 /* Short rows (icon, name, count close together) so a lone troop type does not stretch across the panel. */
-.army-stacks > span { display:flex; align-items:center; gap:4px; border-bottom:1px dotted #86532a80; font-size:13px; white-space:nowrap; }
-.army-stacks > span > b { margin-left:auto; padding-left:6px; }
 .nearby-host { display:block; padding:5px 6px; width:100%; margin:4px 0; border:1px solid #986738; color:#4e2d15; background:#f6dfa9; font:inherit; font-size:13px; text-align:left; }
 button.nearby-host:hover { background:#fff2cc; cursor:pointer; }
 
@@ -922,7 +919,6 @@ button.nearby-host:hover { background:#fff2cc; cursor:pointer; }
 .game .local-forces .field-army {
   margin:0; border:none; box-shadow:none; padding:10px 12px; background:transparent;
 }
-.local-forces .army-stacks { padding:7px 0; gap:4px 10px; }
 .local-forces .field-army strong { font: bold 16px/1.1 Georgia,serif; }
 .local-forces .field-army .char-line { margin-top:5px; }
 .local-forces .nearby-host { width:calc(100% - 20px); margin:7px 10px; }
@@ -955,7 +951,6 @@ button.nearby-host:hover { background:#fff2cc; cursor:pointer; }
   .game .local-forces .field-army,.game .character-profile .oe-head { padding:7px; }
   .local-forces .field-army .host-art { width:42px; height:49px; margin-right:6px; }
   .local-forces .field-army strong { font-size:14px; }
-  .local-forces .army-stacks { padding:2px 0; gap:1px 5px; }
   .game .local-forces .field-army .char-line { margin-top:1px; gap:4px; font-size:12px; }
 }
 @container (max-width:790px) {
