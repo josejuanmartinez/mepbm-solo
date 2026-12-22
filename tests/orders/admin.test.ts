@@ -83,7 +83,7 @@ describe('admin orders', () => {
     const cap = s.pcs[capital(s).pcId]!;
     cap.stores = { ...cap.stores, timber: 500 };
     const to = Object.values(s.pcs).find((p) => p.nationId === 'n02' && !p.capital)!;
-    const before = to.stores?.timber ?? 0;
+    const before = run(s, []).state.pcs[to.id]!.stores?.timber ?? 0; // with what it makes itself this turn
     const order = (params: Record<string, string | number>, who = 'c0101'): Order => ({ characterId: who, code: 'caravan_transport', params: { fromPcId: cap.id, pcId: to.id, resource: 'timber', amount: 100, ...params } });
     const r = run(s, [order({})]);
     expect(r.state.pcs[to.id]!.stores?.timber).toBe(before + 100);

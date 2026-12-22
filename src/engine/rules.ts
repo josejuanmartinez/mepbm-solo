@@ -67,17 +67,17 @@ export function validateRules(raw: unknown): RulesConfig {
     need('command.bridges.majorNeedsRoad', typeof c.bridges?.majorNeedsRoad === 'boolean');
     need('visibility.armyEstimateRounding', isNum(r.visibility.armyEstimateRounding) && r.visibility.armyEstimateRounding > 0);
     need('visibility.sharedByAlliance', typeof r.visibility.sharedByAlliance === 'boolean');
+    need('production.resources', obj(r.production.resources));
     need('production.goldMine', obj(r.production.goldMine) && Object.values(r.production.goldMine).every((v) => isNum(v) && Number(v) >= 0));
     for (const s of PC_SIZES) {
       need(`production.goldBySize.${s}`, isNum(r.production.goldBySize?.[s]));
-      need(`production.resourcesBySize.${s}`, obj(r.production.resourcesBySize?.[s]));
-      need(`troops.recruitPointsBySize.${s}`, isNum(r.troops.recruitPointsBySize?.[s]));
+      need(`production.percentBySize.${s}`, isNum(r.production.percentBySize?.[s]));
+      need(`troops.recruitsBySize.${s}`, isNum(r.troops.recruitsBySize?.[s]));
       need(`visibility.pcSight.${s}`, isNum(r.visibility.pcSight?.[s]));
     }
     for (const t of TROOP_TYPES) {
       need(`troops.cost.${t}.gold`, isNum(r.troops.cost?.[t]?.gold));
       need(`troops.simplifiedCost.${t}.gold`, isNum(r.troops.simplifiedCost?.[t]?.gold));
-      need(`troops.recruitPoints.${t}`, isNum(r.troops.recruitPoints?.[t]) && r.troops.recruitPoints[t] > 0);
       need(`troops.upkeep.${t}`, isNum(r.troops.upkeep?.[t]?.gold) && isNum(r.troops.upkeep?.[t]?.food));
     }
     const cb = r.combat;

@@ -51,9 +51,10 @@ describe('create army & recruit', () => {
     s.armies.A!.hex = H;
     s.characters['cmd-A']!.hex = H;
     s.pcs[`pc-${H}`]!.size = 'village';
-    // village: 1200 recruitment points, heavy infantry 6 points each
-    expect(validateOrder(s, 'n01', o('cmd-A', 'recruit', { troopType: 'heavyInf', count: 201 }), opts).join()).toMatch(/only 200 more/);
-    expect(validateOrder(s, 'n01', o('cmd-A', 'recruit', { troopType: 'levies', count: 400 }), opts)).toEqual([]);
+    // village: 200 recruits a turn, whatever the troop type
+    expect(validateOrder(s, 'n01', o('cmd-A', 'recruit', { troopType: 'heavyInf', count: 201 }), opts).join()).toMatch(/only 200 troops/);
+    expect(validateOrder(s, 'n01', o('cmd-A', 'recruit', { troopType: 'levies', count: 200 }), opts)).toEqual([]);
+    expect(validateOrder(s, 'n01', o('cmd-A', 'recruit', { troopType: 'levies', count: 201 }), opts).join()).toMatch(/only 200 troops/);
     setStock(s, 'n01', 'mounts', 3);
     expect(validateOrder(s, 'n01', o('cmd-A', 'recruit', { troopType: 'lightCav', count: 10 }), opts).join()).toMatch(/mounts/);
     expect(validateOrder(s, 'n01', o('cmd-A', 'recruit', { troopType: 'lightInf', count: 10 }), opts)).toEqual([]);
@@ -75,13 +76,16 @@ describe('create army & recruit', () => {
     addPc(s, H, 'n01', 'village');
     addArmy(s, 'A', 'n01', H, { heavyInf: stack(10) });
     addArmy(s, 'B', 'n01', H, { heavyInf: stack(10) });
-    // village: one army's levies use up most of the points; the other army gets only what is left (rulebook: never more in total)
-    const points = RULES.troops.recruitPointsBySize.village, per = RULES.troops.recruitPoints.levies;
-    const all = Math.floor(points / per);
+    // village: one army's levies use up most of the recruits; the other army gets only what is left (rulebook: never more in total)
+    const all = RULES.troops.recruitsBySize.village;
     const r = run(s, { n01: [o('cmd-A', 'recruit', { troopType: 'levies', count: all - 10 }), o('cmd-B', 'recruit', { troopType: 'levies', count: all })] });
     const got = r.reports.n01!.entries.filter((e) => e.orderCode === 'recruit' && e.success).map((e) => Number(e.data?.count));
     expect(got.reduce((a, b) => a + b, 0)).toBe(all);
     expect(r.reports.n01!.entries.filter((e) => e.orderCode === 'recruit').every((e) => e.success)).toBe(true);
+    // and while orders are written, the second commander is told so
+    s.pendingOrders = [o('cmd-A', 'recruit', { troopType: 'levies', count: all })];
+    expect(validateOrder(s, 'n01', s.pendingOrders[0]!, opts)).toEqual([]);
+    expect(validateOrder(s, 'n01', o('cmd-B', 'recruit', { troopType: 'heavyInf', count: 10 }), opts).join()).toMatch(/no recruits left/);
     // a third order finds nothing left
     const s2 = smallWorld();
     addPc(s2, H, 'n01', 'village');

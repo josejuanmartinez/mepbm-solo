@@ -25,7 +25,7 @@ function terms(rules: RulesConfig): Term[] {
   // measures distance between land hexes), they just cannot stop on it.
   const armyCost = (t: Terrain) => mv.armyCost[t] ?? 'ships';
   const terrainLines = TERRAINS.map(([t, g, name]) => `{:${g}} ${name}: {:army} ${armyCost(t)} \u00b7 {:figure} 1`).join('\n');
-  const sizeTip = (size: PcSize, name: string) => `${name}\n${rules.production.goldBySize[size]} gold a turn at normal taxes. Recruits up to ${rules.troops.recruitPointsBySize[size]} recruitment points of troops a turn.`;
+  const sizeTip = (size: PcSize, name: string) => `${name}\n${rules.production.goldBySize[size]} gold a turn at normal taxes. Recruits up to ${rules.troops.recruitsBySize[size]} troops a turn, of any type. Makes ${rules.production.percentBySize[size]}% of the goods its land can yield.`;
   const fortTip = (f: Exclude<Fortification,'none'>, name: string) => `${name}\nFortification: defence ${rules.combat.fortification[f]}, upkeep ${rules.economy.fortificationUpkeep[f]} gold a turn. Harder for enemy agents and emissaries to work against.`;
   const sizes = SIZES.map(([s, g, name]) => `{:${g}} ${name}: ${rules.production.goldBySize[s]} gold`).join('\n');
   const forts = FORTS.map(([f, g, name]) => `{:${g}} ${name}: defence ${rules.combat.fortification[f]}, upkeep ${rules.economy.fortificationUpkeep[f]} gold`).join('\n');

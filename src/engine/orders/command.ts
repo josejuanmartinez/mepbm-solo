@@ -5,8 +5,7 @@
  * except create_army. Costs come from rules.troops.cost / rules.command and are
  * paid from the nation treasury and resource stock inside execute (no fixed
  * order gold cost). Recruiting is capped per PC per turn by
- * troops.recruitPointsBySize recruitment points (each troop uses
- * troops.recruitPoints[type]; all recruit orders at that PC together).
+ * troops.recruitsBySize, whatever the troop type (all recruit and hire orders at that PC together).
  *
  * Phase order: create_army / transfer_command (-20/-10), recruit / train / equip /
  * build_ships / food (0), transfer_troops / disband_troops (10). After the phase,
@@ -43,6 +42,7 @@ import {
   type Army,
   type GameState,
   type NationId,
+  type Order,
   type PopulationCenter,
   type Resources,
   type RulesConfig,
@@ -142,6 +142,21 @@ const disbandArmy: OrderDefinition = {
 };
 
 const scratchNum = (ctx: TurnContext | undefined, key: string): number => (ctx?.scratch[key] as number | undefined) ?? 0;
+/**
+ * Troops already raised at a PC this turn. While orders are being written these are the ones the
+ * player's earlier orders ask for there, so a second commander cannot exceed the PC's limit.
+ */
+function raisedAt(ctx: OrderValidationContext, pc: PopulationCenter, order: Order): number {
+  if (ctx.turn) return scratchNum(ctx.turn, RECRUITED(pc.id));
+  let n = 0;
+  for (const o of ctx.state.pendingOrders) {
+    if (o === order || (o.characterId === order.characterId && o.code === order.code && o.params.troopType === order.params.troopType && o.params.count === order.params.count)) break;
+    const c = ctx.state.characters[o.characterId];
+    const at = !c || c.nationId !== ctx.nationId ? undefined : o.code === 'recruit' ? commandedArmy(ctx.state, c)?.hex : o.code === 'create_army' ? c.hex : undefined;
+    if (at === pc.hex) n += num(o.params.count);
+  }
+  return n;
+}
 const RECRUITED = (pcId: string): string => `command.recruited.${pcId}`;
 const SHIPS = (pcId: string): string => `command.ships.${pcId}`;
 
@@ -179,10 +194,10 @@ const createArmy: OrderDefinition = {
     if (!type) return errors;
     if (count < hire.minTroops) errors.push(`an army needs at least ${hire.minTroops} troops`);
     // The PC's recruits are shared by every army this turn; a later order takes what is left (rulebook 400s/770).
-    const cap = recruitableAt(rules, pc, type);
-    const left = recruitableAt(rules, pc, type, scratchNum(ctx.turn, RECRUITED(pc.id)));
-    if (count > cap) errors.push(`${pc.name} can raise only ${cap} ${type} this turn`);
-    else if (Math.min(count, left) < hire.minTroops && count >= hire.minTroops) errors.push(`${pc.name} has only ${left} ${type} left to raise this turn`);
+    const cap = recruitableAt(rules, pc);
+    const left = recruitableAt(rules, pc, raisedAt(ctx, pc, order));
+    if (count > cap) errors.push(`${pc.name} can raise only ${cap} troops a turn`);
+    else if (count >= hire.minTroops && (left < hire.minTroops || (!ctx.turn && count > left))) errors.push(`${pc.name} has only ${left} recruits left this turn`);
     const miss = missingFor(state, nationId, hireCost(state, rules, type, Math.min(count, left)), pc.hex, rules, !ctx.turn);
     if (miss.length) errors.push(`not enough: ${miss.join(', ')}`);
     return errors;
@@ -192,7 +207,7 @@ const createArmy: OrderDefinition = {
     const c = ctx.character;
     const pc = pcAt(state, c.hex)!;
     const type = str(order.params.troopType) as TroopType;
-    const count = Math.min(num(order.params.count), recruitableAt(rules, pc, type, scratchNum(ctx, RECRUITED(pc.id))));
+    const count = Math.min(num(order.params.count), recruitableAt(rules, pc, scratchNum(ctx, RECRUITED(pc.id))));
     const cost = hireCost(state, rules, type, count);
     pay(state, nationId, cost, pc.hex, rules);
     const { id, name } = nextArmyIdentity(state, nationId);
@@ -202,7 +217,7 @@ const createArmy: OrderDefinition = {
     const stats = rules.command.recruitStats[type];
     const floor = recruitTrainingFloor(state, nationId, type);
     addTroops(army, type, count, floor > stats.training ? { ...stats, training: floor } : stats);
-    ctx.scratch[RECRUITED(pc.id)] = scratchNum(ctx, RECRUITED(pc.id)) + count * rules.troops.recruitPoints[type];
+    ctx.scratch[RECRUITED(pc.id)] = scratchNum(ctx, RECRUITED(pc.id)) + count;
     const wantFood = Math.min(num(order.params.food), count * rules.command.foodCarryPerTroop, pc.stores?.food ?? 0);
     if (wantFood > 0 && pc.stores) {
       pc.stores.food = (pc.stores.food ?? 0) - wantFood;
@@ -277,18 +292,17 @@ const transferCommand: OrderDefinition = {
 // recruit / train / equip / ships
 // ---------------------------------------------------------------------------
 
-/** Troops of `type` a PC can still raise this turn, given recruitment points already used there. */
-export function recruitableAt(rules: RulesConfig, pc: PopulationCenter, type: TroopType, usedPoints = 0): number {
-  const left = rules.troops.recruitPointsBySize[pc.size] - usedPoints;
-  return Math.max(0, Math.floor(left / Math.max(1, rules.troops.recruitPoints[type])));
+/** Troops (of any type) a PC can still raise this turn, given those already raised there. */
+export function recruitableAt(rules: RulesConfig, pc: PopulationCenter, raised = 0): number {
+  return Math.max(0, rules.troops.recruitsBySize[pc.size] - raised);
 }
 
 /**
- * Most troops of a type the nation can raise at a PC now: the PC's recruitment points
+ * Most troops of a type the nation can raise at a PC now: the PC's recruits
  * left, the gold given (default the treasury) and the resources stored there.
  */
-export function maxRecruit(state: GameState, nationId: NationId, pc: PopulationCenter, type: TroopType, rules: RulesConfig, gold = spendableGold(state, nationId, rules), usedPoints = 0): number {
-  let n = recruitableAt(rules, pc, type, usedPoints);
+export function maxRecruit(state: GameState, nationId: NationId, pc: PopulationCenter, type: TroopType, rules: RulesConfig, gold = spendableGold(state, nationId, rules), raised = 0): number {
+  let n = recruitableAt(rules, pc, raised);
   const unit = troopUnitCost(state, rules, type);
   if (unit.gold > 0) n = Math.min(n, Math.floor(Math.max(0, gold) / unit.gold));
   for (const k of RESOURCE_KINDS) {
@@ -298,14 +312,13 @@ export function maxRecruit(state: GameState, nationId: NationId, pc: PopulationC
   return Math.max(0, n);
 }
 
-/** The recruit that uses the most recruitment points (heavier troop type on ties); null if none is affordable. */
-export function bestRecruit(state: GameState, nationId: NationId, pc: PopulationCenter, rules: RulesConfig, gold?: number, usedPoints = 0): { troopType: TroopType; count: number } | null {
+/** The largest recruit (heavier troop type on ties); null if none is affordable. */
+export function bestRecruit(state: GameState, nationId: NationId, pc: PopulationCenter, rules: RulesConfig, gold?: number, raised = 0): { troopType: TroopType; count: number } | null {
   let best: { troopType: TroopType; count: number } | null = null;
   let score = 0;
   for (const t of TROOP_TYPES) {
-    const count = maxRecruit(state, nationId, pc, t, rules, gold, usedPoints);
-    const s = count * rules.troops.recruitPoints[t];
-    if (s > score) { score = s; best = { troopType: t, count }; }
+    const count = maxRecruit(state, nationId, pc, t, rules, gold, raised);
+    if (count > score) { score = count; best = { troopType: t, count }; }
   }
   return best;
 }
@@ -346,10 +359,11 @@ const recruit: OrderDefinition = {
     const type = str(order.params.troopType) as TroopType;
     const count = num(order.params.count);
     // The PC's recruits are shared by every army this turn; a later order takes what is left (rulebook 400s).
-    const cap = recruitableAt(ctx.rules, pc, type);
-    const left = recruitableAt(ctx.rules, pc, type, scratchNum(ctx.turn, RECRUITED(pc.id)));
-    if (count > cap) errors.push(`${pc.name} can raise only ${cap} more ${type} this turn (${pc.size}: ${ctx.rules.troops.recruitPointsBySize[pc.size]} recruitment points, ${ctx.rules.troops.recruitPoints[type]} per troop)`);
-    else if (count > 0 && left === 0) errors.push(`${pc.name} has no ${type} left to raise this turn`);
+    const cap = recruitableAt(ctx.rules, pc);
+    const left = recruitableAt(ctx.rules, pc, raisedAt(ctx, pc, order));
+    if (count > cap) errors.push(`${pc.name} can raise only ${cap} troops a turn`);
+    else if (count > 0 && left === 0) errors.push(`${pc.name} has no recruits left this turn`);
+    else if (!ctx.turn && count > left) errors.push(`${pc.name} has only ${left} recruits left this turn`);
     const miss = missingFor(ctx.state, ctx.nationId, recruitCost(ctx.state, ctx.rules, type, Math.min(count, left)), pc.hex, ctx.rules, !ctx.turn);
     if (miss.length) errors.push(`not enough: ${miss.join(', ')}`);
     return errors;
@@ -358,13 +372,13 @@ const recruit: OrderDefinition = {
     const army = commandedArmy(ctx.state, ctx.character)!;
     const pc = pcAt(ctx.state, army.hex)!;
     const type = str(order.params.troopType) as TroopType;
-    const count = Math.min(num(order.params.count), recruitableAt(ctx.rules, pc, type, scratchNum(ctx, RECRUITED(pc.id))));
+    const count = Math.min(num(order.params.count), recruitableAt(ctx.rules, pc, scratchNum(ctx, RECRUITED(pc.id))));
     const cost = recruitCost(ctx.state, ctx.rules, type, count);
     pay(ctx.state, ctx.nationId, cost, army.hex, ctx.rules);
     const stats = ctx.rules.command.recruitStats[type];
     const floor = recruitTrainingFloor(ctx.state, ctx.nationId, type);
     addTroops(army, type, count, floor > stats.training ? { ...stats, training: floor } : stats);
-    ctx.scratch[RECRUITED(pc.id)] = scratchNum(ctx, RECRUITED(pc.id)) + count * ctx.rules.troops.recruitPoints[type];
+    ctx.scratch[RECRUITED(pc.id)] = scratchNum(ctx, RECRUITED(pc.id)) + count;
     return {
       success: true,
       text: `${count} ${type} recruited at ${pc.name} into ${army.name} for ${costText(cost)}.`,

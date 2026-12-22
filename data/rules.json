@@ -113,13 +113,8 @@
   "production": {
     "goldBySize": { "camp": 0, "village": 2500, "town": 5000, "major_town": 7500, "city": 10000 },
     "goldMine": { "mountains": 1000, "hills": 500 },
-    "resourcesBySize": {
-      "camp": { "food": 100 },
-      "village": { "food": 300, "timber": 20, "leather": 20 },
-      "town": { "food": 500, "timber": 50, "ore": 30, "mounts": 20, "leather": 40 },
-      "major_town": { "food": 800, "timber": 80, "ore": 60, "mounts": 40, "leather": 60, "rare": 2 },
-      "city": { "food": 1200, "timber": 120, "ore": 100, "mounts": 60, "leather": 80, "rare": 5 }
-    },
+    "resources": { "food": 750, "timber": 75, "ore": 50, "mounts": 30, "leather": 60, "rare": 1 },
+    "percentBySize": { "camp": 100, "village": 80, "town": 60, "major_town": 40, "city": 20 },
     "terrainModifiers": {
       "plains": { "food": 1.5, "mounts": 1.5 },
       "forest": { "timber": 2, "leather": 1.2, "food": 0.8 },
@@ -162,8 +157,7 @@
       "archers": { "gold": 2, "food": 1 },
       "levies": { "gold": 1, "food": 1 }
     },
-    "recruitPointsBySize": { "camp": 600, "village": 1200, "town": 1800, "major_town": 2400, "city": 3000 },
-    "recruitPoints": { "heavyCav": 6, "lightCav": 4, "heavyInf": 6, "lightInf": 4, "archers": 3, "levies": 3 }
+    "recruitsBySize": { "camp": 100, "village": 200, "town": 300, "major_town": 400, "city": 500 }
   },
   "command": {
     "minCommandRank": 10,
@@ -563,7 +557,7 @@
       "minRank": 20,
       "base": 50,
       "minLoyalty": 40,
-      "cost": { "camp": 2000, "village": 4000, "town": 8000, "major_town": 15000, "city": 0 }
+      "cost": { "camp": 4000, "village": 6000, "town": 8000, "major_town": 10000, "city": 0 }
     },
     "fortify": {
       "minRank": 20,

@@ -1078,31 +1078,31 @@ export class OrderEditor {
     }
     if (info.code === 'recruit' || info.code === 'create_army') {
       const lim = this.recruitLimits(c, undefined, info.code === 'create_army');
-      const best = lim && bestRecruit(this.ui.state, c.nationId, lim.pc, this.ui.rules, lim.gold, lim.usedPoints);
+      const best = lim && bestRecruit(this.ui.state, c.nationId, lim.pc, this.ui.rules, lim.gold, lim.raised);
       if (info.code === 'create_army' && lim?.pc.stores?.food) out.food = lim.pc.stores.food; // the army takes what it can carry
       if (best) Object.assign(out, best);
       else if (lim) {
         // Nothing affordable: still propose what the PC can raise, so the order shows what to buy.
         const t = (typeof out.troopType === 'string' ? out.troopType : 'heavyInf') as TroopType;
-        const cap = recruitableAt(this.ui.rules, lim.pc, t, lim.usedPoints);
+        const cap = recruitableAt(this.ui.rules, lim.pc, lim.raised);
         if (cap > 0) Object.assign(out, { troopType: t, count: cap });
       }
     }
     return out;
   }
 
-  /** Where a character's army recruits, with the gold and recruitment points other pending orders leave. */
+  /** Where a character's army recruits, with the gold and recruits other pending orders leave. */
   /** Most troops of `type` this character's army can recruit now (other pending orders counted); null if it cannot recruit. */
   private recruitMax(c: Character, order: Order, type: TroopType): number | null {
     const lim = this.recruitLimits(c, order, order.code === 'create_army');
-    return lim ? maxRecruit(this.ui.state, c.nationId, lim.pc, type, this.ui.rules, lim.gold, lim.usedPoints) : null;
+    return lim ? maxRecruit(this.ui.state, c.nationId, lim.pc, type, this.ui.rules, lim.gold, lim.raised) : null;
   }
 
   /** For a troop type in the Recruit/Hire list: how many the stores and treasury allow now, and the cost of one troop. */
   private recruitNote(c: Character, order: Order, type: TroopType): HTMLElement {
     const { state, rules } = this.ui;
     const max = this.recruitMax(c, order, type);
-    const cap = this.recruitCap(c, order, type);
+    const cap = this.recruitCap(c, order);
     const unit = order.code === 'create_army' ? hireCost(state, rules, type, 1) : recruitCost(state, rules, type, 1);
     const each = priceIcons(unit);
     each.classList.add('unit-price');
@@ -1111,10 +1111,10 @@ export class OrderEditor {
     return note;
   }
 
-  /** Most troops of `type` the PC itself can raise this turn (recruitment points only, ignoring gold and materials). */
-  private recruitCap(c: Character, order: Order, type: TroopType): number {
+  /** Most troops the PC itself can raise this turn (recruits only, ignoring gold and materials). */
+  private recruitCap(c: Character, order: Order): number {
     const lim = this.recruitLimits(c, order, order.code === 'create_army');
-    return lim ? recruitableAt(this.ui.rules, lim.pc, type, lim.usedPoints) : 0;
+    return lim ? recruitableAt(this.ui.rules, lim.pc, lim.raised) : 0;
   }
 
   /** One product in a resource list: glyph, name and (for sales) the revenue range, (for buys) the unit price. */
@@ -1178,23 +1178,23 @@ export class OrderEditor {
     return el;
   }
 
-  private recruitLimits(c: Character, except?: Order, hire = false): { pc: PopulationCenter; gold: number; usedPoints: number } | null {
+  private recruitLimits(c: Character, except?: Order, hire = false): { pc: PopulationCenter; gold: number; raised: number } | null {
     const { state, rules, registry } = this.ui;
     const army = hire ? undefined : commandedArmy(state, c);
     const pc = hire ? pcAt(state, c.hex) : army && pcAt(state, army.hex);
     if (!pc || pc.nationId !== c.nationId) return null;
     let gold = spendableGold(state, c.nationId, rules) - (hire ? rules.command.hireArmy.gold : 0);
-    let usedPoints = 0;
+    let raised = 0;
     for (const o of state.pendingOrders) {
       if (o === except || (except && o.characterId === except.characterId && o.code === except.code && o.params === except.params)) continue;
       const oc = state.characters[o.characterId];
       const info = registry.info(o.code, rules);
       if (!oc || !info || o.code === 'market_sell') continue;
       gold -= priceFor(this.candCtx(oc, o.code), rules, info, o.params).gold ?? 0;
-      const oa = o.code === 'recruit' ? commandedArmy(state, oc) : undefined;
-      if (oa && oa.hex === pc.hex) usedPoints += Number(o.params.count ?? 0) * (rules.troops.recruitPoints[o.params.troopType as TroopType] ?? 0);
+      const at = o.code === 'recruit' ? commandedArmy(state, oc)?.hex : o.code === 'create_army' ? oc.hex : undefined;
+      if (at === pc.hex) raised += Number(o.params.count ?? 0);
     }
-    return { pc, gold, usedPoints };
+    return { pc, gold, raised };
   }
 
   private candCtx(c: Character, orderCode: string) {
@@ -1265,7 +1265,7 @@ export class OrderEditor {
     // materials are short, to what the PC can raise, so the order shows what to buy.
     if ((cur.code === 'recruit' || cur.code === 'create_army') && typeof patch.troopType === 'string' && patch.count === undefined) {
       const max = this.recruitMax(c, cur, patch.troopType as TroopType);
-      if (max !== null) patch = { ...patch, count: Math.max(1, max || this.recruitCap(c, cur, patch.troopType as TroopType)) };
+      if (max !== null) patch = { ...patch, count: Math.max(1, max || this.recruitCap(c, cur)) };
     }
     const next = { ...cur, params: cleanParams({ ...cur.params, ...patch }) };
     if (isMovementOrder(cur.code)) {
@@ -1372,7 +1372,7 @@ export class OrderEditor {
         const max = (order.code === 'recruit' || order.code === 'create_army') && spec.name === 'count' && typeof order.params.troopType === 'string'
           ? this.recruitMax(c, order, order.params.troopType as TroopType) : null;
         if (max !== null) {
-          const cap = this.recruitCap(c, order, order.params.troopType as TroopType);
+          const cap = this.recruitCap(c, order);
           inp.max = String(Math.max(1, cap));
           if (max > 0) {
             // What we can pay for now, and (when gold or materials are the limit) what the PC could raise.

@@ -115,10 +115,10 @@ export function tutorialSteps(state: GameState, rules: RulesConfig): TutorialSte
     },
     capital && {
       id: 'pc', glyph: 'town', title: 'Population centres',
-      body: 'Settlements are called population centres (PCs). The bigger the PC, the more it yields:',
+      body: 'Settlements are called population centres (PCs). A bigger PC pays more tax and raises more troops, but makes fewer goods:',
       table: {
-        head: ['Size', 'Gold a turn', 'Recruit points'],
-        rows: PC_SIZES.map((s) => [SIZE_LABELS[s]!, String(rules.production.goldBySize[s]), String(rules.troops.recruitPointsBySize[s])]),
+        head: ['Size', 'Gold a turn', 'Recruits a turn', 'Goods'],
+        rows: PC_SIZES.map((s) => [SIZE_LABELS[s]!, String(rules.production.goldBySize[s]), String(rules.troops.recruitsBySize[s]), `${rules.production.percentBySize[s]}%`]),
       },
       hex: capital.hex, show: capital.hex, spot: '.hex-panel .pc-sec',
     },

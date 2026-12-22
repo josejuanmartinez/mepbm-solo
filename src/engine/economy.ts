@@ -44,12 +44,12 @@ export function pcProduction(state: GameState, pc: PopulationCenter, taxRate: nu
   const terrain = state.hexes[pc.hex]?.terrain;
   const mods = terrain ? rules.production.terrainModifiers[terrain] ?? {} : {};
   const climate = climateAt(state, state.hexes[pc.hex]!);
-  const base = rules.production.resourcesBySize[pc.size];
+  const base = rules.production.resources, share = rules.production.percentBySize[pc.size] / 100;
   const resources = emptyResources();
   // Under siege this turn (Siege 260 or an assault): no tax revenue, no products.
   if (pc.siegedTurn === state.turn) return { gold: 0, mined: 0, resources };
   for (const k of RESOURCE_KINDS) {
-    resources[k] = Math.round((base[k] ?? 0) * (mods[k] ?? 1) * (pc.production?.[k] ?? 1) * (k === 'ore' || k === 'rare' ? climate.mineral : climate.organic) / 100);
+    resources[k] = Math.round((base[k] ?? 0) * share * (mods[k] ?? 1) * (pc.production?.[k] ?? 1) * (k === 'ore' || k === 'rare' ? climate.mineral : climate.organic) / 100);
   }
   const mined = Math.round(((terrain && rules.production.goldMine[terrain]) || 0) * climate.mineral / 100);
   return { gold: Math.round((rules.production.goldBySize[pc.size] * taxRate) / 100) + mined, mined, resources };

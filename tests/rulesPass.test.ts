@@ -15,14 +15,15 @@ import { addArmy, addCharacter, addPc, smallWorld, stack } from './helpers/world
 
 const reg = createRegistry();
 
-describe('recruitment points', () => {
-  it('caps recruits by PC size and troop cost (a camp can raise troops)', () => {
+describe('recruits per turn', () => {
+  it('caps recruits by PC size, whatever the troop type', () => {
     const s = smallWorld();
     const camp = addPc(s, '0,0', 'n01', 'camp');
-    const p = RULES.troops.recruitPointsBySize.camp;
-    expect(recruitableAt(RULES, camp, 'heavyInf')).toBe(Math.floor(p / RULES.troops.recruitPoints.heavyInf));
-    expect(recruitableAt(RULES, camp, 'levies')).toBeGreaterThan(0);
-    expect(recruitableAt(RULES, camp, 'levies', p)).toBe(0);
+    const p = RULES.troops.recruitsBySize.camp;
+    expect(p).toBe(100);
+    for (const t of ['heavyInf', 'archers', 'levies'] as const) expect(maxRecruit({ ...s, armyEconomy: undefined }, 'n01', camp, t, RULES, 1e6)).toBeLessThanOrEqual(p);
+    expect(recruitableAt(RULES, camp)).toBe(p);
+    expect(recruitableAt(RULES, camp, p)).toBe(0);
   });
 });
 
@@ -345,7 +346,7 @@ describe('recruit defaults', () => {
     const town = addPc(s, '0,0', 'n01', 'town');
     town.stores = { food: 0, timber: 0, ore: 0, mounts: 0, leather: 0, rare: 0 };
     s.nations.n01!.gold = 0;
-    expect(maxRecruit(s, 'n01', town, 'heavyInf', RULES)).toBe(recruitableAt(RULES, town, 'heavyInf'));
+    expect(maxRecruit(s, 'n01', town, 'heavyInf', RULES)).toBe(recruitableAt(RULES, town));
     expect(maxRecruit(s, 'n01', town, 'heavyCav', RULES)).toBe(0);
     town.stores.mounts = 10;
     town.stores.leather = 15;

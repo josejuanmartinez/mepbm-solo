@@ -37,6 +37,15 @@ describe('production & upkeep math', () => {
     }
   });
 
+  it('a bigger settlement makes fewer goods (camp 100% to city 20%)', () => {
+    const s = fresh();
+    const hex = Object.values(s.hexes).find((h) => h.terrain === 'plains')!;
+    const food = (['camp', 'village', 'town', 'major_town', 'city'] as const).map((size) => pcProduction(s, {
+      id: 'pcG', name: 'G', hex: hex.id, nationId: 'n01', size, fortification: 'none', loyalty: 50, docks: 'none', hidden: false, capital: false,
+    }, 40, RULES).resources.food);
+    food.forEach((n, i) => expect(Math.abs(n - food[0]! * (1 - i * 0.2))).toBeLessThanOrEqual(1));
+  });
+
   it('pcProduction applies size, tax rate and terrain modifiers', () => {
     const s = fresh();
     const hex = Object.values(s.hexes).find((h) => h.terrain === 'plains')!;
@@ -46,8 +55,8 @@ describe('production & upkeep math', () => {
     };
     const p = pcProduction(s, pc, 40, RULES);
     expect(p.gold).toBe(Math.round((RULES.production.goldBySize.city * 40) / 100));
-    expect(p.resources.food).toBe(Math.round(RULES.production.resourcesBySize.city.food! * RULES.production.terrainModifiers.plains!.food!));
-    expect(p.resources.ore).toBe(RULES.production.resourcesBySize.city.ore! * 2);
+    expect(p.resources.food).toBe(Math.round(RULES.production.resources.food! * RULES.production.percentBySize.city / 100 * RULES.production.terrainModifiers.plains!.food!));
+    expect(p.resources.ore).toBe(Math.round(RULES.production.resources.ore! * RULES.production.percentBySize.city / 100 * 2));
   });
 
   it('nationUpkeep sums characters, troops, ships and fortifications', () => {

@@ -366,7 +366,8 @@ See `src/engine/movement.ts`.
 | Key | Meaning |
 |---|---|
 | `goldBySize` | Base gold per PC size, before tax scaling. |
-| `resourcesBySize` | `{ size: { resource: amount } }`, base resource output. |
+| `resources` | Goods a hex can yield per turn before terrain and climate. |
+| `percentBySize` | Share of them a PC makes available: camp 100 ... city 20 (rulebook D-1). |
 | `goldMine` | `{ terrain: gold }` mined per turn by every PC there (season's mineral % applies; tax and size do not). |
 | `terrainModifiers` | `{ terrain: { resource: multiplier } }`, applied to PCs in that terrain. |
 | `defaultTaxRate` | Percent. Used when a nation has no `taxRate`. |
@@ -377,8 +378,7 @@ See `src/engine/movement.ts`.
 |---|---|
 | `cost` | `{ troopType: { gold, ...resources } }`, recruitment cost per unit. |
 | `upkeep` | `{ troopType: { gold, food } }` per unit per turn. |
-| `recruitPointsBySize` | Recruitment points a PC supplies per turn (all `recruit` orders there together), by PC size (camp 600 ... city 3000). |
-| `recruitPoints` | Points one troop uses, by troop type (heavy 6, light 4, archers/levies 3). |
+| `recruitsBySize` | Troops of any type a PC supplies per turn (all recruit and hire orders there together): camp 100 ... city 500. |
 
 ### command (army administration, `src/engine/orders/command.ts`)
 | Key | Meaning |
@@ -477,7 +477,7 @@ Armies may carry a runtime `tactic` field (set by `set_tactic`); it is not read 
 ### economy (turn phase "economy", `src/engine/economy.ts`)
 Each turn, per nation: PC loyalty changes by `production.loyaltyPerTaxStep` per `taxLoyaltyStep`
 percent of tax away from `production.defaultTaxRate` (higher tax = lower loyalty). Then income
-(gold = `goldBySize * taxRate / 100`; resources = `resourcesBySize * terrainModifiers * PC production`)
+(gold = `goldBySize * taxRate / 100`; resources = `resources * percentBySize * climate * terrainModifiers * PC production`)
 is added, and upkeep is paid.
 
 | Key | Meaning |

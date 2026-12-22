@@ -1087,8 +1087,10 @@ export interface ProductionRules {
   goldBySize: Record<PcSize, number>;
   /** Gold every PC on this terrain mines per turn (rulebook H-1 Mining): only the season changes it, never tax or size. */
   goldMine: Partial<Record<Terrain, number>>;
-  /** Base resource output per PC size. */
-  resourcesBySize: Record<PcSize, Partial<Resources>>;
+  /** Goods a hex can yield per turn before terrain and climate. */
+  resources: Partial<Resources>;
+  /** Share of those goods a PC of each size makes available (rulebook D-1: the bigger, the less). */
+  percentBySize: Record<PcSize, Percent>;
   /** Terrain multipliers on resource output. */
   terrainModifiers: Partial<Record<Terrain, Partial<Record<ResourceKind, number>>>>;
   /** Default tax rate (percent). */
@@ -1107,11 +1109,8 @@ export interface TroopRules {
   upkeepDiscountPercent: Record<AiDifficulty, { player: Percent; others: Percent }>;
   /** Per-turn upkeep per unit. */
   upkeep: Record<TroopType, { gold: number; food: number }>;
-  /** Max recruits per order per PC size. */
-  /** Recruitment points a PC supplies per turn (all recruit orders there together). */
-  recruitPointsBySize: Record<PcSize, number>;
-  /** Recruitment points one troop of each type uses. */
-  recruitPoints: Record<TroopType, number>;
+  /** Troops of any type a PC supplies per turn (all recruit and hire orders there together). */
+  recruitsBySize: Record<PcSize, number>;
 }
 
 /** Duel (character challenge) tuning, rules.combat.challenge. */

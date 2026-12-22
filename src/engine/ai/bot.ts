@@ -1116,7 +1116,7 @@ export class NationBot {
   /** Recruit into the commander's army, or (hire) hire a new army of one troop type (order 770). */
   private recruitInto(cmd: Character, pc: PopulationCenter, max: number, min: number, skipValidate: boolean, hire = false): boolean {
     const used = this.recruitedAt.get(pc.id) ?? 0;
-    if (recruitableAt(this.rules, pc, 'levies', used) <= 0) return false;
+    if (recruitableAt(this.rules, pc, used) <= 0) return false;
     const fee = hire ? this.rules.command.hireArmy.gold : 0;
     const budget = Math.floor((this.spendable() * this.recruitShare) / 100) - fee;
     if (budget <= 0) return false;
@@ -1127,7 +1127,7 @@ export class NationBot {
       const unit = troopUnitCost(this.state, this.rules, type);
       const up = this.rules.troops.upkeep[type];
       const wage = up.gold * armyUpkeepFactor(this.state, this.nationId, this.rules);
-      let n = Math.min(recruitableAt(this.rules, pc, type, used), max, Math.floor(budget / Math.max(1, unit.gold)));
+      let n = Math.min(recruitableAt(this.rules, pc, used), max, Math.floor(budget / Math.max(1, unit.gold)));
       for (const k of RESOURCE_KINDS) if (unit[k]) n = Math.min(n, Math.floor(Math.min(this.res[k], availableStores(this.state, this.nationId, pc.hex, k, this.rules)) / unit[k]!));
       if (wage > 0) n = Math.min(n, Math.floor(upkeepRoom / wage));
       if (up.food > 0) n = Math.min(n, Math.floor(foodRoom / up.food));
@@ -1136,7 +1136,7 @@ export class NationBot {
       const cost: Cost = { gold: unit.gold * n + fee };
       for (const k of RESOURCE_KINDS) if (unit[k]) cost[k] = unit[k]! * n;
       if (this.add(cmd, hire ? 'create_army' : 'recruit', { troopType: type, count: n }, cost, { skipValidate })) {
-        this.recruitedAt.set(pc.id, used + n * this.rules.troops.recruitPoints[type]);
+        this.recruitedAt.set(pc.id, used + n);
         this.addedUpkeep += wage * n;
         return true;
       }
