@@ -1,6 +1,7 @@
 import { planList } from './panels/planList';
 import { applyMotif, dress } from './theme/motifs';
 import { layoutRect, layoutViewport } from './fitScreen';
+import { characterTip } from './panels/placeCard';
 import { CouncilDock } from './panels/councilDock';
 import { OrderGuide } from './panels/orderGuide';
 import { roster,planning,planOrder } from './logic/deeds';
@@ -15,6 +16,7 @@ import { bottomPages } from './panels/bottom';
 import { setCharacterView, setPcView } from './panels/portraits';
 import { characterSheet } from './panels/characterSheet';
 import { showEncounter } from './panels/encounter';
+import { openPedia } from './panels/pedia';
 import { encounterTitle } from '../engine/encounters';
 import { pcArchitecture } from './map/sprites';
 import { nationBadge } from './heraldry';
@@ -48,6 +50,7 @@ import { playScenes } from './replay';
 import { replayScenes } from './logic/replay';
 import { calendar } from '../engine/calendar';
 import { endTurn } from '../engine/turn';
+import { playTurnGames } from './minigames/launch';
 import { RANK_KINDS, RESOURCE_KINDS, type Character, type CharacterId, type GameState, type HexId, type Order, type OrdersByNation, type ResourceKind, type RulesConfig } from '../engine/types';
 import type { GameUi } from './context';
 import { icon, RESOURCE_ICONS, type IconName } from './icons';
@@ -173,6 +176,7 @@ export class GameScreen implements GameUi, LetterHost {
       h('div', 'topbar-spacer'),
       this.autoplayBtn,
       this.ordersBtn,
+      button(h('span', '', icon('book'), ' Pedia'), 'btn pedia-btn', () => openPedia(this), 'Nations, spells, artifacts, orders, troops and goods (I)'),
       reportBtn,
       button('Menu', 'btn', () => this.openMenu(), 'Realm records, save/load, sound, music and display (Esc)'),
       button(icon('menu'), 'btn icon', () => this.toggle('bottom'), 'Toggle bottom panel (E)'),
@@ -253,7 +257,7 @@ export class GameScreen implements GameUi, LetterHost {
     for (const name of ['Campaign','Military','Terrain','Political']) mode.add(new Option(name,name));
     mode.onchange=()=>{
       const terrain=mode.value==='Terrain', political=mode.value==='Political';
-      this.map.setLayers({owners:political,pcs:!terrain,units:!terrain,grid:!terrain,allyPlans:!terrain&&!political,labels:mode.value==='Military'});
+      this.map.setLayers({owners:political,pcs:!terrain,units:!terrain,allyPlans:!terrain&&!political,labels:mode.value==='Military'});
       owners.setAttribute('aria-pressed',String(political));
     };
     owners.addEventListener('click',()=>{
@@ -445,7 +449,9 @@ export class GameScreen implements GameUi, LetterHost {
     for(const r of capacity.active) {
       const bad=r.orders.some(o=>o.errors.length);
       const label=r.character.name+' '+r.orders.length+' of '+r.slots+(bad?' - invalid':'');
-      const chip=button(r.character.name,'slot-chip',()=>this.selectCharacter(r.character.id,true),label);
+      const chip=button(h('b','',r.character.name),'slot-chip',()=>this.selectCharacter(r.character.id,true));
+      chip.append(h('span','slot-ranks',...RANK_KINDS.filter(k=>r.character.ranks[k]>0).map(k=>rankSymbol(k))));
+      characterTip(chip,this.state,r.character,this.state.playerNationId,r.orders.length+' of '+r.slots+' orders set'+(bad?', one is invalid':''));
       chip.setAttribute('aria-label',label);
       chip.setAttribute('aria-pressed',String(r===current));
       for(let j=0;j<r.slots;j++)chip.append(h('i',r.orders[j]?.errors.length?'bad':r.orders[j]?'set':''));
@@ -1108,6 +1114,8 @@ export class GameScreen implements GameUi, LetterHost {
       await seal?.ready;
       // Finish the fade before synchronous turn resolution can stall it.
       await seal?.hide();
+      // Minigames of the sealed orders: their bonus must be known before the turn resolves. A broken one never stops the turn.
+      if (!auto) await playTurnGames(this, rows).catch((e) => console.error(e));
       await nextPaint();
       // Allies follow the plans shown during the turn.
       const bots = applyLetters(this.state, { ...generateBotOrders(this.state), ...(this.allyOrderCache?.turn === this.state.turn ? this.effectiveAllyOrders : {}) });
@@ -1252,6 +1260,9 @@ export class GameScreen implements GameUi, LetterHost {
       }
       case 'ordersSummary':
         this.openOrdersSummary();
+        break;
+      case 'pedia':
+        openPedia(this);
         break;
       case 'report':
         if (this.reportEl) {

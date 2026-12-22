@@ -47,6 +47,15 @@
     "killChance": 30,
     "bonusRank": 5
   },
+  "minigames": {
+    "battle": 5,
+    "duel": 5,
+    "research": 8,
+    "find": 8,
+    "guardian": 10,
+    "dragon": 8,
+    "hints": 2
+  },
   "movement": {
     "characterPoints": 12,
     "armyPoints": 12,

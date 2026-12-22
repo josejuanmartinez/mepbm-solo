@@ -439,6 +439,16 @@
 .mc-effects li { display:flex; align-items:flex-start; gap:8px; font-size:15px; line-height:1.25; color:#fff2d0; }
 .mc-effects .px-icon { flex:none; width:24px; height:24px; margin:-2px 0 0; }
 .mc-effects span { padding-top:1px; }
+/* Settlement and character cards: a wide scene over the facts. */
+.scene-card { flex-direction:column; gap:8px; width:420px; }
+.scene-card .mc-art { align-self:stretch; }
+.scene-card .mc-art :is(.story-canvas,.scene-inspection) { display:block; border:0; }
+.scene-card .mc-body { padding:0 4px 2px; }
+.scene-card .mc-effects { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
+.scene-card.foreign { flex-direction:row; width:360px; }
+.scene-card.foreign .mc-art { align-self:flex-start; }
+.scene-card.foreign .mc-art img { display:block; width:112px; height:112px; object-fit:cover; image-rendering:pixelated; }
+.scene-card.foreign .mc-effects { display:flex; }
 .mc-note { margin-top:5px; font-size:13px; line-height:1.3; color:#d8c598; }
 .mc-note .px-icon { width:16px; height:16px; vertical-align:-3px; }
 .mc-note.good { color:#a8de8c; }

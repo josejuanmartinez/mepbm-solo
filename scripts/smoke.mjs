@@ -41,11 +41,11 @@ try {
     await click('Victory points');
     await p.getByText('Earning victory points').waitFor();
     await click('Back to council');
-    await click('To the map');
+    await click('Start');
     assert.equal(await p.locator('.adviser').isVisible(),false);
     await click('Deeds');
     assert.ok(await p.locator('.deed-person').count()>1);
-    await click('To the map');
+    await click('Start');
     await p.locator('.seal-btn').click();
     assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Continue planning');
     await click('Continue planning');
@@ -259,7 +259,7 @@ try {
       }, original);
     }
     await p.keyboard.press('j');
-    await p.locator('.encounter-fields select').selectOption('footprint');
+    await p.locator('.encounter-reply[data-reply=footprint]').click();
     await click('Set response');
     await p.locator('.seal-btn').click();
     await click('Seal orders');

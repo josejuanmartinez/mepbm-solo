@@ -1,3 +1,4 @@
+import { paintShip } from './ships';
 import { weathertop } from '../pixelArt/coastalSites';
 import { flyingDragon } from '../pixelArt/flyingDragon';
 /**
@@ -16,7 +17,7 @@ export type LandmarkKind =
   | 'crickhollow' | 'oldForest' | 'snowCaves' | 'shipwreck' | 'webTunnel' | 'argonath' | 'eyrie' | 'pathOfDead' | 'erech' | 'webs' | 'ruinsTharbad' | 'hobbiton'
   | 'rhosgobel' | 'beorn' | 'deadFaces' | 'barrows' | 'elvenShips' | 'ruinsFornost' | 'ruinsAnnuminas' | 'ruinsMoria'
   | 'mumakil' | 'caravan' | 'chariot' | 'amonSul' | 'trollCave' | 'whiteTowers' | 'ruinsEregion' | 'lake' | 'ruinsErebor'
-  | 'ents' | 'gollumLake' | 'dragon' | 'heathDragon';
+  | 'ents' | 'gollumLake' | 'swans' | 'dragon' | 'heathDragon';
 
 export interface Landmark { kind: LandmarkKind; name: string }
 
@@ -25,7 +26,7 @@ interface LandmarkEntry { kind: string; name: string; hexes: string[]; scenarios
 /** Drawn smaller than a hex (fraction of the normal landmark size). */
 /** Scenery that wanders its region in the ambience layer (zoom 22+, motion allowed) instead of standing in its hex. */
 export const ROAMING_LANDMARKS: ReadonlySet<LandmarkKind> = new Set<LandmarkKind>(['heathDragon', 'mumakil', 'caravan', 'chariot', 'eyrie']);
-export const LANDMARK_SIZE: Partial<Record<LandmarkKind, number>> = { beorn: .58, rhosgobel: .58, trollCave: .6, snowCaves: .83, shipwreck: .78, ents: .95, gollumLake: .7 };
+export const LANDMARK_SIZE: Partial<Record<LandmarkKind, number>> = { beorn: .58, rhosgobel: .58, trollCave: .6, snowCaves: .83, shipwreck: .78, ents: .95, gollumLake: .7, swans: 1.5 };
 
 /** Joverseer label XXYY to the 0-based hex id "col,row". */
 export function labelToHexId(label: string): HexId {
@@ -652,25 +653,8 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       break;
     }
     case 'elvenShips': {
-      pool(ox,Y(4),8*u,2*u,frame);
-      const ship = (cx: number, cy: number, s: number): void => {
-        const k = (v: number): number => v * u * s;
-        for (let i = 0; i < 3; i++) p.rect(cx - k(6) + i * k(2.5), cy + k(1.6), k(1.6), 1, WATER[4]);
-        inkPoly([[cx - k(6), cy - k(.4)], [cx + k(4.4), cy - k(.4)], [cx + k(3.2), cy + k(1.4)], [cx - k(4.8), cy + k(1.4)]], '#d9d4c6');
-        p.rect(cx - k(5.6), cy - k(.4), k(10), Math.max(1, k(.5)), '#fbf8ee');
-        // swan prow
-        line(cx + k(4.2), cy - k(.3), cx + k(5.4), cy - k(2.2), INK, Math.max(2, Math.round(k(.7))));
-        line(cx + k(4.2), cy - k(.3), cx + k(5.4), cy - k(2.2), '#fbf8ee', Math.max(1, Math.round(k(.45))));
-        p.oval(cx + k(5.2), cy - k(2.6), k(.6) + 1, k(.5) + 1, INK);
-        p.oval(cx + k(5.2), cy - k(2.6), k(.6), k(.5), '#fbf8ee');
-        p.rect(cx + k(5.7), cy - k(2.6), k(.7), Math.max(1, k(.3)), '#e8b84a');
-        p.rect(cx - k(.6), cy - k(10.5), Math.max(1, k(.4)), k(10), '#8a6a44');
-        inkPoly([[cx - k(.3), cy - k(10)], [cx + k(3.2), cy - k(8.6)], [cx + k(3.6), cy - k(1.6)], [cx - k(.3), cy - k(1.2)]], '#cfd8de');
-        poly([[cx, cy - k(9.6)], [cx + k(1.6), cy - k(9)], [cx + k(1.8), cy - k(1.6)], [cx, cy - k(1.4)]], '#f4f8fa');
-        p.tri(cx+k(1.6),cy-k(7.5),cy-k(4),k(.86),'#f4b842','#956a29');
-        p.rect(cx-k(4.5),cy+k(.5),k(8),1,'#88602a');
-        p.rect(cx - k(.4), cy - k(11.4), k(1.8), Math.max(1, k(.5)), '#7ab0d8');
-      };
+      const ship = (cx: number, cy: number, s: number): void =>
+        paintShip(ctx, cx, cy, 'swan', { flag: ['#33658f', '#5b9cc6', '#a8d8ec'], scale: u * s * .3, phase: frame });
       const bob = [0, -1, 0, 1][frame]! * Math.max(1, Math.round(u * .3));
       ship(X(-3.4), Y(-1.8) - bob, .6);
       ship(X(1), Y(3.4) + bob, .9);
@@ -997,6 +981,43 @@ function paint(kind: LandmarkKind, R: number, frame: number): Sprite {
       pool(X(0), Y(2.6), 6.2 * u, 3 * u, frame);
       for (let i = 0; i < (big ? 10 : 4); i++) { const rx = X(-6 + rnd() * 12); p.rect(rx, Y(5.4) - u * 1.2, Math.max(1, u * .2), 1.2 * u, '#3f5a2a'); }
       if (frame % 2 && big) dot(X(-1.4), Y(1.6), '#ffffff');
+      break;
+    }
+    case 'swans': {
+      // A reedy pool of the Swanfleet: swans gliding, one with its head under, one stretching its wings.
+      const SWAN: Ramp = ['#ffffff', '#fbfaf2', '#dfe6ec', '#a9bccb', '#7f93a8'];
+      p.oval(X(0), Y(1.6), 8.6 * u + 1, 4.8 * u + 1, '#33482f');
+      pool(X(0), Y(1.6), 8.2 * u, 4.4 * u, frame);
+      const reeds = (x: number, y: number, n: number): void => {
+        for (let i = 0; i < n; i++) {
+          const rx = X(x + i * .55), h = (1.8 + rnd() * 1.4) * u;
+          line(rx, Y(y), rx + (frame & 1 ? one : 0), Y(y) - h, '#4d6a2c', Math.max(1, u * .16));
+          if (i % 2) p.rect(rx - one / 2, Y(y) - h, one, Math.max(1, u * .7), '#6d4425');
+        }
+      };
+      reeds(-7.6, 0, 5); reeds(5.4, -.6, 5);
+      const swan = (sx: number, sy: number, k: number, dir: 1 | -1, pose: 'glide' | 'dip' | 'wings'): void => {
+        const at = (v: number): number => X(sx + dir * v * k), up = (v: number): number => Y(sy + v * k), w = Math.max(1, u * .5 * k);
+        p.rect(Math.min(at(-2.6), at(2.6)), up(1), 5.2 * k * u, Math.max(1, u * .2), '#96e9dc');
+        for (let j = 1; j < 3; j++) p.rect(at(-2.4 - j * 1.1 - (frame & 1) * .4), up(.5 + j * .25), Math.max(1, u * .8 * k), 1, '#d4eee8');
+        if (pose === 'wings') for (const [bx, lift] of [[-1.3, 1], [.5, .8]] as const) {
+          const beat = (frame & 1 ? 3.6 : 4.6) * lift;
+          inkPoly([[at(bx - .4), up(0)], [at(bx - 1.8), up(-beat)], [at(bx - .4), up(-beat * .85)], [at(bx + 1), up(-.4)]], SWAN[1]);
+          line(at(bx - .8), up(-beat * .5), at(bx), up(-.6), SWAN[3]);
+        }
+        ball(at(-.2), up(0), 2.2 * k * u, 1.15 * k * u, SWAN);
+        inkPoly([[at(-1.6), up(-.5)], [at(-3.1), up(-1.1)], [at(-1.9), up(.5)]], SWAN[2]);
+        if (pose === 'dip') { line(at(1.5), up(-.5), at(2.3), up(-.7), INK, w + 2); line(at(2.3), up(-.7), at(2.7), up(.8), INK, w + 2); line(at(1.5), up(-.5), at(2.3), up(-.7), SWAN[1], w); line(at(2.3), up(-.7), at(2.7), up(.8), SWAN[1], w); return; }
+        const neck = [[1.4, -.3], [2.1, -1.3], [1.6, -2.5], [2, -3.4], [2.7, -3.4]] as const;
+        for (const [c, t] of [[INK, w + 2], [SWAN[1], w]] as const) for (let i = 0; i + 1 < neck.length; i++) line(at(neck[i]![0]), up(neck[i]![1]), at(neck[i + 1]![0]), up(neck[i + 1]![1]), c, t);
+        line(at(3), up(-3.2), at(3.7), up(-2.9), '#ef8a2c', Math.max(1, w * .6));
+        dot(at(2.6), up(-3.5), INK);
+      };
+      const drift = [0, .25, .45, .25][frame]!;
+      swan(-3.6 + drift, .2, .8, 1, 'glide');
+      swan(3.6, .4, .78, -1, frame < 2 ? 'dip' : 'glide');
+      swan(-.6 - drift, 3.6, 1, 1, 'wings');
+      if (big) for (const x of [2.4, 3.5, 4.5]) { ball(X(x + drift), Y(3.6), .55 * u, .4 * u, ['#d8d2c8', '#c0b9ae', '#a19a92', '#7d7774', '#5e5a5b']); dot(X(x + drift) + .5 * u, Y(3.2), '#c0b9ae'); }
       break;
     }
     case 'gollumLake': {

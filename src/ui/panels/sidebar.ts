@@ -1,3 +1,4 @@
+import { characterTip, pcTip } from './placeCard';
 import { nationBadge } from '../heraldry';
 import { ivcLine } from './ivcLine';
 import { armyPortrait, portrait, settlement } from './portraits';
@@ -87,8 +88,9 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
   const pcs = Object.values(state.pcs)
     .filter((p) => p.nationId === id)
     .sort((a, b) => Number(b.capital) - Number(a.capital) || a.name.localeCompare(b.name));
+  const named = (p: (typeof pcs)[number]) => { const el = h('span', 'pc-name', p.name); pcTip(el, state, p.hex, p.name); return el; };
   const pcRows = pcs.map((p) => [
-    h('span', '', settlement(state,p), p.name, p.capital ? h('span', 'badge capital', 'Cap') : null, p.hidden ? h('span', 'badge', 'Hid') : null),
+    h('span', '', settlement(state,p), named(p), p.capital ? h('span', 'badge capital', 'Cap') : null, p.hidden ? h('span', 'badge', 'Hid') : null),
     hexLink(hexLabel(p.hex), () => ui.showHex(p.hex, true)),
     PC_SIZE_LABELS[p.size],
     p.fortification === 'none' ? '—' : FORT_LABELS[p.fortification],
@@ -235,6 +237,8 @@ export function renderCharactersTab(el: HTMLElement, ui: GameUi): void {
     counter.title = orders.flatMap(o => o.errors).join('\n') || (status === 'full' ? 'All orders set' : (slots - nOrders) + ' open');
     const army = c.armyId ? state.armies[c.armyId] : undefined;
     const commands = army?.commanderId === c.id;
+    const name = h('span', 'char-name', c.name);
+    characterTip(name, state, c);
     const card = h(
       'div',
       `char-card${c.id === sel ? ' selected' : ''}${c.status !== 'active' ? ` status-${c.status}` : ''}`,
@@ -242,7 +246,7 @@ export function renderCharactersTab(el: HTMLElement, ui: GameUi): void {
       h(
         'div',
         'char-head',
-        h('span', 'char-name', c.name),
+        name,
         c.champion ? h('span', 'badge champion', 'Champion') : null,
         c.status !== 'active' ? h('span', 'badge', c.status) : null,
         h('span', 'spacer'),

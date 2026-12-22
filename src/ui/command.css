@@ -201,7 +201,7 @@
   .orders-panel .oe-params { gap:4px; }
   .orders-panel .oe-slot .oe-field { flex-direction:row; flex-wrap:wrap; align-items:center; }
   .orders-panel .oe-slot .oe-field select { width:auto; flex:1; }
-  .orders-panel .oe-field .field-label { flex:0 0 38%; }
+  .orders-panel .oe-field:not(.oe-check) .field-label { flex:0 0 38%; }
 }
 @container (max-width:670px) {
   .map-row { flex-direction:column; }
@@ -261,7 +261,7 @@
   color:var(--metal,#ffdc91); border-bottom:1px solid #d5ab584d; padding-block:5px;
 }
 
-@media (max-width:1550px) {
+@media (max-width:1760px) {
   .game .topbar .plaque.nation {font-size:17px;gap:6px;padding-inline:5px}
   .game .topbar .plaque.turn {padding-inline:8px}
   .game .topbar .res-row .plaque {padding-inline:4px;gap:3px}

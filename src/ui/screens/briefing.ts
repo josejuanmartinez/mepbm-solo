@@ -159,11 +159,11 @@ export function briefing(state: GameState, startTutorial?: () => void, onClose?:
     tabs.append(button);
   }
   tabs.querySelector('button')!.click();
-  const dialog = openModal('Realm records',page,[...(startTutorial?[{label:'Start tutorial',onClick:()=>{setTimeout(startTutorial);}}]:[]),{label:'To the map',primary:true}],{wide:true,onClose});
+  const dialog = openModal('Realm records',page,[...(startTutorial?[{label:'?',onClick:()=>{setTimeout(startTutorial);}}]:[]),{label:'Start',primary:true}],{wide:true,onClose});
   dialog.root.classList.add('realm-dialog');
   // The tutorial button is a compact "?" (its name stays as tooltip and for screen readers).
-  const tour=[...dialog.root.querySelectorAll<HTMLButtonElement>('.modal-foot button')].find(b=>b.textContent==='Start tutorial');
-  if(tour){ tour.textContent='?'; tour.title='Start tutorial'; tour.setAttribute('aria-label','Start tutorial'); tour.classList.add('tutorial-q'); }
+  const tour=[...dialog.root.querySelectorAll<HTMLButtonElement>('.modal-foot button')].find(b=>b.textContent==='?');
+  if(tour){ tour.title='Start tutorial'; tour.setAttribute('aria-label','Start tutorial'); tour.classList.add('tutorial-q'); }
   dialog.root.removeAttribute('aria-labelledby');
   dialog.root.setAttribute('aria-label',n.name + ' campaign briefing');
 }

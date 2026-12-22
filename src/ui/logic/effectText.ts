@@ -28,7 +28,7 @@ export function effectText(state: GameState, e: Effect): string {
     case 'battleMorale': return `${e.target === 'enemy' ? 'lowers enemy' : 'raises our'} morale by ${e.min === e.max ? e.min : e.min + '-' + e.max} in battle`;
     case 'battleTactic': return `forces the ${String(e.tactic).replace(/_/g, ' ')} tactic in battle`;
     case 'lore': return 'reveals ' + String(e.lore).replace(/([A-Z])/g, ' $1').toLowerCase();
-    case 'locateArtifact': return `finds artifacts within ${e.radius} hex${e.radius === 1 ? '' : 'es'}`;
+    case 'locateArtifact': return e.radius === 0 ? 'finds the exact hex of an artifact' : `finds artifacts within ${e.radius} hex${e.radius === 1 ? '' : 'es'}`;
     case 'conjure': return `conjures ${e.what} (${e.perRank} per mage rank)`;
   }
 }

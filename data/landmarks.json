@@ -221,6 +221,13 @@
       ]
     },
     {
+      "kind": "swans",
+      "name": "Swans of the Nîn-in-Eilph",
+      "hexes": [
+        "1714"
+      ]
+    },
+    {
       "kind": "gollumLake",
       "name": "Gollum's cave",
       "hexes": [

@@ -224,6 +224,14 @@ describe('regional terrain artwork', () => {
     const woods = Object.freeze({col:24, row:13, terrain:'forest' as const});
     expect(terrainStyle(scenario, woods)).toBe('lorien');
     expect(terrainStyle(scenario, {col:18,row:4,terrain:'plains'})).toBe('tundra');
+    // Snow also lies on the wastes above Angmar and on the Withered Heath, but not south of them.
+    for (const [col,row] of [[20,0],[28,2],[30,2]] as const) expect(terrainStyle(scenario, {col,row,terrain:'plains'})).toBe('tundra');
+    expect(terrainStyle(scenario, {col:18,row:2,terrain:'hills'})).toBe('tundra');
+    expect(terrainStyle(scenario, {col:28,row:3,terrain:'mountains'})).toBe('tundra');
+    expect(terrainStyle(scenario, {col:28,row:5,terrain:'plains'})).toBe('plain');
+    // Forochel is frozen, its Ice Bay included; the coast south of it is not.
+    for (const terrain of ['coast','coastalWaters','plains','mountains'] as const) expect(terrainStyle(scenario, {col:8,row:2,terrain})).toBe('tundra');
+    expect(terrainStyle(scenario, {col:5,row:9,terrain:'coastalWaters'})).toBe('plain');
     expect(terrainStyle(scenario, {col:24,row:24,terrain:'plains'})).toBe('gondor');
     expect(terrainStyle(scenario, {col:24,row:24,terrain:'sea'})).toBe('plain');
     expect(terrainStyle('custom', {col:18,row:4,terrain:'plains'})).toBe('plain');

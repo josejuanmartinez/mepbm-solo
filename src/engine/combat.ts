@@ -31,6 +31,7 @@
  * beats the defence by pcCaptureRatio and no garrison is left, the PC falls in phase 8
  * (captured, or razed with mode "raze").
  */
+import { featBonus } from './minigames';
 import { isNavalCapable, shiftShips, transportsNeeded, armyCharacters } from './army';
 import { characterEffects, effectiveRank, sumEffect } from './effects';
 import { hexLabel } from './hex';
@@ -594,7 +595,7 @@ function makeFighter(state: GameState, army: Army, side: 0 | 1, role: Role, tact
   }
   for (const e of armySpellEffects(state, army)) if (e.type === 'combatPoints' && e.side !== 'offense') shield += e.min;
   return {
-    army, side, role, tactic, rand: randomFactor(rng, rules), moraleBonus,
+    army, side, role, tactic, rand: randomFactor(rng, rules) * (1 + featBonus(state, rules, 'battle', army.commanderId) / 100), moraleBonus,
     pool: { left: fortificationConstitution(state, army, rules) + shield },
     before: troopCounts(army), troopsBefore: armyTroopCount(army),
     strength: 0, constitution: armyConstitution(army, rules) + fortificationConstitution(state, army, rules) + shield,
@@ -1259,7 +1260,7 @@ export interface DuelResult {
 /** Fight a duel between two characters (mutates both). Ties go to the defender `b`. */
 export function resolveDuel(state: GameState, a: Character, b: Character, rng: Rng, rules: RulesConfig): DuelResult {
   const d = rules.combat.challenge;
-  const va = duelValue(state, a, rules) * (rng.int(d.randomMinPercent, d.randomMaxPercent) / 100);
+  const va = duelValue(state, a, rules) * (1 + featBonus(state, rules, 'duel', a.id, b.id) / 100) * (rng.int(d.randomMinPercent, d.randomMaxPercent) / 100);
   const vb = duelValue(state, b, rules) * (rng.int(d.randomMinPercent, d.randomMaxPercent) / 100);
   const [w, l, vw, vl] = va > vb ? [a, b, va, vb] : [b, a, vb, va];
   let loserKilled = vw >= vl * d.killRatio || rng.chance(d.killPercent);

@@ -13,6 +13,7 @@ import { icon, PC_SIZE_ICONS } from '../icons';
 import type { Candidate } from '../logic/orders';
 import { h } from './dom';
 import { artifactTip, spellTip } from './magicCard';
+import { characterTip, pcTip } from './placeCard';
 import { rankSymbol } from './widgets';
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -31,11 +32,7 @@ export function characterPill(state: GameState, c: Character, viewer: string): H
   const army = c.armyId ? state.armies[c.armyId] : undefined;
   const pill = h('span', 'pp-pill', shield(state, c.nationId), h('b', '', c.name), ...ranks,
     army && army.commanderId === c.id ? icon('army', 'sm') : null, h('small', 'pp-hex', hexLabel(c.hex)));
-  const own = c.nationId === viewer;
-  pill.title = `${c.name}${own ? '' : ' (' + (state.nations[c.nationId]?.name ?? '?') + ')'}\n`
-    + (RANK_KINDS.filter((k) => c.ranks[k] > 0).map((k) => `${k} ${c.ranks[k]}`).join(', ') || 'no class ranks')
-    + `\nHex ${hexLabel(c.hex)}` + (army ? `\n${army.commanderId === c.id ? 'Commands' : 'With'} ${army.name}` : '')
-    + (own ? `\nHealth ${c.health}` : '');
+  characterTip(pill, state, c, viewer);
   return pill;
 }
 
@@ -45,7 +42,7 @@ function pcPill(state: GameState, id: string): HTMLElement | null {
   const fort = pc.fortification && pc.fortification !== 'none' ? icon(pc.fortification as never, 'sm') : null;
   const pill = h('span', 'pp-pill', shield(state, pc.nationId), icon(PC_SIZE_ICONS[pc.size], 'sm'), h('b', '', pc.name), fort,
     h('span', 'pp-rank', icon('loyalty', 'sm'), String(pc.loyalty)), h('small', 'pp-hex', hexLabel(pc.hex)));
-  pill.title = `${pc.name}\n${SIZE_LABEL[pc.size] ?? pc.size}${fort ? ', ' + pc.fortification : ''}${pc.capital ? ', capital' : ''}\nOwner: ${pc.nationId ? state.nations[pc.nationId]?.name ?? '?' : 'none'}\nLoyalty ${pc.loyalty}\nHex ${hexLabel(pc.hex)}`;
+  pcTip(pill, state, pc.hex, `${pc.name}\n${SIZE_LABEL[pc.size] ?? pc.size}${fort ? ', ' + pc.fortification : ''}${pc.capital ? ', capital' : ''}\nOwner: ${pc.nationId ? state.nations[pc.nationId]?.name ?? '?' : 'none'}\nLoyalty ${pc.loyalty}\nHex ${hexLabel(pc.hex)}`);
   return pill;
 }
 
@@ -75,7 +72,11 @@ function artifactPill(state: GameState, rules: RulesConfig, caster: Character, i
 export function candidatePill(state: GameState, rules: RulesConfig, caster: Character, spec: OrderParamSpec, cand: Candidate): HTMLElement | null {
   if (spec.type === 'characterId') {
     const c = state.characters[cand.value];
-    if (c?.nationId !== caster.nationId) return h('span', 'pp-name', cand.label);
+    if (c?.nationId !== caster.nationId) {
+      const name = h('span', 'pp-name', cand.label);
+      if (c) characterTip(name, state, c, caster.nationId);
+      return name;
+    }
     return characterPill(state, c, caster.nationId);
   }
   if (spec.type === 'pcId') return pcPill(state, cand.value);

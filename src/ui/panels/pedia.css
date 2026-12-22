@@ -1,0 +1,62 @@
+/* ---- Pedia ---- */
+.pedia-window .modal.wide { width:min(1240px,calc(100vw - 24px)); height:calc(100vh - 32px); max-height:none; display:flex; flex-direction:column; }
+.pedia-window .modal-body { flex:1; min-height:0; display:flex; padding:0; overflow:hidden; }
+.pedia { flex:1; min-width:0; display:flex; flex-direction:column; color:#311c0c; }
+.pedia-tabs { display:flex; flex-wrap:wrap; gap:3px; padding:8px 14px 0; background:linear-gradient(#24150a,#3a2415); }
+.pedia-tab { padding:8px 14px; cursor:pointer; font:inherit; font-size:16px; color:#e6d3ab; background:#1a100a; border:1px solid #6b4a2a; border-bottom:0; border-radius:5px 5px 0 0; }
+.pedia-tab > span { display:flex; align-items:center; gap:7px; } .pedia-tab .px-icon { width:22px; height:22px; margin:0; }
+.pedia-tab:is(:hover,:focus-visible) { color:#fff0c4; background:#3f2818; } .pedia-tab[aria-pressed=true] { color:#311c0c; background:#f3e3bb; border-color:#f3e3bb; }
+.pedia-tools { display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px; padding:9px 16px; border-bottom:1px solid #a47c48; } .pedia-tools:empty { display:none; }
+.pedia-find { width:320px; max-width:100%; } .pedia-count { font-size:14px; color:#785125; }
+.pedia-pills { display:flex; flex-wrap:wrap; gap:4px; }
+.pedia-pill { padding:2px 10px; cursor:pointer; font:inherit; font-size:14px; color:#4d3218; background:#fff6dd; border:1px solid #a47c48; border-radius:11px; }
+.pedia-pill .px-icon { margin:0 5px 0 0; vertical-align:-3px; }
+.pedia-pill:is(:hover,:focus-visible) { background:#ffe9b4; } .pedia-pill[aria-pressed=true] { color:#fff1cf; background:#7a2b1c; border-color:#4a1510; }
+.pedia-page { position:relative; flex:1; min-height:0; overflow-y:auto; padding:14px 16px 22px; }
+.pedia h3 { display:flex; align-items:center; gap:8px; margin:0 0 5px; font-size:19px; color:#6b2617; } .pedia h3 .px-icon { width:26px; height:26px; margin:0; }
+.pedia-head { margin:18px 0 8px; padding-bottom:4px; font-size:18px; color:#6b2617; border-bottom:2px solid #9b723d; }
+.pedia canvas { display:block; max-width:100%; }
+.pedia .pro { color:#2f6420; } .pedia .con { color:#9b2a1c; }
+
+.pedia-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:10px; }
+.pedia-magic { min-height:196px; padding:9px; background:linear-gradient(150deg,#33231a,#150e0b 70%); border:1px solid #d9b264; border-radius:3px; box-shadow:0 2px 0 #0d0808; }
+.pedia-magic .magic-card { width:auto; } .pedia-magic .magic-art { width:172px; height:172px; }
+.pedia-none { font-size:17px; }
+
+.pedia-split { display:grid; grid-template-columns:225px minmax(0,1fr); gap:18px; }
+.pedia-nations { position:sticky; top:0; align-self:start; max-height:calc(100vh - 235px); overflow-y:auto; display:flex; flex-direction:column; gap:2px; }
+.pedia-side { display:flex; align-items:center; gap:6px; margin-top:7px; font-size:14px; color:#6b2617; }
+.pedia-nation { padding:3px 7px; cursor:pointer; text-align:left; font:inherit; font-size:15px; color:#311c0c; background:#fff9e6; border:1px solid #c7a56f; border-radius:3px; }
+.pedia-nation > span { display:flex; align-items:center; gap:8px; } .pedia-nation .nation-badge { flex:none; width:24px; height:24px; margin:0; }
+.pedia-nation:is(:hover,:focus-visible) { background:#ffefc2; } .pedia-nation[aria-pressed=true] { background:#ffe093; border-color:#7a1f18; }
+.pedia-title { display:flex; align-items:center; gap:12px; margin-bottom:9px; } .pedia-title .nation-badge { width:52px; height:52px; margin:0; } .pedia-title h3 { margin:0; font-size:26px; } .pedia-title small { font-size:15px; color:#785125; }
+.pedia-capital { min-height:200px; aspect-ratio:560/158; overflow:hidden; background:#1b1420; border:2px solid #0d0808; box-shadow:0 0 0 1px #c9a24f; } .pedia-capital canvas { width:100%; height:auto; image-rendering:pixelated; border:0; margin:0; }
+.pedia-lead { margin:12px 0 0; font-size:17px; line-height:1.4; }
+.pedia-abilities, .pedia-orders { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:10px; }
+.pedia-ability, .pedia-order, .pedia-troop, .pedia-good { overflow:hidden; background:#fff9e6; border:1px solid #a47c48; border-radius:3px; box-shadow:0 2px 0 #8a663088; }
+.pedia-film { aspect-ratio:160/58; overflow:hidden; background:#1b1420; border-bottom:1px solid #a47c48; }
+.pedia-film canvas { position:static; width:100%; height:100%; opacity:1; mask:none; -webkit-mask:none; image-rendering:pixelated; }
+.pedia-film-text { display:flex; flex-direction:column; align-items:flex-start; gap:5px; padding:8px 11px 10px; } .pedia-film-text b { font-size:17px; } .pedia-film-text b .px-icon { margin:0 6px 0 0; }
+.pedia-film-text strong { font-size:17px; color:#7a1f18; } .pedia-film-text small { font-size:14px; line-height:1.3; color:#5d3f20; } .pedia-film-text p { margin:0; font-size:14.5px; line-height:1.35; }
+.pedia-needs { display:flex; flex-wrap:wrap; gap:4px; }
+.pedia-tag { display:inline-flex; align-items:center; gap:4px; padding:0 8px; font-size:13px; line-height:20px; color:#311c0c; background:#ecd8a8; border-radius:9px; } .pedia-tag .px-icon { width:15px; height:15px; margin:0; }
+.pedia-tag:is(.automatic,.easy) { color:#f1ffe0; background:#3d7a32; } .pedia-tag.average { color:#2d1a0c; background:#e6b54c; } .pedia-tag.hard { color:#fff0d8; background:#a03423; }
+.pedia-jump { position:sticky; top:-14px; z-index:2; display:flex; flex-wrap:wrap; gap:5px; margin:-14px -16px 10px; padding:9px 16px; background:#f0dfb4; border-bottom:1px solid #a47c48; }
+.pedia-class { display:flex; align-items:center; gap:16px; margin:20px 0 10px; padding:0; color:#fff1cf; background:linear-gradient(100deg,#5b3a26,#2a1910); border:1px solid #c9a24f; scroll-margin-top:42px; }
+.pedia-class .pedia-film { flex:0 0 300px; border:0; } .pedia-class h3 { font-size:25px; color:#ffe3a0; } .pedia-class p { margin:0 14px 0 0; font-size:17px; }
+
+.pedia-troops, .pedia-goods { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:12px; }
+.pedia-parade { height:108px; overflow:hidden; background:#1b1420; border-bottom:1px solid #a47c48; } .pedia-parade canvas { width:100%; height:108px; object-fit:cover; image-rendering:pixelated; }
+.pedia-troop-body, .pedia-good-body { display:flex; flex-direction:column; gap:5px; padding:9px 12px 12px; font-size:15px; }
+.pedia-meter { display:grid; grid-template-columns:18px 72px 1fr 24px; align-items:center; gap:6px; } .pedia-meter .px-icon { margin:0; }
+.pedia-meter i { height:11px; border:1px solid #311c0c; background:linear-gradient(90deg,#c0482f,#eeb040 var(--v),#d9c49a var(--v)); } .pedia-meter b { text-align:right; }
+.pedia ul { list-style:none; margin:4px 0; padding:0; } .pedia-pros li { display:flex; align-items:center; gap:6px; line-height:1.4; } .pedia-pros .px-icon { width:14px; height:14px; margin:0; }
+.pedia-ground { display:flex; flex-wrap:wrap; align-items:center; gap:3px 5px; } .pedia-ground .px-icon { width:22px; height:22px; margin:0; } .pedia-ground .px-icon.sm { width:16px; height:16px; }
+.pedia-ground.good { color:#2f6420; } .pedia-ground.poor { color:#9b2a1c; }
+.pedia-tactics { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:7px; } .pedia-tactics > div { display:flex; flex-direction:column; padding:7px 11px; font-size:15px; background:#fff9e6; border:1px solid #a47c48; border-radius:3px; }
+.pedia-note { font-size:15px; }
+.pedia-goods-top { margin-bottom:14px; } .pedia-points { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:6px 16px; } .pedia .pedia-points { margin:10px 0 0; } .pedia-points li { display:flex; align-items:center; gap:9px; font-size:16px; line-height:1.3; } .pedia-points .px-icon { flex:none; width:26px; height:26px; margin:0; }
+.pedia-road { aspect-ratio:560/158; overflow:hidden; background:#1b1420; border-bottom:1px solid #a47c48; } .pedia-road canvas { width:100%; height:auto; margin:0; border:0; image-rendering:pixelated; }
+.pedia-good-body li { padding-left:13px; line-height:1.35; } .pedia-good-body li::before { content:'\25c6'; margin:0 6px 0 -13px; font-size:9px; color:#a5793f; vertical-align:2px; }
+.pedia-price { display:flex; align-items:baseline; gap:14px; margin-top:3px; padding-top:6px; border-top:1px dotted #a47c48; } .pedia-price b { font-size:18px; color:#7a1f18; } .pedia-price small { color:#785125; }
+@media (max-width:760px) { .pedia-split { grid-template-columns:1fr; } .pedia-nations { position:static; max-height:180px; } .pedia-class .pedia-film { flex-basis:150px; } .pedia-cards { grid-template-columns:1fr; } }

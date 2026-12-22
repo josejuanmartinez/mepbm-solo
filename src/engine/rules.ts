@@ -16,7 +16,7 @@ export function validateRules(raw: unknown): RulesConfig {
   const obj = (v: unknown): boolean => typeof v === 'object' && v !== null;
 
   need('version', typeof r?.version === 'string');
-  for (const section of ['movement', 'production', 'troops', 'command', 'combat', 'limits', 'characters', 'visibility', 'setup', 'economy', 'market', 'emissary', 'agent', 'magic', 'ai', 'victory', 'encounters', 'abilities', 'allegiance']) {
+  for (const section of ['movement', 'production', 'troops', 'command', 'combat', 'limits', 'characters', 'visibility', 'setup', 'economy', 'market', 'emissary', 'agent', 'magic', 'ai', 'victory', 'encounters', 'minigames', 'abilities', 'allegiance']) {
     need(section, obj(r?.[section]));
   }
   if (errors.length === 0) {
@@ -25,6 +25,8 @@ export function validateRules(raw: unknown): RulesConfig {
       const value = r.encounters[key];
       need('encounters.' + key, Number.isInteger(value) && value >= (key === 'dragonTurns' ? 1 : 0) && (!key.endsWith('Chance') || value <= 100));
     }
+    for (const key of ['battle', 'duel', 'research', 'find', 'guardian', 'dragon', 'hints'])
+      need('minigames.' + key, Number.isInteger(r.minigames[key]) && r.minigames[key] >= 0 && r.minigames[key] <= 100);
     for (const t of TERRAINS) {
       const c = r.movement.characterCost?.[t];
       const a = r.movement.armyCost?.[t];

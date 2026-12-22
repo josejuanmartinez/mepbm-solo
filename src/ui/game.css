@@ -204,7 +204,8 @@ kbd {
 .oe-params { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .oe-field { display: flex; flex-direction: column; gap: 3px; }
 .oe-field select.input { width: 100%; }
-.oe-field input[type='checkbox'] { align-self: flex-start; margin: 2px 0 0; }
+.oe-field.oe-check { flex-direction: row; align-items: center; gap: 7px; cursor: pointer; }
+.oe-field.oe-check input { flex: none; margin: 0; cursor: pointer; }
 .oe-input-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .path-text { font-family: var(--font-ui); font-size: 13px; color: var(--accent-2); word-break: break-word; }
 .oe-route { margin-top: 8px; font-size: 13px; padding: 5px 8px; background: rgba(47, 110, 158, 0.12); border-left: 4px solid var(--accent-2); }
@@ -509,7 +510,7 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
   .game .plaque { padding-inline: 5px; }
   .game .plaque.res { padding-inline: 4px; font-size: 13px; }
 }
-@media (max-width: 1550px) {
+@media (max-width: 1760px) {
   .game .res-row { display: grid; grid-template-columns: repeat(3,auto); }
   .game .res-row .plaque { height: 23px; }
   .game .topbar-info { gap: 3px; }

@@ -11,7 +11,7 @@ type Head = 'helm' | 'winged' | 'crest' | 'turban' | 'veil' | 'hood' | 'bear' | 
 type Arm = 'spear' | 'axe' | 'bow' | 'sword' | 'staff' | 'scimitar' | 'glaive' | 'none';
 interface Look { head: Head; arm: Arm; skin?: string; hair?: string; beard?: number; robe?: boolean; plate?: boolean; shield?: boolean; tall?: number; wide?: number; hunch?: number; cloth?: string; heave?: number }
 
-const FAIR = '#6b3030 #b86c4c #eaa878 #ffd7a6 #fff0cc', TAN = '#3b1a1c #74402c #a86440 #d3915c #f2bf86', GREEN = '#1d2a1a #3e5428 #6b8038 #9aaa50 #ccd280';
+const FAIR = '#6b3030 #b86c4c #eaa878 #ffd7a6 #fff0cc', TAN = '#3b1a1c #74402c #a86440 #d3915c #f2bf86', DEEP = '#190b0d #35201a #5c3728 #8a583a #bd8456', GOLDEN = '#4a2420 #90583a #c98f5c #ecbd86 #ffe4b4', GREEN = '#1d2a1a #3e5428 #6b8038 #9aaa50 #ccd280';
 const DARKHAIR = '#0e0a10 #261a1c #46302a #6e4c38', RED = '#3f1512 #7e2f18 #bd5522 #ee8c3c', BLOND = '#6e4822 #b98638 #ecc262 #fff0a4', WHITE = '#6d7488 #a9b0bf #dfe3e4 #ffffff', BROWN = '#23130f #4c2a1c #7c4a2c #ad7444';
 const LOOKS: Record<string, Look> = {
   woodsman: { head: 'bear', arm: 'axe', hair: RED, beard: 7, wide: 1.12, heave: 1.2 },
@@ -22,10 +22,10 @@ const LOOKS: Record<string, Look> = {
   elf: { head: 'circlet', arm: 'bow', hair: BLOND, tall: 1.06, wide: .88, heave: .7 },
   orc: { head: 'orc', arm: 'glaive', skin: GREEN, hair: DARKHAIR, plate: true, hunch: 3.5, wide: 1.15, tall: .92, heave: 1.9 },
   corsair: { head: 'turban', arm: 'scimitar', skin: TAN, hair: DARKHAIR, beard: 3 },
-  desert: { head: 'veil', arm: 'scimitar', skin: TAN, hair: DARKHAIR, robe: true },
+  desert: { head: 'veil', arm: 'scimitar', skin: DEEP, hair: DARKHAIR, robe: true },
   highlander: { head: 'wild', arm: 'axe', hair: BROWN, beard: 7, wide: 1.1 },
   ranger: { head: 'hood', arm: 'sword', hair: DARKHAIR, beard: 2 },
-  east: { head: 'crest', arm: 'glaive', skin: TAN, hair: DARKHAIR, plate: true, shield: true },
+  east: { head: 'crest', arm: 'glaive', skin: GOLDEN, hair: DARKHAIR, plate: true, shield: true },
   wizard: { head: 'hat', arm: 'staff', hair: WHITE, beard: 12, robe: true, cloth: '#5c5868 #8f8c96 #bfbcb8 #e8e4d6 #ffffff #ffffff', heave: .7 },
   shade: { head: 'shade', arm: 'sword', robe: true, tall: 1.1, cloth: '#07060c #13111d #221f31 #353049 #514a68 #746c8c' },
 };

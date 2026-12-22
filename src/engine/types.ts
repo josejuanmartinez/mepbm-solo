@@ -865,6 +865,8 @@ export interface GameState {
   /** Torn-down bridges ("hexA|hexB", ids sorted) that can be rebuilt with Build Bridge. */
   bridgeRuins?: string[];
   encounters?: Record<NationId, Encounter>;
+  /** Results (0-1) of the minigames played this turn, by featKey (minigames.ts); cleared when the turn ends. */
+  feats?: Record<string, number>;
   /** Schema version for save migration. */
   version: number;
   scenarioId: ScenarioId;
@@ -1715,6 +1717,11 @@ export interface RulesConfig {
     /** Site outcomes: chance a deadly outcome kills (else a double wound); rank gained from a boon. */
     killChance: number; bonusRank: number;
   };
+  /**
+   * Most a won minigame adds. battle, duel: % of strength; research, find, guardian, dragon: points of chance.
+   * hints: wrong answers a perfect riddle or site game reveals.
+   */
+  minigames: { battle: number; duel: number; research: number; find: number; guardian: number; dragon: number; hints: number };
   version: string;
   ai: AiRules;
   movement: MovementRules;

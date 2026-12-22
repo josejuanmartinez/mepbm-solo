@@ -1,12 +1,17 @@
-import { ENCOUNTERS, SITES, dragonEligible, encounterTitle, guardianChance, responders, siteStakes, type SiteOutcome } from '../../engine/encounters';
+import { ENCOUNTERS, SITES, dragonChance, dragonEligible, encounterTitle, guardianChance, responders, siteStakes, type SiteDef, type SiteOutcome } from '../../engine/encounters';
 import { hexLabel } from '../../engine/hex';
-import type { Encounter, Order } from '../../engine/types';
+import { dragonMood, featKey, featOf, type DragonMood, type FeatKind, type HintKind } from '../../engine/minigames';
 import { ordersAllowed } from '../../engine/rules';
+import type { Character, Encounter, GameState, Order } from '../../engine/types';
 import { artUrl } from '../art';
 import type { GameUi } from '../context';
-import { encounterScene } from './stories';
+import { icon, type IconName } from '../icons';
+import { playGame, type Game } from '../minigames/arena';
+import { glintGame, guardianGame, hintsFor, pairsGame, trailGame } from '../minigames/hints';
+import { keepFeat } from '../minigames/launch';
 import { openModal } from '../modal';
-import { h } from './dom';
+import { button, h } from './dom';
+import { encounterScene } from './stories';
 
 /** What may happen at a site: shown as a set, never tied to a particular reply. */
 const STAKES: Record<SiteOutcome, [string, string]> = {
@@ -16,6 +21,80 @@ const STAKES: Record<SiteOutcome, [string, string]> = {
   spell: ['\u2728', 'lore'], bonus: ['\u2B06', 'skill'], scout: ['\u{1F5FA}', 'scouting'], steal: ['\u{1F4B0}', 'theft'],
   stealitem: ['\u{1F5DD}', 'stolen relics'], spirits: ['\u{1F47B}', 'spirits'],
 };
+const stakePills = (site: SiteDef) => h('div', 'encounter-stakes', h('span', 'muted small', 'What may come of it:'),
+  ...siteStakes(site).map((k) => h('span', 'stake-pill', STAKES[k][0] + ' ' + STAKES[k][1])));
+
+/** One thing the party can do: a card to click. */
+interface Reply { params: Order['params']; label: string; note?: string; glyph: IconName; group?: string; /** Ruled out by a hint. */ bad?: string }
+
+/** The glyph that suits a site option, from its words. */
+const VERBS: [RegExp, IconName][] = [
+  [/flee|leave|run|escape|withdraw/i, 'boot'], [/attack|fight|challenge|kill|destroy|bash|slay|smash/i, 'swords'], [/say|name|tell|speak|story|ask|call|greet|invoke|allegiance|sing|answer/i, 'emissary'],
+  [/take|steal|gold|treasure|offer|give|pay/i, 'gold'], [/enter|explore|open|climb|go |follow|cross/i, 'torch'], [/search|look|examine|watch|dig|investigate/i, 'eye'],
+  [/swim|drink|heal|sleep|rest|sit|clear/i, 'heart'], [/rune|spell|magic|read/i, 'mage'], [/wait|hide|sneak/i, 'stealth'], [/bow|apolog|kneel|help/i, 'loyalty'],
+];
+const verbGlyph = (label: string): IconName => VERBS.find(([re]) => re.test(label))?.[1] ?? 'encounter';
+
+/** What each part of the dragon gives away. Eyes and hoard are plain; claws and breath fit two moods. */
+const SIGNS: { part: string; glyph: IconName; tell: Record<DragonMood, string> }[] = [
+  { part: 'Its eyes', glyph: 'eye', tell: { proud: 'It is admiring its own reflection in a shield.', greedy: 'It is looking at your purse. Only at your purse.', sleepy: 'One eyelid is shut. The other is losing the fight.' } },
+  { part: 'Its hoard', glyph: 'gold', tell: { proud: 'The gold is stacked to show off its best side.', greedy: 'It is counting coins, and starting again when it loses its place.', sleepy: 'The hoard has been pushed into the shape of a pillow.' } },
+  { part: 'Its claws', glyph: 'swords', tell: { proud: 'The claws are polished and neatly crossed.', greedy: 'The claws are curled round something. Or just curled.', sleepy: 'The claws are curled round something. Or just curled.' } },
+  { part: 'Its breath', glyph: 'torch', tell: { proud: 'Slow, deep and rather theatrical.', greedy: 'Quick little puffs. Something has its attention.', sleepy: 'Slow, deep and rather theatrical.' } },
+];
+const LOOKS = 2;
+const bits = (n: number) => SIGNS.map((_, i) => i).filter((i) => n & (1 << i));
+
+/** Same wrong answers every time the window opens. */
+const byHash = (key: string) => (a: string, b: string): number => {
+  const f = (s: string) => { let n = 5381; for (const c of key + s) n = (Math.imul(n, 33) ^ c.charCodeAt(0)) >>> 0; return n; };
+  return f(a) - f(b);
+};
+const HARM = new Set<string>(['kill', 'injure']);
+const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+
+/** Every reply open to `c`, with what the hints have ruled out. */
+export function encounterReplies(state: GameState, event: Encounter, c: Character | undefined, rules: GameUi['rules']): Reply[] {
+  const id = state.playerNationId, r = rules.encounters, out: Reply[] = [];
+  const hints = (kind: HintKind) => hintsFor(featOf(state, featKey(kind, event.hex)) ?? 0, rules.minigames.hints);
+  const sort = byHash(event.hex + event.index);
+  switch (event.stage) {
+    case 'trail':
+      out.push({ params: { response: 'investigate' }, label: 'Follow the trail', note: 'Reveals the place next turn. Someone must stay in this hex.', glyph: 'boot' });
+      break;
+    case 'site': {
+      const site = SITES[event.index]!, nation = state.nations[id]!, side = nation.committedAlliance ?? nation.alliance, n = hints('site');
+      const omen = site.options.filter((o) => HARM.has(o[side === 'free' || side === 'dark' ? side : 'neutral'])).map((o) => o.label).sort(sort).slice(0, n);
+      site.options.forEach((o, i) => out.push({ params: { response: 'choose', option: i }, label: cap(o.label), glyph: verbGlyph(o.label), ...(omen.includes(o.label) ? { bad: 'This ends badly' } : {}) }));
+      if (site.word) {
+        const wrong = site.word.choices.filter((w) => w !== site.word!.answer).sort(sort).slice(0, n);
+        for (const w of [...site.word.choices].sort()) out.push({ params: { response: 'say', word: w }, label: `\u201c${w}\u201d`, glyph: 'emissary', group: 'Or say a word', ...(wrong.includes(w) ? { bad: 'Not this word' } : {}) });
+      }
+      break;
+    }
+    case 'riddle': {
+      const riddle = ENCOUNTERS.riddles[event.index]!, right = new Set(riddle.answers.map((a) => a.toLowerCase()));
+      const wrong = riddle.choices.filter((w) => !right.has(w.toLowerCase())).sort(sort).slice(0, hints('riddle'));
+      for (const w of [...riddle.choices].sort()) out.push({ params: { response: 'answer', answer: w }, label: cap(w), glyph: 'book', ...(wrong.includes(w) ? { bad: 'Not the answer' } : {}) });
+      break;
+    }
+    case 'guardian':
+      out.push({ params: { response: 'fight' }, label: 'Face the spirit', note: `${c ? guardianChance(c, rules, state) : 0}% to drive it off. Failure costs up to ${r.injury} health.`, glyph: 'swords' });
+      break;
+    case 'dragon': {
+      const army = Object.values(state.armies).some((a) => a.nationId === id && !a.dragon);
+      const odds = (what: 'recruit' | 'offer' | 'fight') => (c ? dragonChance(state, c, event, what, rules, false) : 0);
+      if (army && dragonEligible(state, id, event.index)) {
+        out.push({ params: { response: 'recruit' }, label: 'Bow and flatter it', note: `${odds('recruit')}% or better: it flies with your army for ${r.dragonTurns} turns`, glyph: 'loyalty' });
+        if (state.nations[id]!.gold >= r.dragonOfferGold) out.push({ params: { response: 'offer' }, label: `Offer ${r.dragonOfferGold.toLocaleString('en-US')} gold`, note: `${odds('offer')}% or better: it flies with your army for ${r.dragonTurns} turns`, glyph: 'gold' });
+      }
+      out.push({ params: { response: 'fight' }, label: 'Fight for its treasure', note: `${odds('fight')}% or better to win ${(r.treasure * 4).toLocaleString('en-US')} gold. Failure costs up to ${r.injury} health.`, glyph: 'swords' });
+      break;
+    }
+  }
+  out.push({ params: { response: 'flee' }, label: 'Withdraw', note: 'Leave it be.', glyph: 'close' });
+  return out;
+}
 
 export function showEncounter(ui: GameUi, refresh: () => void): void {
   const { state, rules } = ui;
@@ -25,111 +104,108 @@ export function showEncounter(ui: GameUi, refresh: () => void): void {
   const options = responders(state, id, event);
   const who = h('select', 'input');
   for (const c of options) who.append(new Option(c.name, c.id));
-  if (options.some(c => c.id === event.characterId)) who.value = event.characterId;
-
-  const response = h('select', 'input');
-  const add = (value: Encounter['response'], text: string) => response.append(new Option(text, value));
+  if (options.some((c) => c.id === event.characterId)) who.value = event.characterId;
   const army = h('select', 'input');
-  const answer = h('select', 'input');
-  const choice = h('select', 'input');
-  const word = h('select', 'input');
-  const stakes = h('div', 'encounter-stakes');
-  const description = h('p');
-  let picture = 'thelonelywanderer';
-  switch (event.stage) {
-    case 'trail':
-      description.textContent = 'Fresh footprints lead off the road. Investigate to reveal the site next turn. Leave someone in this hex to respond.';
-      add('investigate', 'Investigate the trail');
-      break;
-    case 'site': {
-      const site = SITES[event.index]!;
-      description.textContent = site.story;
-      picture = site.art;
-      site.options.forEach((o, i) => choice.append(new Option(o.label[0]!.toUpperCase() + o.label.slice(1), String(i))));
-      if (event.option !== undefined) choice.value = String(event.option);
-      add('choose', 'Act');
-      if (site.word) {
-        for (const w of [...site.word.choices].sort()) word.append(new Option(w, w));
-        if (event.word) word.value = event.word;
-        add('say', 'Say a word');
-      }
-      stakes.append(h('span', 'muted small', 'What may come of it:'),
-        ...siteStakes(site).map((k) => h('span', 'stake-pill', STAKES[k][0] + ' ' + STAKES[k][1])));
-      break;
-    }
-    case 'riddle':
-      description.textContent = ENCOUNTERS.riddles[event.index]!.clue;
-      for (const w of [...((ENCOUNTERS.riddles[event.index] as { choices?: string[] }).choices ?? [])].sort()) answer.append(new Option(w, w));
-      if (event.answer) answer.value = event.answer;
-      add('answer', 'Answer for an artifact');
-      picture = 'hoodedfigure';
-      break;
-    case 'guardian':
-      description.textContent = 'A restless spirit coils around a hidden hoard. Drive it off to claim the artifact.';
-      add('fight', 'Face the spirit');
-      picture = 'barrowwight';
-      break;
-    case 'dragon': {
-      const name = encounterTitle(event);
-      picture = ['Scatha','Lamthanc'].includes(name) ? name.toLowerCase() : 'smaugathome';
-      for (const a of Object.values(state.armies)) if (a.nationId === id && !a.dragon) army.append(new Option(a.name, a.id));
-      if (event.armyId) army.value = event.armyId;
-      if (army.length && dragonEligible(state, id, event.index)) {
-        const r = rules.encounters;
-        description.textContent = name + ' could fly with your army (+' + r.dragonStrength + ' battle strength) for ' + r.dragonTurns + ' turns.';
-        add('recruit', 'Act meek (' + r.dragonMeekChance + '%)');
-        if (state.nations[id]!.gold >= r.dragonOfferGold) add('offer', 'Offer ' + r.dragonOfferGold + ' gold (' + r.dragonOfferChance + '%)');
-      } else description.textContent = name + (dragonEligible(state, id, event.index) ? ' needs an army without a dragon.' : ' will not serve your allegiance in this campaign.');
-      add('fight', 'Fight for treasure');
-      break;
-    }
-  }
-  add('flee', 'Withdraw');
-  const set = ui.state.pendingOrders.find((o) => o.code === 'respond_encounter');
+  for (const a of Object.values(state.armies)) if (a.nationId === id && !a.dragon) army.append(new Option(a.name, a.id));
+  if (event.armyId) army.value = event.armyId;
+
+  let picked: Order['params'] | null = null;
+  const set = state.pendingOrders.find((o) => o.code === 'respond_encounter');
   if (set) {
-    response.value = String(set.params.response ?? '');
-    if (set.params.option !== undefined) choice.value = String(set.params.option);
-    if (set.params.word) word.value = String(set.params.word);
-    if (set.params.answer) answer.value = String(set.params.answer);
+    const { armyId, ...rest } = set.params;
+    picked = rest;
+    if (armyId) army.value = String(armyId);
     who.value = set.characterId;
   }
+  const same = (a: Order['params'], b: Order['params'] | null) => !!b && ['response', 'option', 'word', 'answer'].every((k) => String(a[k] ?? '') === String(b[k] ?? ''));
+
+  const site = event.stage === 'site' ? SITES[event.index]! : null, name = encounterTitle(event);
+  const picture = site ? site.art : event.stage === 'riddle' ? 'hoodedfigure' : event.stage === 'guardian' ? 'barrowwight'
+    : event.stage === 'dragon' ? (['Scatha', 'Lamthanc'].includes(name) ? name.toLowerCase() : 'smaugathome') : 'thelonelywanderer';
+  const story = site ? site.story : event.stage === 'riddle' ? ENCOUNTERS.riddles[event.index]!.clue
+    : event.stage === 'trail' ? 'Fresh footprints lead off the road.'
+    : event.stage === 'guardian' ? 'A restless spirit coils around a hidden hoard. Drive it off to claim the artifact.'
+    : dragonEligible(state, id, event.index)
+      ? (army.length ? `${name} could fly with your army (+${rules.encounters.dragonStrength.toLocaleString('en-US')} battle strength).` : `${name} would need an army without a dragon to fly with.`)
+      : `${name} will not serve your allegiance in this campaign.`;
   const image = h('img', 'encounter-image');
   image.alt = '';
   image.src = artUrl('events', picture);
-  const stage = h('div','encounter-stage');
-  const fields = h('div', 'encounter-fields');
-  const draw = () => {
-    stage.replaceChildren(encounterScene(state,event.hex,state.characters[who.value],event.stage,encounterTitle(event)));
-    fields.replaceChildren();
-    if (response.value === 'answer') fields.append(h('label', 'field', 'Your answer', answer));
-    if (response.value === 'choose') fields.append(h('label', 'field', 'What to do', choice));
-    if (response.value === 'say') fields.append(h('label', 'field', 'The word', word));
-    if (response.value === 'recruit' || response.value === 'offer') fields.append(h('label', 'field', 'Army', army));
-    if (response.value === 'fight' && event.stage === 'guardian') {
-      const c = state.characters[who.value];
-      fields.append(h('p', '', (c ? guardianChance(c, rules) : 0) + '% chance to drive it off. Failure costs up to ' + rules.encounters.injury + ' health.'));
-    } else if (response.value === 'fight' && event.stage === 'dragon') {
-      const r = rules.encounters;
-      const chance = Math.min(100, r.guardChance + (state.characters[who.value]?.ranks.command ?? 0));
-      fields.append(h('p', '', chance + '% chance to win ' + r.treasure + ' gold. Failure costs up to ' + r.injury + ' health.'));
+  const stage = h('div', 'encounter-stage'), hint = h('div', 'encounter-hint'), list = h('div', 'encounter-replies'), note = h('p', 'warn');
+  const armyField = h('label', 'field', 'Army for the dragon', army);
+
+  /** The game that helps with this encounter. */
+  const help = (): { kind: HintKind | FeatKind; who: string; label: string; game: () => Game } | null => {
+    const most = rules.minigames.hints, c = state.characters[who.value];
+    switch (event.stage) {
+      case 'riddle': return { kind: 'riddle', who: event.hex, label: 'Work the lock for a hint', game: () => pairsGame(most) };
+      case 'site': return { kind: 'site', who: event.hex, label: 'Look around for warning signs', game: () => glintGame(image.src, most) };
+      case 'trail': return { kind: 'trail', who: event.hex, label: 'Follow the prints now', game: trailGame };
+      case 'guardian': return c ? { kind: 'guardian', who: c.id, label: 'Test its guard', game: () => guardianGame(state, c, rules.minigames.guardian) } : null;
+      default: return null;
     }
   };
-  response.onchange = who.onchange = draw;
+  const drawHint = () => {
+    hint.replaceChildren();
+    if (event.stage === 'dragon') {
+      const key = featKey('signs', event.hex), seen = featOf(state, key) ?? 0, looked = bits(seen);
+      hint.append(h('div', 'encounter-ask', `Read its mood. You can risk ${LOOKS} looks:`), h('div', 'encounter-signs', ...SIGNS.map((s, i) => {
+        const on = looked.includes(i);
+        const b = button(h('span', '', icon(s.glyph), h('b', '', s.part), on ? h('small', '', s.tell[dragonMood(event)]) : null), 'encounter-sign' + (on ? ' seen' : ''), () => { keepFeat(state, key, seen | (1 << i)); drawHint(); });
+        b.disabled = on || looked.length >= LOOKS;
+        return b;
+      })), h('small', 'muted', `A reply that suits its mood does better (+${rules.minigames.dragon}%): flatter a proud dragon, pay a greedy one, attack a sleepy one.`));
+      return;
+    }
+    const game = help();
+    if (!game) return;
+    const key = featKey(game.kind, game.who), score = featOf(state, key);
+    if (score === undefined) {
+      hint.append(button(h('span', '', icon('help'), h('b', '', game.label), h('small', '', 'A short game. Losing costs nothing.')), 'mg-tile-play', async () => {
+        const got = await playGame(game.game(), `${state.scenarioId}|${state.rngState}|${key}`);
+        if (got === null || ui.state !== state) return;
+        keepFeat(state, key, got);
+        draw();
+        // Do not keep a reply the hint has just ruled out.
+        if (encounterReplies(state, event, state.characters[who.value], rules).some((r) => r.bad && same(r.params, picked))) { picked = null; draw(); }
+      }));
+    } else if (event.stage === 'trail' && score > .6) {
+      const end = SITES[event.index]!;
+      hint.append(h('div', 'encounter-ask', 'The trail ends at: ', h('b', '', end.title)), h('p', 'small', end.story), stakePills(end));
+    }
+  };
+  const draw = () => {
+    stage.replaceChildren(encounterScene(state, event.hex, state.characters[who.value], event.stage, name));
+    drawHint();
+    list.replaceChildren();
+    let group = '';
+    for (const r of encounterReplies(state, event, state.characters[who.value], rules)) {
+      if ((r.group ?? '') !== group && r.group) list.append(h('div', 'encounter-ask', r.group));
+      group = r.group ?? '';
+      const on = same(r.params, picked);
+      const b = button(h('span', '', icon(r.glyph), h('span', '', h('b', '', r.label), r.bad || r.note ? h('small', '', r.bad ?? r.note) : null)), 'encounter-reply' + (on ? ' on' : '') + (r.bad ? ' bad' : '') + (r.group ? ' word' : ''), () => { picked = r.params; note.textContent = ''; draw(); });
+      b.setAttribute('aria-pressed', String(on));
+      b.dataset.reply = String(r.params.answer ?? r.params.word ?? r.params.option ?? r.params.response);
+      list.append(b);
+    }
+    armyField.hidden = !(army.length > 1 && (picked?.response === 'recruit' || picked?.response === 'offer'));
+  };
+  who.onchange = draw;
   draw();
-  const note = h('p', 'warn');
-  const content = h('div', 'encounter-card', stage, h('details','',h('summary','','Encounter artwork'),image), description, stakes, h('label', 'field', 'Responder', who),
-    h('label', 'field', 'Response', response), fields,
-    h('small', 'muted', 'Sets an Investigate Encounter order for the responder (it uses one of their order slots). No reply means withdraw.'), note);
-  openModal(encounterTitle(event) + ' - ' + hexLabel(event.hex), content, [
+  const content = h('div', 'encounter-card', stage, h('details', '', h('summary', '', 'Encounter artwork'), image),
+    h('p', event.stage === 'riddle' ? 'encounter-riddle' : '', story), site ? stakePills(site) : null, hint,
+    h('div', 'encounter-ask', event.stage === 'riddle' ? 'Your answer:' : 'What do you do?'), list, armyField,
+    options.length > 1 ? h('label', 'field', 'Who goes', who) : null,
+    h('small', 'muted', `Uses one of ${options.length > 1 ? 'their' : (options[0]?.name ?? 'their') + '\u2019s'} order slots. No reply means withdraw.`), note);
+  openModal(name + ' - ' + hexLabel(event.hex), content, [
     { label: 'Close' },
     { label: 'Set response', primary: true, onClick() {
-      if (!who.value || !response.value || ((response.value === 'recruit' || response.value === 'offer') && !army.value)) return false;
-      if (response.value === 'answer' && !answer.value) return false;
-      const params: Order['params'] = { response: response.value };
-      if (response.value === 'answer') params.answer = answer.value;
-      if (response.value === 'choose') params.option = Number(choice.value);
-      if (response.value === 'say') params.word = word.value;
-      if (response.value === 'recruit' || response.value === 'offer') params.armyId = army.value;
+      if (!picked || !who.value) { note.textContent = 'Choose what to do first.'; return false; }
+      const params: Order['params'] = { ...picked };
+      if (params.response === 'recruit' || params.response === 'offer') {
+        if (!army.value) return false;
+        params.armyId = army.value;
+      }
       const ch = ui.state.characters[who.value]!;
       const rest = ui.state.pendingOrders.filter((o) => o.code !== 'respond_encounter');
       if (rest.filter((o) => o.characterId === ch.id).length >= ordersAllowed(ui.rules, ch)) {
@@ -139,5 +215,5 @@ export function showEncounter(ui: GameUi, refresh: () => void): void {
       ui.setPendingOrders([...rest, { characterId: ch.id, code: 'respond_encounter', params }]);
       refresh();
     } },
-  ]);
+  ], { glyph: 'encounter' });
 }

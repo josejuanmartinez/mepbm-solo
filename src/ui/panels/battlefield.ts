@@ -1,9 +1,11 @@
 import { ruins } from '../pixelArt/ruins';
-import {horse} from '../pixelArt/horse';
 import { isWater, TROOP_TYPES, type CombatView, type CombatViewFate, type GameState, type TroopType } from '../../engine/types';
 import { armySide } from '../logic/nation';
-import { armySprite, characterSprite, drawSprite, walkFrames, idlePose, pcArchitecture, pcSprite, shipSprite, unitLook } from '../map/sprites';
+import { armySprite, characterSprite, drawSprite, walkFrames, idlePose, pcArchitecture, pcSprite, shade, shipSprite, unitLook, type Pose } from '../map/sprites';
+import { figure, FIGURE, type Motion } from '../map/figures';
+import { riderAnchor, riderFigure } from '../map/riders';
 import { terrainArtFor } from '../map/theme';
+import { KIT } from './armyRoster';
 
 import { box, landscape, surface } from './landscape';
 
@@ -161,14 +163,17 @@ export function battlefield(state: GameState, view: CombatView) {
       const gap = Math.min(sea ? 49 : hero ? 36 : 26, 179 / columns[f.side]!);
       const depth = f.column*gap + f.row%2*7;
       const start = duel ? 152 : 196-depth;
-      const end = duel ? 258 : front-(sea ? 19 : 10)-depth-(bow ? 12 : 0);
+      const end = duel ? 240 : front-(sea ? 19 : 10)-depth-(bow ? 12 : 0);
       const retreat = finished && view.winner !== f.side ? 44 : 0;
       const pos = start+(end-start)*ease(mounted && !sea ? Math.min(1,advance*1.28) : advance)-retreat+(contact && !bow ? swing*4 : 0);
       const x = Math.round(f.side ? W-pos : pos);
       const y = duel ? 132 : 84+f.row*15+(f.column%2)*3;
       const { color, look } = f;
-      const pose = moving || contact ? walkFrames[Math.floor(ms/65+f.seed)%walkFrames.length]!
-        : idlePose(Math.floor(ms/190),String(f.seed));
+      const stand = (art: HTMLCanvasElement, ox: number, oy: number, k: number) => ctx.drawImage(art,-ox*k,-oy*k,art.width*k,art.height*k);
+      // March, trade blows, then stand: one motion for the whole figure, weapon and mount included.
+      const walk = Math.floor(ms/65+f.seed)%walkFrames.length, blow = Math.floor(ms/75+f.seed*5)%16;
+      const pose: Pose = moving ? walkFrames[walk]! : contact ? `drill${blow}` : idlePose(Math.floor(ms/190),String(f.seed));
+      const gait: Motion = moving ? { kind:'walk', beat:walk } : contact ? { kind:'drill', beat:blow } : { kind:'idle', beat:Math.floor(ms/190+f.seed*5)%16 };
       ctx.save();
       ctx.translate(x,y);
       if (f.loss - losses < .1) ctx.globalAlpha = Math.min(1, (f.loss-losses)*10);
@@ -176,7 +181,7 @@ export function battlefield(state: GameState, view: CombatView) {
       if (f.commander && !sea) {
         const standard = armySprite(color,armySide(state,f.nation),look,pose);
         const raised = moving ? Math.round(swing*2) : 0;
-        ctx.drawImage(standard.canvas,0,0,26,50,-13,-50+raised,26,50);
+stand(standard.canvas,standard.ox,standard.oy-raised/.7,.7);
         if (moving) flash(ctx,0,-43,'#ffb631',ms/850);
       } else if (sea && hero && !duel) {
         drawSprite(ctx,shipSprite(color,true,true,Math.floor(wave/2)%4),0,0,45);
@@ -184,49 +189,15 @@ export function battlefield(state: GameState, view: CombatView) {
       } else if (sea && !hero) {
         drawSprite(ctx,shipSprite(color,f.type === 'heavyInf' || mounted,true,Math.floor(wave/2)%4),0,0,32);
       } else {
-        const size = duel ? 2.4 : hero ? 1.13 : .78;
-        ctx.scale(size,size);
-        box(ctx,sea ? '#bbf6fc' : '#29233288',-10,-2,21,3);
-        if (mounted && moving) {
-          for (let j=0;j<6;j++) {
-            const age = (ms/530+f.seed+j/6)%1;
-            box(ctx,age<.55?'#e7c68e9c':'#f1dbb351',-7-age*27,-3-age*(4+j),3+age*5,2+age*2);
-          }
+        const size = duel ? 1.5 : hero ? .74 : .62;
+        box(ctx,sea ? '#bbf6fc' : '#29233288',-15*size,-2,30*size,3);
+        if (mounted && moving) for (let j=0;j<6;j++) {
+          const age = (ms/530+f.seed+j/6)%1;
+          box(ctx,age<.55?'#e7c68e9c':'#f1dbb351',-7-age*22,-3-age*(4+j),2+age*4,2+age*2);
         }
-        if (mounted) horse(ctx,moving || contact ? swing*2 : 0,f.type === 'heavyCav');
-        const sprite = characterSprite(color,look,pose);
-        const lift = mounted ? 10 : 0;
-        ctx.drawImage(sprite.canvas,0,0,24,mounted ? 23 : 30,-11,-30-lift,24,mounted ? 23 : 30);
-        if (mounted) {
-          box(ctx,'#472922',-3,-17,6,6);
-          box(ctx,'#f1cc86',-3,-12,7,2);
-        }
-        if (hero && f.person?.battleSpells?.length) {
-          box(ctx,'#5c3229',9,-32,2,31);
-          box(ctx,'#58eeff',8,-34,4,4);
-        } else {
-          if (bow) {
-            for (let j=-8;j<=8;j++) box(ctx,'#563018',9+4*Math.cos(j*.19),j-15,2,1);
-            box(ctx,'#ffe8ba',9,-23,1,17);
-          } else {
-            const heavy = f.type === 'heavyInf' || f.type === 'heavyCav';
-            ctx.save();
-            ctx.translate(8,-13-lift);
-            ctx.rotate(contact ? .93+swing*.75 : .18);
-            const spear = mounted || f.type === 'lightInf';
-            box(ctx,'#4e2a1c',0,spear ? -19 : -4,2,spear ? 25 : 8);
-            if (f.type !== 'levies') {
-              box(ctx,'#f1e4c8',0,spear ? -24 : -17,2,spear ? 6 : 16);
-              if (!spear) box(ctx,'#dec173',-2,-2,6,2);
-            } else box(ctx,'#81502e',-1,-12,4,9);
-            ctx.restore();
-            if (heavy) {
-              box(ctx,'#2c2331',-9,-18-lift,10,12);
-              box(ctx,color,-8,-17-lift,8,10);
-              box(ctx,'#fbd374',-5,-15-lift,2,6);
-            }
-          }
-        }
+        if (hero) { const sprite = characterSprite(color,look,pose); stand(sprite.canvas,sprite.ox,sprite.oy,size); }
+        else if (mounted) stand(riderFigure(f.type === 'heavyCav' ? color : shade(color,.22),gait),riderAnchor.ox,riderAnchor.oy,.68);
+        else stand(figure(color,look === 'rider' ? 'northman' : look,gait,size,null,false,KIT[f.type as keyof typeof KIT]),FIGURE.ox*size,FIGURE.oy*size,1);
       }
       ctx.restore();
       if (contact && bow && !sea) {

@@ -21,16 +21,26 @@ export function terrainStyle(scenario: string, hex: Pick<Hex, 'col' | 'row' | 't
       if (x >= 22 && x <= 24 && y >= 16 && y <= 18) return 'fangorn';
       if (x >= 25 && x <= 31 && y >= 6 && y <= 15) return 'mirkwood';
       break;
+    case 'coast':
+      if (snowbound(scenario, hex)) return 'tundra';
+      break;
+    case 'sea': case 'coastalWaters':
+      if (inForochel(scenario, hex)) return 'tundra';
+      break;
     case 'plains':
-      if (inAngmar(scenario, hex)) return 'tundra';
+      if (snowbound(scenario, hex)) return 'tundra';
       if (x >= 20 && x <= 30 && y >= 23 && y <= 28) return 'gondor';
       if (x >= 21 && x <= 27 && y >= 18 && y <= 21) return 'rohan';
       if (x >= 10 && x <= 13 && y >= 8 && y <= 11) return 'shire';
+      break;
+    case 'hills':
+      if (snowbound(scenario, hex)) return 'tundra';
       break;
     case 'mountains':
       if (x === 31 && y === 7) return 'lonePeak';
       if (x === 22 && y === 11) return 'caradhras';
       if (x >= 31 && x <= 42 && y >= 21 && y <= 27) return 'ash';
+      if (snowbound(scenario, hex)) return 'tundra';
       break;
     case 'desert':
       if (x === 34 && y === 24) return 'volcano';
@@ -57,6 +67,19 @@ export function inDunland(scenario: string, hex: Pick<Hex, 'col' | 'row'>): bool
   return x >= 14 && x <= 20 && y >= 15 && y <= 20;
 }
 
+/** Forochel: the frozen cape and Ice Bay in the far north-west (displayed 0101 to 1404), sea included. */
+export function inForochel(scenario: string, hex: Pick<Hex, 'col' | 'row'>): boolean {
+  if (scenario !== '1650' && scenario !== '2950') return false;
+  return hex.col + 1 <= 14 && hex.row + 1 <= 4;
+}
+
+/** Ground that lies under snow all year: Forochel, Angmar, the wastes above it and the Withered Heath with its mountains. */
+export function snowbound(scenario: string, hex: Pick<Hex, 'col' | 'row'>): boolean {
+  if (inForochel(scenario, hex) || inAngmar(scenario, hex) || northOfAngmar(scenario, hex)) return true;
+  const x = hex.col + 1, y = hex.row + 1;
+  return (scenario === '1650' || scenario === '2950') && x >= 24 && x <= 32 && y <= 4;
+}
+
 /** The wastes north of Angmar's mountains (displayed 1501 to 3103, above the range on row 04). */
 function northOfAngmar(scenario: string, hex: Pick<Hex, 'col' | 'row'>): boolean {
   if (scenario !== '1650' && scenario !== '2950') return false;
@@ -73,7 +96,7 @@ export function snowfall(state: Pick<GameState, 'turn' | 'scenarioId' | 'scenari
   const style = terrainStyle(state.scenarioId, hex);
   if (style === 'caradhras') return 2;
   if (isWater(hex.terrain) || style === 'ash') return 0;
-  if (hex.terrain !== 'mountains' && !northOfAngmar(state.scenarioId, hex)) return 0;
+  if (hex.terrain !== 'mountains' && !northOfAngmar(state.scenarioId, hex) && !inForochel(state.scenarioId, hex)) return 0;
   const season = calendar(state as GameState).season;
   if (season === 'Summer') return 0;
   const base = season === 'Winter' ? 2 : 1;

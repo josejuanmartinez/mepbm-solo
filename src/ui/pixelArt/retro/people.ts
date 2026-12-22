@@ -23,14 +23,16 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
   const rnd = (n = 1) => { seed = seed * 16807 % 2147483647; return seed / 2147483647 * n; };
   const { nation: n, woman, kind, role } = p;
   const elf = kind === 'elf', dwarf = kind === 'dwarf', orc = kind === 'orc', wraith = kind === 'wraith';
-  const dark = n >= 11 && n <= 20, south = n === 22 || n === 25, wild = n === 1 || n === 23 || n === 24, mage = role === 'mage';
+  const dark = n >= 11 && n <= 20, harad = n === 22 && !elf, east = n === 25 && !elf, south = harad || east, wild = n === 1 || n === 23 || n === 24, mage = role === 'mage';
   const soft = woman || elf, hooded = !p.king && !p.beast && (role === 'agent' || n === 4 && !elf || dark && mage && !woman);
   const helm = role === 'command' && !soft && !p.king && !p.beast && !hooded && !south && p.name !== 'sarumanthewhite';
+  // Deep skin keeps its colour in the light: gentler highlights, and shadows that never glow.
+  const tone = rgb(p.skin), deep = (tone[0] + tone[1] + tone[2]) / 3 < 100;
   const metal = wraith || orc || dark ? IRON : n === 3 || dwarf ? BRONZE : STEEL;
   const cloth = [-.8, -.62, -.38, -.12, .12, .36].map(f => shade(p.cloth, f)).join(' ');
   const lined = [-.6, -.34, -.05, .3, .6].map(f => shade(n % 2 ? '#8a3a34' : '#6b5a8c', f)).join(' ');
   const clay = createClay(W, W, {
-    skin: [blend(p.skin, '#260c22', .76), blend(p.skin, '#4a1626', .54), blend(p.skin, '#7a2a28', .28), p.skin, blend(p.skin, '#ffd9a0', .34), blend(p.skin, '#fff0cc', .66), blend(p.skin, '#fffae4', .86)].join(' '),
+    skin: deep ? [blend(p.skin, '#0c0610', .72), blend(p.skin, '#14080f', .5), blend(p.skin, '#200c12', .26), p.skin, blend(p.skin, '#d08a58', .24), blend(p.skin, '#eeb483', .4), blend(p.skin, '#ffdcae', .56)].join(' ') : [blend(p.skin, '#260c22', .76), blend(p.skin, '#4a1626', .54), blend(p.skin, '#7a2a28', .28), p.skin, blend(p.skin, '#ffd9a0', .34), blend(p.skin, '#fff0cc', .66), blend(p.skin, '#fffae4', .86)].join(' '),
     hair: [-.76, -.56, -.3, 0, .24, .52].map(f => shade(p.hair, f)).join(' '),
     beard: [-.72, -.48, -.2, .08, .36].map(f => shade(p.hair, f)).join(' '),
     cloth, lined, steel: metal, gold: wraith || dark ? '#1c1018 #4c2c28 #8a5a3c #cf9a5a #ffe0a0' : GOLD,
@@ -70,14 +72,15 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
   ball(58, 104, 6.5, 6.5, 4, 14, 'gold');
 
   // ---- Head. ------------------------------------------------------------------------------------
-  const broad = dwarf ? 1.12 : orc ? 1.1 : woman ? .93 : elf ? .95 : .98 + rnd(.1), long = dwarf || orc ? .93 : elf ? 1.04 : woman ? .97 : .96 + rnd(.08);
+  const broad = east ? (woman ? .97 : 1.03) : dwarf ? 1.12 : orc ? 1.1 : woman ? .93 : elf ? .95 : .98 + rnd(.1), long = dwarf || orc ? .93 : elf ? 1.04 : woman ? .97 : .96 + rnd(.08);
   const fx = (x: number) => 59 + (x - 59) * broad, fy = (y: number) => 46 + (y - 46) * long;
-  const jaw = woman ? 14.6 : elf ? 15.6 : orc ? 19.5 : 16.5 + rnd(2.4), force = woman ? .35 : elf ? .6 : p.old ? 1.25 : 1;
-  const nose = woman ? .72 : elf ? .85 : dwarf ? 1.45 : orc ? 1.3 : .92 + rnd(.35), eyeL = Math.round(fx(50)) - 50, eyeR = Math.round(fx(69)) - 69;
+  const jaw = woman ? 14.6 : elf ? 15.6 : orc ? 19.5 : 16.5 + rnd(2.4), force = woman ? .35 : east ? (p.old ? .9 : .6) : elf ? .6 : p.old ? 1.25 : 1;
+  const nose = east ? (woman ? .68 : .88) : woman ? .72 : elf ? .85 : dwarf ? 1.45 : orc ? 1.3 : .92 + rnd(.35), eyeL = Math.round(fx(50)) - 50, eyeR = Math.round(fx(69)) - 69;
   if (!wraith) {
     ball(55, 40, 22 * broad, 27 * long, 22, 0, 'skin'); ball(fx(58), fy(57), jaw * broad, 19 * long, 19, 1.5, 'skin'); ball(fx(61), fy(68), woman ? 5.5 : orc ? 10 : 7.5, woman ? 6.5 : 8, 8, woman ? 11.5 : 12, 'skin');
     thumb(59, 27, 14, 7, 1.2); thumb(fx(50), 38, 8, 2.6, 2.1 * force * (orc ? 2 : 1)); thumb(fx(69), 38, 6, 2.6, 2.1 * force * (orc ? 2 : 1));
     thumb(fx(50), 44.5, 5.5, 3.4, -4.2 * (soft ? .72 : 1)); thumb(fx(69.5), 44.5, 4.4, 3.4, -4.4 * (soft ? .72 : 1));
+    if (east) { thumb(fx(44), 52, 6.5, 4.5, 1.4); thumb(fx(73), 52, 4, 4.5, 1.3); thumb(62, 43, 3.5, 4.5, -1.5); }
     thumb(fx(45), 53, 6.5, 4, soft ? 2.6 : 2.2); thumb(fx(72), 53, 3.8, 4, 2.2);
     thumb(fx(48), 62, 6, 5, woman ? -.7 : -2.1 * force); thumb(fx(71), 61, 3.5, 5, woman ? -.5 : -1.8 * force);
     const nz = orc ? 21 : 23.5;
@@ -93,15 +96,22 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
   const lock = (pts: [number, number][], r: number, z: number, m = 'hair') => {
     // Cut the corners twice, so hair falls in curves.
     for (let k = 0; k < 2; k++) pts = [pts[0]!, ...pts.slice(1).flatMap((b, i) => { const a = pts[i]!; return [[a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]] as [number, number][]; }), pts[pts.length - 1]!];
+    // Under a hood the hair stays inside its opening instead of pushing through the cloth.
+    if (hooded && m === 'hair') {
+      const rx = 23 * broad - 2, ry = 27, below = pts.findIndex(q => q[1] > 68);
+      if (below >= 0) pts = pts.slice(0, Math.max(2, below));
+      pts = pts.map(([x, y]) => { const d = Math.hypot((x - 60) / rx, (y - 48) / ry); return d > 1 ? [60 + (x - 60) / d, 48 + (y - 48) / d] : [x, y]; });
+    }
     path(pts, r, r * .45, z, m);
   };
+  const shown = (x: number, y: number) => !hooded || ((x - 60) / (23 * broad)) ** 2 + ((y - 48) / 28) ** 2 < 1;
   const hairless = wraith || orc && rnd() < .7, cropped = !soft && !p.old && !p.king && !dwarf && rnd() < .4;
-  const fall = woman ? 104 + rnd(8) : elf ? 98 : cropped ? 58 : p.old ? 92 : 72 + rnd(16), wave = woman ? 3 + rnd(3) : elf ? .6 : 1.5;
+  const fall = woman ? 104 + rnd(8) : elf ? 98 : cropped ? 58 : p.old ? 92 : 72 + rnd(16), wave = east ? .4 : woman ? 3 + rnd(3) : elf ? .6 : 1.5;
   const part = 56 + rnd(9);
   if (!hairless) {
-    ball(54, 29, 24, 20, 14, -2, 'hair');
+    ball(54, 29, 24, 20, 14, -2, 'hair', shown);
     if (!helm) {
-      const crown = woman ? 2 : rnd(2); ball(53, 27 - crown, 27, 21, 15, 1, 'hair', (x, y) => y < 24 || x < 38 || x > 78);
+      const crown = woman ? 2 : rnd(2); ball(53, 27 - crown, 27, 21, 15, 1, 'hair', (x, y) => shown(x, y) && (y < 24 || x < 38 || x > 78));
       for (let i = 0; i < 26; i++) {
         const t = i / 25, w = rnd(3), s = Math.sin(i * .9) * wave;
         lock([[part, 14 - t * 3], [47 - t * 4, 18 - t * 8], [37 - t * 8, 32 - t * 9 + w], [33 - t * 8 + w, 50], [33 - t * 10 + s, 50 + (fall - 50) * .5], [(woman ? 35 : 29) - t * 12 + rnd(12) - s, fall - rnd(9)]], 2.3 + rnd(), 17 - t * 7 + rnd(3));
@@ -116,11 +126,17 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
       if (!soft && !hooded && rnd() < .5) lock([[part, 14], [part - 4, 20], [part - 6, 27], [part - 4, 33]], 1.4, 25);
     } else if (!cropped) for (let i = 0; i < 12; i++) { lock([[33 - i * .5, 48], [29 - i, 62], [26 - i + rnd(6), fall + 4 - rnd(8)]], 2.6, 8); lock([[80 + i * .3, 48], [83 + i * .6, 62], [84 + i - rnd(5), fall + 2 - rnd(8)]], 2.4, 6); }
     // A braid over the shoulder.
-    if ((woman && rnd() < .45) || n === 3 && !woman && !helm || dwarf) for (let i = 0; i < 9; i++) { const y = 60 + i * 5.4, x = 27 - i * .4; ball(x + (i & 1 ? 2 : -2), y, 5 - i * .22, 4.6, 5, 16, 'hair'); if (i === 8) ball(x, y + 4, 4, 2.5, 5, 18, 'gold'); }
+    if (!hooded && (woman && rnd() < .45 || east && !p.old) || n === 3 && !woman && !helm || dwarf) for (let i = 0; i < 9; i++) { const y = 60 + i * 5.4, x = 27 - i * .4; ball(x + (i & 1 ? 2 : -2), y, 5 - i * .22, 4.6, 5, 16, 'hair'); if (i === 8) ball(x, y + 4, 4, 2.5, 5, 18, 'gold'); }
   } else if (orc && rnd() < .5) for (let i = 0; i < 7; i++) lock([[54, 14], [44 - i * 2, 6 - i * .4], [32 - i * 2, 14 + i * 2], [26 - i, 34 + i * 3]], 2.4, 16 - i);
 
-  const bearded = !soft && !wraith && !orc, style = p.beast || dwarf ? 'great' : p.old ? 'long' : !bearded ? '' : p.king ? 'full' : rnd() < .2 ? 'stubble' : rnd() < .5 ? 'short' : 'full';
-  if (bearded && style !== 'stubble') stain('beard', (x, y, m) => m === 'skin' && ((x - 60) / (20 * broad)) ** 2 + ((y - 55) / 24) ** 2 < 1 && (
+  const bearded = !soft && !wraith && !orc, style = p.beast || dwarf ? 'great' : east ? 'steppe' : p.old ? 'long' : !bearded ? '' : p.king ? 'full' : rnd() < .2 ? 'stubble' : rnd() < .5 ? 'short' : 'full';
+  if (bearded && style === 'steppe' && (p.old || rnd() < .75)) {
+    // A long, thin moustache and a tuft on the chin.
+    const drop = p.old ? 88 : 70 + rnd(8);
+    path([[62, 59.5], [55, 61], [51.5, 66], [51, drop]], 1.7, .8, 22, 'beard', 18); path([[66, 59.5], [71, 61], [73.5, 66], [73.5, drop - 1]], 1.6, .8, 21, 'beard', 15);
+    for (let k = -3; k <= 3; k += 1.5) path([[62 + k, 71], [62 + k * .7, 77], [61.5 + k * .2, (p.old ? 98 : 82) - Math.abs(k)]], 1.7, .7, 21, 'beard');
+  }
+  if (bearded && style !== 'stubble' && style !== 'steppe') stain('beard', (x, y, m) => m === 'skin' && ((x - 60) / (20 * broad)) ** 2 + ((y - 55) / 24) ** 2 < 1 && (
     y > 60 + Math.max(0, 1 - Math.abs(x - 62) / 26) * 7.5 + Math.sin(x * 1.9) * 1.2 || x < 43 && y > 50 + (x - 35) * .8 || x > 76 && y > 53
     || y > 57.4 + Math.abs(x - 64) * .28 && y < 60.6 + Math.abs(x - 64) * .3 && x > 53 && x < 74));
   if (bearded && (style === 'full' || style === 'long' || style === 'great')) {
@@ -165,7 +181,27 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
   } else if (p.king) {
     band('gold', -2, 3.4, 27, 33, 82);
     for (let i = 0; i < 7; i++) { const x = 34 + i * 8, h = i & 1 ? 9 : 15; path([[x, rim(x) - 4], [x, rim(x) - h]], 3.2, 1, 25 - Math.abs(i - 3) * 2, 'gold'); ball(x, rim(x) - h, 1.8, 1.8, 2, 27 - Math.abs(i - 3) * 2, 'gold'); }
-  } else if (south && !woman) {
+  } else if (east && !woman) {
+    const war = role === 'command';
+    if (war) {
+      // A tall steppe helmet: ribbed bowl, spike and horsehair, with guards of laced plates.
+      ball(55, 30, 26, 24, 25, 0, 'steel', (x, y) => y < rim(x)); path([[56, 9], [56, 3], [56, -2]], 3.4, 1.2, 20, 'gold');
+      for (const [a, b] of [[40, 50], [57, 56], [73, 63]] as const) path([[a, 27], [(a + b) / 2, 16], [b, 8]], 1.3, 1, 26, 'gold', 20);
+      for (let i = 0; i < 9; i++) path([[56, 4], [44 - i, 1 + i], [30 - i, 12 + i * 2], [21 - i * .5 + rnd(3), 34 + rnd(12)]], 2, .8, 14 - i * .5, 'cloth');
+      for (let j = 0; j < 4; j++) for (const [x, d] of [[33, -1], [82, 1]] as const) for (let i = 0; i < 3; i++) limb(x + d * i * 3 + j * d, 42 + j * 7, 1.7, x + d * i * 3 + j * d, 46 + j * 7, 1.7, 17 - i * 2 - (d > 0 ? 4 : 0), 'steel');
+    } else {
+      // A felt cap with a knob of gold.
+      ball(56, 26, 23, 19, 20, 2, 'cloth', (x, y) => y < rim(x)); path([[56, 14], [56, 7]], 8, 3, 14, 'cloth'); ball(56, 4, 3, 3, 3, 19, 'gold');
+      for (const [a, b] of [[42, 51], [70, 61]] as const) path([[a, 26], [b, 9]], 1.1, .9, 23, 'gold', 18);
+    }
+    for (let i = 0; i < 34; i++) { const x = 30 + i * 1.62; limb(x, rim(x) - 5, 4, x + rnd(3) - 1.5, rim(x) + rnd(3), 1.2, 26 - Math.abs(x - 58) * .3, 'fur'); }
+    if (!war) for (let i = 0; i < 10; i++) { limb(32 - rnd(3), 34 + i * 2.6, 3.4, 30 - rnd(4), 42 + i * 2.6, 1.2, 16, 'fur'); limb(82 + rnd(2), 34 + i * 2.4, 3, 84 + rnd(3), 41 + i * 2.4, 1.2, 10, 'fur'); }
+  } else if (east && !hooded) {
+    // Hair pinned high under a jewelled band, with strings of gold at the temples.
+    ball(54, 8, 13, 9, 11, 8, 'hair'); limb(38, 9, 1.3, 71, 5, 1.3, 18, 'gold'); ball(37, 9, 2.4, 2.4, 3, 18, 'gold'); ball(72, 5, 2.4, 2.4, 3, 18, 'gold');
+    band('gold', -3, 2.2, 27.5, 34, 80);
+    for (let i = 0; i < 6; i++) { ball(35, 36 + i * 4.4, 1.6, 1.9, 2, 22, 'gold'); ball(80, 36 + i * 4.2, 1.5, 1.8, 2, 16, 'gold'); }
+  } else if (harad && !woman) {
     for (let j = 0; j < 7; j++) { const up = j * 3.6, f = j & 1 ? -1 : 1; path([[31 + j * 1.4, 30 - up + f * 3], [54, 25 - up - f], [80 - j * 1.6, 29 - up - f * 3]], 5.2, 4.6, 24 - j * 1.4, j % 3 === 2 ? 'gold' : j & 1 ? 'linen' : 'cloth'); }
     path([[33, 32], [25, 48], [24, 70], [31, 88]], 6, 4, 13, 'linen');
     ball(60, 24, 4.5, 5, 4, 29, 'gold'); path([[60, 20], [64, 8], [58, 1]], 2.4, 1, 27, 'linen');
@@ -224,7 +260,7 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
     - Math.max(0, x - 66) * (m === 'steel' || m === 'blade' ? 0 : .006) - (m === 'skin' && y > 70 && x < 80 ? Math.max(0, .5 - Math.abs(y - 76) * .024) : 0) - (hooded && m !== 'cloth' && x < 80 && y < 40 ? (40 - y) * .02 : 0) + (woman && m === 'skin' && y < 70 ? .05 : 0) });
   const dot = (x: number, y: number, c: string, a = 1) => { const q = y * W + x; if (x >= 0 && y >= 0 && x < W && y < W) art[q] = mix(art[q] ?? [0, 0, 0], rgb(c), a); };
   const s = p.skin, brow = p.old ? '#a8a7a8' : shade(p.hair, -.6), h = signature(p);
-  const eye = orc ? ['#e8501c', '#ffd040'] : dark && mage ? ['#8a3cc0', '#e0a0ff'] : [['#5f86a4', '#a7cde0'], ['#5a7a48', '#a8cc80'], ['#6e4526', '#c08a4c'], ['#4a8a94', '#a4e4e0'], ['#6b7488', '#c4cedc']][h % 5]!;
+  const eye = east ? ['#3a2218', '#7a4a2a'] : harad ? ['#40261a', '#8a5a34'] : orc ? ['#e8501c', '#ffd040'] : dark && mage ? ['#8a3cc0', '#e0a0ff'] : [['#5f86a4', '#a7cde0'], ['#5a7a48', '#a8cc80'], ['#6e4526', '#c08a4c'], ['#4a8a94', '#a4e4e0'], ['#6b7488', '#c4cedc']][h % 5]!;
   const ink: Record<string, string> = { k: '#180d16', b: blend(brow, '#180d16', .3), B: brow, w: orc ? '#e0c060' : '#d9d6cf', W: orc ? '#ffe890' : '#fffaf0', i: eye[0]!, I: eye[1]!, p: '#0c0a14', s: blend(s, '#4a1626', .5), l: blend(s, '#ffe0b0', .2),
     r: woman ? '#a02840' : blend(s, '#7c1f30', .55), R: woman ? '#e0607a' : blend(s, '#c04850', .5), t: '#efe3cc', m: '#2a0d16', h: '#ffb0b8' };
   const row = (x: number, y: number, line: string) => { for (let i = 0; i < line.length; i++) { const c = ink[line[i]!]; if (c) dot(x + i, y, c); } };
@@ -233,7 +269,16 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
     for (const [x, y] of [[51, 45], [70, 45]] as const) { for (let j = -6; j <= 6; j++) for (let i = -8; i <= 8; i++) { const v = 1 - Math.hypot(i / 8, j / 6); if (v * 14 > bayer(x + i, y + j)) dot(x + i, y + j, '#c02408', .5 * v + .15); } for (let i = -4; i <= 4; i++) { const slant = Math.round((x < 60 ? i : -i) * .4); dot(x + i, y + slant, Math.abs(i) < 3 ? '#fff0a0' : '#ff7a24'); dot(x + i, y + slant + 1, '#ff5a18'); } }
   } else {
     const l = eyeL, r = eyeR;
-    if (soft) {
+    if (east) {
+      // Long, narrow eyes under a smooth lid, the inner corner folded over; straight, light brows.
+      if (woman) { row(45 + l, 38, '..BBBBBB'); row(43 + l, 39, '.BBB'); row(65 + r, 38, 'BBBBBB'); row(70 + r, 39, 'BBB'); }
+      else { row(43 + l, 38, '..bBBBBBB'); row(42 + l, 39, 'bBBBBBBBB'); row(65 + r, 38, 'BBBBBb'); row(65 + r, 39, 'BBBBBBBb'); }
+      row(45 + l, 42, '.llllll'); row(65 + r, 42, 'llllll');
+      row(44 + l, 43, woman ? '.kkkkkkkk' : '..kkkkkk'); row(43 + l, 44, 'kkkkkkkkkkk'); row(44 + l, 45, 'kkWpiipWkk'); row(45 + l, 46, 'swIiiIws'); row(46 + l, 47, 'ssssss');
+      row(65 + r, 43, woman ? 'kkkkkkk' : '.kkkkkk'); row(63 + r, 44, 'kkkkkkkkkk'); row(64 + r, 45, 'kWpiipWk'); row(65 + r, 46, 'swIiIws'); row(66 + r, 47, 'sssss');
+      if (woman) { row(42 + l, 43, 'k'); row(74 + r, 43, 'k'); }
+      if (p.old) { row(44 + l, 49, 'sss.s'); row(68 + r, 49, 'sss'); }
+    } else if (soft) {
       row(44 + l, 38, woman ? '...BBBBBB' : '..BBBBBBB'); row(43 + l, 39, '.bBB....BB'); row(65 + r, 38, 'BBBBBB'); row(64 + r, 39, 'BB...BBb');
       row(45 + l, 42, '..kkkkkk'); row(44 + l, 43, '.kkkkkkkkk'); row(43 + l, 44, 'kkWpiiIpWk'); row(44 + l, 45, 'kWWippiWwk'); row(45 + l, 46, 'wWIiiiWws'); row(46 + l, 47, 'swIIiws'); row(47 + l, 48, 'lssss');
       row(65 + r, 42, '.kkkkkk'); row(64 + r, 43, 'kkkkkkkkk'); row(64 + r, 44, 'kWpiIpWkk'); row(65 + r, 45, 'WippiWk'); row(65 + r, 46, 'wIiiiWs'); row(66 + r, 47, 'wIIws'); row(67 + r, 48, 'sss');
@@ -251,8 +296,8 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
     if (woman) for (const [x, y] of [[44, 54], [46, 55], [45, 53], [73, 54]] as const) dot(x, y, '#e0606a', .28);
     // War paint for the hill folk and the Dog Lord's men.
     if ((n === 23 || n === 24 || n === 13) && !woman && !orc && h % 2) for (let i = 0; i < 12; i++) { dot(42 + i, 51 + (i >> 2), '#2c5a8a', .75); dot(42 + i, 53 + (i >> 2), '#2c5a8a', .75); if (i < 7) dot(69 + i, 53 - (i >> 2), '#2c5a8a', .75); }
-    const gap = [0, 1.2, 2.6, 4][mouth] ?? 0, veiled = south && !woman && role === 'agent';
-    if (!veiled) {
+    const gap = [0, 1.2, 2.6, 4][mouth] ?? 0;
+    {
       if (!woman) row(57, 62, '.srrrrrrrrs');
       if (gap) { for (let j = 0; j < gap; j++) row(58, 63 + j, j ? 'rmmmmmmmr' : 'mttttttmm'); row(58, 63 + Math.ceil(gap), '.RRRRRRr'); }
       else if (woman) { row(58, 62, '.rr.rrr'); row(57, 63, 'rrrrrrrrr'); row(57, 64, 'mmmmmmmmm'); row(58, 65, 'rRhhRRr'); row(59, 66, 'rRRRr'); }
@@ -266,7 +311,7 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
   jewel(58, 104, 4, stone);
   if (!hooded && !wraith && (soft || mage || role === 'emissary') && !(south && !woman) && !orc) jewel(60, 29, 2, stone);
   if (p.king || helm && !orc && n !== 1 && n !== 23) jewel(60, 29, 2, stone);
-  if (south && !woman) jewel(60, 24, 2, stone);
+  if (harad && !woman && !hooded) jewel(60, 24, 2, stone);
   if (wraith) jewel(60, 27, 2, '#ff4a18');
   if (woman) for (const y of [58, 61]) { dot(36, y, '#ffe890'); dot(36, y + 1, '#c07a20'); }
   if (role === 'emissary' && !wraith && !elf) jewel(98, 17, 3, stone);

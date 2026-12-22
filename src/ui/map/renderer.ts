@@ -46,7 +46,8 @@ import type {
 import { leatherTexture } from '../theme/textures';
 import { routePoint } from './route';
 import { HEX_SIZE, visibleHexRange, type Camera, type Viewport } from './camera';
-import { type Sprite, shipSprite, livePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, fogTile, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
+import { type Sprite, shipSprite, livePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
+import { fogSheet } from './fogSheet';
 import { FINIAL_ROOM, PLATE_MARGIN, nameplate, plateFrame, plateStyle, type Shine } from './nameplates';
 import { COLORS, canvasFont, terrainArtFor, terrainStyle } from './theme';
 import { LANDMARK_SIZE, ROAMING_LANDMARKS, dragonSightings, landmarkSprite, landmarksFor, type LandmarkKind } from './landmarks';
@@ -69,7 +70,7 @@ export interface LayerFlags {
 
 export const DEFAULT_LAYERS: LayerFlags = {
   owners: false,
-  grid: true,
+  grid: false,
   labels: false,
   regions: true,
   rivers: true,
@@ -141,6 +142,8 @@ export function knownPcAt(scene: Pick<Scene, 'state' | 'viewer' | 'visible'>, he
 }
 
 const SQRT3 = Math.sqrt(3);
+/** Free space a settlement's name needs around it, in CSS px. */
+const LABEL_AIR = { x: 16, y: 10 };
 const UNOWNED_COLOR = '#9a8f7a';
 /** Pointy-top unit corners, same order as hex.ts hexCorners (0 = upper right, clockwise). */
 const UNIT_CORNERS: Point[] = Array.from({ length: 6 }, (_, i) => ({
@@ -540,9 +543,11 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
 
   // 6. Fog of war: cloudy parchment over unobserved hexes.
   if (layers.fog) {
-    const fog = fogTile(R);
+    const sheet = fogSheet(state, scene.visible);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(sheet.canvas, sheet.x, sheet.y, sheet.w, sheet.h);
+    ctx.imageSmoothingEnabled = false;
     for (const v of vis) if (!scene.visible[v.hex.id]) {
-      drawSprite(ctx, fog, v.c.x, v.c.y);
       if (z < 32 || !tick || hash01(v.hex.col,v.hex.row,19) > .42) continue;
       animated = true;
       const drift = Math.sin(tick*.055+v.hex.row*13+v.hex.col)*.23;
@@ -994,7 +999,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     // Row order lets each caption reserve half the gap to its nearest neighbour.
-    const labels = vis.flatMap(v => {
+    // Towns just off screen count too, so names do not blink at the window's edge.
+    const labels = collectVisible(scene.state, cam, { width: vp.width + 8 * z, height: vp.height + 8 * z }).flatMap(v => {
       const pc = knownPcAt(scene, v.hex);
       return pc ? [{ pc, hex: v.hex, row: v.hex.row, p: toScreen(v.c), spacing: Infinity }] : [];
     });
@@ -1005,10 +1011,16 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       label.spacing = Math.min(label.spacing, gap);
       next.spacing = gap;
     });
-    // The town in hand comes last, over its neighbours, with room for its full names.
-    const rank = (id: HexId) => scene.hover === id ? 2 : scene.selected === id ? 1 : 0;
-    labels.sort((a, b) => rank(a.hex.id) - rank(b.hex.id));
-    for (const { pc, hex, p, spacing } of labels) {
+    // Level of detail: names claim their room in order of importance (selected town, capitals, size,
+    // our own). One that would crowd a neighbour, or cover a greater town, stays hidden until the player zooms in or points at it.
+    // The town under the pointer comes last, over its neighbours.
+    const weight = ({ pc, hex }: (typeof labels)[number]) => scene.hover === hex.id ? -1 : scene.selected === hex.id ? 100
+      : (pc.capital ? 50 : 0) + ['camp', 'village', 'town', 'major_town', 'city'].indexOf(pc.size) * 2 + (pc.ownerKnown && pc.nationId === scene.viewer ? 1 : 0);
+    if (!ownership) labels.sort((a, b) => weight(b) - weight(a) || a.hex.row - b.hex.row || a.hex.col - b.hex.col);
+    else labels.sort((a, b) => Number(scene.hover === a.hex.id) - Number(scene.hover === b.hex.id));
+    const claimed: DOMRect[] = [];
+    for (const label of labels) {
+      const { pc, hex, p, spacing } = label, mine = weight(label);
       const owner = pc.ownerKnown && pc.nationId ? state.nations[pc.nationId] : undefined;
       const name = owner?.name ?? (pc.ownerKnown ? 'Independent' : 'Unknown owner');
       const color = owner?.color ?? '#484640';
@@ -1066,6 +1078,17 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const titleBottom = top + 2 + frame + lead + title.lines.length * lineH;
         const bottom = top + Math.ceil((titleBottom - top + (subtitle ? subtitle.size + 1 : 0)) / scale) * scale;
         const slim = scene.hover !== hex.id && spacing < width + FINIAL_ROOM * scale * 2 + 4;
+        if (!ownership && scene.hover !== hex.id) {
+          // Unrounded, so the choice holds still while the map is dragged.
+          const room = new DOMRect(p.x - width / 2, p.y + top - y - crownRise, width, bottom - top + crownRise);
+          const airy = new DOMRect(room.x - LABEL_AIR.x, room.y - LABEL_AIR.y, room.width + 2 * LABEL_AIR.x, room.height + 2 * LABEL_AIR.y);
+          if (scene.selected !== hex.id && (overlap(airy.x, airy.y, airy.width, airy.height, claimed) > .5
+            || labels.some(o => weight(o) > mine && overlap(room.x, room.y, room.width, room.height, [new DOMRect(o.p.x - .4 * z, o.p.y - .3 * z, .8 * z, .6 * z)]) > .5))) {
+            if (crown) capitalCrown(ctx, Math.round(x - crown / 2), Math.round(y - .62 * z), crown);
+            continue;
+          }
+          claimed.push(room);
+        }
         plates.push(new DOMRect(left-(slim ? 2 : FINIAL_ROOM)*scale,top-2*scale-crownRise,width+(slim ? 4 : FINIAL_ROOM*2)*scale,bottom-top+5*scale+crownRise));
         if (inset) {
           crestX = left + frame + 3 + Math.floor(size / 2);

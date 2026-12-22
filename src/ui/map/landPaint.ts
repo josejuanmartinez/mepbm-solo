@@ -49,6 +49,8 @@ const ROCK = ramp('#2b2a3f #41405a #5f5b70 #8b8184 #b9a897 #e2cfaa #f8ecc9');
 const ASHROCK = ramp('#150f19 #251823 #3c232c #5c3232 #854839 #b06a48 #d99561');
 const SNOW = ramp('#5d79ad #86a5cf #b7d0e6 #e6f1f5 #fffdf0');
 const DOWN = ramp('#54562f #70703a #8f8b45 #b0a754 #cfc46b #ebe08e');
+/** Hills under snow: the grass shows only in the shaded folds. */
+const SNOWDOWN = ramp('#5c6b70 #7f9190 #a9bab6 #cddad6 #e8f0ec #fffdf4');
 const SAND = ramp('#a98a55 #c9ab6c #e3ca8b #f6e5b1');
 const WATER = ramp('#16385a #1b466c #22587e #2c6e90 #3d8b9f #5dabab #8fcdb9');
 const FOAM = rgb('#f4fff0'), FOAM2 = rgb('#a9dcd0');
@@ -214,20 +216,23 @@ export function paint(land: LandTable, find: Survey, X: number, Y: number, R: nu
     const field = vnoise(bx * 1.3, by * 1.3, 40) * .5 + vnoise(bx * 4.5, by * 4.5, 41) * .3 + vnoise(bx * 13, by * 13, 42) * .2;
     let c: RGB;
     if (wet[p]! > .37 && H < .12 && k !== SWAMP) {
-      c = wet[p]! > .468 ? SAND[0]! : tone(SAND, .35 + field * .6 - (wet[p]! - .37), gx, gy);
+      c = style === 'tundra' ? tone(SNOW, wet[p]! > .468 ? .2 : .5 + field * .5 - (wet[p]! - .37) * 2, gx, gy)
+        : wet[p]! > .468 ? SAND[0]! : tone(SAND, .35 + field * .6 - (wet[p]! - .37), gx, gy);
     } else if (k === MOUNTAINS && H > .07 + field * .1) {
       const ash = style === 'ash';
-      const line = (style === 'caradhras' ? .1 : .74) + (field - .5) * .4 + (light < .5 ? .08 : 0);
+      const line = (style === 'caradhras' ? .1 : style === 'tundra' ? .42 : .74) + (field - .5) * .4 + (light < .5 ? .08 : 0);
       c = !ash && H > line ? tone(SNOW, .12 + light * .92, gx, gy)
         : tone(ash ? ASHROCK : ROCK, light * .92 + (vnoise(bx * 11, by * 4 - H * 9, 50) - .5) * .16 - (H < .2 ? .1 : 0), gx, gy);
     } else if (k === HILLS || H > .05 && k !== MOUNTAINS) {
       const track = Math.abs((H * 13 + field * .8) % 1 - .5) < .07 ? -.07 : 0;
-      c = tone(DOWN, .1 + light * .72 + (field - .5) * .3 + Math.min(.12, H * .3) + track, gx, gy);
+      c = tone(style === 'tundra' ? SNOWDOWN : DOWN, .1 + light * .72 + (field - .5) * .3 + Math.min(.12, H * .3) + track, gx, gy);
     } else {
       const g = ground(cell.info.terrain, style, autumn);
       c = relief(cell.info.terrain, style, bx, by, gx, gy, .5, 0, vnoise) ?? tone(g, .08 + field * .84 + (light - .5) * .8, gx, gy);
+      // Snow lies in drifts over the frozen ground.
+      if (style === 'tundra' && (k === 3 || k === 2) && field + bay(gx, gy) * .1 > .47) c = tone(SNOW, .38 + (field - .47) * 2.2 + (light - .5) * .8, gx, gy);
       // Blades of grass, in loose drifts.
-      if (k === 3 && field > .4) {
+      else if (k === 3 && field > .4) {
         const t = hash(gx >> 1, gy, 60);
         if (t < .035) c = g[1]!; else if (hash(gx >> 1, gy + 1, 60) < .035) c = g[6]!;
         else if (field > .56 && hash(gx, gy, 61) < .012) c = rgb(['#fff6cf', '#f0a35c', '#fbe05e', '#d6b2e6'][Math.floor(vnoise(bx * .8, by * .8, 62) * 3.99)]!);
@@ -252,9 +257,10 @@ export function paint(land: LandTable, find: Survey, X: number, Y: number, R: nu
       const thick = vnoise(tx * .9, ty * .9, 73);
       const grows = k === FOREST ? .97 : k === 3 && style !== 'rohan' ? (thick > .66 ? .5 : .012) : k === HILLS ? (thick > .76 ? .2 : .01) : k === MOUNTAINS && H < .22 && style !== 'ash' ? .3 : 0;
       if (roll > grows) continue;
-      const pine = style === 'lorien' || style === 'fangorn' ? false : k === MOUNTAINS || hash(q, r, 74) < (style === 'mirkwood' ? .8 : vnoise(tx * .7, ty * .7, 75) > .55 ? .8 : .12);
+      const frost = style === 'tundra';
+      const pine = frost ? true : style === 'lorien' || style === 'fangorn' ? false : k === MOUNTAINS || hash(q, r, 74) < (style === 'mirkwood' ? .8 : vnoise(tx * .7, ty * .7, 75) > .55 ? .8 : .12);
       const tint = hash(q, r, 76);
-      const leaf: Foliage = style === 'lorien' ? 'gold' : style === 'mirkwood' || style === 'fangorn' && tint < .6 ? 'gloom' : pine ? 'pine'
+      const leaf: Foliage = frost ? 'frost' : style === 'lorien' ? 'gold' : style === 'mirkwood' || style === 'fangorn' && tint < .6 ? 'gloom' : pine ? 'pine'
         : autumn && k === FOREST ? (tint < .5 ? 'gold' : 'red') : tint < .66 ? 'green' : 'olive';
       const s = tree(leaf, pine, Math.floor(hash(q, r, 77) * 5), R), foot = j - Math.round(H * R);
       for (let b = 0; b < s.h; b++) for (let a = 0; a < s.w; a++) {
@@ -275,6 +281,17 @@ export function paint(land: LandTable, find: Survey, X: number, Y: number, R: nu
     return canvas.transferToImageBitmap();
   };
   const water: ImageBitmap[] = [];
+  /** Above 0: pack ice. It crowds the shore and thins out to open water at the edge of the frozen sea. */
+  const pack = (cell: Cell, bx: number, by: number, v: number): number => {
+    let cold = 0, sum = 0;
+    for (const n of cell.near) {
+      const g = Math.exp(-((bx - n.x) ** 2 + (by - n.y) ** 2) / .4);
+      sum += g; if (n.info.style === 'tundra') cold += g;
+    }
+    if (!cold) return -1;
+    const crack = Math.abs(vnoise(bx * 2.3, by * 3.1, 91) - .5) < .035 ? .3 : 0;
+    return vnoise(bx * 1.2, by * 1.7, 90) * .6 + vnoise(bx * 5, by * 7, 92) * .4 + (1 - v) * .5 - crack - .52 - (1 - cold / sum) * .7;
+  };
   let any = false;
   for (let p = 0; p < kind.length && !any; p++) any = kind[p]! < 2;
   if (any) for (let f = 0; f < FRAMES; f++) {
@@ -292,6 +309,9 @@ export function paint(land: LandTable, find: Survey, X: number, Y: number, R: nu
       if (edge < surf - .012) c = bay(gx, gy) < 0 ? FOAM2 : WATER[6]!;
       else if (edge < surf + .012) c = FOAM;
       else if (Math.abs(edge - .13 - .025 * Math.sin(turn + slow * 9 + 1.6)) < .007 && vnoise(bx * 6, by * 6, 84) > .4) c = FOAM2;
+      const cell = owner[p]!, ice = pack(cell, bx, by, v);
+      if (ice > 0) c = pack(cell, bx, by + 2.5 / R, v) > 0 ? tone(SNOW, .5 + Math.min(.4, ice * 2) + (slow - .5) * .3, gx, gy) : SNOW[0]!;
+      else if (ice > -.08) c = mix(c, SNOW[1]!, .45);
       const o = p * 4;
       sea[o] = c[0]; sea[o + 1] = c[1]; sea[o + 2] = c[2]; sea[o + 3] = 255;
     }

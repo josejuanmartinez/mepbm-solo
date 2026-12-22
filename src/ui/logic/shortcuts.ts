@@ -10,6 +10,7 @@ export type ShortcutAction =
   | 'prevCharacter'
   | 'nextCharacter'
   | 'ordersSummary'
+  | 'pedia'
   | 'report'
   | 'toggleLeft'
   | 'toggleRight'
@@ -46,6 +47,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { action: 'nextCharacter', keys: 'Tab / Right / ]', description: 'Next character', match: e => plain(']')(e) || plain('ArrowRight')(e) || (plain('Tab')(e) && !e.shiftKey) },
   { action: 'prevCharacter', keys: 'Shift+Tab / Left / [', description: 'Previous character', match: e => plain('[')(e) || plain('ArrowLeft')(e) || (plain('Tab')(e) && !!e.shiftKey) },
   { action: 'ordersSummary', keys: 'O', description: 'Orders summary (turn sheet)', match: plain('o') },
+  { action: 'pedia', keys: 'I', description: 'Pedia: nations, spells, artifacts, orders, troops and goods', match: plain('i') },
   { action: 'report', keys: 'R', description: 'Latest turn report', match: plain('r') },
   { action: 'toggleLeft', keys: 'Q', description: 'Toggle left panel', match: plain('q') },
   { action: 'toggleRight', keys: 'E', description: 'Toggle bottom panel', match: plain('e') },

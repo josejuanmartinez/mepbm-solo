@@ -6,8 +6,10 @@ import { calendar, climateAt } from '../../engine/calendar';
 import { isWater, TROOP_TYPES, type Army, type Character, type GameState, type Terrain } from '../../engine/types';
 import { healthBar } from './widgets';
 import { characterPill } from './pillPicker';
+import { pcTip } from './placeCard';
 import { armySide, TROOP_LABELS } from '../logic/nation';
 import { armySprite, characterSprite, drawSprite, walkFrames, livePose, figureBeat, pcArchitecture, shipSprite, unitLook } from '../map/sprites';
+import { riderAnchor, riderFigure } from '../map/riders';
 import { icon, PC_SIZE_ICONS } from '../icons';
 import { PC_SIZE_LABELS, terrainArtFor } from '../map/theme';
 import type { KnownPc } from '../map/renderer';
@@ -259,18 +261,6 @@ function tent(ctx:Brush,x:number,y:number,color:string) {
   }
 }
 
-function mount(ctx:Brush,x:number,y:number,t:number) {
-  const coat='#863c22';
-  for (const d of [-14,-8,8,14]) box(ctx,'#452126',x+d,y-15,4,15);
-  box(ctx,coat,x-18,y-25,37,15);
-  box(ctx,'#352025',x-6,y-26,15,12);
-  box(ctx,coat,x+12,y-33,9,18);
-  const nod=Math.round(Math.sin(t*3)*3);
-  box(ctx,coat,x+15,y-37+nod,17,11);
-  box(ctx,ink,x+20,y-35+nod,2,2);
-  box(ctx,ink,x+11,y-36,4,13);
-}
-
 export function armyScene(state:GameState,a:Army,pc:KnownPc|null) {
   const base=setting(state,a.hex), color=state.nations[a.nationId]!.color;
   const owner=pc?.ownerKnown ? pc.nationId : null;
@@ -317,7 +307,7 @@ export function armyScene(state:GameState,a:Army,pc:KnownPc|null) {
     if (sea) box(ctx,'#754124',0,117,560,41);
     if(a.dragon) mark('Dragon',400+Math.sin(t*.6)*100,78+Math.cos(t*2)*6,91,67);
     if(a.dragon) dragon(ctx,400+Math.sin(t*.6)*100,43+Math.cos(t*2)*6,t,.86);
-    if(!sea && (a.troops.heavyCav?.count || a.troops.lightCav?.count)) { mount(ctx,465,109,t); mark('Cavalry mount',471,109,53,38); }
+    if(!sea && (a.troops.heavyCav?.count || a.troops.lightCav?.count)) { ctx.drawImage(riderFigure(color,{kind:motion.matches?'still':'idle',beat:Math.floor(t*7)%16}),465-riderAnchor.ox,109-riderAnchor.oy); mark('Cavalry',465,109,53,56); }
     if(!sea && !pc) { mark('Campfire',332,134,25,37); smoke(ctx,332,120,t); flame(ctx,332,132,t,1.6); }
     for(let row=0;row<ranks;row++) for(let i=row;i<count;i+=ranks) {
       const slot=Math.floor(i/ranks);
@@ -362,7 +352,11 @@ export function armyScene(state:GameState,a:Army,pc:KnownPc|null) {
     const text=value.toLocaleString();
     return Object.assign(h('span','army-stat',icon(glyph),text),{title:label+' '+text});
   };
-  if(pc) roster.push(Object.assign(h('span','pp-pill',icon(PC_SIZE_ICONS[pc.size],'sm'),pc.name),{title:siteName}));
+  if(pc) {
+    const pill=h('span','pp-pill',icon(PC_SIZE_ICONS[pc.size],'sm'),pc.name);
+    pcTip(pill,state,a.hex,siteName??pc.name);
+    roster.push(pill);
+  }
   return h('div','living-inspection',scene,h('div','scene-roster',...roster),
     h('div','army-summary',stat('army','Troops',total),stat('flag','Morale',a.morale),stat('food','Food',a.food),
       tired ? h('span','',pc?'Resting at '+pc.name:sea?'Resting aboard':'Resting in camp') : null),

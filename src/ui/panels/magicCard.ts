@@ -49,25 +49,36 @@ function card(cls: string, art: HTMLCanvasElement, name: string, kind: string, e
 const plain = (name: string, kind: string, effects: [IconName, string][], notes: Notes) =>
   [`${name} (${kind})`, ...effects.map(([, t]) => t), ...notes.flatMap((n) => (n ? [n.text] : []))].join('\n');
 
-export function artifactTip(el: HTMLElement, state: GameState, a: Artifact, notes: Notes = []): void {
+function artifactParts(state: GameState, a: Artifact, notes: Notes) {
   const { model } = relicLook(a), kind = sentence(MODEL_NAMES[model] ?? model) + ', ' + SIDES[a.alignment];
   const effects = a.effects.filter((e) => !('amount' in e) || e.amount !== 0).map((e): [IconName, string] => [effectGlyph(e), sentence(effectText(state, e))]);
   const all: Notes = [
     a.usableBy?.length ? { text: `Usable only by ${a.usableBy.map((u) => (u === 'neutral' ? 'neutrals' : SIDES[u])).join(' and ')}.` } : null,
     a.requiredRank ? { text: `Holder needs ${a.requiredRank.kind} ${a.requiredRank.min}.` } : null, ...notes];
-  cardTip(el, plain(a.name, kind, effects, all), () => card('artifact', artifactArt(a), a.name, kind, effects, all));
+  return { text: plain(a.name, kind, effects, all), build: () => card('artifact', artifactArt(a), a.name, kind, effects, all) };
 }
+export function artifactTip(el: HTMLElement, state: GameState, a: Artifact, notes: Notes = []): void {
+  const { text, build } = artifactParts(state, a, notes);
+  cardTip(el, text, build);
+}
+/** The card itself, for pages that show it outright. */
+export const artifactCard = (state: GameState, a: Artifact): HTMLElement => artifactParts(state, a, []).build();
 
-/** With a caster who knows the spell, the card also tells their level and proficiency. */
-export function spellTip(el: HTMLElement, state: GameState, s: Spell, caster?: Character, rules?: RulesConfig, notes: Notes = []): void {
+function spellParts(state: GameState, s: Spell, caster: Character | undefined, rules: RulesConfig | undefined, notes: Notes) {
   const kind = [s.list ?? sentence(s.school), s.difficulty].filter(Boolean).join(', ');
   const effects = s.effects.map((e): [IconName, string] => [effectGlyph(e), sentence(effectText(state, e))]);
   const cost = [s.cost?.gold ? `${s.cost.gold} gold` : '', s.cost?.health ? `${s.cost.health} health` : ''].filter(Boolean).join(' and ');
   const all: Notes = [
     caster && rules && caster.spells.includes(s.id) ? { text: `Level ${spellLevel(caster, s.id, rules)}, proficiency ${spellRank(caster, s.id)}%`, tone: 'good' } : null,
     cost ? { text: `Costs ${cost}` } : null, ...notes];
-  cardTip(el, plain(s.name, kind, effects, all), () => card('spell', spellArt(s), s.name, kind, effects, all));
+  return { text: plain(s.name, kind, effects, all), build: () => card('spell', spellArt(s), s.name, kind, effects, all) };
 }
+/** With a caster who knows the spell, the card also tells their level and proficiency. */
+export function spellTip(el: HTMLElement, state: GameState, s: Spell, caster?: Character, rules?: RulesConfig, notes: Notes = []): void {
+  const { text, build } = spellParts(state, s, caster, rules, notes);
+  cardTip(el, text, build);
+}
+export const spellCard = (state: GameState, s: Spell): HTMLElement => spellParts(state, s, undefined, undefined, []).build();
 
 /** A name with its card, for lists. */
 export function artifactChip(state: GameState, a: Artifact): HTMLElement {

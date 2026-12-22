@@ -73,6 +73,7 @@ import { marketFactor } from '../../engine/abilities';
 import { characterEffects, effectiveStealth, sumEffect } from '../../engine/effects';
 import { duelValue } from '../../engine/combat';
 import { armyRoster } from './armyRoster';
+import { minigameNote } from '../minigames/launch';
 import { candidatePill, pillPicker, PILL_TYPES } from './pillPicker';
 
 /** Phases whose orders belong to one skill: shown with that skill's emblem (as in the character widget). */
@@ -568,7 +569,7 @@ export class OrderEditor {
   /** Odds and risk of an order as things stand, cached per turn. */
   private estimateOf(order: Order, mine: Order[]): OrderEstimate | null {
     const { state, rules, registry } = this.ui;
-    const key = state.turn + '|' + JSON.stringify(order) + '|' + mine.length;
+    const key = state.turn + '|' + JSON.stringify(order) + '|' + mine.length + '|' + JSON.stringify(state.feats ?? {});
     if (!this.estimateCache.has(key)) {
       if (this.estimateCache.size > 400) this.estimateCache.clear();
       this.estimateCache.set(key, estimateOrder(state, state.playerNationId, order, { rules, registry, siblings: mine, knownArmy: (a) => isArmyVisible(a, state.playerNationId, this.ui.visible()) }));
@@ -945,6 +946,7 @@ export class OrderEditor {
       card.append(stacks,h('div','small','One troop type per order. An army with no troops or ships dissolves.'));
     }
     card.append(orderDetailsCard(registry.describe(order.code, state, rules) ?? info.description, rules));
+    const errors = validateOrder(state, state.playerNationId, order, { rules, registry });
     const form = h('div', 'oe-params');
     for (const spec of info.params) {
       if (order.code === 'cast_spell' && spec.name !== 'spellId' && spec.name !== 'practice') {
@@ -956,6 +958,8 @@ export class OrderEditor {
       if (spec.name !== 'forcedMarch') form.append(this.paramField(c, slot, order, spec));
     }
     if (info.params.length) card.append(form);
+    const game = errors.length || extra ? null : minigameNote(this.ui, c, order);
+    if (game) card.append(game);
 
     if (isMovementOrder(order.code)) {
       const p = previewRoute(state, c, order, rules);
@@ -979,7 +983,6 @@ export class OrderEditor {
       }
     }
 
-    const errors = validateOrder(state, state.playerNationId, order, { rules, registry });
     card.append(
       errors.length
         ? h('div', 'oe-errors', ...errors.map((e) => glyphLine('div', 'err', e)))
@@ -1272,7 +1275,8 @@ export class OrderEditor {
     const { state } = this.ui;
     const label = `${spec.label ?? spec.name}${spec.optional ? '' : ' *'}`;
     const value = order.params[spec.name];
-    const field = h('div', 'oe-field', h('span', 'field-label', label));
+    // A yes/no choice is one line, and its whole line ticks the box.
+    const field: HTMLElement = h(spec.type === 'boolean' ? 'label' : 'div', 'oe-field' + (spec.type === 'boolean' ? ' oe-check' : ''), h('span', 'field-label', label));
     const move = isMovementOrder(order.code);
     switch (spec.type) {
       case 'hexId': {
@@ -1371,7 +1375,7 @@ export class OrderEditor {
         cb.addEventListener('change', () => {
           if (this.update(c, slot, { [spec.name]: cb.checked ? true : spec.optional ? undefined : false })) cb.checked = value === true;
         });
-        field.append(cb);
+        field.prepend(cb);
         break;
       }
       case 'string': {

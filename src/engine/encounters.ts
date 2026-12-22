@@ -1,6 +1,7 @@
 import catalog from '../../data/encounters.json';
 import { distanceIds, hexLabel } from './hex';
 import { recordArea } from './intel';
+import { featBonus, moodBonus } from './minigames';
 import { killCharacter } from './combat';
 import { capitalOf, isCharacterFree } from './state';
 import { isWater, type Artifact, type Character, type Encounter, type GameState, type NationId, type RulesConfig } from './types';
@@ -31,10 +32,17 @@ export function encounterTitle(e: Encounter): string {
 }
 
 /** Chance to drive off an artifact's guardian spirit. */
-export function guardianChance(c: Character, rules: RulesConfig): number {
+export function guardianChance(c: Character, rules: RulesConfig, state?: GameState): number {
   const r = rules.encounters;
   const best = Math.max(c.ranks.command, c.ranks.agent, c.ranks.mage, c.ranks.emissary);
-  return Math.max(0, Math.min(100, Math.round(r.guardianBase + (best * r.guardianFactor) / 100)));
+  return Math.max(0, Math.min(100, Math.round(r.guardianBase + (best * r.guardianFactor) / 100) + (state ? featBonus(state, rules, 'guardian', c.id) : 0)));
+}
+
+/** Chance of a reply to a dragon. A reply that suits its mood does better (the player's own encounters only). */
+export function dragonChance(state: GameState, c: Character, e: Encounter, response: 'recruit' | 'offer' | 'fight', rules: RulesConfig, withMood = true): number {
+  const r = rules.encounters;
+  const base = response === 'fight' ? r.dragonFightChance + Math.floor(c.ranks.command / 4) : response === 'offer' ? r.dragonOfferChance : r.dragonMeekChance;
+  return Math.min(100, base + (withMood && c.nationId === state.playerNationId ? moodBonus(e, response, rules) : 0));
 }
 
 /**
@@ -239,7 +247,7 @@ function resolveResponses(ctx: TurnContext) {
       const solved = ai ? rng.chance(r.botSolveChance) : puzzle.answers.some(a => normalize(a) === normalize(e.answer ?? ''));
       report(solved ? 'Riddle solved, ' + claimArtifact(ctx, c, e) : 'The answer was wrong. The vault sealed itself; search again with Find Artifact.', solved ? 'artifact' : undefined, !solved);
     } else if (e.stage === 'guardian' && response === 'fight') {
-      const p = guardianChance(c, ctx.rules);
+      const p = guardianChance(c, ctx.rules, state);
       if (rng.chance(p)) report('The spirit was driven off (' + p + '%), ' + claimArtifact(ctx, c, e), 'artifact');
       else harm('The guardian spirit');
     } else if (e.stage === 'dragon' && (response === 'recruit' || response === 'offer')) {
@@ -247,11 +255,11 @@ function resolveResponses(ctx: TurnContext) {
       const offer = response === 'offer' && nation.gold >= r.dragonOfferGold;
       if (offer) nation.gold -= r.dragonOfferGold;
       if (dragonRefuses()) report(name + (offer ? ' took ' + r.dragonOfferGold + ' gold and' : '') + ' refused to serve your allegiance.', undefined, true);
-      else if (rng.chance(offer ? r.dragonOfferChance : r.dragonMeekChance)) joinDragon();
+      else if (rng.chance(dragonChance(state, c, e, response, ctx.rules))) joinDragon();
       else harm(name + (offer ? ' scorned the gold and' : ' despised your meekness and'));
     } else if (e.stage === 'dragon' && response === 'fight') {
       const name = encounterTitle(e);
-      if (rng.chance(Math.min(100, r.dragonFightChance + Math.floor(c.ranks.command / 4)))) {
+      if (rng.chance(dragonChance(state, c, e, response, ctx.rules))) {
         nation.gold += r.treasure * 4;
         report('Drove off ' + name + ' and took ' + r.treasure * 4 + ' gold from its hoard.', undefined, false, true);
       } else harm(name);

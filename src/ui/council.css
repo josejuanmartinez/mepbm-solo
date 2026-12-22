@@ -63,9 +63,11 @@
 .game .orders-foot { padding:5px 8px; }
 .roster-strip { margin-bottom:5px; }
 .slot-chips { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; overflow:auto; max-height:102px; margin:4px 0; }
-.slot-chip { display:flex; align-items:center; cursor:pointer; color:#ffe6bc; border:1px solid #664a33; background:#251d19; font-size:12px; padding:4px; overflow-wrap:anywhere; text-align:left; }
-.slot-chip i { flex:none; width:7px; height:7px; margin:0 2px; border:1px solid #cdb687; transform:rotate(45deg); }
-.slot-chip i:first-child { margin-left:auto; }
+.slot-chip { display:flex; align-items:center; cursor:pointer; color:#ffe6bc; border:1px solid #664a33; background:#251d19; font-size:12px; padding:4px 3px; overflow-wrap:anywhere; text-align:left; }
+.slot-chip i { flex:none; width:6px; height:6px; margin:0 1px; border:1px solid #cdb687; transform:rotate(45deg); }
+.slot-chip b { flex:1; min-width:0; font-weight:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.slot-ranks { flex:none; display:flex; margin:0 0 0 1px; }
+.slot-ranks .rank-symbol { width:12px; height:12px; }
 .slot-chip .set { background:#86ce99; }
 .slot-chip .bad { background:#ed583c; }
 .slot-chip:hover,.slot-chip[aria-pressed=true] { border-color:#ffce6d; background:#154148; }

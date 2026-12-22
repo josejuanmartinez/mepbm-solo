@@ -88,14 +88,20 @@ export function audioContext(): AudioContext | null {
   return ac;
 }
 
-export function sfx(kind: Sfx): void {
+export const sfx = (kind: Sfx): void => play(SOUNDS[kind]);
+
+const SCALE = [262, 330, 392, 440, 523, 659];
+/** One bell of a six-note scale (rune stones). */
+export const chime = (i: number): void => play([[SCALE[i % SCALE.length]!, 0, 0.32, 'triangle', 0.1]]);
+
+function play(notes: Note[]): void {
   if (!soundEnabled()) return;
   try {
     const ac = audioContext();
     if (!ac) return;
     if (ac.state === 'suspended') void ac.resume();
     const t0 = ac.currentTime + 0.01;
-    for (const [freq, start, dur, type = 'square', gain = 0.06] of SOUNDS[kind]) {
+    for (const [freq, start, dur, type = 'square', gain = 0.06] of notes) {
       const o = ac.createOscillator();
       const g = ac.createGain();
       o.type = type;

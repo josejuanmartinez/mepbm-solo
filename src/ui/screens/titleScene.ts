@@ -2,7 +2,7 @@ import { titleNight } from './titleNight';
 import { flyingDragon } from '../pixelArt/flyingDragon';
 import { motion } from '../logic/motion';
 import { vista } from '../pixelArt/vistas';
-import { horse } from '../pixelArt/horse';
+import { riderAnchor, riderFigure } from '../map/riders';
 import { armySprite, characterSprite, idlePose, walkFrames, type Pose } from '../map/sprites';
 import { landmarkSprite, type LandmarkKind } from '../map/landmarks';
 
@@ -10,6 +10,11 @@ type Look = NonNullable<Parameters<typeof characterSprite>[1]>;
 const company: Look[] = [
   'woodsman', 'hero:Gimli', 'hero:Legolas', 'hero:Eowyn', 'wizard', 'hero:Aragorn II',
   'shade', 'hero:Gothmog', 'hero:Saruman the White', 'east', 'corsair', 'orc',
+];
+/** The rank behind them. */
+const escort: Look[] = [
+  'northman', 'hero:Beorn', 'elf', 'hero:Galadriel', 'hero:Boromir', 'guard',
+  'orc', 'east', 'shade', 'corsair', 'orc', 'east',
 ];
 const colors = ['#417054','#ae5146','#498566','#558ab1','#909bb3','#335282',
   '#7a3140','#a93528','#927a91','#d68839','#6a4786','#874634'];
@@ -113,13 +118,13 @@ export function startTitleScene(sky: HTMLElement) {
       }
       for (let i=0;i<3;i++) {
         const gap = 140+i*47+Math.round(11*Math.cos(t*1.6+i*.4));
-        const y = 393+i%2*5;
+        const y = 398+i%2*5;
+        if (!good) { person('east',color,walkFrames[(step+i*3)%8]!,x(gap),y,dir); continue; }
         ctx.save();
         ctx.translate(x(gap),y);
         ctx.scale(dir,1);
-        horse(ctx,Math.sin(t*7+i)*2,!good);
+        ctx.drawImage(riderFigure(color,{ kind:'walk', beat:(step+i*3)%8 }),-riderAnchor.ox,-riderAnchor.oy);
         ctx.restore();
-        person(good?'rider':'east',color,'guard',x(gap),y-11,dir);
       }
       for (let i=0;i<3;i++) {
         const ax = x(84+i*31);
@@ -141,11 +146,11 @@ export function startTitleScene(sky: HTMLElement) {
       const lunge = strike ? Math.max(0,1-Math.abs(phase-.65)*3) : 0;
       const recoil = !strike && cycle<4.5 ? Math.max(0,1-Math.abs(phase-.82)*4) : 0;
       const pose = lunge>.65?'thrust':lunge>.28?'level':lunge || recoil?'lower':'guard';
-      person(good?'hero:Boromir':'hero:Gothmog',color,pose,x(37-10*lunge+6*recoil),405,dir,2);
+      person(good?'hero:Boromir':'hero:Gothmog',color,pose,x(37-10*lunge+6*recoil),405,dir);
     }
     if (cycle<4.5 && phase>.55 && phase<.98) {
       const r = (phase-.55)*59;
-      for(let j=0;j<14;j++) box(mid+turn*17+r*Math.cos(j*2.4),385+r*Math.sin(j*2.4),2,1,j%2?'#fffbd6':'#ffb32a');
+      for(let j=0;j<14;j++) box(mid+turn*9+r*Math.cos(j*2.4),385+r*Math.sin(j*2.4),2,1,j%2?'#fffbd6':'#ffb32a');
     }
   }
   function paint(t: number) {
@@ -181,11 +186,7 @@ export function startTitleScene(sky: HTMLElement) {
     forest(ctx,t,442,393);
     wash(372,21,'transparent','#071624');
     wash(393,65,'#071624','#071624cc','#07162477','transparent');
-    wash(508,42,'transparent','#041222dd');
-    const voyage = (t*9+40)%215;
-    ctx.globalAlpha = Math.min(1,voyage/20,(215-voyage)/20);
-    mark('elvenShips',150+voyage,515+2*Math.sin(t*2),32);
-    ctx.globalAlpha = 1;
+    wash(536,14,'transparent','#041222aa');
     for (const [i,look] of (['hero:Legolas','hero:Galadriel','elf'] as const).entries()) {
       person(look,'#36845f',idlePose(tick,look),414+i*30,515-i%2*6,i===2?-1:1);
     }
@@ -197,6 +198,8 @@ export function startTitleScene(sky: HTMLElement) {
     wash(140,137,'#07132400','#071324','#071324','#071324','#07132400');
     ornament(154);
     ornament(251);
+    // Drawn at the scenery's own pixel size, in two staggered ranks.
+    escort.forEach((look,i) => person(look,colors[(i+2)%6+(i<6?0:6)]!,idlePose(tick+i*3,look),(i<6?112:138)+i*53,212,i<6?1:-1));
     company.forEach((look,i) => {
       const x = 128+i*53;
       const color = colors[i]!;
@@ -205,7 +208,7 @@ export function startTitleScene(sky: HTMLElement) {
       glow.addColorStop(1,'transparent');
       ctx.fillStyle = glow;
       ctx.fillRect(x-42,169,84,84);
-      person(look,color,idlePose(tick,look),x,232,i<6?1:-1,2);
+      person(look,color,idlePose(tick,look),x,238,i<6?1:-1);
     });
     for (let i=0;i<68;i++) {
       const f = (i*.618+t*.077)%1;

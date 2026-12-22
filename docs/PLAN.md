@@ -574,7 +574,7 @@ Keep handoff notes ≤ 15 lines.
 - Council and Deeds call OrderGuide.start to select a character and highlight a live slot. OrderEditor pins the suggested mode with its draft parameters.
 - The guide writes no orders itself. Dismiss preserves drafts. scripts/smoke-council.mjs exercises entry, selection and dismissal across both eras.
 - Recruit cap (rulebook 400s/770): a PC's recruitment points are shared by all Recruit/Hire Army orders that turn (`command.recruited.<pcId>` turn scratch). A later order now takes what is left (count clamped in `execute`, cost paid on the clamped count) instead of failing; it fails only when nothing is left (Hire Army: when fewer than `hire.minTroops` remain). One command order per character per turn is enforced by `checkOrderSet` (type clash) and the slot menu.
-- Council = one small minimizable popup on the map (`panels/councilDock.ts`, state in localStorage `mepbm.council`): animated chamber (`councilTable` in scenery.ts; speaker = whoever the next suggestion is for), this turn's to-do list (built in `GameScreen.renderTodo` from `planning()`: "Orders for everyone" then up to 5 suggested orders with "Show me how", ticked when drafted), the step guide, then the roster strip. No Council modal, no Deeds/achievements, no guided/meet-each-turn flags. Repeat orders live on each order slot (↻). Menu (`panels/settings.ts`): Realm records, save/load, shortcuts, main menu, sound/music/display; Esc opens it. Realm records (`screens/briefing.ts`) opens on a new campaign with "Start tutorial" / "To the map".
+- Council = one small minimizable popup on the map (`panels/councilDock.ts`, state in localStorage `mepbm.council`): animated chamber (`councilTable` in scenery.ts; speaker = whoever the next suggestion is for), this turn's to-do list (built in `GameScreen.renderTodo` from `planning()`: "Orders for everyone" then up to 5 suggested orders with "Show me how", ticked when drafted), the step guide, then the roster strip. No Council modal, no Deeds/achievements, no guided/meet-each-turn flags. Repeat orders live on each order slot (↻). Menu (`panels/settings.ts`): Realm records, save/load, shortcuts, main menu, sound/music/display; Esc opens it. Realm records (`screens/briefing.ts`) opens on a new campaign with "?" / "Start".
 - Council to-do: first item is a stepped checklist (`GameScreen.orderStep`): 1 order to a commander → 2 → 2 to a mage → emissary → agent → finish all orders; role = character's highest rank, roles the nation lacks are skipped. Every item's "Show me how" runs the step guide on a suggested order. Item detail = the order label as glyph pills (`Counsel.plan`), the counsel prose is the hover tooltip. Roster strip no longer has the "x/16 orders / Next" button.
 - Text sizes: New Campaign shrinks pixel text via `font-size-adjust: ex-height 0.42` on `.setup-body` (title.css); Realm records copy ~70% of original (briefing.css), Georgia drop cap.
 - Council completion + levels: a to-do item that becomes done turns green, flashes and folds away (`CouncilDock.celebrate`, keyed by `GameScreen.todoOpen`, sfx `done`); finished items leave the list and up to 4 open suggestions refill. Council level = player experience across games: +1 XP per completed suggestion (once per key per turn), stored in localStorage `mepbm.councilXp` (`src/ui/logic/councilLevel.ts`, xpToNext = 4 + 2·(level−1)); header "Council · Level X", XP bar, level-up stamp + fanfare.
@@ -749,3 +749,51 @@ Keep handoff notes ≤ 15 lines.
 - Skill gains roll as dice in dispatches and reports: `logic/rankGains.ts` reads the gain from the result text, `panels/rankRoll.ts`
   animates it (still when motion is reduced). Show only: the engine already rolled. `withoutRankUp` removes the words the dice replace.
 - A new wording for a skill gain in the engine needs a case in `rankGains` and `tests/ui/rankGains.test.ts`.
+
+### 2026-12-22 - Minigames
+- Optional short games, played between End Turn and turn resolution (encounter games: in the encounter window). Result (0-1) goes to `state.feats[featKey(kind, who, target)]`; one try, wiped by `endTurn`.
+  Losing or leaving costs nothing; bots do not play. Bonus sizes: `rules.minigames` (small on purpose).
+- Engine side: `engine/minigames.ts featBonus()` is added in `researchChance`, `findChance`, `guardianChance` (pass the state), `resolveDuel`
+  (challenger) and `makeFighter` (army strength, by commander id). Order cards show the odds without it.
+- Dragons have a hidden mood (`dragonMood`, fixed by hex + index). `dragonChance` adds the bonus when the reply suits it, player only.
+  Never show the odds with the mood: pass `withMood = false`.
+- UI side: `ui/minigames/arena.ts playGame(game, seed)` runs any `Game` (rules, stage, verdict); `launch.ts offerFor` maps order -> game;
+  `playTurnGames` runs those of the valid sealed orders from `endTurnFlow` (never in autoplay); order cards only announce them.
+  Games: battle, duel, runes (research), dig (find), and in hints.ts pairs (riddle), glints (site), prints (trail), blows (guardian).
+- Encounters: `encounterReplies()` lists the replies as cards; riddle and site hints strike out wrong ones.
+- Timed choices have no fuse when motion is reduced.
+
+### 2026-12-22 - Pedia, scene cards, northern snow
+- Pedia (topbar button after Orders, key I): `ui/panels/pedia.ts openPedia(ui)`, facts in `ui/logic/pedia.ts` (derived from rules, tested).
+  Pictures go through `lazy(cls, make)`, so only those on screen exist. Capitals the player does not know stay unnamed.
+- `ui/panels/placeCard.ts`: `pcTip(el, state, hex, text)` and `characterTip(el, state, c, viewer?, note?)` give any element a hover card with the
+  living scene. Settlements show only what `knownPcAt` knows; foreign characters show the portrait and nation, no skills.
+  A hover card needs the class `magic-card`, or its animation keeps running after the tip closes.
+- Council character list: one line each, name + class glyphs + order slots; the hover card has the numbers.
+- Snow: `theme.ts snowbound()` (Angmar, the wastes above it, Withered Heath) gives plains, hills and mountains the style 'tundra';
+  `landPaint.ts` paints drifts, white hills, lower snow lines and frosted pines. Visual only.
+- Landmark `swans` at 1714. The topbar goods use two rows below 1760px so the Pedia button fits.
+
+### 2026-12-22 - Easterling and Haradrim faces, fog sheet
+- Portrait origin 22 = Haradrim (1650 only), 25 = Easterlings: `characterArt` sends 2950's n22 (Rhûn) as 25.
+  `retro/people.ts` has `harad` / `east` branches (eyes, headgear, moustache); skins are picked in `portrait.ts`, map figures in `figures.ts`.
+- Hair under a hood is clamped to the hood's opening (`lock` and `shown` in people.ts), so it cannot poke through the cloth.
+- Fog of war is one world-space sheet (`map/fogSheet.ts`), cached per visible-hex set; `fogTile` is only the legend's sample now.
+- The grid starts off; changing the map view no longer touches it (Layers panel only).
+
+### 2026-12-22 - Settlement names by zoom, battle figures
+- `renderer.ts` nameplates claim room by `weight` (selected, capitals, size, own); one that crowds another (`LABEL_AIR`) or covers a greater
+  town stays hidden until the zoom gives it room. Hover always shows it; a hidden capital keeps its crown. The Owners layer is not thinned.
+- Towns up to 4 hexes off screen take part, and the test uses unrounded positions, so names do not blink while dragging.
+- `battlefield.ts` draws whole figures (`figure` + army roster `KIT`, `riderFigure`), which already hold weapon, shield and horse:
+  never crop these sprites or paint gear over them.
+
+### 2026-12-22 - One ship style, calmer title screen
+- `src/ui/map/ships.ts` `paintShip(ctx,x,y,hull,rig)` is the only ship painter outside the settlement kit; hulls cog, swan,
+  warship, boat. Used by `shipSprite`, `dockSprite` and the `elvenShips` landmark. Ships and docks never draw water: the ground does.
+- Title scene: every figure is drawn at the scenery's pixel size (scale 1), the company in two ranks (`escort` behind `company`);
+  riders use `riderFigure`. The coast shows only its own settlement ships.
+- Forochel (`inForochel` in `map/theme.ts`, displayed 0101 to 1404) is snowbound; its water carries pack ice (`pack` in `landPaint.ts`).
+
+### 2026-12-22 - Yes/no order fields
+- Boolean order params render as one line (`label.oe-field.oe-check` in orderEditor.ts): box, then text; clicking the text ticks it too.

@@ -128,6 +128,7 @@ export function resolveTurn(input: GameState, ordersByNation: OrdersByNation, op
   state.rngState = rng.state;
   state.turn = turn + 1;
   state.pendingOrders = [];
+  delete state.feats;
   const playerReport = reports[state.playerNationId];
   if (playerReport && calendar(state).season !== calendar({ ...state, turn }).season) {
     // Compare the same holdings without siege interruptions, isolating climate alone.

@@ -26,10 +26,10 @@ const complexions: Record<string, string> = {
   gimli: '#da8958',
   aragornii: '#c28460',
   legolas: '#efbb8d',
-  haruthramam: '#824930',
-  yezmin: '#995538',
-  shamarakatub: '#733e30',
-  itanaovan: '#ac6540',
+  haruthramam: '#5f3726',
+  yezmin: '#7c4831',
+  shamarakatub: '#452a22',
+  itanaovan: '#d6a06c',
 };
 export function portrait(id: string) {
   const [name = '', origin = '', gender, role, coat = '#493265', mouth] = id.split('|');
@@ -56,7 +56,11 @@ export function portrait(id: string) {
   const fair = /galadriel|legolas|glorfindel|thranduil|eowyn|eomer/.test(name);
   const old = /saruman|theoden|cirdan|dainii|gandalf|denethor/.test(name);
   const hood = index < 0 && (role === 'agent' || (n === 4 && !elf));
-  const hair = woodlord
+  // Haradrim run from brown to black; the Easterlings of the steppe are golden-skinned.
+  const harad = n === 22 && !elf, east = n === 25 && !elf;
+  const hair = harad || east
+    ? (['#1b1518', '#241a1b', '#17151c'] as const)[pick(3, 1)]!
+    : woodlord
     ? '#261c1e'
     : king
       ? '#59301f'
@@ -73,14 +77,16 @@ export function portrait(id: string) {
     complexions[name] ??
     (orc
       ? ['#8a9a4e', '#6f8a4c', '#a09a58', '#7c7a52'][pick(4, 3)]!
+      : harad ? ['#7a4a33', '#5c3728', '#452a22', '#8a5539', '#38231e', '#694030'][pick(6, 3)]!
+      : east ? ['#e6b884', '#d6a06c', '#c98f5c', '#e0ab76', '#bd8354'][pick(5, 3)]!
       : ['#eda472', '#d6895e', '#f2af79', '#cf7855', '#ae6145', '#965342'][
-          pick(elf ? 2 : 4, 2) + (n === 22 || n === 25 ? 2 : 0)
+          pick(elf ? 2 : 4, 2)
         ]!);
   const spellcaster = name === 'errenis' || (mage && index < 0 && n >= 11 && n <= 20);
   const setting: Backdrop = index >= 0 ? (index === 0 || index === 5 ? 'frost' : 'ember')
     : spellcaster ? 'sorcery' : /galadriel|celeborn|haldir/.test(name) || (elf && signature % 3 === 0) ? 'golden'
     : elf || n === 1 || hood ? 'forest' : dwarf ? (signature % 2 ? 'halls' : 'peaks')
-    : n === 7 || n === 21 || n === 2 ? 'sea' : n === 22 || n === 25 ? 'desert' : n === 3 ? 'steppe'
+    : n === 7 || n === 21 || n === 2 ? 'sea' : n === 22 ? 'desert' : n === 25 || n === 3 ? 'steppe'
     : n === 11 || n === 16 ? 'frost' : n >= 11 && n <= 20 ? 'ember' : (['steppe', 'peaks', 'sea', 'halls'] as const)[signature % 4]!;
   return sitter({
     name, kind: index >= 0 ? 'wraith' : orc ? 'orc' : dwarf ? 'dwarf' : elf ? 'elf' : 'man', woman: woman && index < 0, role: mage ? 'mage' : role ?? '', nation: n || 0,

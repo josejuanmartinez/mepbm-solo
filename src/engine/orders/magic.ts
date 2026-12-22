@@ -20,6 +20,7 @@
  * Artifacts' passive effects apply automatically (effects.ts characterEffects); at most
  * rules.magic.maxArtifactsPerCharacter per character.
  */
+import { featBonus } from '../minigames';
 import { artifactPower, artifactUsable, learnSpell, researchBlocks, spellRank } from '../arcana';
 import { goldShort } from '../economy';
 import { characterEffects, effectiveRank, executeEffect, knownSpells, protectionOf, spellDifficulty, spellPrerequisite, validateEffectTarget, type EffectTarget } from '../effects';
@@ -154,7 +155,7 @@ const castSpell: OrderDefinition = {
 export function researchChance(ctx: Pick<OrderValidationContext, 'state' | 'rules' | 'character'>, spell: Spell): number {
   const m = ctx.rules.magic;
   const r = effectiveRank(ctx.state, ctx.character, 'mage') - m.research.difficultyRank[spellDifficulty(spell)];
-  return clampChance(m.research.base + r * m.research.rankFactor, m.minChance, m.maxChance);
+  return clampChance(m.research.base + r * m.research.rankFactor + featBonus(ctx.state, ctx.rules, 'research', ctx.character.id, spell.id), m.minChance, m.maxChance);
 }
 
 const researchSpell: OrderDefinition = {
@@ -198,7 +199,8 @@ export function findChance(ctx: Pick<OrderValidationContext, 'state' | 'rules' |
   const c = ctx.character;
   const terrain = ctx.state.hexes[c.hex]?.terrain;
   const v = f.base + effectiveRank(ctx.state, c, 'mage') * f.rankFactor + (named ? f.namedBonus : 0) +
-    (a.droppedBy === ctx.nationId ? f.droppedBonus : 0) - (terrain ? f.terrainPenalty[terrain] ?? 0 : 0) - artifactPower(a) / f.powerDivisor;
+    (a.droppedBy === ctx.nationId ? f.droppedBonus : 0) - (terrain ? f.terrainPenalty[terrain] ?? 0 : 0) - artifactPower(a) / f.powerDivisor +
+    featBonus(ctx.state, ctx.rules, 'find', c.id);
   return clampChance(v, ctx.rules.magic.minChance, ctx.rules.magic.maxChance);
 }
 

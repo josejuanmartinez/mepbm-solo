@@ -25,7 +25,9 @@ export function characterArt(c: Character, scenario: string) {
   const n = Number(origin);
   const elf = n === 9 || n === 10 || (n === 5 && scenario === '2950') || ['elladan', 'elrohir'].includes(name);
   const role = (['command', 'mage', 'agent', 'emissary'] as const).reduce((a, b) => (c.ranks[a] >= c.ranks[b] ? a : b));
-  return [name, elf ? 'elf' : origin, femalePortrait(c) ? 'f' : 'm', role, colors[n]].join('|');
+  // n22 is Haradwaith in 1650 but the Rhûn Easterlings in 2950: those share the Easterlings' faces.
+  const people = elf ? 'elf' : n === 22 && scenario.endsWith('2950') ? '25' : origin;
+  return [name, people, femalePortrait(c) ? 'f' : 'm', role, colors[n]].join('|');
 }
 
 type Site = Pick<PopulationCenter, 'name' | 'size' | 'nationId'> &

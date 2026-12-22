@@ -10,6 +10,7 @@
  * the anchor point and `r` = canvas px per hex radius, so it can be drawn in world
  * units (hex radius = 1) at any zoom.
  */
+import { paintShip } from './ships';
 import { FIGURE, figure, type Motion } from './figures';
 import { riderAnchor, riderFigure } from './riders';
 import { downs, dunes, fen, meadow, relief, strand, swell, woods, type Site } from './terrainArt';
@@ -86,7 +87,7 @@ export function rand(seed: number): () => number {
   };
 }
 
-function hexToRgb(c: string): [number, number, number] {
+export function hexToRgb(c: string): [number, number, number] {
   const n = parseInt(c.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
@@ -1105,100 +1106,16 @@ export function shipSprite(color: string, war: boolean, army: boolean, phase = 0
   const key = ['ship', color, war, army, phase, moored].join('|');
   const cached = unitCache.get(key);
   if (cached) return cached;
-  const [canvas, ctx] = newCanvas(44, 44);
-  const p = new Px(ctx);
-  const swell = [0,-1,0,1][phase] ?? 0;
-  const wind = [0,1,2,1][phase] ?? 0;
-  const trim = '#ffcb63', foam = '#dcffff';
-  if (moored) {
-    p.oval(22,38,19,3,'#30211d66');
-    p.oval(22,37,15,2,'#24172099');
-  } else {
-    p.oval(22,39,19,3,'#103852');
-    p.rect(2+wind,40,12,1,foam);
-    p.rect(26-wind,41,12,1,'#81e3ed');
-    p.rect(12+phase,43,9,1,'#81e3ed');
-  }
-  ctx.translate(0,swell);
-  const mast = war ? 16 : 21;
-  const sail = (x: number, top: number, half: number, height: number) => {
-    p.rect(x-1,top-5,3,36-top,INK);
-    p.rect(x,top-4,1,34-top,'#e6b369');
-    p.rect(x-half-2,top-1,half*2+5,3,INK);
-    p.rect(x-half-1,top,half*2+3,1,trim);
-    if (moored) {
-      // Rigging, scalloped sailcloth and three bindings along the yard.
-      for (const dir of [-1,1]) for (let i=0;i<27-top;i++) {
-        p.rect(x+dir*Math.round((half-1)*i/(27-top)),top+i,1,1,'#4e372b');
-      }
-      for (let i=-half;i<=half;i++) {
-        const tie = i===0 || Math.abs(i)===half-1;
-        const drop = Math.round(Math.sin(Math.abs(i)*Math.PI/half)*2);
-        p.rect(x+i,top+1,1,4+drop,INK);
-        p.rect(x+i,top+1,1,3+drop,tie ? '#785031' : war ? color : '#c8a373');
-        p.rect(x+i,top+1+drop,1,1,tie ? trim : war ? shade(color,.5) : '#fff5ce');
-      }
-      return;
-    }
-    for (let i=0; i<height; i++) {
-      const t = i/height;
-      const bow = Math.round(Math.sin(t*Math.PI)*(2+wind));
-      const left = x-half+bow, w = half*2-Math.floor(t*2);
-      p.rect(left-1,top+i+1,w+2,2,INK);
-      p.rect(left,top+i+1,w,1,war ? '#3d3341' : '#ffecc0');
-      p.rect(left+w-3,top+i+1,3,1,war ? '#211e2c' : '#b88550');
-      p.rect(left+1,top+i+1,2,1,war ? '#b54632' : color);
-      if (half >= 9) {
-        const d = Math.abs(i-Math.floor(height/2));
-        if (d < 5) p.rect(x+bow-4+d,top+i+1,9-2*d,1,war ? trim : color);
-        if (d < 3) p.rect(x+bow-2+d,top+i+1,5-2*d,1,war ? color : '#fffad6');
-      }
-    }
-  };
-  if (war) sail(32,16,6,10);
-  sail(mast,war ? 10 : 11,war ? 9 : 12,war ? 15 : 14);
-  if (army) {
-    for (let i=0; i<14; i++) {
-      const y = 2+Math.round(Math.sin(i*.32+phase*Math.PI/2)*i/12);
-      const h = 6-Math.floor(i/4);
-      p.rect(mast+i,y-1,1,h+2,INK);
-      p.rect(mast+i,y,1,h,trim);
-      p.rect(mast+i,y+1,1,h-2,color);
-    }
-  }
-  // Raised stern and a swept prow, above a tapering keel.
-  for (let x=2; x<=41; x++) {
-    const end = Math.abs(x-21.5)/19.5;
-    const top = 29-Math.round(end**4*(war ? 9 : 5));
-    const bottom = 38-Math.round(end**4*10);
-    p.rect(x,top,1,bottom-top+1,INK);
-    if (x===2 || x===41) continue;
-    p.rect(x,top+1,1,bottom-top-1,war ? '#493139' : '#914826');
-    p.rect(x,top+1,1,1,trim);
-    p.rect(x,top+3,1,2,color);
-  }
-  if (war) {
-    for (let x=9; x<=33; x+=6) {
-      if (!moored) for (let j=0; j<7; j++) p.rect(x-1-j*(.52+swell*.24),33+j,2,1,'#ecd196');
-      p.oval(x,32,3,3,INK);
-      p.oval(x,32,2,2,trim);
-      p.rect(x-1,31,2,3,color);
-    }
-  } else {
-    for (let x=13; x<=31; x+=5) p.rect(x,34,2,2,'#ffdb85');
-  }
-  ctx.resetTransform();
-  if (moored) {
-    p.rect(37,27,1,7,INK);
-    p.grid(ICONS.anchor,31,31,1);
-  } else {
-    p.rect(35+wind,37,6,1,foam);
-    p.rect(39+wind,35-swell,2,1,foam);
-  }
-  const sprite = { canvas, ox:22, oy:39, r:army ? 46 : 54 };
-  unitCache.set(key,sprite);
+  const [canvas, ctx] = newCanvas(62, 52);
+  if (moored) new Px(ctx).oval(31, 46, 17, 2, '#24172066');
+  paintShip(ctx, 31, 46 + ([0, -1, 0, 1][phase] ?? 0), war ? 'warship' : 'cog',
+    { flag: flagTones(color), phase, furled: moored, standard: army });
+  const sprite = { canvas, ox: 31, oy: 47, r: army ? 46 : 54 };
+  unitCache.set(key, sprite);
   return sprite;
 }
+/** Dark, middle and light cloth of a nation. */
+export const flagTones = (color: string): [string, string, string] => [shade(color, -.4), color, shade(color, .35)];
 
 export const walkFrames = ['step0','step1','step2','step3','step4','step5','step6','step7'] as const;
 export function walkIndex(hexes: number) {

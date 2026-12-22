@@ -11,7 +11,7 @@ import { h } from './dom';
 /** Wider than any card: the card shows the middle at true size, so heads are never cut off. */
 const W = 260, H = 54, FRAME_MS = 130;
 /** What sets each kind of foot soldier apart; the people (helmet, hair, build) come from the nation. */
-const KIT: Record<Exclude<TroopType, 'heavyCav' | 'lightCav'>, Trait> = {
+export const KIT: Record<Exclude<TroopType, 'heavyCav' | 'lightCav'>, Trait> = {
   heavyInf: { key: 'heavyInf', arm: 'sword', plate: true, shield: true }, lightInf: { key: 'lightInf', arm: 'spear', shield: true, plate: false },
   archers: { key: 'archers', arm: 'bow', shield: false, plate: false }, levies: { key: 'levies', arm: 'axe', shield: false, plate: false, head: 'bare' },
 };
@@ -21,7 +21,7 @@ const figuresFor = (count: number, mounted: boolean, kinds: number) => {
   return Math.max(1, Math.min(most, Math.round((Math.log2(Math.max(2, count) / 25) + 1) * (kinds < 3 ? 1.7 : 1))));
 };
 
-function parade(state: GameState, a: Army, type: TroopType, count: number, kinds: number): (ctx: CanvasRenderingContext2D, beat: number) => void {
+function parade(state: GameState, a: Pick<Army, 'nationId'>, type: TroopType, count: number, kinds: number): (ctx: CanvasRenderingContext2D, beat: number) => void {
   const color = state.nations[a.nationId]?.color ?? '#956139', mounted = type === 'heavyCav' || type === 'lightCav';
   const own = unitLook(a.nationId, state.scenarioId), look = heroCrest(own)?.coat ?? own, n = figuresFor(count, mounted, kinds);
   const back = Math.floor(n / 2), front = n - back, gap = (mounted ? 31 : 18) * (kinds < 3 ? 1.4 : 1);
@@ -39,6 +39,23 @@ function parade(state: GameState, a: Army, type: TroopType, count: number, kinds
       ctx.drawImage(art, Math.round(x - ox), Math.round(y - oy), art.width * k, art.height * k);
     });
   };
+}
+
+/** One troop type of a nation on parade, moving while it is on the page. */
+export function troopParade(state: GameState, nationId: string, type: TroopType, count: number): HTMLCanvasElement {
+  const canvas = h('canvas', 'ar-parade');
+  canvas.width = W; canvas.height = H; canvas.setAttribute('aria-hidden', 'true');
+  const ctx = canvas.getContext('2d')!, paint = parade(state, { nationId }, type, count, 1);
+  ctx.imageSmoothingEnabled = false;
+  paint(ctx, 0);
+  let last = 0;
+  const tick = (now: number) => {
+    if (!canvas.isConnected) return;
+    if (!motion.matches && now - last >= FRAME_MS) { last = now; paint(ctx, Math.floor(now / FRAME_MS)); }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return canvas;
 }
 
 const gauge = (glyph: IconName, label: string, value: number) => {
