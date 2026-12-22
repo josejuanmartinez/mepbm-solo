@@ -344,10 +344,13 @@ export function resolveArmyMovement(ctx: TurnContext): void {
     if (m.naval && state.hexes[hex]?.terrain === 'sea' && ctx.rng.int(1,100) <= rules.movement.seaRiskPercent) {
       const fleet = state.armies[m.armyId]!;
       const pirates = ctx.rng.int(0,1) === 1;
+      const calm = !pirates && hasAbility(state, fleet.nationId, 'stormProof');
       if (pirates) fleet.food = Math.floor(fleet.food / 2);
-      else fleet.morale = Math.max(0, fleet.morale - rules.movement.forcedMarchMoraleLoss);
-      halted[m.armyId] = {kind:'weather', hex:from, pirates};
-      continue;
+      else if (!calm) fleet.morale = Math.max(0, fleet.morale - rules.movement.forcedMarchMoraleLoss);
+      if (!calm) {
+        halted[m.armyId] = {kind:'weather', hex:from, pirates};
+        continue;
+      }
     }
     const stood = standers.length ? standCheck(m, from, hex) : { blocked: null };
     if (stood.blocked) {

@@ -15,6 +15,7 @@
   },
   "abilities": {
     "scoutOrders": ["scout_hex", "scout_area", "scout_pc", "scout_character"],
+    "secretOrders": ["uncover_secrets"],
     "strikeOrders": ["assassinate", "kidnap"],
     "stealthChance": 50,
     "stealthBonus": 10,

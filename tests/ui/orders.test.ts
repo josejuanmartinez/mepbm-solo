@@ -68,6 +68,17 @@ describe('order catalogue for a character', () => {
 });
 
 describe('param candidates', () => {
+  it('offers only the troop types in the army when an order acts on existing troops', () => {
+    const { s, me } = world();
+    addArmy(s, 'mine', 'n01', '0,0', { heavyInf: stack(100), archers: stack(50), levies: stack(0) }, { commanderId: me.id });
+    me.armyId = 'mine';
+    const ctx = { state: s, nationId: 'n01', character: me, visible: visibleHexes(s, 'n01') };
+    const spec = (code: string) => registry.info(code, RULES)!.params.find((p) => p.name === 'troopType')!;
+    const types = (code: string) => paramCandidates({ ...ctx, orderCode: code }, spec(code))!.map((x) => x.value).sort();
+    for (const code of ['train_troops', 'equip_troops', 'transfer_troops', 'disband_troops']) expect(types(code)).toEqual(['archers', 'heavyInf']);
+    expect(types('recruit')).toHaveLength(6);
+  });
+
   it('offers own characters (not self) and only visible foreign ones, nearest first', () => {
     const { s, me, friend } = world();
     const ctx = { state: s, nationId: 'n01', character: me, visible: visibleHexes(s, 'n01'), orderCode: 'scout_character' };

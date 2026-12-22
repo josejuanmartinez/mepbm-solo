@@ -1,3 +1,4 @@
+import { listScenarios, newGame, playableNations } from '../src/engine/data';
 import { describe, expect, it } from 'vitest';
 import { giftablePcs, previewCourt, sendCourt } from '../src/engine/diplomacy';
 import { RULES } from '../src/engine/rules';
@@ -54,5 +55,14 @@ describe('army names', () => {
     state.nations[a.nationId]!.troopNames = { heavyCav: 'Knights', archers: 'Bowmen' };
     a.troops = { heavyCav: { count: 300, training: 50, weapons: 10, armor: 10 }, archers: { count: 100, training: 50, weapons: 10, armor: 10 }, levies: { count: 50, training: 50, weapons: 10, armor: 10 } } as typeof a.troops;
     expect(troopArmyName(state, a)).toBe('Knights. Bowmen & levies');
+  });
+
+  it('never shows a raw data id', () => {
+    for (const { id } of listScenarios()) {
+      const state = newGame(id, playableNations(id)[0]!.id, 1);
+      for (const a of Object.values(state.armies)) expect(a.name).not.toMatch(/^army/);
+    }
+    // Khand's levies have no name of their own in the 2950 data.
+    expect(newGame('2950', 'n22', 1).armies['army222']!.name).toMatch(/ levies$/);
   });
 });

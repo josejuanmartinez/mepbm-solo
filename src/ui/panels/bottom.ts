@@ -91,7 +91,7 @@ export function bottomPages(bottom: HTMLElement) {
             const full = h('div','deck-details');
             const anchor = visible.at(-1)?.nextSibling ?? null;
             full.append(...visible);
-            const dialog = openModal(title, full, undefined, {wide:true, onClose: () => {
+            const dialog = openModal(title, full, undefined, {wide:true, glyph:'eye', onClose: () => {
               for (const el of visible) body.insertBefore(el, anchor?.parentNode === body ? anchor : null);
               schedule();
             }});

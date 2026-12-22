@@ -17,7 +17,7 @@ import { ALLIANCE_ICON, PC_SIZE_ICONS, RESOURCE_ICONS } from '../icons';
 const RESOURCE_TITLES: Record<ResourceKind, string> = { food: 'Food', timber: 'Timber', ore: 'Ore', mounts: 'Mounts', leather: 'Leather', rare: 'Mithril' };
 import { COMPANY_CLASSES, LETTER_KINDS, type AllyLetter, type CompanyClass, type GameState, type HexId, type LetterKind, type NationId, type Order, type OrdersByNation, type RulesConfig } from '../../engine/types';
 import { nationBadge } from '../heraldry';
-import { icon } from '../icons';
+import { icon, type IconName } from '../icons';
 import type { MapView } from '../map';
 import { courtScene } from './scenery';
 import { neutralProgressChart } from './neutralChart';
@@ -47,6 +47,7 @@ const KIND_LABEL: Record<LetterKind, string> = {
   stop_theft: 'Stop stealing our gold',
 };
 const KIND_SHORT: Record<LetterKind, string> = { move_army: 'March an army here', move_company: 'Bring your company here', join_company: 'Join my company', send_gold: 'Send us gold', court: 'Court with gifts', stop_theft: 'Stop stealing' };
+const KIND_GLYPH: Record<LetterKind, IconName> = { move_army: 'army', move_company: 'boot', join_company: 'figure', send_gold: 'gold', court: 'chest', stop_theft: 'agent' };
 const CLASS_LABEL: Record<CompanyClass, string> = { agent: 'Agent', emissary: 'Emissary', mage: 'Mage', command: 'Captain' };
 
 /** The player's company commanders (formed, or forming in this turn's orders). */
@@ -76,6 +77,11 @@ function placeName(state: GameState, hex: HexId): string {
   const pcId = state.hexes[hex]?.pcId;
   const pc = pcId ? state.pcs[pcId] : undefined;
   return pc ? `${pc.name} (${hexLabel(hex)})` : hexLabel(hex);
+}
+
+/** Heading of one part of the letter: To, Ask, Your letter. */
+function step(n: number, title: string, ...more: (HTMLElement | null)[]): HTMLElement {
+  return h('div', 'letter-step', h('span', 'letter-step-no', String(n)), h('span', '', title), ...more);
 }
 
 /** The letter widget, pinned beside `hex`: the hex is where the ally is asked to go. */
@@ -110,7 +116,7 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
   const body = h('div', 'letter-card-body');
   const render = (): void => {
     const toRow = h('div', 'letter-allies');
-    const any = button('All my allies', 'letter-ally letter-anyone' + (to === ANY ? ' on' : ''), () => { to = ANY; render(); }, 'Every ally reads it; whoever can help answers');
+    const any = button(h('span', '', icon('letter', 'sm'), ' All my allies'), 'letter-ally letter-anyone' + (to === ANY ? ' on' : ''), () => { to = ANY; render(); }, 'Every ally reads it; whoever can help answers');
     any.disabled = !anyLeft();
     if (allies.length) toRow.append(any);
     for (const id of allies) {
@@ -125,8 +131,7 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
     // Neutrals on a row of their own: a letter to them carries gifts, not a request.
     const neutralRow = h('div', 'letter-allies letter-neutrals');
     if (neutrals.length) {
-      const head = h('div', 'letter-neutrals-head', h('span', 'letter-sep', 'Neutrals'));
-      neutralRow.append(head);
+      neutralRow.append(h('span', 'letter-sep', 'Neutrals'));
       for (const id of neutrals) {
         const n = state.nations[id]!;
         const left = courtLettersLeft(state, id, rules);
@@ -136,12 +141,17 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
         b.disabled = left <= 0;
         neutralRow.append(b);
       }
-      head.append(button(h('span', '', icon('scroll', 'sm'), ' Progress'), 'btn small letter-progress', () => {
+      neutralRow.append(button(h('span', '', icon('scroll', 'sm'), ' Progress'), 'btn small letter-progress', () => {
         const chart = neutralProgressChart(state, rules);
-        if (chart) openModal('Winning the neutrals', chart, [{ label: 'Close' }], { wide: true });
+        if (chart) openModal('Winning the neutrals', chart, [{ label: 'Close' }], { wide: true, glyph: 'emissary' });
       }, 'How close each neutral is to joining our side or the rival side, turn by turn'));
     }
-    const rows = neutrals.length ? [toRow, neutralRow] : [toRow];
+    // Badges alone say little: the chosen reader is named, with the letters they still take this turn.
+    const reading = to === ANY ? null : state.nations[to];
+    const readerLeft = to === ANY ? 0 : neutrals.includes(to) ? courtLettersLeft(state, to, rules) : lettersLeft(state, to, rules);
+    const toHead = step(1, 'To', reading ? h('b', 'letter-reader', reading.name) : null,
+      reading ? h('small', '', `${readerLeft} letter${readerLeft === 1 ? '' : 's'} left`) : h('small', '', 'whoever can help answers'));
+    const rows = neutrals.length ? [toHead, toRow, neutralRow] : [toHead, toRow];
     if (neutrals.includes(to)) {
       body.replaceChildren(...rows, courtPanel(host, to, offer, render, (l) => showReplyIn(body, host, l, render)));
       return;
@@ -154,7 +164,7 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
       if (k === 'stop_theft' && (to === ANY || !sided)) continue;
       if (k === 'court') continue; // neutrals only, picked by their badge
       if (k === 'send_gold' && !sided) continue; // only Free Peoples and Dark Servants pool their gold
-      kinds.append(button(KIND_SHORT[k], 'letter-kind-btn' + (k === kind ? ' on' : ''), () => { kind = k; render(); }));
+      kinds.append(button(h('span', 'letter-kind', icon(KIND_GLYPH[k]), h('span', '', KIND_SHORT[k])), 'letter-kind-btn' + (k === kind ? ' on' : ''), () => { kind = k; render(); }));
     }
     const extra = h('div', 'letter-extra');
     if (kind === 'join_company') {
@@ -212,7 +222,7 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
       showReplyIn(body, host, reply, render);
     });
     send.disabled = !where || left <= 0;
-    body.replaceChildren(...rows, kinds, extra, preview, h('div', 'letter-actions', h('span', 'muted small', 'Allies answer at once.'), send));
+    body.replaceChildren(...rows, step(2, 'Ask them to'), kinds, extra, step(3, 'Your letter'), preview, h('div', 'letter-actions', h('span', 'muted small', 'Allies answer at once.'), send));
   };
   render();
   card.append(head, body);
@@ -289,7 +299,7 @@ function courtPanel(host: LetterHost, to: NationId, offer: CourtOffer, again: ()
   send.disabled = !!p.blocked;
   return h('div', 'court-panel', courtScene(state,to,state.playerNationId),
     h('p', 'letter-preview', `To ${n.name}: in friendship, we send these gifts and ask that you stand with the ${side}.`),
-    gifts, meter,
+    step(2, 'Your gifts'), gifts, step(3, 'What it changes'), meter,
     h('div', 'letter-actions', h('span', p.blocked ? 'neg small' : 'muted small', p.blocked || 'The gifts are handed over at once, whether or not they join.'), send));
 }
 
@@ -315,7 +325,7 @@ export function showReply(host: LetterHost, l: AllyLetter): void {
       h('span', `letter-verdict ${l.accepted ? 'yes' : 'no'}`, l.kind === 'court' ? (l.accepted ? 'Gift accepted' : 'Refused') : l.accepted ? 'Agreed' : 'Declined')),
     h('p', 'letter-text', l.reply));
   if (n) body.prepend(courtScene(host.state,l.to,host.state.playerNationId,l.accepted));
-  openModal('A letter arrives', body, [{ label: 'Close', primary: true }]);
+  openModal('A letter arrives', body, [{ label: 'Close', primary: true }], { glyph: 'letter' });
   if (l.accepted && l.path && l.path.length) host.map.centerOn(l.path[l.path.length - 1]!);
 }
 
@@ -333,7 +343,7 @@ export function openLetterBook(host: LetterHost): void {
   openModal('Letters to allies', body, [
     { label: 'Write a letter', primary: true, onClick: () => { setTimeout(() => openLetterComposer(host), 0); return true; } },
     { label: 'Close' },
-  ]);
+  ], { glyph: 'letter' });
 }
 
 /** Calls for help from allies this turn (not yet answered or dismissed). */
@@ -365,5 +375,5 @@ export function openAllyCall(host: LetterHost, call: AllyCall, onDone: (answered
         return true;
       },
     },
-  ]);
+  ], { glyph: call.kind === 'buyout' ? 'gold' : 'banner' });
 }

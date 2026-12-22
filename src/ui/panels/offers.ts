@@ -10,6 +10,7 @@ import type { AllegianceOffer, GameState, RulesConfig } from '../../engine/types
 import { icon } from '../icons';
 import { openModal } from '../modal';
 import { h } from './dom';
+import { artifactTip } from './magicCard';
 import { speechBubble } from './speech';
 
 const SIDE: Record<string, string> = { free: 'Free People', dark: 'Dark Servants' };
@@ -26,9 +27,16 @@ export function offersAwaitingPlayer(state: GameState): AllegianceOffer[] {
   return visibleOffers(state).filter((o) => o.approvals[state.playerNationId] === null);
 }
 
+/** What is asked; an artifact shows its card on hover. */
+function demandLabel(state: GameState, d: AllegianceOffer['demands'][number]): HTMLElement {
+  const el = h('span', '', demandText(state, d)), a = d.kind === 'artifact' ? state.artifacts[d.artifactId] : undefined;
+  if (a) artifactTip(el, state, a);
+  return el;
+}
+
 export function offerView(state: GameState, offer: AllegianceOffer, rules: RulesConfig, onChange: () => void): HTMLElement {
   const me = state.playerNationId;
-  const ask = h('ul', 'offer-demands glyph-list', ...offer.demands.map((d) => h('li', '', icon(d.kind === 'pc' ? 'tower' : d.kind === 'gold' ? 'gold' : d.kind === 'artifact' ? 'chest' : d.resource), h('span', '', demandText(state, d)))));
+  const ask = h('ul', 'offer-demands glyph-list', ...offer.demands.map((d) => h('li', '', icon(d.kind === 'pc' ? 'tower' : d.kind === 'gold' ? 'gold' : d.kind === 'artifact' ? 'chest' : d.resource), demandLabel(state, d))));
   const rows = h('div', 'offer-approvals');
   const render = (): void => {
     rows.replaceChildren();
@@ -69,5 +77,5 @@ export function promptOffers(state: GameState, rules: RulesConfig, shown: Set<st
   if (!list.length) return;
   for (const o of list) shown.add(o.id);
   const body = h('div', 'offers', ...list.map((o) => offerView(state, o, rules, onChange)));
-  openModal(list.length === 1 ? 'A neutral asks a price' : 'Neutrals ask a price', body, [{ label: 'Decide later', primary: true }], { wide: list.length > 1 });
+  openModal(list.length === 1 ? 'A neutral asks a price' : 'Neutrals ask a price', body, [{ label: 'Decide later', primary: true }], { wide: list.length > 1, glyph: 'emissary' });
 }

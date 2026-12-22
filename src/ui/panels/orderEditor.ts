@@ -511,7 +511,7 @@ export class OrderEditor {
         const tax = fresh.find(p => p.code === 'set_tax');
         if (!tax && fresh.some(o=>['market_sell','nation_sell','market_buy','recruit'].includes(o.code))) {
           const preview=h('div','',...fresh.map(o=>h('p','',explain(o))));
-          if (!await confirmDialog('Review spending and trade',preview,'Add orders') || !auto.isConnected) return;
+          if (!await confirmDialog('Review spending and trade',preview,'Add orders','Cancel','gold') || !auto.isConnected) return;
         }
         if (tax) {
           const rate = Number(tax.params.rate);
@@ -523,7 +523,7 @@ export class OrderEditor {
             h('p', '', reason + ' National tax would change from ' + current + '% to ' + rate + '%.'),
             h('p', '', 'Estimated income change per turn: ' + signed(gold) + ' gold.'),
             h('p', '', 'Tax effect on each settlement at ' + rate + '%: ' + signed(loyalty) + ' loyalty per turn.'));
-          if (!await confirmDialog('Review Autofill', preview, 'Add orders') || !auto.isConnected) return;
+          if (!await confirmDialog('Review Autofill', preview, 'Add orders', 'Cancel', 'taxes') || !auto.isConnected) return;
         }
         this.ui.map.cancelPick();
         this.ui.setPendingOrders(sortCharacterOrders([...this.ui.state.pendingOrders, ...fresh], c.id, registry));
@@ -984,7 +984,7 @@ export class OrderEditor {
     const out: Record<string, OrderParamValue> = {};
     for (const spec of info.params) {
       if (spec.optional) continue;
-      if (spec.type === 'enum' && spec.values?.length) out[spec.name] = spec.values[0]!;
+      if (spec.type === 'enum' && spec.values?.length) out[spec.name] = paramCandidates(this.candCtx(c, info.code), spec)?.[0]?.value ?? spec.values[0]!;
       else if (spec.type === 'number') out[spec.name] = spec.min !== undefined && spec.min > 0 ? spec.min : spec.max !== undefined && spec.max < 0 ? spec.max : 0;
       else if (spec.type === 'boolean') out[spec.name] = false;
       else {

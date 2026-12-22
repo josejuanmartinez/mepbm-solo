@@ -137,11 +137,11 @@ export function figure(color: string, look: string, motion: Motion, k = 1, crest
   }
   // Weapon and near arm, turning together about the grip.
   const tilt = (idle ? Math.sin(turn - .5) * .035 : walk ? Math.sin(turn) * .07 : 0) + aim * 1.42 + (L.hunch ? .08 : 0);
-  const gx = FIGURE.hand - cx + (wide - 1) * 6 + lunge * 1.4 - (speak ? 1 : 0), gy = (25 + breath * .7 + aim * 3) , vx = Math.sin(tilt), vy = Math.cos(tilt) / tall;
+  const gx = FIGURE.hand - cx + (banner ? 0 : (wide - 1) * 6 + lunge * 1.4 - (speak ? 1 : 0)), gy = (25 + breath * .7 + aim * 3) , vx = Math.sin(tilt), vy = Math.cos(tilt) / tall;
   const along = (d: number, side = 0): [number, number] => [gx + vx * d + Math.cos(tilt) * side, gy + vy * d - Math.sin(tilt) * side / tall];
   const rod = (a: number, b: number, r: number, m: M, r1 = r, z = 12) => { const p = along(a), q = along(b); limb(p[0], p[1], r, q[0], q[1], r1, z, m); };
   const edge = (a: number, sa: number, b: number, sb: number, r: number, m: M, r1 = r, z = 13) => { const p = along(a, sa), q = along(b, sb); limb(p[0], p[1], r, q[0], q[1], r1, z, m); };
-  if (banner) limb(gx, 2 / tall, 1, gx, 60 / tall, 1, 12, 'wood');
+  if (banner) { /* standardBearer() draws the pole, through this same grip. */ }
   else if (L.arm === 'none') { /* Hands rest on the table. */ }
   else if (L.arm === 'spear') { rod(-22, 21, .9, 'wood'); rod(20, 23, 2, 'blade', 1.8, 13); rod(23, 28, 1.8, 'blade', .4, 13); rod(18, 19.5, 1.5, 'gold'); }
   else if (L.arm === 'axe') { rod(-18, 17, 1, 'wood'); for (let i = 0; i < 5; i++) edge(8 + i * 1.6, 1, 6.5 + i * 2.4, 6 - Math.abs(i - 2) * .7, 1.1, 'blade'); edge(12, -1, 12, -5, 1.4, 'blade', .4); rod(15, 18, 1.4, 'gold'); }

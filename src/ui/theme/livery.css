@@ -1,5 +1,5 @@
 /* Nation livery: woven cloth (--motif) and carved strips (--frieze) from theme/motifs.ts,
-   and the order card built on them. Loaded last. */
+   and the order card built on them. Only dialogs.css loads after it. */
 .game[data-motif] :is(.topbar,.dock-head,.active-officer,.orders-content > .panel-heading,.bottom-panel .deck-tabs) {
   background:
     linear-gradient(90deg,color-mix(in srgb,var(--shadow-cloth) 55%,transparent),transparent 30% 70%,color-mix(in srgb,var(--shadow-cloth) 55%,transparent)),

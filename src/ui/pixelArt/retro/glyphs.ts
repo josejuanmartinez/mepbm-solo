@@ -333,3 +333,25 @@ export function glyph(name: keyof typeof GLYPHS): Forge {
   f.outline();
   return f;
 }
+
+/** The same glyph drawn `scale` times larger: the shapes are recut, not blown up. */
+export function glyphAt(name: keyof typeof GLYPHS, scale: number): Forge {
+  const f = forge(Math.round(GLYPH_SIZE * scale)), k = (pts: number[]) => pts.map((n) => n * scale);
+  const flat = (hex: string, x: number, y: number, w = 1, h = 1) => {
+    const l = Math.round(x * scale), t = Math.round(y * scale);
+    f.d(hex, l, t, Math.max(1, Math.round((x + w) * scale) - l), Math.max(1, Math.round((y + h) * scale) - t));
+  };
+  GLYPHS[name]({
+    ...f,
+    lay: (hex, inside, tone) => f.lay(hex, (x, y) => inside(x / scale, y / scale), tone && ((x, y) => tone(x / scale, y / scale))),
+    p: (hex, ...pts) => f.p(hex, ...k(pts)),
+    o: (hex, x, y, rx, ry = rx) => f.o(hex, x * scale, y * scale, rx * scale, ry * scale),
+    l: (hex, w, ...pts) => f.l(hex, w * scale, ...k(pts)),
+    d: flat,
+    t: (hex, x, y, u, v) => f.l(hex, scale * 0.9, (x + 0.5) * scale, (y + 0.5) * scale, (u + 0.5) * scale, (v + 0.5) * scale),
+    x: (x, y, rx, ry = rx) => f.x(x * scale, y * scale, rx * scale, ry * scale),
+    within: (inside) => f.within(inside && ((x, y) => inside(x / scale, y / scale))),
+  });
+  f.outline();
+  return f;
+}

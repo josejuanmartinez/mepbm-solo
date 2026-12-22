@@ -6,7 +6,8 @@ import type { GameUi } from '../context';
 import { ordersSummary } from '../logic/orders';
 import { extraHexLinks, groupReport, linkifyHexes, reportSummary, type ReportSection } from '../logic/reports';
 import { MAP_SHORTCUTS, SHORTCUTS } from '../logic/shortcuts';
-import { icon, SECTION_ICONS } from '../icons';
+import { icon, SECTION_ICONS, type IconName } from '../icons';
+import { portrait } from './portraits';
 import { button, h, hexLink } from './dom';
 
 /** Turn sheet: every character with its orders, errors and warnings. */
@@ -37,7 +38,7 @@ export function renderOrdersSummary(el: HTMLElement, ui: GameUi, onPick: (charac
     const tr = h(
       'tr',
       r.warnings.length ? 'has-warning' : '',
-      h('td', '', button(r.character.name, 'link-btn', () => onPick(r.character.id)), h('div', 'muted small', `${r.orders.length}/${r.slots} orders`)),
+      h('td', '', h('div', 'sum-who', portrait(r.character, ui.state.scenarioId, false), h('div', '', button(r.character.name, 'link-btn', () => onPick(r.character.id)), h('div', 'muted small', `${r.orders.length}/${r.slots} orders`)))),
       h('td', '', hexLink(hexLabel(r.character.hex), () => ui.showHex(r.character.hex, true))),
       orderCell,
       h('td', 'warn-cell', ...r.warnings.map((w) => h('div', 'warn small', w))),
@@ -93,7 +94,7 @@ export function renderReportViewer(el: HTMLElement, ui: GameUi, o: ReportViewOpt
       ),
     );
     if (!report) {
-      scroll.append(h('p', 'muted pad', 'No dispatches yet — seal your orders and end a turn first.'));
+      scroll.append(h('div', 'report-empty', icon('letter'), h('span', '', 'No dispatches yet. Seal your orders and end a turn first.')));
       return;
     }
     const groups = groupReport(report);
@@ -143,15 +144,17 @@ export function renderReportViewer(el: HTMLElement, ui: GameUi, o: ReportViewOpt
 }
 
 export function renderHelp(): HTMLElement {
-  const t = h('table', 'data-table help-table');
-  const tb = h('tbody');
-  for (const s of SHORTCUTS) tb.append(h('tr', '', h('td', '', h('kbd', '', s.keys)), h('td', '', s.description)));
-  for (const s of MAP_SHORTCUTS) tb.append(h('tr', '', h('td', '', h('kbd', '', s.keys)), h('td', '', s.description)));
-  t.append(tb);
+  // Alternatives ("Tab / Right / ]") each get a keycap of their own.
+  const line = (s: { keys: string; description: string }) =>
+    h('div', 'help-line', h('span', 'help-keys', ...s.keys.split(' / ').map((k) => h('kbd', '', k))), h('span', '', s.description));
+  const group = (glyph: IconName, title: string, rows: readonly { keys: string; description: string }[]) =>
+    h('section', 'help-group', h('h3', '', icon(glyph), title), ...rows.map(line));
+  const panels = SHORTCUTS.filter((s) => s.action.startsWith('t'));
   return h(
     'div',
-    '',
-    t,
+    'help-sheet',
+    h('div', '', group('quill', 'Orders and dialogs', SHORTCUTS.filter((s) => !panels.includes(s)))),
+    h('div', '', group('banner', 'Panels', panels), group('boot', 'Map', MAP_SHORTCUTS)),
     h('p', 'muted small', 'Shortcuts are ignored while typing in a field. While picking a hex for an order, click the map; Esc cancels (or finishes a path).'),
   );
 }

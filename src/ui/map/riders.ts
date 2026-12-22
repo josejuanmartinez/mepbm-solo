@@ -56,7 +56,7 @@ export function riderFigure(color: string, motion: Motion, banner = false): HTML
   if (!banner) {
     limb(35 - cx * 13, hy - sy * 13, .9, 35 + cx * 17, hy + sy * 17, .9, 15, 'wood');
     limb(35 + cx * 16, hy + sy * 16, 2, 35 + cx * 22, hy + sy * 22, .8, 16, 'steel');
-  } else limb(35, -12, 1, 35, hy + 12, 1, 15, 'wood');
+  } // standardBearer() draws the pole of a standard.
   limb(28, 12.5 + y, 2.4, 32, 17.5 + y, 2, 13, 'steel'); ball(34.6, hy, 2.4, 2.2, 2, 17, 'skin');
   ball(17.5, 20 + y, 6.8, 7, 3, 15, 'gold'); ball(17.5, 20 + y, 5.6, 5.8, 2.6, 16.4, 'shield'); ball(17.5, 20 + y, 2, 2, 2.4, 18.6, 'gold');
   const art = clay.fire({ crease: 3.4, ink: '#160d16', relief: .9 });

@@ -1,4 +1,5 @@
 /** Tiny DOM helpers for panels (text always set via textContent). */
+import { icon, type IconName } from '../icons';
 
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -12,6 +13,11 @@ export function h<K extends keyof HTMLElementTagNameMap>(
     e.append(typeof c === 'string' ? document.createTextNode(c) : c);
   }
   return e;
+}
+
+/** A figure and its meaning in a pill, led by a glyph (dialog summaries). */
+export function factChip(glyph: IconName, value: string | number, text: string, tone = ''): HTMLSpanElement {
+  return h('span', `fact-chip ${tone}`, icon(glyph), h('b', '', String(value)), text);
 }
 
 /** Button element with a click handler. */

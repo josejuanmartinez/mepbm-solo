@@ -2,36 +2,87 @@
 import { livingPlace } from '../pixelArt/livingPlace';
 import { hexLabel } from '../../engine/hex';
 import { RULES } from '../../engine/rules';
-import type { GameState } from '../../engine/types';
+import type { GameState, IndividualVictoryCondition, VpKey } from '../../engine/types';
 import { ALLIANCE_LABELS } from '../logic/nation';
-import { victoryConditionTexts } from '../logic/endgame';
-import { abilityText } from '../../engine/abilities';
+import { VP_LABELS, victoryConditionShort, victoryConditionTexts, victoryRows } from '../logic/endgame';
 import { ivcStatus } from '../../engine/ivc';
+import { nationSide } from '../../engine/odds';
 import { h } from '../panels/dom';
 import { openModal } from '../modal';
-import { abilityIcon, ALLIANCE_ICON, icon, PC_SIZE_ICONS, TROOP_ICONS } from '../icons';
+import { ALLIANCE_ICON, icon, PC_SIZE_ICONS, TROOP_ICONS, type IconName } from '../icons';
 import { scenarioLeader } from '../../engine/data';
 import { PC_SIZES, RANK_KINDS, TROOP_TYPES } from '../../engine/types';
 import { portrait } from '../panels/portraits';
 import { rankChips, rankSymbol } from '../panels/widgets';
 import { troopTitle } from '../logic/nation';
-import { ivcLine } from '../panels/ivcLine';
+import { ivcGlyph, ivcLine } from '../panels/ivcLine';
 
-import profiles from '../../../data/nation-profiles.json';
+import { nationStory } from '../logic/nationStory';
+import { abilityCard } from '../panels/abilityCard';
 import { artUrl, hostArt, nationArt } from '../art';
 import './briefing.css';
 
-/** Two columns whose rows line up: row i holds left[i] and right[i]. */
-function factsGrid(leftHead: HTMLElement, rightHead: HTMLElement, left: HTMLElement[], right: HTMLElement[]): HTMLElement {
-  const grid = h('div','nation-facts',leftHead,rightHead);
-  if (!left.length) left = [h('div','fact','None.')];
-  if (!right.length) right = [h('div','fact','None.')];
-  for (let i = 0; i < Math.max(left.length, right.length); i++) grid.append(left[i] ?? h('div','fact empty'), right[i] ?? h('div','fact empty'));
-  return grid;
-}
-
 const SIZE_NAMES: Record<string,string> = { camp:'Camps', village:'Villages', town:'Towns', major_town:'Major towns', city:'Cities' };
 const RANK_NAMES: Record<string,string> = { command:'Commanders', agent:'Agents', emissary:'Emissaries', mage:'Mages' };
+
+/** A victory condition as a tile: its glyph, the goal, and how it stands now. */
+function goalTile(state: GameState, id: string, c: IndividualVictoryCondition): HTMLElement {
+  const s = ivcStatus(state, id, c);
+  return h('div', 'realm-tile goal ' + (s.met ? 'met' : 'unmet'),
+    h('span', 'tile-glyph', icon(ivcGlyph(c))),
+    h('span', 'tile-text', ivcLine(state, id, c)),
+    h('span', 'goal-now', s.met ? '\u2713 ' : '', s.progress));
+}
+
+const VP_AREAS: Partial<Record<VpKey, [IconName, string]>> = {
+  pcs: ['town', 'number, size, capital'],
+  economy: ['gold', 'gold in the treasury'],
+  military: ['army', 'troops in all armies'],
+  characters: ['figure', 'sum of all their ranks'],
+  artifacts: ['chest', 'artifacts carried'],
+};
+
+const ordinal = (n: number): string => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+
+function tile(glyph: IconName, what: string, detail: string, now: string | null = null, cls = ''): HTMLElement {
+  return h('div', 'realm-tile ' + cls,
+    h('span', 'tile-glyph', icon(glyph)),
+    h('span', 'tile-text', h('span', 'tile-what', what), detail ? h('small', 'tile-detail', detail) : null),
+    now ? h('span', 'goal-now', now) : null);
+}
+
+/** The Victory points tab: how the war ends, what earns points each turn, what loses the campaign. */
+function victorySheet(state: GameState, id: string): HTMLElement {
+  const v = RULES.victory;
+  const full = victoryConditionTexts(state);
+  const head = (glyph: IconName, text: string, note: string) => h('h3', 'sheet-head', icon(glyph, 'sm'), h('span', '', text), h('small', '', note));
+  const ways = victoryConditionShort(state).map((c, i) => {
+    const el = tile(c.glyph, c.text, c.detail ?? '', null, c.glyph === 'skull' ? '' : 'span');
+    el.title = c.text + '\n' + (full[i] ?? '') + '.';
+    return el;
+  });
+  const areas = victoryRows(state, id, RULES).flatMap((r) => {
+    const area = VP_AREAS[r.key];
+    return area ? [tile(area[0], r.key === 'pcs' ? 'Settlements' : VP_LABELS[r.key], area[1], r.rank ? ordinal(r.rank) + ', ' + r.last + ' VP' : 'unranked')] : [];
+  });
+  const medals = v.rankPoints.slice(0, 3).map((p, i) => h('span', 'vp-medal m' + (i + 1), h('b', '', ordinal(i + 1)), String(p) + ' VP'));
+  const last = v.rankPoints[v.rankPoints.length - 1] ?? 0;
+  return h('div', 'nation-sheet',
+    head('crown', 'How the war ends', 'Whichever comes first'),
+    h('div', 'realm-tiles pair', ...ways),
+    head('banner', 'Points every turn', 'Your place now'),
+    h('div', 'realm-tiles pair', ...areas),
+    h('div', 'vp-scale', h('span', 'vp-scale-label', 'In each area:'), ...medals, h('span', 'vp-medal', h('b', '', 'Last'), last + ' VP')),
+    h('div', 'vp-note', 'Counted afresh each turn, not added up. Equal nations share a place.'),
+    head('xp', 'Bonus at the end', 'See the Nation tab'),
+    h('div', 'realm-tiles goals', tile('scroll', 'Your objectives', 'Each one that is met when the war ends', '+' + v.individual.points + ' VP each')),
+    head('skull', 'How you lose', 'Any one of these'),
+    h('div', 'realm-tiles pair',
+      tile('command', 'No commander left', 'Your nation falls', null, 'loss'),
+      tile('city', 'No major town or city', 'Your nation falls', null, 'loss'),
+      tile('flag', 'No settlement and no army', 'Your nation is eliminated', null, 'loss'),
+      nationSide(state, id) ? tile('shield', 'Your alliance collapses', `Under ${v.allianceCollapse.pcsPercent}% of settlements, or ${v.allianceCollapse.capitalsPercent}% of its capitals`, null, 'loss') : null));
+}
 
 /** Leader card plus what the realm holds: settlements by size, characters by class, troops by type. */
 function realmSummary(state: GameState, id: string): HTMLElement {
@@ -65,7 +116,7 @@ export function briefing(state: GameState, startTutorial?: () => void, onClose?:
     dark: 'You serve the Shadow. Divide the Free People and take their strongholds before their armies can unite.',
     neutral: 'You stand apart from the two great alliances. Choose your friends carefully. Until you commit, neither side can win on your behalf.',
   }[n.alliance];
-  const story = (profiles[year] as Record<string,string>)[id] ?? side;
+  const story = nationStory(state.scenarioId, id) ?? { lead: side, rest: '' };
   const hero = h('div','realm-view',
     h('div','realm-era','THIRD AGE   /   ' + year),
     h('div','realm-banner',
@@ -82,30 +133,21 @@ export function briefing(state: GameState, startTutorial?: () => void, onClose?:
   const title = (text:string) => h('h2','',text);
   const para = (text:string) => h('p','',text);
   const chapters = [
-    {name:'Nation', content:()=>[title(n.name),
+    {name:'Nation', content:()=>[
       h('div','nation-sheet',
-        para(story),
-        factsGrid(
-          h('h3','','Victory conditions ',h('small','',RULES.victory.individual.points + ' VP each')),
-          h('h3','','Abilities'),
-          (n.ivcs ?? []).map(c => {
-            const s = ivcStatus(state,id,c);
-            const cell = h('div','fact ivc ' + (s.met ? 'met' : 'unmet'),h('span','ivc-mark',s.met ? '\u2713' : '\u00b7'),ivcLine(state,id,c));
-            cell.title = s.progress;
-            return cell;
-          }),
-          (n.abilities ?? []).map(x => h('div','fact ability',icon(abilityIcon(x)),h('span','',abilityText(x, state.scenarioId)))),
-        ))]},
+        h('p','story-lead',story.lead),
+        story.rest ? h('details','story-more',h('summary','',icon('scroll','sm'),'Read the full history'),para(story.rest)) : null,
+        h('h3','sheet-head',icon('crown','sm'),h('span','','Your objectives'),h('small','',RULES.victory.individual.points + ' VP each if met at the end')),
+        h('div','realm-tiles goals',...((n.ivcs ?? []).map(c => goalTile(state,id,c)))),
+        h('h3','sheet-head',icon('xp','sm'),h('span','','Special abilities'),h('small','','Hover for the rule')),
+        (n.abilities ?? []).length ? h('div','realm-tiles',...(n.abilities ?? []).map(x => abilityCard(x, state.scenarioId))) : h('p','','None.'),
+        )]},
     {name:'Scenario', content:()=>[
       title(year === 1650 ? 'After the Great Plague' : 'The Shadow returns'),
       para(year === 1650 ? 'The plague has emptied towns from Gondor to Eriador. The watch on Mordor is failing. In the north, Angmar presses the surviving kingdoms of Arnor. In the south, Gondor must choose between its eastern frontier and its exposed coast.' :
         'Sauron has returned to Mordor. His servants search for the lost Ring. Gondor guards the passes in the east, while the riders of Rohan watch the Gap and the scattered heirs of Arnor keep the northern roads.'),
       title(ALLIANCE_LABELS[n.alliance]),para(side)]},
-    {name:'Victory points', content:()=>[title('How to win'),
-      ...victoryConditionTexts(state).map(t => para(t + '.')),
-      para('Losing your last settlement and your last army ends your campaign. An alliance can collapse below 5% of owned settlements or 20% capital coverage.'),
-      title('Earning victory points'),
-      para('Victory points are recalculated every turn: every nation is ranked for settlements, wealth, military strength and characters, and 1st/2nd/3rd place earn ' + RULES.victory.rankPoints.slice(0, 3).join(' / ') + ' points in each (lower places earn less). Ties share rank. Follow the standings in Nation.')]},
+    {name:'Victory points', content:()=>[victorySheet(state, id)]},
   ];
   for (const chapter of chapters) {
     const button = h('button','',chapter.name);
@@ -122,5 +164,6 @@ export function briefing(state: GameState, startTutorial?: () => void, onClose?:
   // The tutorial button is a compact "?" (its name stays as tooltip and for screen readers).
   const tour=[...dialog.root.querySelectorAll<HTMLButtonElement>('.modal-foot button')].find(b=>b.textContent==='Start tutorial');
   if(tour){ tour.textContent='?'; tour.title='Start tutorial'; tour.setAttribute('aria-label','Start tutorial'); tour.classList.add('tutorial-q'); }
+  dialog.root.removeAttribute('aria-labelledby');
   dialog.root.setAttribute('aria-label',n.name + ' campaign briefing');
 }

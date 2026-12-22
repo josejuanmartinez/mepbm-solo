@@ -11,6 +11,8 @@ export function effectText(state: GameState, e: Effect): string {
     case 'challengeBonus': return `+${e.amount} challenge`;
     case 'protection': return `hostile agents and curses ${e.amount}% less likely to succeed`;
     case 'grantSpell': return `can cast ${spell(e.spellId)}`;
+    case 'spellAccess': return `opens the ${e.list ?? spell(e.spellId ?? '')} spells to research`;
+    case 'scrying': return 'scries a distant place and what stands there';
     case 'heal': return `heals ${e.amount} health`;
     case 'curse': return `curse: ${e.damage ? e.damage + ' damage' : 'damage by mage rank'}${e.range ? ' within ' + e.range + ' hexes' : ''}`;
     case 'scry': return `reveals ${e.target} within ${e.range} hexes`;
@@ -28,9 +30,5 @@ export function effectText(state: GameState, e: Effect): string {
     case 'lore': return 'reveals ' + String(e.lore).replace(/([A-Z])/g, ' $1').toLowerCase();
     case 'locateArtifact': return `finds artifacts within ${e.radius} hex${e.radius === 1 ? '' : 'es'}`;
     case 'conjure': return `conjures ${e.what} (${e.perRank} per mage rank)`;
-    default: {
-      const extra = Object.entries(e).filter(([k]) => k !== 'type').map(([k, v]) => `${k} ${String(v)}`).join(', ');
-      return e.type.replace(/([A-Z])/g, ' $1').toLowerCase() + (extra ? ` (${extra})` : '');
-    }
   }
 }

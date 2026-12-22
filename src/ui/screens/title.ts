@@ -1,3 +1,5 @@
+import { nationStory } from '../logic/nationStory';
+import { abilityCard } from '../panels/abilityCard';
 import { councilKey, councilLevel, loadCouncilXp } from '../logic/councilLevel';
 import { livingPlace } from '../pixelArt/livingPlace';
 import { RULES } from '../../engine/rules';
@@ -14,10 +16,10 @@ import { portrait } from '../panels/portraits';
 import { rankChips } from '../panels/widgets';
 import { ALLIANCES } from '../../engine/types';
 import { opening, preview } from './opening';
-import { abilityText, scenarioAbilities } from '../../engine/abilities';
+import { scenarioAbilities } from '../../engine/abilities';
 import { allianceEmblem } from '../pixelArt/allianceEmblem';
 import { nationBadge } from '../heraldry';
-import { abilityIcon, ALLIANCE_ICON, icon, iconUrl } from '../icons';
+import { ALLIANCE_ICON, icon, iconUrl } from '../icons';
 import { ALLIANCE_LABELS } from '../logic/nation';
 import { AUTOSAVE_SLOT, listSlots, readSlot, type SaveFile } from '../logic/save';
 import { toast } from '../modal';
@@ -411,13 +413,13 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
           h('div', 'ni-name', sel.name),
           preview(scenarioId,sel.id),
           h('div', 'ni-side', icon(ALLIANCE_ICON[sel.alliance]), ` ${ALLIANCE_LABELS[sel.alliance]}${sel.committedAlliance ? ` — committed to ${ALLIANCE_LABELS[sel.committedAlliance]}` : ''}`),
-          sel.description ? h('div', 'ni-desc', sel.description) : null,
           ...(() => {
             const list = scenarioAbilities(scenarioId, sel.id);
             return list.length
-              ? [h('div', 'ni-abilities-head', 'Abilities'), h('ul', 'ni-abilities glyph-list', ...list.map((a) => h('li', '', icon(abilityIcon(a)), h('span', '', abilityText(a, scenarioId)))))]
+              ? [h('div', 'ni-abilities-head', 'Abilities'), h('div', 'realm-tiles', ...list.map((a) => abilityCard(a, scenarioId)))]
               : [];
           })(),
+          h('p', 'ni-desc', nationStory(scenarioId, sel.id)?.lead ?? sel.description ?? ''),
         ),
       );
     } else nationInfo.append(h('span', 'muted', nations.length ? 'Choose a nation, or wait for the Council\u2019s suggestion.' : 'No playable nation in this scenario.'));

@@ -9,6 +9,11 @@ import {layoutRect,layoutViewport} from '../fitScreen';
  * Then this turn's to-do list, basic to advanced (suggestions only; follow them or not).
  * Then the live "Show me how" steps, then the realm's order progress (who still needs orders).
  */
+/** How long the map shows the minimized Council before it opens by itself, in ms. */
+const OPEN_DELAY = 2500;
+/** A slow frame (the first map drawing) counts for no more than this, so the delay is really seen. */
+const FRAME_CAP = 50;
+
 export class CouncilDock {
   readonly root=h('aside','council-dock');
   private readonly fold:HTMLButtonElement;
@@ -47,10 +52,13 @@ export class CouncilDock {
   private spot:HTMLElement|null=null;
   private dismissSpot=()=>this.beacon(false);
 
+  get compact(){ return this.root.classList.contains('compact'); }
+
+  /** Start minimized; `beacon` opens it a moment after the map is in view. */
   prepareIntro(){ this.renderCompact(true); }
 
-  /** Spotlight the Council for two visible seconds after the briefing or tour. */
-  beacon(on:boolean){
+  /** Open the Council a moment after the map is in view, spotlit for two seconds unless `spotlight` is off. */
+  beacon(on:boolean, spotlight=true){
     this.root.removeEventListener('pointerdown',this.dismissSpot,true);
     this.spot?.remove();
     this.spot=null;
@@ -64,25 +72,27 @@ export class CouncilDock {
     document.body.append(spot);
     shade.addEventListener('pointerdown',this.dismissSpot);
     this.root.addEventListener('pointerdown',this.dismissSpot,true);
-    let remaining=2000, last:number|undefined, mapVisibleAt:number|undefined;
+    let remaining=2000, last:number|undefined, waited=0;
     // Follow the Council if it moves or resizes; the hole is cut with an even-odd clip path.
     const place=()=>{
       if(this.spot!==spot)return;
       const now=performance.now();
       if(document.hidden || !spot.getClientRects().length){
         last=undefined;
-        mapVisibleAt=undefined;
+        waited=0;
         requestAnimationFrame(place);
         return;
       }
       if(!this.root.classList.contains('beaconed')){
         // Let the player see the minimized panel before drawing attention to it.
-        mapVisibleAt??=now;
-        if(now-mapVisibleAt<600){
+        if(last!==undefined)waited+=Math.min(now-last,FRAME_CAP);
+        last=now;
+        if(waited<OPEN_DELAY){
           requestAnimationFrame(place);
           return;
         }
         this.renderCompact(false);
+        if(!spotlight)return this.beacon(false);
         this.root.classList.add('beaconed');
         spot.append(shade,hint);
       }
@@ -115,7 +125,7 @@ export class CouncilDock {
 
   /** Play the "done" exit on a completed item: it turns green, flashes and folds away. */
   celebrate(item:HTMLElement){
-    this.beacon(false);
+    if(!this.compact)this.beacon(false);
     const ghost=item.cloneNode(true) as HTMLElement;
     ghost.querySelectorAll('button').forEach(b=>b.remove());
     ghost.classList.add('done','todo-cleared');

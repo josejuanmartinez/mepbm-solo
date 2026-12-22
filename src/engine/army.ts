@@ -181,18 +181,19 @@ const TROOP_SHORT: Record<TroopType, string> = { heavyCav: 'heavy cavalry', ligh
  * The army's name from its make-up: the nation's name for its largest troop type (ties: heavier
  * type first), then the other types present by the nation's troop names, largest first
  * ("Woodman horsemen with maces. Woodman archers with long bows & ...").
- * Null when the nation has no troop names.
+ * A type the nation has no name for reads "<nation> levies". Null without troops
+ * or when the nation has no troop names at all.
  */
 export function troopArmyName(state: GameState, army: Army): string | null {
-  const names = state.nations[army.nationId]?.troopNames;
-  if (!names) return null;
+  const nation = state.nations[army.nationId];
+  if (!nation?.troopNames) return null;
+  const names = nation.troopNames;
   const present = TROOP_TYPES.map((t, i) => ({ t, i, n: army.troops[t]?.count ?? 0 }))
     .filter((x) => x.n > 0).sort((a, b) => b.n - a.n || a.i - b.i);
   const best = present[0];
   if (!best) return null;
   const clean = (t: TroopType): string | undefined => names[t]?.replace(/\bw\//g, 'with ').replace(/\s+/g, ' ').trim();
-  const main = clean(best.t);
-  if (!main) return null;
+  const main = clean(best.t) ?? `${nation.name} ${TROOP_SHORT[best.t]}`;
   // The other types by the nation's own troop names (Joverseer troop descriptions); generic only if it has none.
   const rest = present.slice(1).map((x) => clean(x.t) ?? TROOP_SHORT[x.t]);
   if (!rest.length) return main;
@@ -200,11 +201,12 @@ export function troopArmyName(state: GameState, army: Army): string | null {
   return `${main}. ${tail}`;
 }
 
-/** Name every army of a nation with troop names after its largest troop type. */
+/** Name every army after its largest troop type; one without troops never shows its raw data id. */
 export function refreshArmyNames(state: GameState): void {
   for (const a of Object.values(state.armies)) {
     const n = troopArmyName(state, a);
     if (n) a.name = n;
+    else if (a.name === a.id) a.name = `Army of ${state.nations[a.nationId]?.name ?? a.nationId}`;
   }
 }
 

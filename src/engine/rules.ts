@@ -268,7 +268,7 @@ export function validateRules(raw: unknown): RulesConfig {
     need('allegiance.resource.kinds', Array.isArray(al?.resource?.kinds) && al.resource.kinds.every((x: unknown) => (RESOURCE_KINDS as readonly unknown[]).includes(x)));
     const ab = r.abilities;
     nums('abilities', ab, ['stealthChance', 'stealthBonus', 'challengeChance', 'challengeBonus']);
-    need('abilities.scoutOrders', Array.isArray(ab?.scoutOrders) && Array.isArray(ab?.strikeOrders));
+    need('abilities.scoutOrders', Array.isArray(ab?.scoutOrders) && Array.isArray(ab?.strikeOrders) && Array.isArray(ab?.secretOrders));
     need('abilities.hardyLoss', [ab?.hardyLoss?.supplied, ab?.hardyLoss?.unsupplied].every((x: unknown) => Array.isArray(x) && x.length === 2 && x.every(isNum)));
     need('characters.healRange', range(r.characters.healRange));
     nums('companies', r.companies, ['minRelation', 'maxMembers']);

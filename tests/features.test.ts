@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allyCalls, answerAnyone, answerLetter, applyLetters } from '../src/engine/ai/requests';
 import { createRegistry, validateOrder } from '../src/engine/orders';
 import { RULES } from '../src/engine/rules';
+import { orderAvailability } from '../src/ui/logic/orders';
 import { resolveTurn } from '../src/engine/turn';
 import type { Character, GameState, Order, OrdersByNation, RulesConfig } from '../src/engine/types';
 import { addArmy, addCharacter, addPc, setRelation, smallWorld, stack } from './helpers/world';
@@ -178,6 +179,22 @@ describe('rumours', () => {
     const win = rulesWith((r) => { r.emissary.minChance = 100; r.emissary.maxChance = 100; });
     const r = run(s, { n01: [o('e1', 'uncover_secrets')] }, win);
     const secrets = r.reports.n01!.entries.filter((e) => e.category === 'rumour' && e.data?.rumour === 'secret');
+    expect(secrets.length).toBeGreaterThan(0);
+  });
+
+  it('a nation with the uncover secrets ability lets anyone listen as an emissary of its rank', () => {
+    const s = world();
+    addPc(s, '8,8', 'n11', 'city').capital = true;
+    const c = char(s, 'e1', 'n01', '1,1', { emissary: 0 });
+    const order = o('e1', 'uncover_secrets');
+    const offered = (): boolean => orderAvailability(c, reg.info('uncover_secrets', R)!, reg, s, R) === undefined;
+    expect(validateOrder(s, 'n01', order, { rules: R, registry: reg }).length).toBeGreaterThan(0);
+    expect(offered()).toBe(false);
+    s.nations.n01!.abilities = [{ kind: 'uncoverSecrets', rank: 40 }];
+    expect(validateOrder(s, 'n01', order, { rules: R, registry: reg })).toEqual([]);
+    expect(offered()).toBe(true);
+    const win = rulesWith((r) => { r.emissary.minChance = 100; r.emissary.maxChance = 100; });
+    const secrets = run(s, { n01: [order] }, win).reports.n01!.entries.filter((e) => e.data?.rumour === 'secret');
     expect(secrets.length).toBeGreaterThan(0);
   });
 

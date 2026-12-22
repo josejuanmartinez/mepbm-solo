@@ -228,7 +228,7 @@ body:has(.adviser.touring) .council-dock.beaconed { animation:none; }
   clip-path:polygon(0 50%, 40% 0, 40% 36%, 100% 36%, 100% 64%, 40% 64%, 40% 100%); }
 .dock-shade { position:absolute; inset:0; background:rgba(8,5,2,.62); pointer-events:auto; animation:dock-shade-in .5s ease-out; }
 @keyframes dock-shade-in { from { opacity:0; } }
-body:has(.overlay) .dock-spotlight, body:has(.adviser.touring) .dock-spotlight { display:none; }
+body:has(.overlay) .dock-spotlight, body:has(.report-screen) .dock-spotlight, body:has(.adviser.touring) .dock-spotlight { display:none; }
 /* Autoplay toggle: lit while the AI plays the player's nation. */
 .game .topbar .btn.autoplay-btn.on { background:#2f6b2a; border-color:#9fe07a; color:#eaffd8; box-shadow:0 0 10px #7fd35a88; animation:autoplay-pulse 1.6s steps(8) infinite; }
 @keyframes autoplay-pulse { 50% { box-shadow:0 0 16px #9fe07acc; } }

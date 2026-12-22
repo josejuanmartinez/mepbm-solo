@@ -1,5 +1,7 @@
 /** Save/load dialog, autosave, export/import of save files (DOM side of logic/save.ts). */
 import type { GameState } from '../engine/types';
+import { playableNations } from '../engine/data';
+import { nationBadge } from './heraldry';
 import { icon } from './icons';
 import { confirmDialog, openModal, toast, type ModalHandle } from './modal';
 import { h } from './panels/dom';
@@ -16,6 +18,7 @@ import {
   writeSlot,
   type KeyValueStore,
   type SaveFile,
+  type SaveMeta,
   type SlotInfo,
 } from './logic/save';
 
@@ -97,6 +100,15 @@ export function slotDescription(s: SlotInfo): string {
   return `${s.meta.scenarioName} · ${s.meta.nationName} · turn ${s.meta.turn}`;
 }
 
+/** Saves of a scenario that no longer ships still get a (plain) badge. */
+function badgeColor(meta: SaveMeta): string {
+  try {
+    return playableNations(meta.scenarioId).find((n) => n.id === meta.nationId)?.color ?? '#7a6640';
+  } catch {
+    return '#7a6640';
+  }
+}
+
 export interface SaveMenuOptions {
   /** Current game (omit on the title screen: load only). */
   state?: GameState;
@@ -122,7 +134,7 @@ export function openSaveMenu(o: SaveMenuOptions): ModalHandle {
   const render = (): void => {
     list.replaceChildren();
     for (const s of listSlots(store, [AUTOSAVE_SLOT, ...MANUAL_SLOTS])) {
-      const row = h('div', 'slot-row', icon(s.slot === AUTOSAVE_SLOT ? 'hourglass' : s.meta ? 'chest' : 'scroll'), h('div', 'slot-name', slotLabel(s.slot)), h('div', 'slot-desc', slotDescription(s), h('div', 'muted small', formatTime(s.savedAt))));
+      const row = h('div', `slot-row${s.meta ? '' : ' vacant'}`, s.meta ? nationBadge(badgeColor(s.meta), s.meta.nationId, s.meta.scenarioId) : icon(s.slot === AUTOSAVE_SLOT ? 'hourglass' : 'scroll'), h('div', 'slot-name', slotLabel(s.slot)), h('div', 'slot-desc', slotDescription(s), h('div', 'muted small', formatTime(s.savedAt))));
       const actions = h('div', 'slot-actions');
       if (o.state && s.slot !== AUTOSAVE_SLOT) {
         actions.append(
@@ -161,7 +173,7 @@ export function openSaveMenu(o: SaveMenuOptions): ModalHandle {
       }
     }),
   );
-  modal = openModal(o.state ? 'Save / load game' : 'Load game', h('div', '', list, fileRow), [{ label: 'Close' }], { wide: true });
+  modal = openModal(o.state ? 'Save / load game' : 'Load game', h('div', '', list, fileRow), [{ label: 'Close' }], { wide: true, glyph: 'chest' });
   return modal;
 }
 

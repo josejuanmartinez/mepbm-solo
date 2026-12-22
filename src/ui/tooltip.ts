@@ -10,6 +10,14 @@ import { appendValues } from './panels/resultLine';
 
 const DELAY_MS = 80;
 
+/** Elements whose tip is a built card (spells, artifacts) instead of lines of text. */
+const cards = new WeakMap<Element, () => HTMLElement>();
+/** Show `build()` as the element's tip. `text` stays as its plain-text title. */
+export function cardTip(el: HTMLElement, text: string, build: () => HTMLElement): void {
+  el.title = text;
+  cards.set(el, build);
+}
+
 export function installTooltips(doc: Document = document): () => void {
   const tip = doc.createElement('div');
   tip.className = 'game-tip';
@@ -28,6 +36,7 @@ export function installTooltips(doc: Document = document): () => void {
     open = true;
   };
   const conceal = () => {
+    tip.querySelector('.magic-card')?.remove(); // its animation stops with it
     if (popover) { if (tip.matches(':popover-open')) tip.hidePopover(); } else tip.hidden = true;
     open = false;
   };
@@ -54,6 +63,13 @@ export function installTooltips(doc: Document = document): () => void {
     if (!text) return hide();
     const [head, ...rest] = text.split('\n');
     tip.replaceChildren();
+    const card = cards.get(target)?.();
+    tip.classList.toggle('card', !!card);
+    if (card) {
+      tip.append(card);
+      appear();
+      return;
+    }
     const h = doc.createElement('div');
     h.className = 'game-tip-head';
     appendValues(h, head!, false, true); // resources, troops, morale... as glyphs
@@ -64,6 +80,9 @@ export function installTooltips(doc: Document = document): () => void {
       appendValues(p, line, false, true);
       tip.append(p);
     }
+    appear();
+  };
+  const appear = () => {
     reveal();
     tip.classList.remove('in');
     void tip.offsetWidth;

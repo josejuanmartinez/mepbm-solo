@@ -30,6 +30,10 @@ export interface AllyRoute {
   /** Who moves, and the rest of the sentence ("to X to threaten it"), to merge coordinated moves. */
   mover?: string;
   goal?: string;
+  /** The same, in pieces for the plan list: where it ends this turn, why, and the farther goal if it stops short. */
+  place?: string;
+  purpose?: string;
+  onward?: string;
   /** Set when this move answers one of the player's letters: the reply and the route planned before it. */
   reply?: string;
   previous?: HexId[];
@@ -224,11 +228,12 @@ export function allyPlans(state: GameState, orders: OrdersByNation, rules: Rules
       const army = c ? commandedArmy(state, c) : undefined;
       const mover = r.army ? (army?.name ?? 'Our army') : (c?.name ?? 'Our envoy');
       const shortOf = r.target !== end && state.hexes[r.target] ? r.target : undefined;
-      const goal = shortOf
-        ? `as far as ${placeText(state, end, nationId)} this turn, on the way to ${placeText(state, shortOf, nationId)} ${objectiveText(state, list, o, shortOf, registry, rules)}`
-        : `to ${placeText(state, end, nationId)} ${objectiveText(state, list, o, end, registry, rules)}`;
+      const place = placeText(state, end, nationId);
+      const purpose = objectiveText(state, list, o, shortOf ?? end, registry, rules);
+      const onward = shortOf ? `${placeText(state, shortOf, nationId)} ${purpose}` : undefined;
+      const goal = onward ? `as far as ${place} this turn, on the way to ${onward}` : `to ${place} ${purpose}`;
       const text = `${mover} ${r.army ? 'marches' : 'travels'} ${goal}.`;
-      routes.push({ nationId, path: r.path, color: nation.color, army: r.army, text, characterId: o.characterId, mover, goal });
+      routes.push({ nationId, path: r.path, color: nation.color, army: r.army, text, characterId: o.characterId, mover, goal, place, ...(onward ? { onward } : { purpose }) });
       ends.set(o.characterId, end);
       const who = r.army ? (army?.name ?? 'an army') : (c?.name ?? 'a character');
       const base: Partial<AllyMark> = { mover: r.army ? 'army' : 'character', characterId: o.characterId, ...(army && r.army ? { armyId: army.id } : {}) };

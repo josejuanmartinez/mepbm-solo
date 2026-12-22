@@ -3,9 +3,9 @@ import { layoutRect, layoutViewport } from '../fitScreen';
 import { artifactUsable, spellLevel, spellRank } from '../../engine/arcana';
 import { weaponPower, wieldedWeapon } from '../../engine/effects';
 import type { Character, GameState, RulesConfig } from '../../engine/types';
-import { effectText } from '../logic/effectText';
 import { icon } from '../icons';
 import { h } from './dom';
+import { artifactTip, spellTip } from './magicCard';
 
 /**
  * `onWield` (own characters): weapons get a tick; clicking one makes it the weapon in use.
@@ -18,8 +18,7 @@ export function magicPills(state: GameState, c: Character, rules: RulesConfig, o
   const list = h('div', 'oe-spells', ...c.spells.map((id) => {
           const sp = state.spells[id];
           const chip = h('span', 'spell-chip', icon('mage', 'sm'), sp?.name ?? id, h('small', '', `Lv${spellLevel(c, id, rules)} ${spellRank(c, id)}%`));
-          chip.title = `${sp?.name ?? id}: level ${spellLevel(c, id, rules)}, ${spellRank(c, id)}% proficiency`
-            + (sp?.effects.length ? '\n' + sp.effects.map((e) => effectText(state, e)).join('; ') : '');
+          if (sp) spellTip(chip, state, sp, c, rules);
           return chip;
         }), ...c.artifacts.map((id) => {
           const a = state.artifacts[id];
@@ -35,14 +34,14 @@ export function magicPills(state: GameState, c: Character, rules: RulesConfig, o
           const chip = h('span', 'spell-chip artifact-chip' + (usable && rankOk && !wasted && !spare ? '' : ' inert') + (tick && onWield ? ' pickable' : ''),
             tick, icon(isWeapon ? 'swords' : 'chest', 'sm'), a.name);
           if (tick && onWield && id !== weapon) chip.addEventListener('click', (ev) => { ev.stopPropagation(); onWield(id); });
-          const why = !usable ? `\nNo effect: only ${a.alignment === 'free' ? 'Free People' : a.alignment === 'dark' ? 'Dark Servant' : ''} nations can use it.`
-            : !rankOk ? `\nNo effect: needs ${a.requiredRank!.kind} ${a.requiredRank!.min}.` : '';
-          chip.title = `${a.name} (artifact, ${a.alignment === 'neutral' ? 'no alignment' : a.alignment})\n`
-            + (a.effects.map((e) => effectText(state, e)).join('; ') || 'no known power') + why
-            + (isWeapon && weapons.length > 1 ? (id === weapon
-              ? `\nIn use: only one weapon counts at a time.`
-              : `\nNot in use: only one weapon counts at a time.${onWield ? ' Click to fight with this one instead.' : ''}`) : '')
-            + (zero.length ? `\nNo effect for ${c.name}: a ${zero.join('/')} rank of 0 cannot be raised by an artifact. Give it to a character with that skill (Transfer Artifact) to use it.` : '');
+          const wielded = isWeapon && weapons.length > 1;
+          artifactTip(chip, state, a, [
+            !usable ? { text: `No effect: only ${a.alignment === 'free' ? 'Free People' : a.alignment === 'dark' ? 'Dark Servant' : ''} nations can use it.`, tone: 'bad' }
+              : !rankOk && { text: `No effect: needs ${a.requiredRank!.kind} ${a.requiredRank!.min}.`, tone: 'bad' },
+            wielded && (id === weapon ? { text: 'In use: only one weapon counts at a time.', tone: 'good' }
+              : { text: `Not in use: only one weapon counts at a time.${onWield ? ' Click to fight with this one instead.' : ''}` }),
+            zero.length > 0 && { text: `No effect for ${c.name}: a ${zero.join('/')} rank of 0 cannot be raised by an artifact. Give it to a character with that skill (Transfer Artifact) to use it.`, tone: 'bad' },
+          ]);
           return chip;
         }));
   collapseOverflow(list);

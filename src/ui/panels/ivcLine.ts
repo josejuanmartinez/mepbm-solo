@@ -7,26 +7,27 @@ import { ivcStatus, ivcText } from '../../engine/ivc';
 import { nationName } from '../../engine/state';
 import { hexLabel } from '../../engine/hex';
 import { RANK_KINDS, type GameState, type IndividualVictoryCondition, type NationId } from '../../engine/types';
-import { effectText } from '../logic/effectText';
 import { PC_SIZE_LABELS } from '../map/theme';
 import { icon, type IconName } from '../icons';
 import { h } from './dom';
-
-/** What an artifact is and does: alignment, who can use it, its powers. */
-function artifactInfo(state: GameState, id: string | undefined): string {
-  const a = id ? state.artifacts[id] : undefined;
-  if (!a) return '';
-  const side = a.alignment === 'neutral' ? 'no alignment' : a.alignment === 'free' ? 'Free Peoples' : 'Dark Servants';
-  const users = a.usableBy?.length ? `\nUsable only by ${a.usableBy.map((u) => u === 'free' ? 'Free Peoples' : u === 'dark' ? 'Dark Servants' : 'neutrals').join(' and ')}` : '';
-  const rank = a.requiredRank ? `\nHolder needs ${a.requiredRank.kind} ${a.requiredRank.min}` : '';
-  return `${a.name} (artifact, ${side})\n${a.effects.map((e) => effectText(state, e)).join('; ') || 'no known power'}${users}${rank}`;
-}
+import { artifactTip } from './magicCard';
 
 /** A target pill: what it is (artifact powers, town, character) and its current state, on hover. */
 function pill(glyph: IconName, text: string, title: string): HTMLElement {
   const el = h('span', 'ivc-pill', icon(glyph, 'sm'), text);
   el.title = title;
   return el;
+}
+
+/** The glyph of a kind of victory condition. */
+export function ivcGlyph(c: IndividualVictoryCondition): IconName {
+  switch (c.kind) {
+    case 'kill_characters':
+    case 'character_dead': return 'skull';
+    case 'hold_pc': return 'town';
+    case 'hoard_rare': return 'rare';
+    default: return 'chest';
+  }
 }
 
 export function ivcLine(state: GameState, me: NationId, c: IndividualVictoryCondition): HTMLElement {
@@ -52,8 +53,12 @@ export function ivcLine(state: GameState, me: NationId, c: IndividualVictoryCond
         return ['rare', 'Most ', pill('rare', 'mithril', `Mithril (rare metal): mined in mountains and bought from the caravans; it arms the best troops.\nYour stores: ${s.progress}`), ' in your stores of any nation'];
       case 'hoard_artifacts':
         return ['chest', 'Most ', pill('chest', 'artifacts', `Artifacts held by your characters, compared with every other nation.\nYou hold: ${s.progress}`), ' of any nation'];
-      case 'hold_artifact':
-        return ['chest', 'Own ', pill('chest', name, `${artifactInfo(state, c.target) || name}\n${s.met ? 'Held by your nation: ' + s.progress : 'Not held by your nation; whereabouts unknown'}`)];
+      case 'hold_artifact': {
+        const held = s.met ? 'Held by your nation: ' + s.progress : 'Not held by your nation; whereabouts unknown';
+        const el = pill('chest', name, `${name}\n${held}`), a = state.artifacts[c.target ?? ''];
+        if (a) artifactTip(el, state, a, [{ text: held, tone: s.met ? 'good' : undefined }]);
+        return ['chest', 'Own ', el];
+      }
       case 'character_dead': {
         const ch = c.target ? state.characters[c.target] : undefined;
         const nation = ch ? (ch.nationId === me ? 'your nation' : nationName(state, ch.nationId)) : 'unknown nation';

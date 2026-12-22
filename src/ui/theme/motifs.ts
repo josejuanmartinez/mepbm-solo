@@ -2,6 +2,8 @@
  * Woven patterns and carved friezes for each people, drawn once as small pixel tiles
  * and handed to the stylesheet as --motif (cloth) and --frieze (edge strip).
  */
+import { ornateFrame } from './textures';
+
 type Plot = (x: number, y: number, tone?: number) => void;
 interface Motif { size: number; cloth(p: Plot): void; frieze(p: Plot): void }
 
@@ -90,4 +92,19 @@ export function applyMotif(el: HTMLElement, nation: string, scenario: string, cr
   el.style.setProperty('--frieze', tile(m.size, 8, m.frieze, light, .95));
   el.style.setProperty('--frieze-px', m.size + 'px');
   el.style.setProperty('--frieze-size', m.size + 'px 8px');
+  el.style.setProperty('--frame-ornate', `url(${ornateFrame(light).toDataURL()})`);
+}
+
+const LIVERY = ['--livery', '--metal', '--cloth', '--shadow-cloth', '--motif', '--motif-size', '--frieze', '--frieze-size', '--frame-ornate'];
+
+/** Dress a window that lives outside the game shell in the player's livery (no-op on the title screen). */
+export function dress<T extends HTMLElement>(el: T): T {
+  const shell = document.querySelector('.game[data-motif]');
+  if (!shell) return el;
+  const style = getComputedStyle(shell);
+  for (const name of LIVERY) {
+    const value = style.getPropertyValue(name).trim();
+    if (value) el.style.setProperty(name, value);
+  }
+  return el;
 }

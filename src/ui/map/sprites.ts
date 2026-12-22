@@ -1290,7 +1290,17 @@ export function standardBearer(color: string, side: Alliance, look: Look, pose: 
   // Lift the cloth clear of helmets and crests.
   const lift = look === 'rider' ? 16 : 24;
   const [canvas, ctx] = newCanvas(body.width, body.height + lift);
+  // One pole from finial to butt, so it can never part from the grip: behind the fist on foot,
+  // and in front of the horse for a rider, whose fist is then laid back over it.
+  const pole = at.hand, butt = look === 'rider' ? lift + 42 : lift + at.oy - 3;
+  const shaft = () => {
+    ctx.fillStyle = INK; ctx.fillRect(pole - 1, 0, 3, butt);
+    ctx.fillStyle = '#edbc62'; ctx.fillRect(pole, 1, 1, butt - 2);
+    ctx.fillStyle = '#fff0a5'; ctx.fillRect(pole - 1, 0, 3, 2);
+  };
+  if (look !== 'rider') shaft();
   ctx.drawImage(body, 0, lift);
+  if (look === 'rider') { shaft(); ctx.drawImage(body, pole - 3, 27, 6, 7, pole - 3, lift + 27, 6, 7); }
   const [silk, brush] = newCanvas(26, 20), p = new Px(brush);
   for (let y = 0; y < 20; y++) {
     const x = Math.floor(Math.min(y, 19 - y) / 2);
@@ -1300,7 +1310,6 @@ export function standardBearer(color: string, side: Alliance, look: Look, pose: 
   }
   p.grid(ICONS[ALLIANCE_ICON[side]], 9, 4, 1);
   const beat = Number(/\d+$/.exec(pose)?.[0] ?? 0), walking = pose.startsWith('step'), turn = beat / (walking ? 8 : 16) * Math.PI * 2;
-  const pole = at.hand;
   for (let x = 0; x < 26; x++) {
     const far = (26 - x) / 26, wave = Math.sin(turn * (walking ? 1 : 2) + x * .34), dy = Math.round(wave * far * 2.6), left = pole - 26 + x;
     ctx.drawImage(silk, x, 0, 1, 20, left, 4 + dy, 1, 20);
@@ -1308,9 +1317,6 @@ export function standardBearer(color: string, side: Alliance, look: Look, pose: 
     ctx.fillStyle = light > 0 ? `rgba(255,246,200,${light * .3})` : `rgba(18,8,34,${-light * .38})`;
     if (x > 9) ctx.fillRect(left, 5 + dy, 1, 18);
   }
-  ctx.fillStyle = INK; ctx.fillRect(pole - 1, 0, 3, lift + 14);
-  ctx.fillStyle = '#edbc62'; ctx.fillRect(pole, 1, 1, lift + 13);
-  ctx.fillStyle = '#fff0a5'; ctx.fillRect(pole - 1, 0, 3, 2);
   return { canvas, ox: at.ox, oy: at.oy + lift, r: 46 };
 }
 

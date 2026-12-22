@@ -10,11 +10,12 @@ import type { Character, GameState, OrderParamSpec, RulesConfig } from '../../en
 import { RANK_KINDS } from '../../engine/types';
 import { nationBadge } from '../heraldry';
 import { icon, PC_SIZE_ICONS } from '../icons';
-import { effectText } from '../logic/effectText';
 import type { Candidate } from '../logic/orders';
 import { h } from './dom';
+import { artifactTip, spellTip } from './magicCard';
 import { rankSymbol } from './widgets';
 
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const SIZE_LABEL: Record<string, string> = { camp: 'Camp', village: 'Village', town: 'Town', major_town: 'Major town', city: 'City' };
 
 function shield(state: GameState, id: string | null | undefined): HTMLElement | null {
@@ -54,10 +55,7 @@ function spellPill(state: GameState, rules: RulesConfig, caster: Character, id: 
   const known = caster.spells.includes(id);
   const pill = h('span', 'pp-pill spell', icon('mage', 'sm'), h('b', '', sp.name),
     known ? h('small', '', `Lv${spellLevel(caster, id, rules)} \u00b7 ${spellRank(caster, id)}%`) : h('small', '', sp.difficulty ?? ''));
-  const effects = sp.effects.map((e) => effectText(state, e)).join('\n');
-  pill.title = `${sp.name}${sp.list ? ' (' + sp.list + ')' : ''}\n${effects || 'no known effect'}`
-    + (sp.difficulty ? `\nDifficulty: ${sp.difficulty}` : '') + (known ? `\nLevel ${spellLevel(caster, id, rules)}, proficiency ${spellRank(caster, id)}%` : '')
-    + (sp.cost?.gold ? `\nCosts ${sp.cost.gold} gold` : '') + (sp.cost?.health ? `\nCosts ${sp.cost.health} health` : '');
+  spellTip(pill, state, sp, caster, rules);
   return pill;
 }
 
@@ -66,12 +64,10 @@ function artifactPill(state: GameState, rules: RulesConfig, caster: Character, i
   if (!a) return null;
   const power = artifactPower(a);
   const pill = h('span', 'pp-pill artifact', icon('chest', 'sm'), h('b', '', a.name), power ? h('small', '', `power ${Math.round(power)}`) : null);
-  const effects = a.effects.map((e) => effectText(state, e)).join('\n');
   const where = label.includes('(') ? label.slice(label.indexOf('(')) : '';
   const p = caster.ranks.mage > 0 ? locateChance(caster, a, rules) : null;
-  pill.title = `${a.name} ${where}\n${effects || 'no known power'}`
-    + (a.requiredRank ? `\nNeeds ${a.requiredRank.kind} ${a.requiredRank.min}` : '')
-    + (p !== null ? `\nChance for ${caster.name} to locate it: ${Math.round(p * 100) / 100}%` : '');
+  artifactTip(pill, state, a, [where ? { text: sentence(where.replace(/[()]/g, '')) } : null,
+    p !== null ? { text: `Chance for ${caster.name} to locate it: ${Math.round(p * 100) / 100}%` } : null]);
   return pill;
 }
 
@@ -90,6 +86,9 @@ export function candidatePill(state: GameState, rules: RulesConfig, caster: Char
 
 export const PILL_TYPES = new Set(['characterId', 'pcId', 'spellId', 'artifactId']);
 
+/** Tallest the open list gets, and the room kept to the window's edge (CSS px). */
+const LIST_HEIGHT = 280, LIST_GAP = 8;
+
 /** A dropdown whose trigger and options are pills. */
 export function pillPicker(opts: {
   cands: Candidate[];
@@ -104,25 +103,37 @@ export function pillPicker(opts: {
   const trigger = h('button', 'input pp-trigger');
   trigger.type = 'button';
   const list = h('div', 'pp-list');
-  list.hidden = true;
+  list.popover = 'auto';
   const labelFor = (c: Candidate | undefined): HTMLElement => {
     if (!c) return h('span', 'muted', opts.optional ? `\u2014 ${opts.emptyLabel ?? 'none / default'} \u2014` : '\u2014 choose \u2014');
     return opts.render(c) ?? h('span', '', c.label);
   };
   const current = opts.cands.find((c) => c.value === opts.value);
   trigger.append(labelFor(current), h('span', 'pp-caret', '\u25be'));
-  const close = (e: Event): void => {
-    if (root.contains(e.target as Node)) return;
-    list.hidden = true;
-    document.removeEventListener('pointerdown', close, true);
+  // The list is a popover in the top layer, so neither the order card nor the panel can clip it.
+  trigger.popoverTargetElement = list;
+  const onScroll = (e: Event): void => {
+    if (list.isConnected && list.contains(e.target as Node)) return;
+    document.removeEventListener('scroll', onScroll, true);
+    if (list.matches(':popover-open')) list.hidePopover();
   };
-  trigger.onclick = () => {
-    list.hidden = !list.hidden;
-    if (!list.hidden) document.addEventListener('pointerdown', close, true);
-  };
+  list.addEventListener('beforetoggle', (e) => {
+    document.removeEventListener('scroll', onScroll, true);
+    if ((e as ToggleEvent).newState !== 'open') return;
+    document.addEventListener('scroll', onScroll, true);
+    // Lengths set on the list are scaled by the panel and page zoom it inherits.
+    const zoom = (root as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
+    const r = trigger.getBoundingClientRect();
+    const below = (window.innerHeight - r.bottom) / zoom - LIST_GAP, above = r.top / zoom - LIST_GAP;
+    const up = below < LIST_HEIGHT && above > below;
+    list.style.left = `${r.left / zoom}px`;
+    list.style.width = `${r.width / zoom}px`;
+    list.style.top = up ? 'auto' : `${r.bottom / zoom + 2}px`;
+    list.style.bottom = up ? `${(window.innerHeight - r.top) / zoom + 2}px` : 'auto';
+    list.style.maxHeight = `${Math.min(LIST_HEIGHT, up ? above : below)}px`;
+  });
   const choose = (v: string): void => {
-    list.hidden = true;
-    document.removeEventListener('pointerdown', close, true);
+    list.hidePopover();
     opts.onPick(v);
   };
   if (opts.optional || !current) {

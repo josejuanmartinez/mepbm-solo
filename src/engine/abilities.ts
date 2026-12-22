@@ -5,6 +5,8 @@
  *   scoutDouble / scoutBonus / scoutMinRank  agent rank for rules.abilities.scoutOrders
  *                                            (scoutMinRank also lifts the rank requirement)
  *   agentStrikeBonus                         agent rank for rules.abilities.strikeOrders
+ *   uncoverSecrets                           any character issues rules.abilities.secretOrders at least at this emissary rank
+ *   stormProof                               storms never halt the nation's fleets
  *   newStealth / newChallenge                bonus chance for named characters
  *   nameRank                                 name_character may put up to `max` in that rank
  *   marketTrade                              buy cheaper / sell dearer by `percent`
@@ -66,7 +68,13 @@ export function abilityAgentRank(state: GameState, nationId: NationId, code: str
 
 /** Does an ability waive the rank requirement of an order for a character without that rank? */
 export function abilityWaivesRank(state: GameState, nationId: NationId, code: string, kind: RankKind, has: number, rules: RulesConfig): boolean {
+  if (kind === 'emissary' && rules.abilities.secretOrders.includes(code)) return has < (ability(state, nationId, 'uncoverSecrets')?.rank ?? 0);
   return kind === 'agent' && has <= 0 && rules.abilities.scoutOrders.includes(code) && hasAbility(state, nationId, 'scoutMinRank');
+}
+
+/** Emissary rank Uncover Secrets works with: any character of a nation with the ability counts as at least its rank. */
+export function abilitySecretsRank(state: GameState, nationId: NationId, rank: number): number {
+  return Math.max(rank, ability(state, nationId, 'uncoverSecrets')?.rank ?? 0);
 }
 
 /** Highest starting value name_character may put in a rank. */
@@ -136,9 +144,9 @@ export function abilityText(a: NationAbility, scenarioId?: string): string {
     case 'armyMorale':
       return `New armies start with morale ${a.morale}.`;
     case 'uncoverSecrets':
-      return `Any character can uncover secrets as if at emissary rank ${a.rank} (not yet in play).`;
+      return `Any character can uncover secrets as if at emissary rank ${a.rank} (or better, if they are).`;
     case 'stormProof':
-      return 'Fleets never founder in storms (not yet in play).';
+      return 'Fleets never suffer from storms at sea (pirates can still stop them).';
     case 'lostSpell':
       return `Mages may research the lost spell ${lostSpellName(a.spell, scenarioId)}.`;
   }

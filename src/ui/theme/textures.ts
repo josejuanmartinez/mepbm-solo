@@ -86,20 +86,31 @@ function fromField(w: number, h: number, shade: (i: number, x: number, y: number
 
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-/** Aged parchment: blotchy fibres and speckles. */
+/**
+ * Vellum in the game's pixel style: a few close tones in 2px pixels, broken up by ordered dither,
+ * with short fibres and the odd fleck. Even enough to read on; no soft clouds, which looked blurred.
+ */
 export function parchmentTexture(size = 256, seed = 7): HTMLCanvasElement {
-  const n = fractalNoise(size, size, [[4, 0.45], [9, 0.3], [24, 0.15], [64, 0.1]], seed);
-  const fibre = fractalNoise(size, size, [[128, 1]], seed + 1);
+  const PX = 2;
+  const cells = size / PX;
+  const tones: Rgb[] = [[246, 233, 201], [242, 227, 192], [237, 220, 182], [230, 211, 170]];
+  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const n = fractalNoise(cells, cells, [[4, 0.5], [16, 0.3], [32, 0.2]], seed);
   const rand = prng(seed + 2);
-  const light: Rgb = [243, 229, 192];
-  const dark: Rgb = [205, 178, 128];
-  const c = fromField(size, size, (i) => {
-    let t = Math.min(1, Math.max(0, (1 - n[i]!) * 1.35 - 0.2));
-    t += (fibre[i]! - 0.5) * 0.12;
-    if (rand() < 0.004) t += 0.35;
-    return mix(light, dark, Math.min(1, Math.max(0, t)));
+  const level = Array.from({ length: cells * cells }, (_, i) => {
+    const x = i % cells;
+    const y = Math.floor(i / cells);
+    const t = 0.35 + (0.5 - n[i]!) * 1.5 + (bayer[(y % 4) * 4 + (x % 4)]! / 16 - 0.5) * 0.3;
+    return Math.min(2, Math.max(0, Math.floor(t * 3)));
   });
-  return c;
+  for (let k = 0; k < cells; k++) {
+    const y = Math.floor(rand() * cells);
+    const x = Math.floor(rand() * cells);
+    const length = 1 + Math.floor(rand() * 4);
+    const tone = rand() < 0.6 ? 3 : 0;
+    for (let d = 0; d < length; d++) level[y * cells + ((x + d) % cells)] = tone;
+  }
+  return fromField(size, size, (_, x, y) => tones[level[Math.floor(y / PX) * cells + Math.floor(x / PX)]!]!);
 }
 
 /** Horizontal wood planks with grain. */
@@ -205,6 +216,43 @@ export function frameImage(style: keyof typeof FRAME_STYLES): HTMLCanvasElement 
   return c;
 }
 
+/**
+ * Carved frame in the given metal for `border-image` (slice = 22 px of 56): a slim moulding
+ * whose corners carry a jewelled boss, a spur along each side and a leaf pointing inwards.
+ */
+export function ornateFrame(metal: string, gem = '#c23a2e'): HTMLCanvasElement {
+  const S = 56;
+  const [c, ctx] = canvas(S, S);
+  const solid = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= S || y >= S) return false;
+    const u = Math.min(x, S - 1 - x), v = Math.min(y, S - 1 - y); // same shape in all four corners
+    const near = Math.min(u, v), far = Math.max(u, v);
+    if (near >= 1 && near <= 4) return true;
+    const du = Math.abs(u - 7), dv = Math.abs(v - 7);
+    if (near >= 1 && Math.max(du, dv) <= 6 && du + dv <= 9) return true;
+    if (near <= 7 && near >= 1 && far >= 13 && far < 20 && near <= 4 + Math.ceil((20 - far) / 2.4)) return true;
+    const along = (u + v) / 2;
+    return along > 9 && along <= 17 && Math.abs(u - v) <= (along > 14 ? 17 - along : 1.2);
+  };
+  const shade = (hex: string, t: number): string => `color-mix(in srgb, ${hex}, ${t > 0 ? '#fffdf0' : '#140a08'} ${Math.abs(t) * 100}%)`;
+  const px = (x: number, y: number, col: string): void => { ctx.fillStyle = col; ctx.fillRect(x, y, 1, 1); };
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    if (!solid(x, y)) {
+      if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) px(x, y, '#140a08');
+      continue;
+    }
+    const lit = !solid(x - 1, y) || !solid(x, y - 1), dim = !solid(x + 1, y) || !solid(x, y + 1);
+    const near = Math.min(x, y, S - 1 - x, S - 1 - y);
+    px(x, y, shade(metal, lit && !dim ? .6 : dim && !lit ? -.6 : near === 3 ? -.42 : -.12));
+  }
+  for (const cx of [7, S - 8]) for (const cy of [7, S - 8]) for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+    const d = Math.abs(x) + Math.abs(y);
+    if (d > 5 || Math.max(Math.abs(x), Math.abs(y)) > 4) continue;
+    px(cx + x, cy + y, d === 5 || Math.max(Math.abs(x), Math.abs(y)) === 4 ? '#140a08' : x === -1 && y === -1 ? '#fff4dc' : shade(gem, x + y < -1 ? .4 : x + y > 1 ? -.45 : 0));
+  }
+  return c;
+}
+
 let installed = false;
 
 /** Generate all textures/frames once and expose them as CSS custom properties on :root. */
@@ -218,6 +266,7 @@ export function installRetroTheme(root: HTMLElement = document.documentElement):
     set('--tex-stone', stoneTexture());
     set('--tex-leather', leatherTexture());
     set('--frame-gold', frameImage('gold'));
+    set('--frame-ornate', ornateFrame('#e0ab52'));
     set('--frame-wood', frameImage('wood'));
     set('--frame-iron', frameImage('iron'));
   } catch (e) {

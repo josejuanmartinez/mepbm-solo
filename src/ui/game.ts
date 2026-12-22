@@ -1,4 +1,5 @@
-import { applyMotif } from './theme/motifs';
+import { planList } from './panels/planList';
+import { applyMotif, dress } from './theme/motifs';
 import { layoutRect, layoutViewport } from './fitScreen';
 import { CouncilDock } from './panels/councilDock';
 import { OrderGuide } from './panels/orderGuide';
@@ -60,7 +61,7 @@ import type { SaveFile } from './logic/save';
 import { MapView } from './map';
 import type { DestinationPreview } from './map/MapView';
 import { closeTopModal, confirmDialog, hasOpenModal, nextPaint, openModal, toast } from './modal';
-import { button, h } from './panels/dom';
+import { button, factChip, h } from './panels/dom';
 import { renderHexInfo } from './panels/hexInfo';
 import { renderLayersPanel } from './panels/layersPanel';
 import { renderLegend } from './panels/legend';
@@ -315,6 +316,11 @@ export class GameScreen implements GameUi, LetterHost {
       this.dock.prepareIntro();
       briefing(state, () => this.adviser.startTour(), () => this.dock.beacon(true));
     }
+    // A loaded game opens the Council the same way, unless the player keeps it minimized.
+    if (!state.gameOver && state.history.length && !this.dock.compact) {
+      this.dock.prepareIntro();
+      this.dock.beacon(true, false);
+    }
     if (!state.gameOver) this.promptOffers();
   }
 
@@ -553,6 +559,9 @@ export class GameScreen implements GameUi, LetterHost {
     if (was.unfolded && list && !list.hidden) toggle?.click();
   }
 
+  /** Is the Allied plans list unfolded? Kept while orders change. */
+  private plansOpen = false;
+
   private renderHintTray(): void {
     const groups = this.map.hintGroups();
     this.hintTray.replaceChildren();
@@ -585,42 +594,27 @@ export class GameScreen implements GameUi, LetterHost {
     const needsUs = (group: readonly { nationId: string; path: HexId[] }[]): boolean => group.some((r) =>
       r.path.some((hex) => this.plans.marks[hex]?.some((m) => m.affectsPlayer && m.nationId === r.nationId)));
     const urgent = groups.filter(needsUs).length;
-    const letters = h('div', 'hint-letters');
-    const toggle = button(h('span', '', icon('letter', 'sm'), ' Allied plans (' + groups.length + ')', urgent ? h('span', 'hint-alert', ' (!)') : null), urgent ? 'hint-tray-label needs-you' : 'hint-tray-label', () => {
-      letters.hidden = !letters.hidden;
-      toggle.setAttribute('aria-expanded', String(!letters.hidden));
+    const letters = planList({
+      state: this.state,
+      groups,
+      needsUs,
+      isShown: (i) => this.map.isHintShown(i),
+      toggle: (i) => {
+        const shown = this.map.toggleHint(i);
+        // Showing a plan takes the map to where that move ends.
+        const path = groups[i]?.[0]?.path;
+        if (shown && path) this.map.centerOn(path[path.length - 1]!);
+        return shown;
+      },
     });
-    letters.hidden = urgent === 0;
-    toggle.setAttribute('aria-expanded', String(urgent > 0));
+    const toggle = button(h('span', '', icon('letter', 'sm'), ' Allied plans ', h('b', 'plan-total', String(groups.length)), urgent ? h('b', 'plan-urgent', `${urgent} near you`) : null), urgent ? 'hint-tray-label needs-you' : 'hint-tray-label', () => {
+      this.plansOpen = !this.plansOpen;
+      letters.hidden = !this.plansOpen;
+      toggle.setAttribute('aria-expanded', String(this.plansOpen));
+    }, 'What your allies will do this turn: who moves, where and why');
+    letters.hidden = !this.plansOpen;
+    toggle.setAttribute('aria-expanded', String(this.plansOpen));
     this.hintTray.append(toggle, letters);
-    groups.forEach((group, i) => {
-      const lead = group[0]!;
-      const nation = this.state.nations[lead.nationId];
-      const nations = [...new Set(group.map((r) => r.nationId))];
-      const reply = group.find((r) => r.reply);
-      const letter = button(h('span', 'hint-letter-icon', icon('letter')), reply ? 'hint-letter reply' : 'hint-letter', () => {
-        const open = this.map.toggleHint(i);
-        letter.classList.toggle('open', open);
-        // Opening a letter takes the map to where that move ends.
-        if (open) this.map.centerOn(lead.path[lead.path.length - 1]!);
-      }, nations.map((id) => this.state.nations[id]?.name ?? id).join(' + ') + ': ' + this.map.hintText(group, lead));
-      letter.style.setProperty('--seal', nation?.color ?? '#a33');
-      if (reply) {
-        // An answer to our letter: marked with a ribbon; its old route is drawn faded under the new one.
-        letter.append(h('span', 'reply-ribbon', 'RE'));
-        letter.title = 'Answer to your letter: ' + reply.reply + '\n' + letter.title;
-      }
-      if (needsUs(group)) {
-        letter.classList.add('needs-you');
-        letter.append(h('span', 'hint-alert', '(!)'));
-        letter.title = 'Your ally needs you here. ' + letter.title;
-      }
-      if (nations.length > 1) letter.append(h('span', 'hint-count', String(nations.length)));
-      letter.classList.toggle('open', this.map.isHintShown(i));
-      letter.setAttribute('aria-pressed', String(this.map.isHintShown(i)));
-      letter.addEventListener('click', () => letter.setAttribute('aria-pressed', String(this.map.isHintShown(i))));
-      letters.append(letter);
-    });
   }
 
   /** Recompute the allies' planned routes and letters (their orders are generated once per turn). */
@@ -704,7 +698,7 @@ export class GameScreen implements GameUi, LetterHost {
           h('span', '', icon('army', 'sm'), armies.length + ' armies'),
           h('span', 'vp', icon('crown', 'sm'), n.victoryPoints + ' VP'))));
     openModal('Council Room', h('div', 'council-room', banner, h('div', 'room-goals', ...objectives.reverse())),
-      [{ label:'Close' }], { wide:true });
+      [{ label:'Close' }], { wide:true, glyph:'crown' });
   }
 
   private renderTop(): void {
@@ -1000,22 +994,30 @@ export class GameScreen implements GameUi, LetterHost {
 
   private openOrdersSummary(): void {
     const body = h('div', 'summary-wrap');
-    const m = openModal('Orders summary', body, [{ label: 'Close' }], { wide: true });
+    const m = openModal('Orders summary', body, [{ label: 'Close' }], { wide: true, glyph: 'quill' });
     const draw = (): void => {
       const r = renderOrdersSummary(body, this, (id) => {
         m.close();
         this.selectCharacter(id, true);
       });
       const progress = orderProgress(ordersSummary(this.state, this.registry, this.rules));
-      const head = h('div', 'summary-head muted', `${progress.ready}/${progress.total} ready | ${progress.missing} unused slots | ${r.idle} without orders · ${r.issues} order(s) with problems`);
+      const head = h('div', 'fact-row',
+        factChip('check', `${progress.ready}/${progress.total}`, 'ready', progress.complete ? 'good' : ''),
+        progress.missing ? factChip('quill', progress.missing, progress.missing === 1 ? 'unused slot' : 'unused slots', 'warn') : null,
+        r.idle ? factChip('figure', r.idle, 'without orders', 'warn') : null,
+        r.issues ? factChip('fail', r.issues, r.issues === 1 ? 'order with problems' : 'orders with problems', 'bad') : null);
       const cash = expectedGold(projectedEconomy(this.state,this.rules,this.registry),this.rules,this.registry);
-      body.prepend(head,h('div','review-cash'+(cash.gold<0?' deficit':''),'Income after upkeep '+cash.net.toLocaleString()+'   /   Net order cost '+cash.orders.toLocaleString()+'   /   Projected treasury '+cash.gold.toLocaleString()+' gold'+(cash.gold<0?' - Shortfall. Review spending before sealing.':'')));
+      body.prepend(head,h('div','review-cash'+(cash.gold<0?' deficit':''),
+        h('span','','Income after upkeep ',h('b','',cash.net.toLocaleString())),
+        h('span','','Net order cost ',h('b','',cash.orders.toLocaleString())),
+        h('span','',icon('gold'),'Projected treasury ',h('b','',cash.gold.toLocaleString())),
+        cash.gold<0?h('span','','Shortfall. Review spending before sealing.'):null));
     };
     draw();
   }
 
   private openHelp(): void {
-    openModal('Keyboard shortcuts', renderHelp());
+    openModal('Keyboard shortcuts', renderHelp(), undefined, { wide: true, glyph: 'help' });
   }
 
   private openSaveMenu(): void {
@@ -1023,7 +1025,7 @@ export class GameScreen implements GameUi, LetterHost {
   }
 
   private async quit(): Promise<void> {
-    if (await confirmDialog('Leave game?', 'Return to the title screen. The game was autosaved after the last turn; orders written this turn are kept only if you save.', 'Leave')) {
+    if (await confirmDialog('Leave game?', 'Return to the title screen. The game was autosaved after the last turn; orders written this turn are kept only if you save.', 'Leave', 'Cancel', 'castle')) {
       this.opts.onQuit();
     }
   }
@@ -1032,7 +1034,7 @@ export class GameScreen implements GameUi, LetterHost {
   openReport(index = this.state.history.length - 1, closeLabel = 'Close'): void {
     this.reportEl?.remove();
     if (closeLabel === 'Close') sfx('open');
-    const el = h('div', 'report-screen');
+    const el = dress(h('div', 'report-screen'));
     this.reportEl = el;
     const close = (): void => {
       el.remove();
@@ -1071,7 +1073,7 @@ export class GameScreen implements GameUi, LetterHost {
     const forecast=expectedGold(projectedEconomy(this.state,this.rules,this.registry),this.rules,this.registry);
     const msg = h(
       'div', '',
-      h('div','review-cash'+(forecast.gold<0?' deficit':''),'Projected treasury '+forecast.gold.toLocaleString()+' gold'+(forecast.gold<0?' - Review spending before sealing.':'')),
+      h('div','review-cash'+(forecast.gold<0?' deficit':''),h('span','',icon('gold'),'Projected treasury ',h('b','',forecast.gold.toLocaleString())),forecast.gold<0?h('span','','Review spending before sealing.'):null),
       progress.complete
         ? h('div', 'finish-ready-msg', icon('check'), h('span', '', `All ${progress.total} characters ready. Seal turn ${this.state.turn}?`))
         : h('p', '', 'Finish turn ' + this.state.turn + ' with the current orders?'),
@@ -1083,8 +1085,8 @@ export class GameScreen implements GameUi, LetterHost {
     if (auto) { /* autoplay seals without asking */ }
     else if(progress.missing || progress.invalid) {
       const {idle,slots,used}=roster(rows);
-      msg.prepend(h('h3','',used+' of '+slots+' slots assigned'),
-        h('p','',idle+' characters without orders. Use both slots where possible and check extra champion slots. Unused actions are lost this turn.'));
+      msg.prepend(h('div','fact-row',factChip('quill',used+' of '+slots,'slots assigned','warn'),idle?factChip('figure',idle,'without orders','warn'):null),
+        h('p','','Use both slots where possible and check extra champion slots. Unused actions are lost this turn.'));
       const seal=await new Promise<boolean>(resolve=>{
         openModal('Orders outstanding',msg,[
           {label:'Continue planning',primary:true,onClick:()=>{
@@ -1093,10 +1095,10 @@ export class GameScreen implements GameUi, LetterHost {
           }},
           {label:'Review orders',onClick:()=>this.openOrdersSummary()},
           {label:'Seal orders',danger:true,onClick:()=>{resolve(true);}},
-        ],{onClose:()=>resolve(false)});
+        ],{glyph:'hourglass',onClose:()=>resolve(false)});
       });
       if(!seal)return;
-    } else if (!(await confirmDialog('End turn', msg, 'Seal orders'))) return;
+    } else if (!(await confirmDialog('End turn', msg, 'Seal orders', 'Cancel', 'hourglass'))) return;
     this.busy = true;
     this.adviser.root.hidden = true;
     sfx('seal');

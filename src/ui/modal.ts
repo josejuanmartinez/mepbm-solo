@@ -1,6 +1,7 @@
 /** Modal dialogs, confirmation, toasts and the busy indicator (thin DOM helpers). */
-import { icon } from './icons';
+import { icon, type IconName } from './icons';
 import { h } from './panels/dom';
+import { dress } from './theme/motifs';
 
 export interface ModalButton {
   label: string;
@@ -16,6 +17,7 @@ export interface ModalHandle {
 }
 
 const openModals: ModalHandle[] = [];
+let titles = 0;
 
 /** Close the topmost modal; returns false if none was open. */
 export function closeTopModal(): boolean {
@@ -33,12 +35,22 @@ export function hasOpenModal(): boolean {
  * Open a modal dialog. A button's onClick returning `false` keeps the dialog
  * open. Clicking the backdrop or Esc (via closeTopModal) closes it.
  */
-export function openModal(title: string, content: Node | string, buttons: ModalButton[] = [{ label: 'Close' }], opts: { wide?: boolean; onClose?: () => void } = {}): ModalHandle {
+export function openModal(title: string, content: Node | string, buttons: ModalButton[] = [{ label: 'Close' }], opts: { wide?: boolean; glyph?: IconName; onClose?: () => void } = {}): ModalHandle {
   const body = h('div', 'modal-body', content);
   const foot = h('div', 'modal-foot');
-  const box = h('div', `modal${opts.wide ? ' wide' : ''}`, h('div', 'modal-head', h('h2', '', title)), body, foot);
-  const root = h('div', 'overlay', box);
+  const crest = h('span', 'modal-crest', icon(opts.glyph ?? 'scroll'));
+  crest.setAttribute('aria-hidden', 'true');
+  const heading = h('h2', '', title);
+  heading.id = `modal-title-${++titles}`;
+  const x = h('button', 'modal-x');
+  x.type = 'button';
+  x.setAttribute('aria-label', 'Dismiss');
+  x.addEventListener('click', () => handle.close());
+  const box = h('div', `modal${opts.wide ? ' wide' : ''}`, h('div', 'modal-head', crest, heading, x), body, foot);
+  const root = dress(h('div', 'overlay', box));
   root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-labelledby', heading.id);
   let closed = false;
   const handle: ModalHandle = {
     root,
@@ -72,7 +84,7 @@ export function openModal(title: string, content: Node | string, buttons: ModalB
 }
 
 /** Yes/no confirmation. */
-export function confirmDialog(title: string, content: Node | string, okLabel = 'OK', cancelLabel = 'Cancel'): Promise<boolean> {
+export function confirmDialog(title: string, content: Node | string, okLabel = 'OK', cancelLabel = 'Cancel', glyph: IconName = 'help'): Promise<boolean> {
   return new Promise((resolve) => {
     let answered = false;
     openModal(
@@ -82,7 +94,7 @@ export function confirmDialog(title: string, content: Node | string, okLabel = '
         { label: cancelLabel, onClick: () => { answered = true; resolve(false); } },
         { label: okLabel, primary: true, onClick: () => { answered = true; resolve(true); } },
       ],
-      { onClose: () => { if (!answered) resolve(false); } },
+      { glyph, onClose: () => { if (!answered) resolve(false); } },
     );
   });
 }
@@ -108,7 +120,7 @@ export function toast(text: string, kind: 'info' | 'error' | 'ok' = 'info', ms =
     }
     host = toastHost;
   }
-  const t = h('div', `toast ${kind}`, text);
+  const t = dress(h('div', `toast ${kind}`, icon(kind === 'ok' ? 'check' : kind === 'error' ? 'fail' : 'letter'), h('span', '', text)));
   host.append(t);
   setTimeout(() => t.classList.add('fade'), ms - 400);
   setTimeout(() => t.remove(), ms);

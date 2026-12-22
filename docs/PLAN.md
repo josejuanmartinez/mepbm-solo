@@ -702,3 +702,40 @@ Keep handoff notes ≤ 15 lines.
 - Nation arms stay the original devices (`scenes.ts device()`, `darkEye.ts`); redrawn ones were tried and turned down.
 - City labels: `map/nameplates.ts` `nameplate()` carves a cached plate per people (`plateStyle`: 10 materials with finials, edge work, banners); gems = size 1-5, crown + crest = capital, gold line = the player's own, which also catch the light (`shinePlate()`, drawn by `MapEffects`; off with reduced motion). Drawn at 2 px per art pixel from z 56. Hovered towns are drawn last at full width; finials drop out when neighbours are close.
 - Letters: `stop_theft` (`answerLetter`) is always granted by a sworn ally and binds it for `agent.steal.allyStopTurns` turns through `theftBanUntil`; it goes to one named ally, never to "All my allies".
+
+### 2026-12-22 - Windows, popups and toasts
+- `ui/theme/dialogs.css` holds the look of every modal, letter card, hex menu, dispatch scroll, toast and tooltip. It must stay the LAST stylesheet import in `main.ts` (after `livery.css`).
+- `textures.ts ornateFrame(metal)` draws the jewelled frame (56 px, slice 22) used as `--frame-ornate`; `applyMotif` tints it to the nation's metal, and the title screen gets the gold default.
+- Windows live on `document.body`, outside `.game`: `motifs.ts dress(el)` copies the resolved livery variables onto them. Call it for any new top-level window.
+- `openModal(..., { glyph })` picks the header medallion (default scroll); `confirmDialog` takes a glyph as its 5th argument. The header X closes like Esc (a confirm counts it as Cancel).
+- `dom.ts factChip(glyph, value, text, tone)` = summary pill (tones good/warn/bad), used by Orders summary and Orders outstanding.
+- The frame is `.modal::before` over the content (pointer-events none), so `.modal` must keep `overflow:visible`; only `.modal-body` scrolls.
+- `pillPicker` lists are popovers (top layer, flip up near the bottom, close on outside scroll), so the order card's `overflow:hidden` cannot clip them. Train, equip, transfer and disband offer only troop types in the army (`OWN_TROOP_ORDERS` in logic/orders.ts).
+- Army names: `troopArmyName` falls back to "<nation> levies" when the nation has no name for its main troop type, so raw ids (army222) never show; old saves are renamed on load.
+- Army standards: `sprites.ts standardBearer()` draws the whole pole; `figures.ts`/`riders.ts` draw none when `banner` is set, and the grip stays at `hand` in every pose.
+
+### 2026-12-22 - Allied plans, letters, nation pages, vellum
+- Allied plans: `src/ui/panels/planList.ts` (rows by section: near you, replies, armies, characters). `AllyRoute` gained
+  `place`/`purpose`/`onward`. `plansOpen` in game.ts keeps the list open across order changes; it no longer opens by itself.
+  The tour relies on `.hint-tray-label`, `.hint-letters` and `.hint-letter.open`: keep those classes.
+- Letters: numbered steps, glyph per request (`KIND_GLYPH`); the card is capped to the map height (`.map-anchors` is a size
+  container) and `.letter-actions` is sticky, so Send is always visible.
+- Nation text: `nationStory(scenarioId, id)` = first sentence + rest (behind "Read the full history"). Abilities are tiles from
+  `abilityCard.ts` (`abilityBrief` = what + how much, full rule in the tooltip); add a case there for a new ability kind.
+- `parchmentTexture` is dithered 2px vellum; New Campaign is parchment sheets on a wooden table.
+- Styles for all of this are at the end of `theme/dialogs.css`.
+- Abilities `uncoverSecrets` (any character, rank 40; `rules.abilities.secretOrders`) and `stormProof` (storms, not pirates) now work.
+  The order menu honours rank waivers (`orderAvailability` takes state + rules), so "anyone can scout" nations are offered it too.
+- Council: starts minimized and opens `OPEN_DELAY` after the map is in view (councilDock.ts), on loaded games too unless kept minimized.
+- Victory points tab = `victorySheet` in briefing.ts.
+
+### 2026-12-22 - Spell and artifact cards
+- Hovering a spell or artifact pill shows a card: animated picture left, effects right. `panels/magicCard.ts`: `artifactTip` / `spellTip`
+  (any element + notes), `artifactChip` / `spellChip` (ready pills). They use `tooltip.ts cardTip(el, text, build)`.
+- Artifacts: `logic/relicLook.ts relicLook()` picks one of 32 models plus metal, gem, aura, traits and proportions: `LORE` (by plain
+  name) first, then words in the name, then the strongest power, then a hash of the name. `pixelArt/retro/relics.ts relic()` draws it
+  (80x80, pure). To restyle one, edit its `LORE` line. Key by name, not id: ids mean different things in 1650 and 2950.
+- Spells: `logic/spellLook.ts` maps each name to a scene, colour, mode and glyph; `panels/magicArt.ts SCENES` paints the 15 scenes and the
+  16 artifact auras (96x96, still when motion is reduced, stops once off the page). `paintMagic()` draws one still frame.
+- `glyphs.ts glyphAt(name, scale)` recuts a glyph at a larger size. `effectText` must cover every effect type (no default case).
+- `tests/ui/magicArt.test.ts`: a new spell needs a `LOOKS` entry, and no two artifacts of a scenario may look the same.

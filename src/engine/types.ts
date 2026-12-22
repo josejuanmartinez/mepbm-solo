@@ -1638,6 +1638,7 @@ export interface AbilityRules {
   /** Orders that scouting abilities affect. */
   scoutOrders: string[];
   /** Orders agentStrikeBonus affects. */
+  secretOrders: string[];
   strikeOrders: string[];
   /** newStealth: chance (percent) a new character gets `stealthBonus`. */
   stealthChance: Percent;

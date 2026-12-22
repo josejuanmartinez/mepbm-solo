@@ -21,6 +21,7 @@ import type { EngineModule, OrderDefinition, TurnContext } from './orders/regist
 import { RULES } from './rules';
 import { armyTroopCount, capitalOf, nationName } from './state';
 import { effectiveRank } from './effects';
+import { abilitySecretsRank } from './abilities';
 import type { HexId, NationId, PopulationCenter, ReportEntry, TurnReport } from './types';
 
 /** turn.ts stores every nation's report here so end-of-turn handlers can read the turn's events. */
@@ -140,7 +141,7 @@ export function resolveRumours(ctx: TurnContext): void {
   for (const req of (ctx.scratch[SCRATCH_UNCOVER] as UncoverRequest[] | undefined) ?? []) {
     const c = state.characters[req.characterId];
     if (!c || (c.status !== 'active' && c.status !== 'hidden')) continue;
-    const rank = effectiveRank(state, c, 'emissary');
+    const rank = abilitySecretsRank(state, req.nationId, effectiveRank(state, c, 'emissary'));
     const p = actionChance(u.base, rank, u.rankFactor, 0, rules.emissary.minChance, rules.emissary.maxChance);
     if (!ctx.rng.chance(p)) {
       ctx.report(req.nationId, { category: 'rumour', characterId: c.id, hexes: [c.hex], text: `${c.name} listened in the taverns but learned no secrets (chance ${p}%).`, data: { rumour: 'none' } });

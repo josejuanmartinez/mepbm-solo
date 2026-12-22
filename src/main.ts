@@ -10,6 +10,8 @@ import { installRetroTheme } from './ui/theme/textures';
 import { installFitScreen } from './ui/fitScreen';
 // After the panels' own sheets: it dresses them in the nation's livery.
 import './ui/theme/livery.css';
+// Windows, popups and toasts share one look: keep it the last sheet.
+import './ui/theme/dialogs.css';
 
 const root = document.querySelector<HTMLDivElement>('#app');
 if (root) {

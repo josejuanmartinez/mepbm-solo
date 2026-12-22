@@ -5,7 +5,8 @@ import { allianceText, TROOP_LABELS } from './nation';
  * pending-order bookkeeping and the turn-sheet summary. Unit-tested in
  * tests/ui/orders.test.ts.
  */
-import { commandedArmy, disbandsArmy, prospectiveArmy, willLeadCompany } from '../../engine/army';
+import { commandedArmy, disbandsArmy, prospectiveArmy, troopTypesPresent, willLeadCompany } from '../../engine/army';
+import { abilityWaivesRank } from '../../engine/abilities';
 import { artifactLocation, knownSpells, spellDifficulty, spellPrerequisite } from '../../engine/effects';
 import { researchBlocks } from '../../engine/arcana';
 import { relationChangeBlock } from '../../engine/orders/admin';
@@ -67,13 +68,15 @@ export function canAct(c: Character): boolean {
 }
 
 /** Rank/champion availability of an order for a character (no param checks). */
-export function orderAvailability(c: Character, info: OrderInfo, registry: OrderRegistry): string | undefined {
+export function orderAvailability(c: Character, info: OrderInfo, registry: OrderRegistry, state?: GameState, rules?: RulesConfig): string | undefined {
   if (!canAct(c)) return `${c.name} cannot act (${c.status})`;
   const def = registry.get(info.code);
   if (info.code === 'use_hiding_artifact' && !c.artifacts.includes('ja041')) return 'requires the Mantle of Doriath';
   if (def?.championOnly && !c.champion) return 'champions only';
   const rr = info.requiredRank;
-  if (rr && (c.ranks[rr.kind] ?? 0) < rr.min) return `needs ${rr.kind} ${rr.min}`;
+  // A nation's ability may let any of its characters do it (scouting, uncovering secrets).
+  const waived = !!rr && !!state && !!rules && abilityWaivesRank(state, c.nationId, info.code, rr.kind, c.ranks[rr.kind] ?? 0, rules);
+  if (rr && !waived && (c.ranks[rr.kind] ?? 0) < rr.min) return `needs ${rr.kind} ${rr.min}`;
   return undefined;
 }
 
@@ -91,7 +94,7 @@ export function ordersForCharacter(
   const groups = new Map<Phase, OrderGroup>();
 
   for (const info of registry.list(rules)) {
-    let unavailable = orderAvailability(c, info, registry);
+    let unavailable = orderAvailability(c, info, registry, state, rules);
     if (!unavailable && state) {
       const pc = state.pcs[state.hexes[c.hex]?.pcId ?? ''];
       const commands = !!commandedArmy(state, c);
@@ -213,6 +216,9 @@ export function enumLabel(value: string): string {
 
 const STATUS_NOTE: Record<Character['status'], string> = { active: '', hidden: ', hidden', captive: ', captive', dead: ', dead' };
 
+/** Orders that act on troops the commander already has: only the types in the army are offered. */
+const OWN_TROOP_ORDERS = new Set(['train_troops', 'equip_troops', 'transfer_troops', 'disband_troops']);
+
 /**
  * Sensible dropdown values for an entity parameter (characterId, pcId, armyId,
  * nationId, artifactId, spellId) and for enums. Only what the ordering nation
@@ -224,8 +230,15 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
   const owner = spec.owner ?? 'any';
   const okOwner = (o: NationId | null | undefined): boolean => (owner === 'own' ? o === nationId : owner === 'other' ? o !== nationId : true);
   switch (spec.type) {
-    case 'enum':
-      return (spec.values ?? []).map((v) => ({ value: v, label: enumLabel(v) }));
+    case 'enum': {
+      let values: readonly string[] = spec.values ?? [];
+      const army = spec.name === 'troopType' && OWN_TROOP_ORDERS.has(ctx.orderCode) ? commandedArmy(state, me) : null;
+      if (army) {
+        const present: readonly string[] = troopTypesPresent(army);
+        values = values.filter((v) => present.includes(v));
+      }
+      return values.map((v) => ({ value: v, label: enumLabel(v) }));
+    }
     case 'characterId': {
       const out: Candidate[] = [];
       // Hostage orders: the captives we control here (transfer: only those this character holds).

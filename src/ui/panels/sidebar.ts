@@ -3,6 +3,7 @@ import { ivcLine } from './ivcLine';
 import { armyPortrait, portrait, settlement } from './portraits';
 /** Left sidebar tabs: Nation, Characters, Armies, Intel. */
 import { SCENARIOS } from '../../engine/data';
+import { artifactChip, spellChip } from './magicCard';
 import { hexLabel } from '../../engine/hex';
 import { describeSnapshot } from '../../engine/intel';
 import { mapOwner, nationName } from '../../engine/state';
@@ -102,14 +103,14 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
     const spells = h('details', 'info-sec', h('summary', '', `Spellbook (${reference.length})`));
     for (const spell of reference) {
       spells.append(h('div', 'intel-item',
-        h('b', '', `${spell.name} ? #${spell.id.slice(2)}`),
-        h('div', 'small muted', [spell.list, spell.difficulty, spell.target, spell.range].filter(Boolean).join(' ? ')),
+        h('b', '', state.spells[spell.id] ? spellChip(state, state.spells[spell.id]!) : spell.name, ` #${spell.id.slice(2)}`),
+        h('div', 'small muted', [spell.list, spell.difficulty, spell.target, spell.range].filter(Boolean).join(' \u00b7 ')),
         h('div', 'small', spell.description),
         state.spells[spell.id] ? null : h('span', 'badge', 'Reference only')));
     }
     const relics = h('details', 'info-sec', h('summary', '', `Artifacts (${Object.keys(state.artifacts).length})`));
     for (const a of bundle.artifacts?.artifacts ?? []) {
-      relics.append(h('div', 'intel-item', h('b', '', state.artifacts[a.id]?.name ?? a.id),
+      relics.append(h('div', 'intel-item', h('b', '', state.artifacts[a.id] ? artifactChip(state, state.artifacts[a.id]!) : a.id),
         h('div', 'small', a.description)));
     }
     el.append(spells, relics);
@@ -183,12 +184,12 @@ export function victoryObjectives(ui: GameUi): HTMLElement[] {
         'section',
         'info-sec ivc-sec',
         h('h3', '', 'Individual victory conditions'),
-        kv('Currently met', h('span', '', `${metCount} / ${ivcs.length}`, ' · ', h('b', '', `${scored ?? metCount * pts} VP`), scored === undefined ? ' at game end' : ' scored'), 'big'),
+        kv('Currently met', h('span', '', `${metCount} / ${ivcs.length}`, ' | ', h('b', '', `${scored ?? metCount * pts} VP`), scored === undefined ? ' at game end' : ' scored'), 'big'),
         h(
           'ul',
           'ivc-list',
           ...statuses.map(({ c, s }) =>
-            h('li', `ivc ${s.met ? 'met' : 'unmet'}`, h('span', 'ivc-mark', s.met ? '✓' : '·'), h('span', 'ivc-text', ivcLine(state, id, c)), h('span', 'ivc-progress', s.progress), h('span', 'ivc-pts', `${pts} VP`)),
+            h('li', `ivc ${s.met ? 'met' : 'unmet'}`, h('span', 'ivc-mark', s.met ? icon('check') : ''), h('span', 'ivc-text', ivcLine(state, id, c)), h('span', 'ivc-progress', s.progress), h('span', 'ivc-pts', `${pts} VP`)),
           ),
         ),
         h('div', 'muted small', `Each condition still met when the war ends adds ${pts} VP. They are not counted in the running total until then.`),
@@ -251,8 +252,8 @@ export function renderCharactersTab(el: HTMLElement, ui: GameUi): void {
     );
     card.style.setProperty('--nation-color', state.nations[c.nationId]?.color ?? '#999');
     if (army) card.append(h('div', 'char-line muted small', icon(ALLIANCE_ICON[armySide(state, army.nationId)], 'sm'), `${commands ? 'Commands' : 'With'} ${army.name}`));
-    if (c.artifacts.length) card.append(h('div', 'char-line small', icon('rare', 'sm'), c.artifacts.map((a) => state.artifacts[a]?.name ?? a).join(', ')));
-    if (c.spells.length) card.append(h('div', 'char-line small muted', icon('mage', 'sm'), c.spells.map((s) => state.spells[s]?.name ?? s).join(', ')));
+    if (c.artifacts.length) card.append(h('div', 'char-line small', icon('rare', 'sm'), h('span', 'oe-spells', ...c.artifacts.map((a) => (state.artifacts[a] ? artifactChip(state, state.artifacts[a]) : a)))));
+    if (c.spells.length) card.append(h('div', 'char-line small muted', icon('mage', 'sm'), h('span', 'oe-spells', ...c.spells.map((s) => (state.spells[s] ? spellChip(state, state.spells[s], c, ui.rules) : s)))));
     card.append(healthBar(c.health));
     card.addEventListener('click', () => ui.selectCharacter(c.id, true));
     el.append(card);

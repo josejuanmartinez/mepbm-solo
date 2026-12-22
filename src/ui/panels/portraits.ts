@@ -30,11 +30,11 @@ function frame(cls: string, source: string | HTMLImageElement, name: string, ins
   const el = button(img, cls, e => {
     e.stopPropagation();
     const view = content?.();
-    if (view) return void openModal(name, view, [{ label: 'Close' }], { wide: true });
+    if (view) return void openModal(name, view, [{ label: 'Close' }], { wide: true, glyph: 'eye' });
     const full = h('img', 'full-art');
     full.src = img.src;
     full.alt = name;
-    openModal(name, full);
+    openModal(name, full, undefined, { glyph: 'eye' });
   }, title);
   el.setAttribute('aria-label', title);
   return el;
