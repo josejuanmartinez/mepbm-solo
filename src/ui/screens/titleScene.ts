@@ -109,44 +109,62 @@ export function startTitleScene(sky: HTMLElement) {
     for (const dir of [1,-1]) {
       const good = dir===1;
       const color = good?'#396294':'#9f332b';
-      const look = good?'guard':'orc';
-      const x = (gap: number) => mid-dir*gap;
+      // The whole host edges forward and back together, so it always reads as one formation.
+      const push = 6*Math.sin(t*.7+(good?0:1.3));
       const step = Math.floor(t*7);
-      for (let i=0;i<6;i++) {
-        const gap = 97+i*26+Math.round(Math.sin(t+i)*3);
-        person(look,color,walkFrames[(step+i)%8]!,x(gap),362+i%2*4,dir,1,i===3);
-      }
-      for (let i=0;i<3;i++) {
-        const gap = 140+i*47+Math.round(11*Math.cos(t*1.6+i*.4));
-        const y = 398+i%2*5;
-        if (!good) { person('east',color,walkFrames[(step+i*3)%8]!,x(gap),y,dir); continue; }
-        ctx.save();
-        ctx.translate(x(gap),y);
-        ctx.scale(dir,1);
-        ctx.drawImage(riderFigure(color,{ kind:'walk', beat:(step+i*3)%8 }),-riderAnchor.ox,-riderAnchor.oy);
-        ctx.restore();
-      }
-      for (let i=0;i<3;i++) {
-        const ax = x(84+i*31);
-        person(good?'elf':'orc',color,'rest',ax,386,dir);
-        ctx.strokeStyle='#ffcb76';
-        ctx.beginPath();
-        ctx.arc(ax,369,13,dir>0?-1.15:2,dir>0?1.15:4.28);
-        ctx.stroke();
-        const f = (t*.55+i*.17+(good?0:.5))%1;
-        if (f<.68) {
-          const k = f/.68;
-          const px = ax + dir*(198+i*53)*k;
-          const py = 367-254*k*(1-k);
-          box(px,py,6,1,'#ffe09a');
-          box(px+(good?6:0),py-1,1,3,'#fff6d8');
+      const stride = (i: number) => (step+i*3)%8;
+      // Front to back: horse (or spears), two ranks of foot, then the bows. Far rank first, so nobody hides the one before.
+      const front = good ? [[100,398],[121,372],[146,398]] : [[98,397],[110,373],[124,397],[136,373]];
+      const foot = [[176,372],[200,372],[224,372],[164,397],[188,397],[212,397]];
+      const bows = [[252,373],[278,373],[240,398],[266,398]];
+      const host = [
+        ...front.map(([gap,y],i) => ({ kind:'front', gap:gap!, y:y!, i })),
+        ...foot.map(([gap,y],i) => ({ kind:'foot', gap:gap!, y:y!, i })),
+        ...bows.map(([gap,y],i) => ({ kind:'bow', gap:gap!, y:y!, i })),
+      ].sort((p,q) => p.y-q.y || q.gap-p.gap);
+      const arrows: [number, number][] = [];
+      for (const { kind,gap,y,i } of host) {
+        const x = mid-dir*(gap-push);
+        if (kind==='front' && good) {
+          ctx.save();
+          ctx.translate(Math.round(x),y);
+          ctx.scale(dir,1);
+          ctx.drawImage(riderFigure(color,{ kind:'walk', beat:stride(i) }),-riderAnchor.ox,-riderAnchor.oy);
+          ctx.restore();
+        } else if (kind==='front') person('east',color,walkFrames[stride(i)]!,x,y,dir);
+        else if (kind==='foot') person(good?'guard':'orc',color,walkFrames[stride(i)]!,x,y,dir,1,i===1);
+        else {
+          // Draw, loose, lower: the arrow leaves as the bow is at full draw.
+          const f = (t*.5+i*.27+(good?0:.5))%1;
+          const beat = f<.6 ? 9+Math.floor(f/.6*7) : Math.floor((f-.6)/.4*9);
+          person(good?'elf':'orc',color,`drill${Math.min(15,beat)}`,x,y,dir);
+          const drawn = f<.6 ? 0 : (f-.6)/.4;
+          const bx = x+dir*9, top = y-27, end = y-7;
+          ctx.strokeStyle='#ffcb76';
+          ctx.beginPath();
+          ctx.arc(x+dir*2,y-17,12,dir>0?-1.05:Math.PI-1.05,dir>0?1.05:Math.PI+1.05);
+          ctx.stroke();
+          ctx.strokeStyle='#fff6d8aa';
+          ctx.beginPath();
+          ctx.moveTo(bx,top);
+          ctx.lineTo(bx-dir*7*drawn,y-17);
+          ctx.lineTo(bx,end);
+          ctx.stroke();
+          if (f<.6) {
+            const k = f/.6;
+            arrows.push([x+dir*(gap+110)*k, y-18-270*k*(1-k)]);
+          }
         }
+      }
+      for (const [px,py] of arrows) {
+        box(px,py,6,1,'#ffe09a');
+        box(px+(good?6:0),py-1,1,3,'#fff6d8');
       }
       const strike = turn===dir && cycle<4.5;
       const lunge = strike ? Math.max(0,1-Math.abs(phase-.65)*3) : 0;
       const recoil = !strike && cycle<4.5 ? Math.max(0,1-Math.abs(phase-.82)*4) : 0;
       const pose = lunge>.65?'thrust':lunge>.28?'level':lunge || recoil?'lower':'guard';
-      person(good?'hero:Boromir':'hero:Gothmog',color,pose,x(37-10*lunge+6*recoil),405,dir);
+      person(good?'hero:Boromir':'hero:Gothmog',color,pose,mid-dir*(37-10*lunge+6*recoil),405,dir);
     }
     if (cycle<4.5 && phase>.55 && phase<.98) {
       const r = (phase-.55)*59;

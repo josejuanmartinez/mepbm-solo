@@ -6,7 +6,7 @@
  */
 import { sellPrice } from './market';
 import { nationSide } from './odds';
-import { capitalOf } from './state';
+import { capitalOf, changePcOwner } from './state';
 import { addStores, takeStores } from './stores';
 import { hexLabel } from './hex';
 import { RESOURCE_KINDS, type AllyLetter, type CommittedAlliance, type CourtOffer, type GameState, type NationId, type ResourceKind, type RulesConfig } from './types';
@@ -113,7 +113,7 @@ export function sendCourt(state: GameState, to: NationId, offer: CourtOffer, rul
     if (theirs) addStores(state, theirs, given);
   }
   const pc = clean.pcId ? state.pcs[clean.pcId] : undefined;
-  if (pc) pc.nationId = to;
+  if (pc) changePcOwner(state, pc, to);
   const c = (n.commitment ??= {});
   c[p.side] = (c[p.side] ?? 0) + p.gain;
   const mood = p.after >= 100 ? 'Our council is all but won over.' : p.after >= 60 ? 'Our council warms to your cause.' : p.after >= 30 ? 'Our council listens, though it is not yet persuaded.' : 'Our council accepts the gift, and little more.';

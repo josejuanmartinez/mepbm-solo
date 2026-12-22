@@ -639,7 +639,7 @@ export class GameScreen implements GameUi, LetterHost {
       }
       this.allyOrderCache = { turn: this.state.turn, orders };
     }
-    this.effectiveAllyOrders = applyLetters(this.state, this.allyOrderCache.orders);
+    this.effectiveAllyOrders = applyLetters(this.state, this.allyOrderCache.orders, this.rules);
     this.plans = allyPlans(this.state, this.effectiveAllyOrders, this.rules, this.registry);
     for (const l of this.state.letters ?? []) {
       if (l.turn !== this.state.turn || !l.accepted || !l.characterId) continue;
@@ -779,8 +779,8 @@ export class GameScreen implements GameUi, LetterHost {
     };
     const section = (title: string, total: number, rows: HTMLElement[]): HTMLElement =>
       h('div', 'gold-sec', h('div', 'gold-sec-head', h('span', '', title), h('b', total < 0 ? 'neg' : 'pos', signedText(total))), h('div', 'res-pop-list', ...(rows.length ? rows : [h('div', 'muted small', 'Nothing.')])));
-    const taxRows = n ? ownedPcs(s, s.playerNationId)
-      .map((pc) => ({ pc, g: pcProduction(s, pc, n.taxRate, this.rules).gold }))
+    const goldRows = (part: 'tax' | 'mined') => n ? ownedPcs(s, s.playerNationId)
+      .map((pc) => { const p = pcProduction(s, pc, n.taxRate, this.rules); return { pc, g: part === 'tax' ? p.gold - p.mined : p.mined }; })
       .filter((x) => x.g > 0).sort((a, b) => b.g - a.g)
       .map((x) => row(`${x.pc.name}${x.pc.capital ? ' \u2605' : ''} (${hexLabel(x.pc.hex)})`, x.g, () => this.showHex(x.pc.hex, true))) : [];
     const UP: Record<keyof typeof f.upkeepParts, string> = { characters: 'Characters', troops: 'Troops', ships: 'Ships', fortifications: 'Fortifications', docks: 'Docks' };
@@ -788,7 +788,8 @@ export class GameScreen implements GameUi, LetterHost {
     const orderRows = next.lines.map((l) => row(l.label, l.gold));
     const pop = h('div', 'res-pop gold-pop',
       h('div', 'res-pop-head', icon('gold'), `Gold ${now}`, h('span', next.gold < 0 ? 'neg' : 'pos', `\u2192 ${next.gold}`)),
-      section(`Taxes (${n?.taxRate ?? 0}%)`, f.income, taxRows),
+      section(`Taxes (${n?.taxRate ?? 0}%)`, f.income - f.mined, goldRows('tax')),
+      ...(f.mined ? [section('Gold mines', f.mined, goldRows('mined'))] : []),
       section('Upkeep', -f.upkeep, upRows),
       section('Orders this turn', -next.orders, orderRows));
     const place = (): void => {
@@ -1126,6 +1127,8 @@ export class GameScreen implements GameUi, LetterHost {
       if (stopped.length) toast('Routine stopped. Check orders for ' + stopped.join(', '),'info',12000);
       setNationGlyphs(this.state);
       this.map.setState(this.state);
+      // The panels show the new turn (health, orders) while the results play.
+      this.refresh();
       autosave(this.state, this.opts.difficulty);
       try {
         const cards = turnResultCards(before, this.state, res.reports[this.state.playerNationId], this.registry, this.rules);

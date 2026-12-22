@@ -31,7 +31,7 @@
  */
 import { isWater, type ResourceKind } from '../types';
 import { isNavalCapable, armyFoodNeed, commandedArmy, troopTypesPresent } from '../army';
-import { activeCommander, armyBaseStrength, commandMultiplier, moraleMultiplier, pcDefenseStrength } from '../combat';
+import { activeCommander, armyBaseStrength, duelValue, commandMultiplier, moraleMultiplier, pcDefenseStrength } from '../combat';
 import { effectiveRank, effectiveStealth, knownSpells, protectionOf, spellPrerequisite } from '../effects';
 import { artifactPower, artifactUsable, researchBlocks } from '../arcana';
 import { castChance, researchChance } from '../orders/magic';
@@ -47,7 +47,7 @@ import { knownArmySize } from '../intel';
 import { buyCost, buyoutPlan } from '../market';
 import { canAnchor, planArmyMove, relationToward } from '../movement';
 import { actionChance, applyProtection, nationSide } from '../odds';
-import { countedCharacters } from '../orders/admin';
+import { countedCharacters, nameCost } from '../orders/admin';
 import type { OrderRegistry } from '../orders/registry';
 import { validateOrder } from '../orders/validate';
 import { createRng, seedFromString, type Rng } from '../rng';
@@ -513,6 +513,7 @@ export class NationBot {
       this.flushAdmin();
     }
     this.planCharacters();
+    this.planWalls();
     this.planHostages();
     this.planArtifactHandover();
     if (this.strategic) {
@@ -525,7 +526,7 @@ export class NationBot {
         if (this.slotsLeft(c)>0 && c.ranks.agent>0) {
           if (home && this.threatNear(c.hex,2)>0) this.add(c,'guard',{});
           else this.add(c,'scout_area',{});
-        }
+        } else if (this.slotsLeft(c)>0 && c.ranks.command>0 && !home) this.add(c,'recon_area',{});
       }
     }
     if (!this.strategic) {
@@ -780,7 +781,7 @@ export class NationBot {
     const ch = this.rules.characters;
     const limit = characterLimitForTurn(this.rules, this.state.turn);
     if (countedCharacters(this.state, this.nationId) >= limit) return;
-    if (this.spendable() < ch.nameCost * 1.5) return;
+    if (this.spendable() < ch.nameOwnClassCost * 1.5) return;
     const net = this.income - this.upkeep;
     if (net - (this.rules.economy.characterUpkeepPerSkillPoint * this.rules.characters.newCharacterRank) < (this.income * this.rules.ai.minNetIncomePercent) / 100) return;
     if (!this.optional()) return;
@@ -789,7 +790,6 @@ export class NationBot {
       const pc = pcAt(this.state, c.hex);
       return pc?.capital && c.ranks.command > 0 && pc.nationId === this.nationId && PC_SIZES.indexOf(pc.size) >= minSize;
     });
-    if (namers.length === 0) return;
     // class with the largest shortfall against the wanted mix
     const counts: Record<RankKind, number> = { command: 0, agent: 0, emissary: 0, mage: 0 };
     for (const c of this.chars) counts[this.roleOf(c)]++;
@@ -805,9 +805,15 @@ export class NationBot {
         pick = k;
       }
     }
-    const namer = namers.sort((a, b) => this.slotsLeft(b) - this.slotsLeft(a) || (a.id < b.id ? -1 : 1))[0]!;
+    // One of the same class names them for less, at any of our settlements; else a commander at the capital.
+    const free = (a: Character, b: Character): number => this.slotsLeft(b) - this.slotsLeft(a) || (a.id < b.id ? -1 : 1);
+    const peers = this.chars.filter((c) => c.ranks[pick] > 0 && this.slotsLeft(c) > 0 && pcAt(this.state, c.hex)?.nationId === this.nationId);
+    // The new character cannot outrank a peer: the best teacher first.
+    const level = (c: Character): number => Math.min(ch.newCharacterRank, c.ranks[pick]);
+    const namer = peers.sort((a, b) => level(b) - level(a) || free(a, b))[0] ?? (this.spendable() >= ch.nameCost * 1.5 ? namers.sort(free)[0] : undefined);
+    if (!namer) return;
     const pc = pcAt(this.state, namer.hex)!;
-    if (this.add(namer, 'name_character', { pcId: pc.id, rank: pick })) this.addedUpkeep += (this.rules.economy.characterUpkeepPerSkillPoint * this.rules.characters.newCharacterRank);
+    if (this.add(namer, 'name_character', { pcId: pc.id, rank: pick }, { gold: nameCost(this.state, namer, { rank: pick }, this.rules) })) this.addedUpkeep += (this.rules.economy.characterUpkeepPerSkillPoint * this.rules.characters.newCharacterRank);
   }
 
   // -------------------------------------------------------------------------
@@ -897,6 +903,9 @@ export class NationBot {
     this.planNewArmies(led.length);
   }
 
+  /** Armies about to be wiped out -> where their characters flee to. */
+  private readonly doomed = new Map<string, HexId>();
+
   /** Enemies in the army's hex or a PC to assault here. Returns true if the army's turn is planned. */
   private fightHere(a: Army, cmd: Character): boolean {
     const terrain = this.terrainAt(a.hex);
@@ -915,6 +924,14 @@ export class NationBot {
       }
       if (own < theirs * this.rules.ai.retreatRatio) {
         const home = this.nearestOwnPc(a.hex, a.hex);
+        const helped = this.armiesAt(a.hex).some((x) => x.nationId !== this.nationId && !this.isEnemy(x.nationId));
+        if (home && !helped && own < theirs * this.rules.ai.fleeRatio) {
+          // Almost certainly lost: stand, and let whoever outlives the army get away.
+          this.doomed.set(a.id, home.hex);
+          this.add(cmd, 'defend', { tactic: this.bestTactic(terrain, 'charge') });
+          this.moveCharacterToward(cmd, home.hex, 'home');
+          return true;
+        }
         if (home && this.moveArmyToward(cmd, a, home.hex)) return true;
       }
       this.add(cmd, 'defend', { tactic: this.bestTactic(terrain, 'charge') });
@@ -1238,9 +1255,28 @@ export class NationBot {
     }
   }
 
+  /** Duels: challenge a known enemy we should beat; refuse when a stronger one stands here. */
+  private planDuels(): void {
+    const { challengeRatio, refuseRatio } = this.rules.ai.duels;
+    for (const c of this.chars) {
+      if (this.slotsLeft(c) <= 0) continue;
+      const mine = duelValue(this.state, c, this.rules);
+      const foes = Object.values(this.state.characters)
+        .filter((t) => t.hex === c.hex && t.status === 'active' && this.isEnemy(t.nationId) && this.sees(t.hex) && this.knownCharacter(t))
+        .map((t) => ({ t, v: duelValue(this.state, t, this.rules) }))
+        .sort((a, b) => b.v - a.v || (a.t.id < b.t.id ? -1 : 1));
+      const prey = foes.find((f) => mine >= f.v * challengeRatio && !(commandedArmy(this.state, f.t) && !c.armyId));
+      if (prey && !foes.some((f) => f.v * refuseRatio > mine) && this.add(c, 'challenge', { characterId: prey.t.id })) continue;
+      if (foes.some((f) => f.v * refuseRatio > mine && !(commandedArmy(this.state, c) && !f.t.armyId))) this.add(c, 'refuse_challenges', {});
+    }
+  }
+
   private planCharacters(): void {
+    this.planDuels();
     this.planCompanies();
     for (const c of this.chars) {
+      const refuge = c.armyId ? this.doomed.get(c.armyId) : undefined;
+      if (refuge && !commandedArmy(this.state, c) && this.moveCharacterToward(c, refuge, 'home')) continue;
       this.pickUpArtifact(c);
       if (this.busy.has(c.id) || commandedArmy(this.state, c)) continue;
       const role = this.roleOf(c);
@@ -1338,6 +1374,18 @@ export class NationBot {
     return e.sizeDifficulty[pc.size] + e.fortificationDifficulty[pc.fortification];
   }
 
+  /** Commanders at the capital or a threatened settlement raise its walls (494) when the treasury allows. */
+  private planWalls(): void {
+    const e = this.rules.emissary;
+    for (const c of this.chars) {
+      const pc = pcAt(this.state, c.hex);
+      if (!pc || pc.nationId !== this.nationId || c.ranks.command < e.fortify.minRank || this.slotsLeft(c) <= 0) continue;
+      const next = FORTIFICATIONS[FORTIFICATIONS.indexOf(pc.fortification) + 1];
+      if (!next || !(pc.capital || this.threatNear(pc.hex, 3) > 0) || this.spendable() < e.fortify.cost[next] * 2 || !this.optional()) continue;
+      this.add(c, 'fortify_pc', { pcId: pc.id }, { gold: e.fortify.cost[next] });
+    }
+  }
+
   /** Emissary action in the current hex; returns true if the emissary should stay to repeat it. */
   private emissaryAct(c: Character): boolean {
     const e = this.rules.emissary;
@@ -1350,10 +1398,6 @@ export class NationBot {
       const cost = e.improve.cost[pc.size];
       if (nextSize && rank >= e.improve.minRank && pc.loyalty >= e.improve.minLoyalty && this.spendable() >= cost * 1.5 && this.optional()) {
         if (this.add(c, 'improve_pc', { pcId: pc.id }, { gold: cost })) return false;
-      }
-      const next = FORTIFICATIONS[FORTIFICATIONS.indexOf(pc.fortification) + 1];
-      if (next && (pc.capital || this.threatNear(pc.hex, 3) > 0) && rank >= e.fortify.minRank && this.spendable() >= e.fortify.cost[next] * 2 && this.optional()) {
-        if (this.add(c, 'fortify_pc', { pcId: pc.id }, { gold: e.fortify.cost[next] })) return false;
       }
       return false;
     }
@@ -1708,7 +1752,7 @@ export class NationBot {
       const known = knownSpells(this.state, c);
       const options = Object.keys(this.state.spells).sort().map((id) => this.state.spells[id]!)
         .filter((s) => (s.learnable || s.lost) && !c.spells.includes(s.id) && this.spellValue(s) > 0 &&
-          researchBlocks(this.state, c, s, this.rules).length === 0 && !spellPrerequisite(this.state, known, s) &&
+          researchBlocks(this.state, c, s).length === 0 && !spellPrerequisite(this.state, known, s) &&
           researchChance({ state: this.state, rules: this.rules, character: c }, s) >= ai.spellMinChance)
         .sort((a, b) => this.spellValue(b) + (b.lost ? 30 : 0) - (this.spellValue(a) + (a.lost ? 30 : 0)) || (a.id < b.id ? -1 : 1));
       // green mages train first (Prentice Magery) unless a lost list is open to them

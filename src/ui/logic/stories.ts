@@ -34,7 +34,7 @@ export function storyOf(e: Result): Story | undefined {
   if (/find_artifact|pick_up_artifact/.test(code)) return 'treasure';
   if (/fortify|improve_pc|build_|create_camp/.test(code)) return 'construction';
   if (/market_|transport|nation_sell/.test(code)) return 'trade';
-  if (/^scout|uncover_secrets|^guard$/.test(code)) return 'scout';
+  if (/^scout|uncover_secrets|^guard/.test(code)) return 'scout';
   if (/^train/.test(code)) return 'training';
   return;
 }

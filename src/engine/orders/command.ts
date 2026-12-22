@@ -123,12 +123,12 @@ const disbandArmy: OrderDefinition = {
   phase: 'recruitment',
   priority: 20,
   name: 'Disband Army',
-  description: 'Automatic. Disband the army or navy this character commands or travels with. Needs command rank. Everything in its baggage train, food included, is lost. Not at sea. Its characters then move on their own.',
+  description: 'Automatic. Disband the army or navy this character commands, all its troops at once. Everything in its baggage train, food included, is lost. Not at sea. Its characters then move on their own.',
   params: [],
   validate({ state, character }) {
     const army = character.armyId ? state.armies[character.armyId] : undefined;
     if (!army) return [`${character.name} is not with an army`];
-    if (character.ranks.command <= 0) return [`${character.name} has no command skill`];
+    if (army.commanderId !== character.id) return [`${character.name} does not command ${army.name}`];
     if (isWater(state.hexes[army.hex]?.terrain)) return [`${army.name} is at sea`];
     return [];
   },
@@ -335,7 +335,6 @@ export function recruitCost(state: GameState, rules: RulesConfig, type: TroopTyp
 const recruit: OrderDefinition = {
   code: 'recruit',
   phase: 'recruitment',
-  experience: 'command',
   name: 'Recruit Troops',
   description: 'Automatic. Raise troops of one type at our population centre where the army stands. The PC\'s size caps recruits each turn.',
   describe: (state, rules) => recruitDescription(state, rules),
@@ -384,7 +383,6 @@ export function stacksFor(army: Army, typeParam: unknown): TroopType[] {
 const trainTroops: OrderDefinition = {
   code: 'train_troops',
   phase: 'recruitment',
-  experience: null, // command rank gains come from the manoeuvres themselves
   name: 'Put Troops or Army on Manoeuvres',
   description: `Automatic. Drill the army; it costs nothing. With a troop type, that type trains +${RULES.command.manoeuvres.troops[0]}-${RULES.command.manoeuvres.troops[1]} (up to ${RULES.command.trainMax}) and the commander gains ${RULES.command.manoeuvres.rankTroops[0]}-${RULES.command.manoeuvres.rankTroops[1]} command. Without one, every troop type trains +${RULES.command.manoeuvres.army[0]}-${RULES.command.manoeuvres.army[1]}, and each commander with the army gains ${RULES.command.manoeuvres.rankArmy[0]}-${RULES.command.manoeuvres.rankArmy[1]} command.`,
   params: [{ ...troopParam, optional: true }],
@@ -536,7 +534,7 @@ const disbandTroops: OrderDefinition = {
   phase: 'recruitment',
   priority: 10,
   name: 'Disband Troops',
-  description: 'Automatic. Dismiss troops of one type from the army. An army left with no troops and no ships is dissolved.',
+  description: 'Automatic. Send home some troops of one type; the rest of the army stays. An army left with no troops and no ships is dissolved.',
   allowDuplicate: true,
   params: [troopParam, countParam],
   validate(ctx, order) {

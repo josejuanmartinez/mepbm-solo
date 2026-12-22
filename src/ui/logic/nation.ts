@@ -61,6 +61,8 @@ export function relationRows(state: GameState, nationId: NationId): RelationRow[
 
 export interface EconomyForecast {
   income: number;
+  /** The part of the income that comes from gold mines. */
+  mined: number;
   upkeep: number;
   /** Upkeep by item (rulebook H-2). */
   upkeepParts: Record<'characters' | 'troops' | 'ships' | 'fortifications' | 'docks', number>;
@@ -81,6 +83,7 @@ export function economyForecast(state: GameState, nationId: NationId, rules: Rul
   for (const a of Object.values(state.armies)) if (a.nationId === nationId) food += armyFoodNeed(a, rules);
   return {
     income: inc.gold,
+    mined: inc.mined,
     upkeep: up.gold,
     upkeepParts: { characters: up.characters, troops: up.armies, ships: up.navy, fortifications: up.fortifications, docks: up.docks },
     net: inc.gold - up.gold,

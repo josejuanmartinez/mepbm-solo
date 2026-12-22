@@ -367,6 +367,7 @@ See `src/engine/movement.ts`.
 |---|---|
 | `goldBySize` | Base gold per PC size, before tax scaling. |
 | `resourcesBySize` | `{ size: { resource: amount } }`, base resource output. |
+| `goldMine` | `{ terrain: gold }` mined per turn by every PC there (season's mineral % applies; tax and size do not). |
 | `terrainModifiers` | `{ terrain: { resource: multiplier } }`, applied to PCs in that terrain. |
 | `defaultTaxRate` | Percent. Used when a nation has no `taxRate`. |
 | `loyaltyPerTaxStep` | Loyalty change per turn for each 10% of tax above or below the default. |
@@ -421,7 +422,7 @@ artifact `combatBonus` (attackers) / `defenseBonus` (defenders) of the army's ch
 | `tactics.default`, `tactics.matrix`, `tactics.casualtyModifier`, `tactics.terrain` | Tactics `charge, standard, hold, ambush, surround, hit_and_run`: default tactic; `matrix[own][enemy]` percent strength modifier (enemy = tactic of the other side's largest army); percent change to the user's own casualties; tactics restricted to terrains (else the default is used). |
 | `loserCasualties`, `winnerCasualties`, `minCasualties`, `maxCasualties` | Loser loses `loserCasualties * ratio` percent, winner `winnerCasualties / ratio` (ratio = winner/loser strength), clamped. |
 | `annihilationRatio` | Ratio at which the losers are wiped out. |
-| `moraleLossLoser`, `moraleGainWinner` | Morale changes after a battle. Beaten armies never rout: they stay in the hex. |
+| `moraleGainWinner`, `trainingGainWinner`, `commandGainWinner`, `spoilsFoodPercent` | Combat rewards [min, max] of the winners: morale, training per troop type, command rank per commander, share of destroyed armies' food. `razeMoraleGain`: extra for surviving a Destroy assault. Beaten armies never rout: they stay in the hex. |
 | `minArmyTroops` | A beaten army left with fewer troops disbands; its characters stay in the hex (a PC defended by a surviving garrison is not taken). |
 | `lossKillFactor`, `lossWoundFactor`, `woundMin`, `woundMax` | Characters with a beaten army (loss = its casualty percent): killed with chance loss * lossKillFactor, else wounded max(woundMin, loss * lossWoundFactor) health. Never captured in battle. |
 | `winnerCharacterRisk` | Percent chance a character with a winning army is wounded (woundMin..woundMax). |
@@ -449,7 +450,7 @@ Armies may carry a runtime `tactic` field (set by `set_tactic`); it is not read 
 ### characters
 | Key | Meaning |
 |---|---|
-| `xpPerSuccess` | `{ rank: points }` gained per successful order (applied in phase "ranks"; the rank is the order's `experience`, default its required rank kind; spells/research train the spell's rank kind; attack/recruit/train orders train `command`). |
+| `orderXp` | `{ order code: [min, max] }`: rank points a successful order gives in the skill it needs (rulebook ranges, applied in phase "ranks"). An order not listed trains nothing. |
 | `maxRank` | Rank cap (also for experience gains). |
 | `healRange` | [min, max]: every free, injured character regains a random amount of health in this range each turn. |
 | `nameCost` | Gold to name a new character. |
@@ -540,8 +541,8 @@ Each action sub-section has `minRank` (base rank needed to issue the order; the 
 | `detectPercent` | Chance an uncaught failure is noticed by the victim. |
 | `captivesToCapital` | Kidnapped / captured agents are moved to the captor's capital (rescue happens there). |
 | `scoutHex`, `scoutArea`, `scoutCharacter`, `scoutPc` | `{minRank, base, caughtPercent, range}`. Only Scout Area uses range. The other scouting orders inspect the current hex. |
-| `steal` | `{minRank, base, caughtPercent, goldPercent, maxGoldBySize, alliedCaughtPercent, xpUnits {foreign, allied}}`: steals `goldPercent` of the owner's treasury, capped by PC size. From a nation of our own side the agent risks only `alliedCaughtPercent`; experience = xpUnits * xpPerSuccess.agent (enemy theft teaches more). |
-| `stealArtifact` | 685: `{minRank, base, caughtPercent, xpUnits}` steal a carried artifact from a foreign character in the hex (difficulty as assassinate). |
+| `steal` | `{minRank, base, caughtPercent, goldPercent, maxGoldBySize, alliedCaughtPercent, alliedXp [min, max]}`: steals `goldPercent` of the owner's treasury, capped by PC size. From a nation of our own side the agent risks only `alliedCaughtPercent`; it then teaches `alliedXp` instead of `characters.orderXp.steal_gold` (enemy theft teaches more). |
+| `stealArtifact` | 685: `{minRank, base, caughtPercent}` steal a carried artifact from a foreign character in the hex (difficulty as assassinate). |
 | `sabotageFortification`, `sabotageBridge`, `assassinate`, `kidnap`, `rescue` | `{minRank, base, caughtPercent}`. |
 Hostages (captives) keep counting toward their own nation's character limit (`limits`).
 
@@ -609,6 +610,7 @@ Bots read the full state (no fog of war) and plan with these knobs. Difficulty c
 | `reserveTurns`, `minReserveGold` | Gold kept back from discretionary spending: `max(0, upkeep - income) * reserveTurns + minReserveGold`. |
 | `tax` | `{min, max, step, lowLoyalty, highLoyalty}`: tax goes down a step when average PC loyalty < lowLoyalty, up when money is short and loyalty >= highLoyalty. |
 | `minNetIncomePercent` | Recruiting keeps net income >= this percent of income (a treasury above the reserve may fund extra upkeep). |
+| `fleeRatio` | Below strength < enemy * ratio the commander defends and orders Move Character (works only if the army is gone). |
 | `retreatRatio` | An army retreats to an own PC when its strength < enemy * ratio. |
 | `strikeRangeTurns`, `characterRangeTurns` | How many turns of movement away armies / characters look for targets. |
 | `minStrikeTroops`, `armyTargetTroops` | Smallest army sent on offensives; recruiting stops at this army size. |

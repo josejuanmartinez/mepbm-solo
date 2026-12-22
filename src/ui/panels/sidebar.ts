@@ -73,6 +73,7 @@ export function renderNationTab(el: HTMLElement, ui: GameUi): void {
       h('h3', '', 'Treasury'),
       kv('Gold', h('span', '', String(n.gold), icon('gold')), 'big'),
       kv('Income (forecast)', `+${f.income}`),
+      ...(f.mined ? [kv('\u00a0\u00a0Taxes', `+${f.income - f.mined}`, 'sub'), kv('\u00a0\u00a0Gold mines', `+${f.mined}`, 'sub')] : []),
       kv('Upkeep (forecast)', `−${f.upkeep}`),
       ...Object.entries(f.upkeepParts).filter(([, v]) => v > 0).map(([k, v]) => kv('\u00a0\u00a0' + k[0]!.toUpperCase() + k.slice(1), `−${v}`, 'sub')),
       kv('Net per turn', signed(f.net), f.net < 0 ? 'neg' : 'pos'),

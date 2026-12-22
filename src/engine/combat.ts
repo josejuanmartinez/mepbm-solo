@@ -32,7 +32,7 @@
  * (captured, or razed with mode "raze").
  */
 import { featBonus } from './minigames';
-import { isNavalCapable, shiftShips, transportsNeeded, armyCharacters } from './army';
+import { armyFoodCapacity, isNavalCapable, shiftShips, transportsNeeded, armyCharacters } from './army';
 import { characterEffects, effectiveRank, sumEffect } from './effects';
 import { hexLabel } from './hex';
 import { creditKill } from './ivc';
@@ -49,6 +49,7 @@ import {
   type Army,
   type ArmyId,
   type Character,
+  type CombatSpoils,
   type CombatView,
   type CombatViewArmy,
   type CombatViewFate,
@@ -576,6 +577,7 @@ interface Fighter {
   characters: Character[];
   battleSpells: Map<string, string[]>;
   commanderId: string;
+  spoils?: CombatSpoils;
 }
 
 const troopCounts = (army: Army): Partial<Record<TroopType, number>> => {
@@ -653,8 +655,6 @@ function settle(ctx: TurnContext, fighters: Fighter[], winner: 0 | 1, opts: { fa
   const { state, rules, rng } = ctx;
   const cb = rules.combat;
   for (const f of fighters) {
-    const won = f.side === winner;
-    if (won) f.army.morale = Math.min(100, f.army.morale + cb.moraleGainWinner);
     const left = armyTroopCount(f.army);
     if (left > 0 && left < cb.minArmyTroops) {
       f.lost += applyCasualties(f.army, 100);
@@ -705,12 +705,69 @@ function settle(ctx: TurnContext, fighters: Fighter[], winner: 0 | 1, opts: { fa
       fates.push(v);
     }
   }
+  takeSpoils(ctx, fighters, winner);
   for (const f of fighters) {
     if (f.outcome === 'held') continue;
     for (const c of Object.values(state.characters)) if (c.armyId === f.army.id) delete c.armyId;
     delete state.armies[f.army.id];
   }
   return fates;
+}
+
+/**
+ * Combat rewards (rulebook G-5) for the winning side's surviving armies: morale, training of each
+ * troop type, command rank for every commander there, and food from the destroyed armies' baggage.
+ */
+function takeSpoils(ctx: TurnContext, fighters: Fighter[], winner: 0 | 1): void {
+  const { rules, rng } = ctx;
+  const cb = rules.combat;
+  const won = fighters.filter((f) => f.side === winner && f.outcome === 'held');
+  if (!won.length) return;
+  const roll = (r: readonly [number, number]): number => rng.int(r[0], r[1]);
+  /** `value` raised by a roll, capped; returns the points really gained. */
+  const raise = (value: number, max: number, r: readonly [number, number]): number => Math.max(0, Math.min(max - value, roll(r)));
+  for (const f of won) {
+    const s: CombatSpoils = { morale: raise(f.army.morale, 100, cb.moraleGainWinner), training: {}, food: 0, command: [] };
+    f.army.morale += s.morale;
+    for (const t of TROOP_TYPES) {
+      const stack = f.army.troops[t];
+      if (!stack || stack.count <= 0) continue;
+      const gain = raise(stack.training, rules.command.trainMax, cb.trainingGainWinner);
+      stack.training += gain;
+      if (gain > 0) s.training[t] = gain;
+    }
+    for (const c of f.characters) {
+      if (!isCharacterFree(c) || c.ranks.command <= 0) continue;
+      const gain = raise(c.ranks.command, rules.characters.maxRank, cb.commandGainWinner);
+      c.ranks.command += gain;
+      if (gain > 0) s.command.push({ name: c.name, gain });
+    }
+    f.spoils = s;
+  }
+  const lost = fighters.filter((f) => f.side !== winner && f.outcome !== 'held').reduce((n, f) => n + f.army.food, 0);
+  let food = lost > 0 ? Math.floor((lost * roll(cb.spoilsFoodPercent)) / 100) : 0;
+  // The largest army loads first, each up to what it can carry.
+  for (const f of [...won].sort((a, b) => armyTroopCount(b.army) - armyTroopCount(a.army) || (a.army.id < b.army.id ? -1 : 1))) {
+    const take = Math.min(food, Math.max(0, armyFoodCapacity(f.army, rules) - f.army.food));
+    f.army.food += take;
+    f.spoils!.food = take;
+    food -= take;
+  }
+}
+
+/** Combat rewards of the viewer's own armies. */
+function gainLine(fighters: Fighter[], viewer: NationId): string {
+  return fighters.filter((f) => f.army.nationId === viewer && f.spoils).map((f) => {
+    const s = f.spoils!;
+    const drill = Object.values(s.training);
+    const goods = [
+      ...(s.food ? [`${s.food} food taken`] : []),
+      ...(s.morale ? [`morale +${s.morale}`] : []),
+      ...(drill.length ? [`training +${Math.min(...drill)}${Math.max(...drill) > Math.min(...drill) ? `-${Math.max(...drill)}` : ''}`] : []),
+      ...s.command.map((c) => `${c.name} +${c.gain} command`),
+    ];
+    return goods.length ? ` Spoils of ${f.army.name}; ${goods.join(', ')}.` : '';
+  }).join('');
 }
 
 function fateText(state: GameState, v: CombatViewFate): string | null {
@@ -730,6 +787,7 @@ function viewArmy(state: GameState, f: Fighter): CombatViewArmy {
     ...(cmd ? { commanderId: cmd.id, commanderName: cmd.name } : {}),
     tactic: f.tactic, before: f.before, after: troopCounts(f.army),
     strength: Math.round(f.strength), constitution: Math.round(f.constitution), outcome: f.outcome,
+    ...(f.spoils ? { spoils: f.spoils } : {}),
   };
 }
 
@@ -916,7 +974,8 @@ export function fightBattle(ctx: TurnContext, plan: BattlePlan, intents: Record<
       `Enemy: ${theirs.map((f) => fighterLine(state, f, viewer, rules)).join('; ')}. ` +
       `${won ? 'VICTORY' : 'DEFEAT'} after ${rounds.length} round${rounds.length === 1 ? '' : 's'}. ` +
       `${fighters.map((f) => fighterResult(state, f, viewer, rules)).join('; ')}.` +
-      (fateLines.length ? ` ${fateLines.join('; ')}.` : '');
+      (fateLines.length ? ` ${fateLines.join('; ')}.` : '') +
+      gainLine(fighters, viewer);
     const own = mine.filter((f) => f.army.nationId === viewer);
     ctx.report(viewer, {
       category: 'combat',
@@ -1026,6 +1085,12 @@ export function assaultPc(ctx: TurnContext, pc: PopulationCenter, intents: Recor
   const success = survivors.length > 0 && attack >= defense * cb.pcCaptureRatio;
   const winner: 0 | 1 = success ? 0 : 1;
   const fates = settle(ctx, fighters, winner, { failedAssault: !success });
+  // Destroy Population Centre: an army that survives gains further morale, whether or not it succeeds.
+  for (const f of att) if (f.outcome === 'held' && intents[f.army.id]?.pc?.mode === 'raze') {
+    const gain = Math.min(100 - f.army.morale, cb.razeMoraleGain);
+    f.army.morale += gain;
+    if (f.spoils) f.spoils.morale += gain;
+  }
 
   const fortBefore = pc.fortification;
   if (success && cb.pcFortDamage > 0 && pc.fortification !== 'none') {
@@ -1072,7 +1137,8 @@ export function assaultPc(ctx: TurnContext, pc: PopulationCenter, intents: Recor
       `${success ? 'The assault succeeded' : 'The assault was repulsed'}${fortBefore !== pc.fortification ? `; fortifications reduced to ${pc.fortification}` : ''}` +
       `${falls ? `; ${pc.name} falls to ${nationName(state, falls.nationId)}${falls.mode === 'raze' ? ' (to be destroyed)' : ''}` : ''}. ` +
       `${fighters.map((f) => fighterResult(state, f, viewer, rules)).join('; ')}.` +
-      (fateLines.length ? ` ${fateLines.join('; ')}.` : '');
+      (fateLines.length ? ` ${fateLines.join('; ')}.` : '') +
+      gainLine(fighters, viewer);
     ctx.report(viewer, {
       category: 'combat',
       text,

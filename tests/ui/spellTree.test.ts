@@ -19,18 +19,19 @@ describe('research spell tree', () => {
     return { s, me };
   };
 
-  it('keeps the known easy spell as a greyed parent and opens the lost list it belongs to', () => {
+  it('one known lost spell does not open its list; the reason names the unlocking artifacts', () => {
     const { s, me } = setup();
     const t = tree(s, me);
     expect(t.map((c) => [c.value, c.depth])).toEqual([['js502', 0], ['js504', 1], ['js506', 2]]);
     expect(t[0]!.context).toBeTruthy();
-    expect(t[1]!.unavailable).toBeUndefined();
-    expect(t[2]!.unavailable).toMatch(/learn one of these first: Sickness/);
+    expect(t[1]!.unavailable).toMatch(/lost spell of Spirit Mastery.*carry/);
   });
 
-  it('follows the rulebook (per-spell access) when the house rule is off, naming the unlocking artifacts', () => {
+  it('an artifact with access to the list opens it, step by step', () => {
     const { s, me } = setup();
-    const t = tree(s, me, { ...RULES, magic: { ...RULES.magic, knownSpellOpensLostList: false } });
-    expect(t[1]!.unavailable).toMatch(/lost spell of Spirit Mastery.*carry/);
+    me.artifacts = [Object.values(s.artifacts).find((a) => a.effects.some((e) => e.type === 'spellAccess' && e.list === 'Spirit Mastery'))!.id];
+    const t = tree(s, me);
+    expect(t[1]!.unavailable).toBeUndefined();
+    expect(t[2]!.unavailable).toMatch(/learn one of these first: Sickness/);
   });
 });

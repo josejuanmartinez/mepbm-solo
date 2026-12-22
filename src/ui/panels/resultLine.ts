@@ -79,7 +79,8 @@ export function renderResult(e: ResultSource, fallback?: string, write = appendV
   const found = e.data?.allyFind || e.data?.find || ((e.orderCode === 'find_artifact' || e.orderCode === 'pick_up_artifact') && e.success);
   const extra = found ? ' ally-find' : e.category === 'rumour' ? ' rumour-line' : '';
   const row = h('article', 'result-line ' + r.tone + extra, title, body);
-  if (rolls.length) row.append(h('div', 'rank-rolls', ...rolls.map(rankRoll)));
+  // The right-hand column: the scene, and the skill dice below it.
+  const side = h('div', 'result-side');
   const summary = peopleSummary(e);
   if (summary) row.append(h('div', 'result-headcount', icon(e.data?.spottedArmies ? 'banner' : 'figure', 'sm'), summary));
   const combat = e.combat;
@@ -99,9 +100,11 @@ export function renderResult(e: ResultSource, fallback?: string, write = appendV
     slot.title = 'Watch larger';
     slot.onclick = ev => { ev.stopPropagation(); void watchStory(st,e); };
     row.classList.add('has-film');
-    row.append(slot);
+    side.append(slot);
     filmWhenSeen(slot, () => storyFilm(st, e));
   }
+  if (rolls.length) side.append(h('div', 'rank-rolls', ...rolls.map(rankRoll)));
+  if (side.childElementCount) { row.classList.add('has-side'); row.append(side); }
   if (r.cost) {
     const cost = h('div', 'result-cost', 'Spent');
     for (const part of r.cost.split(', ')) appendValues(cost, part);

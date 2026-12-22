@@ -64,7 +64,6 @@ const destroyBridge: OrderDefinition = {
   name: 'Destroy Bridge',
   description: 'Tear down the bridge toward an adjacent hex. Needs one of our population centres here, or an army we command. A strong defence against armies coming across the river.',
   requiredRank: { kind: 'command', min: 1 },
-  experience: null,
   params: [{ name: 'hexId', type: 'hexId', label: 'Across to hex' }],
   validate({ state, character, nationId }, order) {
     const to = str(order.params.hexId);
@@ -91,7 +90,6 @@ const buildBridge: OrderDefinition = {
   name: 'Build Bridge',
   description: 'Bridge the river toward an adjacent hex from one of our population centres. Costs timber from local stores plus gold. A bridge over a great river needs a road.',
   requiredRank: { kind: 'command', min: 1 },
-  experience: null,
   params: [{ name: 'hexId', type: 'hexId', label: 'Across to hex' }],
   validate({ state, rules, character, nationId, turn }, order) {
     const to = str(order.params.hexId);

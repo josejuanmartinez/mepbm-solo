@@ -25,11 +25,11 @@ import { calendar } from './calendar';
 import { pcProduction } from './economy';
 import { RESOURCE_KINDS } from './types';
 import { getDefaultRegistry } from './orders';
-import { SCRATCH_ACTORS, SCRATCH_ORDERS, SCRATCH_XP, type OrderRegistry, type ReportInput, type TurnContext } from './orders/registry';
+import { SCRATCH_ACTORS, SCRATCH_ORDERS, SCRATCH_XP, type OrderGain, type OrderRegistry, type ReportInput, type TurnContext } from './orders/registry';
 import { checkOrderSet, validateOrder } from './orders/validate';
 import { createRng } from './rng';
 import { RULES } from './rules';
-import { PHASES, type GameState, type NationId, type Order, type OrdersByNation, type RankKind, type RulesConfig, type TurnReport } from './types';
+import { PHASES, type GameState, type NationId, type Order, type OrdersByNation, type RulesConfig, type TurnReport } from './types';
 
 export interface ResolveOptions {
   rules?: RulesConfig;
@@ -108,7 +108,7 @@ export function resolveTurn(input: GameState, ordersByNation: OrdersByNation, op
   const byCharacter: Record<string, string[]> = {};
   for (const q of accepted) (byCharacter[q.order.characterId] ??= []).push(q.order.code);
   ctx.scratch[SCRATCH_ORDERS] = byCharacter;
-  ctx.scratch[SCRATCH_XP] = {};
+  ctx.scratch[SCRATCH_XP] = [];
   ctx.scratch['turn.reports'] = reports;
 
   // 1. phases
@@ -119,7 +119,11 @@ export function resolveTurn(input: GameState, ordersByNation: OrdersByNation, op
     const queue = accepted.filter((q) => registry.get(q.order.code)!.phase === phase);
     const prio = (q: Queued): number => registry.get(q.order.code)!.priority ?? 0;
     const seq = (q: Queued): number => registry.sequence(registry.get(q.order.code)!);
-    queue.sort((a, b) => prio(a) - prio(b) || seq(a) - seq(b));
+    const lead = (q: Queued): number => {
+      const c = state.characters[q.order.characterId];
+      return (c && registry.get(q.order.code)!.precedence?.(c)) ?? 0;
+    };
+    queue.sort((a, b) => prio(a) - prio(b) || seq(a) - seq(b) || lead(b) - lead(a));
     for (const q of queue) executeOrder(ctx, q);
     for (const h of registry.phaseHandlers(phase, 'after')) h.run(ctx);
   }
@@ -127,19 +131,21 @@ export function resolveTurn(input: GameState, ordersByNation: OrdersByNation, op
   // 2. finish
   state.rngState = rng.state;
   state.turn = turn + 1;
+  state.lastOrders = structuredClone(orders[state.playerNationId] ?? []);
   state.pendingOrders = [];
   delete state.feats;
   const playerReport = reports[state.playerNationId];
   if (playerReport && calendar(state).season !== calendar({ ...state, turn }).season) {
     // Compare the same holdings without siege interruptions, isolating climate alone.
     const prior = { ...state, turn };
-    const differences = new Map(RESOURCE_KINDS.map(k => [k, 0]));
+    const differences = new Map<string, number>([...RESOURCE_KINDS, 'gold'].map(k => [k, 0]));
     for (const pc of Object.values(state.pcs)) {
       if (pc.nationId !== state.playerNationId) continue;
       const site = { ...pc, siegedTurn: 0 };
-      const a = pcProduction(prior, site, 0, rules).resources;
-      const b = pcProduction(state, site, 0, rules).resources;
-      for (const k of RESOURCE_KINDS) differences.set(k, differences.get(k)! + b[k] - a[k]);
+      const a = pcProduction(prior, site, 0, rules);
+      const b = pcProduction(state, site, 0, rules);
+      for (const k of RESOURCE_KINDS) differences.set(k, differences.get(k)! + b.resources[k] - a.resources[k]);
+      differences.set('gold', differences.get('gold')! + b.mined - a.mined);
     }
     const change = [...differences].filter(([,n]) => n).map(([k,n]) => (n>0?'+':'')+n+' '+k);
     const { season, year } = calendar(state);
@@ -176,13 +182,11 @@ function executeOrder(ctx: TurnContext, q: Queued): void {
     const nation = state.nations[q.nationId]!;
     nation.gold -= costGold;
   }
+  let gain: OrderGain | null = null;
   if (result.success) {
-    const kind = result.experience !== undefined ? result.experience : def.experience !== undefined ? def.experience : registry.requiredRank(def)?.kind;
-    if (kind) {
-      const xp = ctx.scratch[SCRATCH_XP] as Record<string, Partial<Record<RankKind, number>>>;
-      const e = (xp[ch.id] ??= {});
-      e[kind] = (e[kind] ?? 0) + Math.max(0, result.experienceUnits ?? 1);
-    }
+    const kind = registry.requiredRank(def)?.kind;
+    const range = result.xp ?? rules.characters.orderXp[def.code];
+    if (kind && range) gain = { characterId: ch.id, kind, range };
   }
   const entry: ReportInput = {
     ...base,
@@ -195,6 +199,11 @@ function executeOrder(ctx: TurnContext, q: Queued): void {
   if (result.data) entry.data = result.data;
   if (result.combat) entry.combat = result.combat;
   ctx.report(q.nationId, entry);
+  if (gain) {
+    // Remember the row just written: the gain is shown on the order that earned it.
+    const row = (ctx.scratch['turn.reports'] as Record<string, TurnReport>)[q.nationId]?.entries.at(-1);
+    (ctx.scratch[SCRATCH_XP] as OrderGain[]).push({ ...gain, ...(row ? { row } : {}) });
+  }
 }
 
 /**

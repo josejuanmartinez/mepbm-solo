@@ -22,6 +22,7 @@ import type { MapView } from '../map';
 import { courtScene } from './scenery';
 import { neutralProgressChart } from './neutralChart';
 import { openModal, toast } from '../modal';
+import { speechBubble } from './speech';
 import { button, h } from './dom';
 
 export interface LetterHost {
@@ -45,9 +46,12 @@ const KIND_LABEL: Record<LetterKind, string> = {
   send_gold: 'Send gold to our treasury',
   court: 'Gifts to win a neutral over',
   stop_theft: 'Stop stealing our gold',
+  send_curse: 'Send your curses to a place',
+  send_agent: 'Send your agents to a place',
+  send_emissary: 'Send your emissaries to a settlement',
 };
-const KIND_SHORT: Record<LetterKind, string> = { move_army: 'March an army here', move_company: 'Bring your company here', join_company: 'Join my company', send_gold: 'Send us gold', court: 'Court with gifts', stop_theft: 'Stop stealing' };
-const KIND_GLYPH: Record<LetterKind, IconName> = { move_army: 'army', move_company: 'boot', join_company: 'figure', send_gold: 'gold', court: 'chest', stop_theft: 'agent' };
+const KIND_SHORT: Record<LetterKind, string> = { move_army: 'March an army here', move_company: 'Bring your company here', join_company: 'Join my company', send_gold: 'Send us gold', send_curse: 'Send your curses here', send_agent: 'Send your agents here', send_emissary: 'Send your emissaries here', court: 'Court with gifts', stop_theft: 'Stop stealing' };
+const KIND_GLYPH: Record<LetterKind, IconName> = { move_army: 'army', move_company: 'boot', join_company: 'figure', send_gold: 'gold', send_curse: 'skull', send_agent: 'agent', send_emissary: 'emissary', court: 'chest', stop_theft: 'fail' };
 const CLASS_LABEL: Record<CompanyClass, string> = { agent: 'Agent', emissary: 'Emissary', mage: 'Mage', command: 'Captain' };
 
 /** The player's company commanders (formed, or forming in this turn's orders). */
@@ -77,6 +81,19 @@ function placeName(state: GameState, hex: HexId): string {
   const pcId = state.hexes[hex]?.pcId;
   const pc = pcId ? state.pcs[pcId] : undefined;
   return pc ? `${pc.name} (${hexLabel(hex)})` : hexLabel(hex);
+}
+
+/** The settlement at `hex`, if we know of it. */
+function placePc(host: LetterHost, hex: HexId) {
+  const pc = host.state.pcs[host.state.hexes[hex]?.pcId ?? ''];
+  return pc && (!pc.hidden || pc.nationId === host.state.playerNationId) ? pc : undefined;
+}
+
+/** A letter's words with the face of whoever writes them. */
+function voice(state: GameState, nationId: NationId, characterId: string | undefined, text: string): HTMLElement {
+  const c = characterId ? state.characters[characterId] : undefined;
+  const said = text.replace(/^[^:.]+: /, '');
+  return speechBubble(state, nationId, said.charAt(0).toUpperCase() + said.slice(1), undefined, c?.nationId === nationId && c.status !== 'dead' ? c : undefined);
 }
 
 /** Heading of one part of the letter: To, Ask, Your letter. */
@@ -160,8 +177,10 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
     const sided = nationSide(state, state.playerNationId) !== null;
     // The promise binds one nation, so it needs a named ally.
     if (kind === 'stop_theft' && (to === ANY || !sided)) kind = 'move_army';
+    const hasPc = !!placePc(host, hex);
     for (const k of LETTER_KINDS) {
       if (k === 'stop_theft' && (to === ANY || !sided)) continue;
+      if (k === 'send_emissary' && !hasPc) continue;
       if (k === 'court') continue; // neutrals only, picked by their badge
       if (k === 'send_gold' && !sided) continue; // only Free Peoples and Dark Servants pool their gold
       kinds.append(button(h('span', 'letter-kind', icon(KIND_GLYPH[k]), h('span', '', KIND_SHORT[k])), 'letter-kind-btn' + (k === kind ? ' on' : ''), () => { kind = k; render(); }));
@@ -208,6 +227,9 @@ export function openLetterAt(host: LetterHost, hex: HexId): void {
       kind === 'move_army' ? `To ${toName}: we ask that one of your hosts march to ${placeName(state, hex)} this turn.`
         : kind === 'move_company' ? `To ${toName}: we ask that your company travel to ${placeName(state, hex)} this turn.`
           : kind === 'send_gold' ? `To ${toName}: our treasury runs thin. We ask ${amount} gold, sent by caravan to ${capital ? placeName(state, capital.hex) : 'our capital'}.`
+          : kind === 'send_curse' ? `To ${toName}: enemies walk at ${placeName(state, hex)}. Send a mage to lay your curses on them.`
+          : kind === 'send_agent' ? `To ${toName}: there is quiet work to be done at ${placeName(state, hex)}. Send us an agent.`
+          : kind === 'send_emissary' ? `To ${toName}: the people of ${placeName(state, hex)} may yet be swayed. Send an emissary to them.`
           : kind === 'stop_theft' ? `To ${toName}: your agents have had their hands in our treasury. As sworn allies, we ask you to stop for ${rules.agent.steal.allyStopTurns} turns.`
           : leader ? `To ${toName}: ${leader.name} leads a company at ${placeName(state, leader.hex)}. Send us your best ${CLASS_LABEL[charClass].toLowerCase()} to join it.`
             : `To ${toName}: ...`);
@@ -311,7 +333,7 @@ function showReplyIn(body: HTMLElement, host: LetterHost, l: AllyLetter, again: 
     h('div', `letter-reply ${l.accepted ? 'yes' : 'no'}`,
       h('div', 'letter-head', n ? nationBadge(n.color, n.id, host.state.scenarioId) : null, h('strong', '', nationName(host.state, l.to)),
         h('span', `letter-verdict ${l.accepted ? 'yes' : 'no'}`, l.kind === 'court' ? (l.accepted ? 'Gift accepted' : 'Refused') : l.accepted ? 'Agreed' : 'Declined')),
-      h('p', 'letter-text', l.reply),
+      voice(host.state, l.to, l.characterId, l.reply),
       l.kind === 'court' && l.accepted ? h('p', 'court-result', `Convinced: ${l.convinced ?? 0}%`) : null),
     h('div', 'letter-actions', button('Write another', 'btn', again)),
   );
@@ -323,7 +345,7 @@ export function showReply(host: LetterHost, l: AllyLetter): void {
   const body = h('div', `letter-reply ${l.accepted ? 'yes' : 'no'}`,
     h('div', 'letter-head', n ? nationBadge(n.color, n.id, host.state.scenarioId) : null, h('strong', '', `Reply from ${nationName(host.state, l.to)}`),
       h('span', `letter-verdict ${l.accepted ? 'yes' : 'no'}`, l.kind === 'court' ? (l.accepted ? 'Gift accepted' : 'Refused') : l.accepted ? 'Agreed' : 'Declined')),
-    h('p', 'letter-text', l.reply));
+    voice(host.state, l.to, l.characterId, l.reply));
   if (n) body.prepend(courtScene(host.state,l.to,host.state.playerNationId,l.accepted));
   openModal('A letter arrives', body, [{ label: 'Close', primary: true }], { glyph: 'letter' });
   if (l.accepted && l.path && l.path.length) host.map.centerOn(l.path[l.path.length - 1]!);
@@ -338,7 +360,7 @@ export function openLetterBook(host: LetterHost): void {
     body.append(h('div', `letter-entry ${l.accepted ? 'yes' : 'no'}`,
       h('div', 'letter-head', h('strong', '', nationName(host.state, l.to)), h('span', '', ' - ' + KIND_LABEL[l.kind] + ' (' + hexLabel(l.hex) + ')'),
         h('span', `letter-verdict ${l.accepted ? 'yes' : 'no'}`, l.kind === 'court' ? (l.accepted ? 'Gift accepted' : 'Refused') : l.accepted ? 'Agreed' : 'Declined')),
-      h('p', 'letter-text', l.reply)));
+      voice(host.state, l.to, l.characterId, l.reply)));
   }
   openModal('Letters to allies', body, [
     { label: 'Write a letter', primary: true, onClick: () => { setTimeout(() => openLetterComposer(host), 0); return true; } },
@@ -358,22 +380,23 @@ export function openAllyCall(host: LetterHost, call: AllyCall, onDone: (answered
   const { state } = host;
   const n = state.nations[call.nationId];
   const helper = state.characters[call.helperId];
+  const adds = call.kind === 'buyout' || call.kind === 'aid';
   const body = h('div', 'letter-reply call',
     h('div', 'letter-head', n ? nationBadge(n.color, n.id, state.scenarioId) : null, h('strong', '', `${nationName(state, call.nationId)} asks for your help`)),
-    h('p', 'letter-text', call.text),
-    h('p', 'muted small', call.kind === 'buyout'
-      ? `Answering adds a Buy at Market order for ${helper?.name ?? 'your character'}.`
+    voice(state, call.nationId, call.allyCharacterId, call.text),
+    h('p', 'muted small', adds
+      ? `Answering adds a ${call.kind === 'aid' ? 'Transport by Caravans' : 'Buy at Market'} order for ${helper?.name ?? 'your character'}.`
       : `Answering sets ${helper?.name ?? 'your character'}'s orders this turn: ${call.orders.map((o) => o.code.replace(/_/g, ' ')).join(', ')}.`));
   host.map.centerOn(call.hex);
-  openModal(call.kind === 'buyout' ? 'A trade pact' : 'A call to arms', body, [
+  openModal(call.kind === 'buyout' ? 'A trade pact' : call.kind === 'aid' ? 'A plea for aid' : 'A call to arms', body, [
     { label: 'Not this time', onClick: () => { onDone(false); return true; } },
     {
-      label: call.kind === 'buyout' ? 'We buy' : 'We come', primary: true, onClick: () => {
-        host.setPendingOrders(call.kind === 'buyout' ? [...state.pendingOrders, ...call.orders] : [...state.pendingOrders.filter((o) => o.characterId !== call.helperId), ...call.orders]);
+      label: call.kind === 'buyout' ? 'We buy' : call.kind === 'aid' ? 'We send it' : 'We come', primary: true, onClick: () => {
+        host.setPendingOrders(adds ? [...state.pendingOrders, ...call.orders] : [...state.pendingOrders.filter((o) => o.characterId !== call.helperId), ...call.orders]);
         toast(`${helper?.name ?? 'Your character'} answers the call of ${nationName(state, call.nationId)}.`, 'ok');
         onDone(true);
         return true;
       },
     },
-  ], { glyph: call.kind === 'buyout' ? 'gold' : 'banner' });
+  ], { glyph: adds ? 'gold' : 'banner' });
 }

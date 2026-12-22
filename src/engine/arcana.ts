@@ -191,22 +191,21 @@ function carriedEffects(state: GameState, c: Character): Effect[] {
   return out;
 }
 
-/** Does the character have access to research this lost spell? */
-export function hasSpellAccess(state: GameState, c: Character, spell: Spell, rules: RulesConfig): boolean {
+/** Does the character have access to research this lost spell? One lost spell never opens its list (rulebook F-4); only an artifact may. */
+export function hasSpellAccess(state: GameState, c: Character, spell: Spell): boolean {
   if (!spell.lost) return true;
   if (spell.number !== undefined && abilitiesOf(state, c.nationId).some((a) => a.kind === 'lostSpell' && a.spell === spell.number)) return true;
   if (c.ranks.mage <= 0) return false;
-  if (spell.list && rules.magic.knownSpellOpensLostList && c.spells.some((id) => id !== spell.id && state.spells[id]?.list === spell.list)) return true;
   return carriedEffects(state, c).some((e) => e.type === 'spellAccess' && ((e.list && e.list === spell.list) || e.spellId === spell.id));
 }
 
 /** Reasons the character cannot research this spell (empty = allowed), besides rank/prerequisites. */
-export function researchBlocks(state: GameState, c: Character, spell: Spell, rules: RulesConfig): string[] {
+export function researchBlocks(state: GameState, c: Character, spell: Spell): string[] {
   const out: string[] = [];
   const n = state.nations[c.nationId];
   const side = n ? n.committedAlliance ?? n.alliance : undefined;
   if (spell.alignment && side !== spell.alignment) out.push(`only ${spell.alignment} nations may learn ${spell.name}`);
-  if (spell.lost && !hasSpellAccess(state, c, spell, rules)) {
+  if (spell.lost && !hasSpellAccess(state, c, spell)) {
     const keys = Object.values(state.artifacts)
       .filter((a) => a.effects.some((e) => e.type === 'spellAccess' && ((e.list && e.list === spell.list) || e.spellId === spell.id)))
       .map((a) => a.name);

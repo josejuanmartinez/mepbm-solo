@@ -1118,7 +1118,7 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .letter-kind-btn.on { background: #593b21; color: #ffe2a5; border-color: #2d160b; }
 .letter-extra:empty { display: none; }
 .letter-extra select { max-width: 120px; font-size: 11px; }
-.letter-card .letter-preview, .letter-card .letter-text { margin: 0; font: 15px/1.4 Georgia, 'Times New Roman', serif; font-style: normal; letter-spacing: 0; padding: 7px 9px; }
+.letter-card .letter-preview, .letter-card .letter-text { margin: 0; font: 15px/1.4 var(--font-body); font-style: normal; letter-spacing: 0; padding: 7px 9px; }
 .letter-card .letter-head strong { font-size: 14px; }
 .letter-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .hex-menu { display: flex; flex-direction: column; min-width: 150px; background: linear-gradient(#593b21,#311c11); border: 2px solid #2d160b; box-shadow: inset 0 0 0 1px #af864c, 3px 4px 8px #0008; padding: 3px; outline: none; }

@@ -52,7 +52,7 @@ describe('emissary orders', () => {
     const s = world();
     const own = addPc(s, '2,2', 'n01');
     const foreign = addPc(s, '5,5', 'n11');
-    char(s, 'e1', 'n01', '2,2');
+    char(s, 'e1', 'n01', '2,2', { command: 50 });
     char(s, 'e2', 'n01', '5,5');
     const r = run(s, { n01: [o('e1', 'influence_pc', { pcId: own.id }), o('e2', 'influence_pc', { pcId: foreign.id })] });
     expect(r.state.pcs[own.id]!.loyalty).toBeGreaterThan(60);
@@ -95,7 +95,7 @@ describe('emissary orders', () => {
 
   it('555 permits neighbouring camps but a hostile army blocks creation', () => {
     const s = world();
-    char(s, 'e1', 'n01', '2,2');
+    char(s, 'e1', 'n01', '2,2', { command: 50 });
     char(s, 'e2', 'n01', '7,7');
     addPc(s, '2,3', 'n02');
     addArmy(s, 'block', 'n11', '7,7', { heavyInf: stack(100) });
@@ -113,13 +113,13 @@ describe('emissary orders', () => {
   it('improve_pc grows, fortify_pc and dismantle_fortification change walls', () => {
     const s = world();
     const pc = addPc(s, '2,2', 'n01', 'village', 'tower');
-    char(s, 'e1', 'n01', '2,2');
+    char(s, 'e1', 'n01', '2,2', { command: 50 });
     const r1 = run(s, { n01: [o('e1', 'improve_pc', { pcId: pc.id }), o('e1', 'fortify_pc', { pcId: pc.id })] });
     expect(r1.state.pcs[pc.id]).toMatchObject({ size: 'town', fortification: 'fort' });
     const r2 = run(r1.state, { n01: [o('e1', 'dismantle_fortification', { pcId: pc.id })] });
     expect(r2.state.pcs[pc.id]!.fortification).toBe('tower');
     const camp = addPc(s, '6,6', 'n01', 'camp', 'tower');
-    char(s, 'e2', 'n01', '6,6');
+    char(s, 'e2', 'n01', '6,6', { command: 50 });
     expect(validateOrder(s, 'n01', o('e2', 'fortify_pc', { pcId: camp.id }), { rules: WIN, registry: reg }).join()).toMatch(/cannot be fortified/);
   });
 
@@ -229,7 +229,9 @@ describe('agent orders', () => {
     expect(r.state.characters.x1!.status).toBe('dead');
     expect(r.state.artifacts.a01!.location).toEqual({ kind: 'hex', hex: '5,5' });
     expect(r.reports.n11!.entries.some((e) => e.data?.assassinated === true)).toBe(true);
-    expect(r.state.characters.a1!.ranks.agent).toBe(50 + RULES.characters.xpPerSuccess.agent);
+    const [lo, hi] = RULES.characters.orderXp.assassinate!;
+    expect(r.state.characters.a1!.ranks.agent).toBeGreaterThanOrEqual(50 + lo);
+    expect(r.state.characters.a1!.ranks.agent).toBeLessThanOrEqual(50 + hi);
   });
 
   it('a failed agent can be caught and executed or imprisoned at the captor capital', () => {
@@ -367,7 +369,7 @@ describe('mage orders and artifacts', () => {
     const r = run(s, { n01: [o('m1', 'cast_spell', { spellId: 'th', characterId: 'w1' })] });
     // healed 25 by the spell, then the turn's healing for a resting character
     expectHealed(r.state.characters.w1!.health, 40 + 25);
-    expect(r.state.characters.m1!.ranks.mage).toBe(50 + RULES.characters.xpPerSuccess.mage);
+    expect(r.state.characters.m1!.ranks.mage).toBe(50); // casting trains the spell, not the mage
     // proficiency grows with every successful cast
     expect(r.state.characters.m1!.spellRanks?.th).toBeGreaterThan(50);
   });

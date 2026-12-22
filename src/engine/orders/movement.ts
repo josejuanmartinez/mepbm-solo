@@ -123,7 +123,7 @@ const moveCharacter: OrderDefinition = {
   code: 'move_character',
   phase: 'movement',
   name: 'Move Character',
-  description: `Automatic. Move up to ${RULES.movement.characterPoints} hexes to a land hex; terrain does not matter. The character leaves any army or company. Commanders must move with their group.`,
+  description: `Automatic. Move up to ${RULES.movement.characterPoints} hexes to a land hex; terrain does not matter. The character leaves any army or company. A company commander moves with the company. An army commander can order this to flee: it only works if the army is gone after this turn\u2019s battle.`,
   params: [{ name: 'destination', type: 'hexId', label: 'Destination' }],
   validate({ state, rules, character, turn }: OrderValidationContext, order) {
     const leader = leadsCompany(state,character,turn);
@@ -132,7 +132,10 @@ const moveCharacter: OrderDefinition = {
       if (turn && !followers(state, character).length) return ['No one joined the company'];
     } else {
       if (leader) return ['Use Move Company'];
-      if (turn ? commandedArmy(state,character) : prospectiveArmy(state,character)) return ['Use Move Army or transfer command first'];
+      // A commander may order it to flee: it only happens if the army is gone after the battle.
+      const army = commandedArmy(state,character);
+      if (turn && army) return [`still commands ${army.name}: the army survived, so its commander stays`];
+      if (!turn && !army && prospectiveArmy(state,character)) return ['Use Move Army or transfer command first'];
     }
     if (isWater(state.hexes[character.hex]?.terrain)) return [`${character.name} is at sea`];
     const plan = planCharacter(state, character, order, rules);

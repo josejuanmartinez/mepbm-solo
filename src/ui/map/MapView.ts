@@ -917,7 +917,7 @@ export class MapView {
     if (animated) this.terrainTimer = window.setTimeout(() => this.requestRedraw(), Math.max(16, Math.min(tick * 250, figureBeat(performance.now()) * 110) - performance.now()));
     this.banners = banners;
     this.labelBoxes = [...plates,...countBounds];
-    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers, countBounds, marquees, scene.layers.fog ? scene.visible : null, plates, shines);
+    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers, countBounds, marquees, scene.layers.fog ? scene.visible : null, plates, shines, scene.selected && scene.state.hexes[scene.selected] ? hexToPixel(scene.state.hexes[scene.selected]!, HEX_SIZE) : null);
     // Animate only a transparent copy of the focused sprite, never the whole map.
     this.pulse.hidden = !token;
     if (token) {

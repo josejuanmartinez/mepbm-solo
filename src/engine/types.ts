@@ -720,7 +720,11 @@ export interface CombatViewArmy {
   strength: number;
   constitution: number;
   outcome: 'held' | 'destroyed' | 'disbanded';
+  /** Combat rewards of a victorious army. */
+  spoils?: CombatSpoils;
 }
+
+export interface CombatSpoils { morale: number; training: Partial<Record<TroopType, number>>; food: number; command: { name: string; gain: number }[] }
 
 /** What happened to a character in a battle, assault or challenge. */
 export interface CombatViewFate {
@@ -887,6 +891,8 @@ export interface GameState {
   playerNationId: NationId;
   /** Player's orders being edited for the current turn. */
   pendingOrders: Order[];
+  /** The player's orders of the turn before (to issue them again). */
+  lastOrders?: Order[];
   /** Optional player instructions, reapplied as editable drafts after resolution. */
   routines?: Record<CharacterId, { role: string; orders: Order[] }>;
   interruptedOrders?: Record<CharacterId, string[]>;
@@ -933,7 +939,7 @@ export interface RansomDemand {
 }
 
 /** What the player asks an ally in a letter. */
-export const LETTER_KINDS = ['move_army', 'move_company', 'join_company', 'send_gold', 'court', 'stop_theft'] as const;
+export const LETTER_KINDS = ['move_army', 'move_company', 'join_company', 'send_gold', 'send_curse', 'send_agent', 'send_emissary', 'court', 'stop_theft'] as const;
 /** Gifts sent to a neutral with a court letter (gold, resources, a non-capital PC), handed over at once. */
 export interface CourtOffer { gold: number; resources: Partial<Record<ResourceKind, number>>; pcId?: PopulationCenterId }
 export type LetterKind = (typeof LETTER_KINDS)[number];
@@ -1079,6 +1085,8 @@ export interface CommandRules {
 export interface ProductionRules {
   /** Base gold tax income per PC size (before tax rate scaling). */
   goldBySize: Record<PcSize, number>;
+  /** Gold every PC on this terrain mines per turn (rulebook H-1 Mining): only the season changes it, never tax or size. */
+  goldMine: Partial<Record<Terrain, number>>;
   /** Base resource output per PC size. */
   resourcesBySize: Record<PcSize, Partial<Resources>>;
   /** Terrain multipliers on resource output. */
@@ -1124,6 +1132,12 @@ export interface ChallengeRules {
   woundMax: number;
   winnerWoundMin: number;
   winnerWoundMax: number;
+  /** Morale an army commander's army loses (duel lost or refused) and the other's army gains. */
+  moraleMin: number;
+  moraleMax: number;
+  /** Rank points the winner gains in the best fighting skill. */
+  rankGainMin: number;
+  rankGainMax: number;
 }
 
 export interface CombatRules {
@@ -1163,7 +1177,16 @@ export interface CombatRules {
     /** Tactics that only work in these terrains (else the army fights with `default`). */
     terrain: Partial<Record<Tactic, Terrain[]>>;
   };
-  moraleGainWinner: number;
+  /** Combat rewards (rulebook G-5) for each surviving army of the winning side, random in [min, max]. */
+  moraleGainWinner: [number, number];
+  /** Training of each troop type. */
+  trainingGainWinner: [number, number];
+  /** Share of the food of destroyed armies that the winners carry off (as much as they can carry). */
+  spoilsFoodPercent: [number, number];
+  /** Extra morale for an army that survives a Destroy Population Centre assault, won or lost. */
+  razeMoraleGain: number;
+  /** Command rank [min, max] each commander in a victorious army gains. */
+  commandGainWinner: [number, number];
   /** An army left with fewer troops than this after a combat disbands (rulebook: 100). */
   minArmyTroops: number;
   /** Shields (defensive spells/items) never cut the damage of the other side below this percent of it. */
@@ -1215,13 +1238,15 @@ export interface OrderLimits {
 }
 
 export interface CharacterRules {
-  /** Experience gained per successful order, by rank kind. */
-  xpPerSuccess: Record<RankKind, number>;
+  /** Rank points [min, max] a successful order gives in the skill it needs, by order code; an order not listed trains nothing. */
+  orderXp: Record<string, [number, number]>;
   maxRank: Percent;
   /** Health a free, injured character regains each turn: random in [min, max]. */
   healRange: [number, number];
   /** Gold cost to name a new character. */
   nameCost: number;
+  /** Gold to name a character of a class the issuing character has (any own population centre). */
+  nameOwnClassCost: number;
   /** Rank (in the chosen class) a newly named character starts with. */
   newCharacterRank: Percent;
   /** Smallest own PC size where a new character can be named. */
@@ -1393,17 +1418,19 @@ export interface AgentRules {
   captivesToCapital: boolean;
   scoutHex: AgentAction & { range: number };
   scoutArea: AgentAction & { range: number };
+  /** 925 Recon Area: rolled with command rank. */
+  reconArea: AgentAction & { range: number };
   scoutCharacter: AgentAction & { range: number };
   scoutPc: AgentAction & { range: number };
   /**
-   * Steal gold. From a nation of our own side the agent risks only alliedCaughtPercent; experience
-   * units on success (each = xpPerSuccess.agent): xpUnits.foreign / xpUnits.allied.
+   * Steal gold. From a nation of our own side the agent risks only alliedCaughtPercent and
+   * learns alliedXp instead of characters.orderXp.steal_gold.
    */
-  steal: AgentAction & { goldPercent: Percent; maxGoldBySize: Record<PcSize, number>; alliedCaughtPercent: Percent; xpUnits: { foreign: number; allied: number };
+  steal: AgentAction & { goldPercent: Percent; maxGoldBySize: Record<PcSize, number>; alliedCaughtPercent: Percent; alliedXp: [number, number];
     /** Turns an ally that asks a thief to stop (a letter, or an AI victim at once) is safe from its steal_gold. */
     allyStopTurns: number };
-  /** 685 Steal Artifact (hard): xpUnits experience units on success. */
-  stealArtifact: AgentAction & { xpUnits: number };
+  /** 685 Steal Artifact (hard). */
+  stealArtifact: AgentAction;
   sabotageFortification: AgentAction;
   sabotageBridge: AgentAction;
   assassinate: AgentAction;
@@ -1426,8 +1453,6 @@ export interface AgentRules {
 
 /** Mage orders (phase "mage"), see orders/magic.ts. */
 export interface MagicRules {
-  /** House rule: knowing any spell of a lost list opens that whole list for research (the rulebook grants access per spell). */
-  knownSpellOpensLostList: boolean;
   /** Cast chance = successBase + (effective rank - required) * rankFactor. */
   rankFactor: number;
   minChance: Percent;
@@ -1500,6 +1525,8 @@ export interface AiDifficultyRules {
 
 /** Bot AI tuning (src/engine/ai). */
 export interface AiRules {
+  /** Bots challenge when their duel value is challengeRatio times the foe's, and refuse when a foe's times refuseRatio beats theirs. */
+  duels: { challengeRatio: number; refuseRatio: number };
   difficulty: Record<AiDifficulty, AiDifficultyRules>;
   /** attackRatio multiplier and share of spare gold spent on troops, by personality. */
   personality: Record<AiPersonality, { attackRatioFactor: number; recruitSharePercent: Percent }>;
@@ -1518,6 +1545,8 @@ export interface AiRules {
   buyout: { everyTurns: number; budgetPercent: Percent; minParticipants: number };
   /** Retreat when own strength < enemy * retreatRatio. */
   retreatRatio: number;
+  /** Below this strength ratio a commander also orders Move Character, to get away if the army is wiped out. */
+  fleeRatio: number;
   /** Offensive targets must be reachable within this many turns of army movement. */
   strikeRangeTurns: number;
   /** Characters look for work within this many turns of movement. */
@@ -1832,6 +1861,8 @@ export interface LetterRules {
   /** Base willingness (percent) and penalty per point of the character's current task value. */
   willingness: number;
   busyPenalty: number;
+  /** Allies ask the player for gold or goods: chance per ally and turn when they are short, smallest gift asked, share of our spare stock. */
+  aid: { chance: Percent; minGold: number; minGoods: number; maxSharePercent: Percent };
   /** Courting an uncommitted neutral with gifts (diplomacy.ts). */
   court: {
     /** Court letters per neutral per turn. */

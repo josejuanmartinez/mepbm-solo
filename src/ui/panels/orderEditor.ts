@@ -18,6 +18,7 @@ import { armyPortrait, portrait } from './portraits';
  * dropdowns for entities), live validation and a movement route preview.
  */
 import { armyFoodCapacity, commandedArmy, prospectiveArmy, willLeadCompany } from '../../engine/army';
+import { nameCost, namedRanks, nameRankLimit } from '../../engine/orders/admin';
 import { bestRecruit, hireCost, maxRecruit, recruitableAt, recruitCost } from '../../engine/orders/command';
 import { withFee, pcProduction, pcUnderSiege, spendableGold, taxLoyaltyDelta } from '../../engine/economy';
 import { darkBenefits } from '../../engine/balance';
@@ -27,16 +28,16 @@ import { nationSide } from '../../engine/odds';
 import { knownArmySize } from '../../engine/intel';
 import { armyTroopCount, pcAt, isArmyVisible, nationName } from '../../engine/state';
 import { PHASES, RESOURCE_KINDS } from '../../engine/types';
-import { confirmDialog } from '../modal';
+import { confirmDialog, toast } from '../modal';
 import { families, familyByCode, confirmActions, type OrderFamily } from '../logic/orderFamilies';
 import { anchored, transportsNeeded } from '../../engine/army';
 import { attackArmyTargets } from '../../engine/orders/combat';
 import { armyAllowance, evasionChance } from '../../engine/movement';
 import { EDGE_NAMES, hexLabel } from '../../engine/hex';
 import { ORDER_TYPE_LABELS, estimateOrder, orderTypeOf, spellCategory, validateOrder } from '../../engine/orders';
-import { GROUP_ORDERS } from '../../engine/orders/validate';
+import { checkOrderSet, GROUP_ORDERS } from '../../engine/orders/validate';
 import { effectiveRank, effectTargetParams, validateEffectTarget, type EffectTarget } from '../../engine/effects';
-import type { OrderEstimate } from '../../engine/types';
+import { RANK_KINDS, type OrderEstimate } from '../../engine/types';
 import type { Character, HexId, Order, OrderInfo, OrderParamSpec, OrderParamValue, Phase, PopulationCenter, RankKind, ResourceKind, RulesConfig, TroopType } from '../../engine/types';
 import type { GameUi } from '../context';
 import {
@@ -73,26 +74,27 @@ import { marketFactor } from '../../engine/abilities';
 import { characterEffects, effectiveStealth, sumEffect } from '../../engine/effects';
 import { duelValue } from '../../engine/combat';
 import { armyRoster } from './armyRoster';
-import { minigameNote } from '../minigames/launch';
 import { candidatePill, pillPicker, PILL_TYPES } from './pillPicker';
 
 /** Phases whose orders belong to one skill: shown with that skill's emblem (as in the character widget). */
 const ACTION_ICONS: Record<string, IconName> = {
   anchor_ships:'anchor', pick_up_ships:'anchor', build_ships:'anchor',
-  steal_gold:'gold', sabotage_fortification:'burningEye', scout_pc:'tower', scout_area:'eye',
+  steal_gold:'gold', sabotage_fortification:'burningEye', scout_pc:'tower', scout_area:'eye', recon_area:'eye',
   scout_character:'figure', guard:'shield', scout_hex:'eye', recruit:'helmet', train_troops:'swords',
   pick_up_food:'food', defend:'shield', create_army:'army', join_army:'army', influence_pc:'banner', influence_up:'banner', influence_down:'banner', improve_pc:'town',
   create_camp:'camp', fortify_pc:'fort', prentice_magery:'mage', cast_spell:'palantir', research_spell:'scroll',
 };
+/** Orders Autofill never picks by itself. */
+const CHOICE_ONLY = new Set(['pass', 'refuse_challenges', 'guard_character']);
 /** One glyph per order family for the compact order grid (the name shows on hover or focus). */
 const FAMILY_ICONS: Record<string, IconName> = {
   'Manage Company':'company', 'Transfer Command':'command', 'Join Army':'banner',
-  Attack:'swords', Defend:'shield', 'Conquer PC':'castle', 'Manage Troops':'army', 'Train Troops':'xp',
+  Attack:'swords', 'Refuse Challenges':'close', 'Guard Character':'shield', Pass:'hourglass', Defend:'shield', 'Conquer PC':'castle', 'Manage Troops':'army', 'Train Troops':'xp',
   'Upgrade Equipment':'helmet', 'Anchor Ships':'anchor', 'Pick Up Ships':'tCoastal', 'Build Ships':'ship',
   'Supply Army':'food', 'Challenge Character':'challenge',
   'Influence PC':'loyalty', 'Develop PC':'village', 'Manage Fortifications':'fort', 'Manage Bridge':'mounts',
   Trade:'gold', 'Transport by Caravans':'camel', 'Change Taxes':'taxes',
-  Scout:'eye', 'Guard Location':'torch', Sabotage:'fail', Steal:'rare', 'Act Against Character':'blood', 'Rescue Hostage':'heart',
+  Scout:'eye', 'Recon Area':'eye', 'Guard Location':'torch', Sabotage:'fail', Steal:'rare', 'Act Against Character':'blood', 'Rescue Hostage':'heart',
   'Change Relations':'flag', 'Propose Allegiance':'crown', 'Gather or Spread Intelligence':'scroll',
   'Recruit Character':'recruitChar', 'Retire Character':'skull',
   'Cast Spell':'mage', 'Study Magic':'book',
@@ -237,7 +239,10 @@ export class OrderEditor {
       c.title = `${k}: ${n !== undefined ? n + ' stored, ' : ''}+${p} produced per turn`;
       out.append(c);
     }
-    if (income?.gold) chip(icon('gold', 'sm'), h('small', 'loc-prod', '+' + income.gold));
+    if (income?.gold) {
+      chip(icon('gold', 'sm'), h('small', 'loc-prod', '+' + income.gold));
+      (out.lastElementChild as HTMLElement).title = `gold: ${income.gold - income.mined} from taxes${income.mined ? `, ${income.mined} from the mine` : ''}`;
+    }
     if (pc.docks) chip(icon('anchor', 'sm'), pc.docks === 'port' ? 'Port' : 'Harbor');
     const visible = this.ui.visible();
     const besieged = pc.nationId && visible[hex.id] && Object.values(state.armies).some((a) => a.hex === hex.id && a.nationId !== pc.nationId &&
@@ -449,6 +454,9 @@ export class OrderEditor {
           button('Sail: destination','btn',()=>void issue('move_navy','Move Navy',false),'Move by sea with the fleet'),
           button('Sail: draw path','btn',()=>void issue('move_navy','Move Navy',true),'Choose each sea step'),
         ] : []),
+        ...(attackArmyTargets({ state, rules }, army, '').length && !isWater(state.hexes[c.hex]?.terrain) ? [
+          button('Flee if beaten','btn',()=>void issue('move_character','Flee',false),'The commander gets away alone, but only if the army is gone after the battle'),
+        ] : []),
         button('Cancel','btn',()=>this.render()));
     }, () => reason || (current ? 'Change movement order. ' : '') + (registry.describe(move, state, rules) ?? '') +
       (canSail ? ' By sea: ' + (registry.describe('move_navy', state, rules) ?? 'sail with transports') : ''));
@@ -495,9 +503,8 @@ export class OrderEditor {
         if (info.type !== 'misc' && code !== 'cast_spell' && usedTypes.has(info.type)) continue;
         // Combat resolves before movement: with no hostile army in the hex now, Attack can only waste a slot.
         if (code === 'attack_army' && (!army || !attackArmyTargets({ state, rules }, army, '').length)) continue;
-        const probe = probeOrder(this.candCtx(c,code),rules,registry,info,this.defaultParams(c,info));
+        const probe = probeOrder(this.candCtx(c,code),rules,registry,info,this.defaultParams(c,info),usedTypes);
         if (probe.reason) continue;
-        if (code === 'cast_spell' && usedTypes.has(orderTypeOf(state, registry, { code, params: probe.params }))) continue;
         pick = { code, info, params: probe.params };
         break;
       }
@@ -510,9 +517,10 @@ export class OrderEditor {
       key.dataset.skill = rank;
       key.dataset.family = family.name;
       entries.push({ seq: info.sequence, phase: info.phase, el: key });
-      picks.push({ code, params, type: orderTypeOf(state, registry, { code, params }) });
+      if (!CHOICE_ONLY.has(code)) picks.push({ code, params, type: orderTypeOf(state, registry, { code, params }) });
     }
     flush();
+    this.renderReissue(c, heading);
     // Autofill: the adviser's advice first, then the shortcuts (never movement); never spends gold we cannot spare.
     const reasons=new Map<string,string>();
     const chosen = autofill(state, rules, registry, c.id, picks, Math.min(2, orderSlots(rules, c) - mine.length),reasons);
@@ -544,6 +552,32 @@ export class OrderEditor {
       auto.setAttribute('aria-description', names);
       heading.append(auto);
     }
+  }
+
+  /** Give the character the orders of last turn again, as far as they still hold and slots are free. */
+  private renderReissue(c: Character, heading: HTMLElement): void {
+    const { state, rules, registry } = this.ui;
+    const last = (state.lastOrders ?? []).filter((o) => o.characterId === c.id);
+    if (!last.length) return;
+    const label = (o: Order) => { const info = registry.info(o.code, rules); return info ? orderName(info) : o.code; };
+    const again = button(h('span', '', '\u21bb'), 'btn small reissue', () => {
+      let pending = [...this.ui.state.pendingOrders];
+      const lost: string[] = [];
+      let added = 0;
+      for (const { why: _why, ...o } of last) {
+        const order: Order = structuredClone(o), own = pending.filter((x) => x.characterId === c.id);
+        const at = { ...state, pendingOrders: pending };
+        const wrong = own.length >= orderSlots(rules, c) || validateOrder(at, c.nationId, order, { rules, registry }).length > 0 ||
+          checkOrderSet(at, c.nationId, [...own, order], { rules, registry }).at(-1)!.errors.length > 0;
+        if (wrong) lost.push(label(o)); else { pending = [...pending, order]; added++; }
+      }
+      if (lost.length) toast(`Not possible now: ${lost.join(', ')}.`, 'info');
+      if (!added) return;
+      this.ui.map.cancelPick();
+      this.ui.setPendingOrders(sortCharacterOrders(pending, c.id, registry));
+    }, 'Repeat last turn\'s orders\n' + last.map(label).join('\n'));
+    again.setAttribute('aria-label', 'Repeat last turn\'s orders');
+    heading.append(again);
   }
 
   /** Where the character travels: with an army or a company, and what that means for movement. */
@@ -627,7 +661,7 @@ export class OrderEditor {
         const reason = unavailable || (duplicate ? 'Already ordered in another slot' : undefined) ||
           (clash ? 'Only one ' + ORDER_TYPE_LABELS[info.type] + ' order per turn (' + orderName(registry.info(clash.code,rules)!) + ' is set)' : undefined);
         const defaults = this.defaultParams(c,info);
-        const probe = reason ? { params: defaults, reason } : probeOrder(this.candCtx(c,code),rules,registry,info,defaults);
+        const probe = reason ? { params: defaults, reason } : probeOrder(this.candCtx(c,code),rules,registry,info,defaults,new Set(used.map(o => orderTypeOf(state,registry,o))));
         return [{ info, code, ...probe }];
       });
     };
@@ -657,7 +691,7 @@ export class OrderEditor {
           list.append(pendingHeader);
           pendingHeader = null;
         }
-        const outs: Outcome[] = info ? familyOutcomes(state, c, family?.infos ?? [info], rules, registry) : [];
+        const outs: Outcome[] = info ? familyOutcomes(state, c, family?.infos ?? [info], rules) : [];
         const label = h('span', 'order-label', name);
         if (outs.length) {
           // One pill per effect: icon first, then the amount; green for gains, red for losses.
@@ -897,7 +931,9 @@ export class OrderEditor {
           pill('gold', gold, `Tax income ${signed(gold)} gold per turn compared with the current ${nation.taxRate}%`)));
       }
     }
-    if (order.code === 'move_character' && (c.armyId || c.companyLeaderId))
+    if (order.code === 'move_character' && commandedArmy(state, c))
+      note(c.name + ' flees alone, only if the army is gone after the battle. If it survives, everyone stays.');
+    else if (order.code === 'move_character' && (c.armyId || c.companyLeaderId))
       note('Moving alone leaves your ' + (c.armyId ? 'army' : 'company') + '.');
     if (isArmyMove(order.code)) {
       const army = prospectiveArmy(state,c);
@@ -912,7 +948,7 @@ export class OrderEditor {
           '% chance to pass each blocked hex. Cannot evade a guarded exit from your starting hex.'));
       }
     }
-    if (order.code === 'scout_area') card.append(h('div','small','Patrol this hex and its neighbours (radius 1).'));
+    if (order.code === 'scout_area' || order.code === 'recon_area') card.append(h('div','small','Patrol this hex and its neighbours (radius 1).'));
     if (order.code === 'scout_hex') card.append(h('div','small','Inspect the PC and armies here. No characters.'));
     if (order.code === 'scout_character') card.append(h('div','small','Search only for foreign characters here.'));
     if (order.code === 'transfer_command') card.append(h('div','small',
@@ -954,12 +990,17 @@ export class OrderEditor {
         const spell = this.ui.state.spells[String(order.params.spellId)];
         if (order.params.practice === true || !spell || !spell.effects.some((e) => effectTargetParams(e).includes(spec.name))) continue;
       }
+      // Classes this character may not teach here are left out.
+      if (order.code === 'name_character' && (RANK_KINDS as readonly string[]).includes(spec.name) && nameRankLimit(state, c, spec.name as RankKind, rules) < 10) continue;
       if (order.code === 'name_character' && (spec.name === 'rank' || (order.params.rank && spec.name !== 'pcId'))) continue;
       if (spec.name !== 'forcedMarch') form.append(this.paramField(c, slot, order, spec));
     }
     if (info.params.length) card.append(form);
-    const game = errors.length || extra ? null : minigameNote(this.ui, c, order);
-    if (game) card.append(game);
+    if (order.code === 'name_character') {
+      const { ranks } = namedRanks(state, c, order.params, rules);
+      card.append(h('div', 'oe-route', 'New character: ', ...RANK_KINDS.filter((k) => ranks[k] > 0).flatMap((k) => [icon(k, 'sm', k), `${ranks[k]} `]),
+        'for ', icon('gold', 'sm', 'gold'), fmt(nameCost(state, c, order.params, rules))));
+    }
 
     if (isMovementOrder(order.code)) {
       const p = previewRoute(state, c, order, rules);
@@ -1038,6 +1079,7 @@ export class OrderEditor {
     if (info.code === 'recruit' || info.code === 'create_army') {
       const lim = this.recruitLimits(c, undefined, info.code === 'create_army');
       const best = lim && bestRecruit(this.ui.state, c.nationId, lim.pc, this.ui.rules, lim.gold, lim.usedPoints);
+      if (info.code === 'create_army' && lim?.pc.stores?.food) out.food = lim.pc.stores.food; // the army takes what it can carry
       if (best) Object.assign(out, best);
       else if (lim) {
         // Nothing affordable: still propose what the PC can raise, so the order shows what to buy.
@@ -1307,6 +1349,8 @@ export class OrderEditor {
         inp.type = 'number';
         if (spec.min !== undefined) inp.min = String(spec.min);
         if (spec.max !== undefined) inp.max = String(spec.max);
+        if (order.code === 'name_character' && (RANK_KINDS as readonly string[]).includes(spec.name))
+          inp.max = String(Math.floor(nameRankLimit(this.ui.state, c, spec.name as RankKind, this.ui.rules) / 10) * 10);
         inp.step = order.code === 'name_character' ? '10' : spec.integer ? '1' : 'any';
         inp.value = typeof value === 'number' ? String(value) : '';
         inp.addEventListener('change', () => this.update(c, slot, { [spec.name]: inp.value === '' ? undefined : Number(inp.value) }));
@@ -1451,12 +1495,14 @@ export class OrderEditor {
         }
         const sel = h('select', 'input');
         sel.append(new Option(spec.optional ? `— ${emptyLabel(order.code, spec.name) ?? 'none / default'} —` : '— choose —', ''));
+        let group: HTMLOptGroupElement | null = null;
         for (const cand of shown) {
+          if (cand.heading && group?.label !== cand.heading) { group = h('optgroup'); group.label = cand.heading; sel.append(group); }
           const indent = cand.depth ? '\u00a0\u00a0'.repeat(cand.depth) + '\u2514 ' : '';
           const opt = new Option(indent + cand.label + (cand.unavailable ? ' \u2014 locked' : ''), cand.value);
           if ((cand.unavailable && cand.value !== value) || cand.context) opt.disabled = true;
           if (cand.unavailable) opt.title = cand.unavailable;
-          sel.append(opt);
+          (group ?? sel).append(opt);
         }
         if (locked.length) {
           const toggle = h('label', 'oe-show-all small');

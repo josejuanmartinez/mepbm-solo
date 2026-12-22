@@ -70,9 +70,10 @@ describe('agent theft', () => {
     char(s, 'a1', 'n01', '4,4');
     char(s, 'a2', 'n01', '6,6');
     const r = run(s, { n01: [o('a1', 'steal_gold', { pcId: foe.id }), o('a2', 'steal_gold', { pcId: ally.id })] });
-    const xp = RULES.characters.xpPerSuccess.agent;
-    expect(r.state.characters.a1!.ranks.agent).toBe(50 + xp * RULES.agent.steal.xpUnits.foreign);
-    expect(r.state.characters.a2!.ranks.agent).toBe(50 + xp * RULES.agent.steal.xpUnits.allied);
+    const within = (rank: number, [lo, hi]: [number, number]) => { expect(rank).toBeGreaterThanOrEqual(50 + lo); expect(rank).toBeLessThanOrEqual(50 + hi); };
+    within(r.state.characters.a1!.ranks.agent, RULES.characters.orderXp.steal_gold!);
+    within(r.state.characters.a2!.ranks.agent, RULES.agent.steal.alliedXp);
+    expect(RULES.agent.steal.alliedXp[1]).toBeLessThan(RULES.characters.orderXp.steal_gold![1]);
   });
 
   it('steal_artifact takes a carried artifact from a foreign character', () => {

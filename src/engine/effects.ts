@@ -137,14 +137,17 @@ export function spellPrerequisite(state: GameState, known: readonly SpellId[], s
 /**
  * Spells a new mage starts with: one per `rules.magic.startingSpellRankStep` mage
  * rank, each from a different category, chosen at random among learnable easy
- * spells (the bottom of each list's hierarchy) the rank allows.
+ * spells (the bottom of each list's hierarchy) the rank allows. Lost spells only when the nation's
+ * abilities open them, and never a spell of the other allegiance.
  */
-export function pickStartingSpells(spells: Record<SpellId, Spell>, mageRank: number, rng: Rng, rules: RulesConfig): SpellId[] {
+export function pickStartingSpells(spells: Record<SpellId, Spell>, mageRank: number, rng: Rng, rules: RulesConfig, nation: { side?: string | null; lostSpells?: readonly number[] } = {}): SpellId[] {
   const count = Math.floor(mageRank / Math.max(1, rules.magic.startingSpellRankStep));
   if (count <= 0) return [];
   const byCategory = new Map<string, Spell[]>();
   for (const s of Object.values(spells).sort((a, b) => a.id.localeCompare(b.id))) {
     if (!s.learnable || s.requiredRank.kind !== 'mage' || s.requiredRank.min > mageRank || spellDifficulty(s) !== 'easy') continue;
+    if (s.lost && !(s.number !== undefined && nation.lostSpells?.includes(s.number))) continue;
+    if (s.alignment && s.alignment !== nation.side) continue;
     const cat = spellCategory(s);
     byCategory.set(cat, [...(byCategory.get(cat) ?? []), s]);
   }
@@ -490,7 +493,7 @@ export function executeEffect(ctx: TurnContext, caster: Character, effect: Effec
       const material = RESOURCE_KINDS.find(k => k === t.material);
       const sites = Object.values(state.pcs).filter(pc =>
         distanceIds(pc.hex, caster.hex) <= effect.range &&
-        (material ? pcProduction(state, pc, 0, rules).resources[material] > 0 : rules.production.goldBySize[pc.size] > 0));
+        (material ? pcProduction(state, pc, 0, rules).resources[material] : pcProduction(state, pc, 0, rules).mined) > 0);
       const hexes = ctx.rng.shuffle(sites).slice(0, 5).map(pc => pc.hex);
       return { text: hexes.length ? t.material + ' located at ' + hexes.map(hexLabel).join(', ') :
         'No nearby sources of ' + t.material + ' found.', hexes };

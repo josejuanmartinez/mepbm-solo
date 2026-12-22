@@ -44,11 +44,14 @@ const VP_AREAS: Partial<Record<VpKey, [IconName, string]>> = {
 
 const ordinal = (n: number): string => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 
+/** A slot: glyph and title; the explanation shows on hover. */
 function tile(glyph: IconName, what: string, detail: string, now: string | null = null, cls = ''): HTMLElement {
-  return h('div', 'realm-tile ' + cls,
+  const el = h('div', 'realm-tile ' + cls,
     h('span', 'tile-glyph', icon(glyph)),
-    h('span', 'tile-text', h('span', 'tile-what', what), detail ? h('small', 'tile-detail', detail) : null),
+    h('span', 'tile-text', h('span', 'tile-what', what)),
     now ? h('span', 'goal-now', now) : null);
+  if (detail) el.title = `${what}\n${detail[0]!.toUpperCase()}${detail.slice(1)}.`;
+  return el;
 }
 
 /** The Victory points tab: how the war ends, what earns points each turn, what loses the campaign. */
@@ -58,7 +61,7 @@ function victorySheet(state: GameState, id: string): HTMLElement {
   const head = (glyph: IconName, text: string, note: string) => h('h3', 'sheet-head', icon(glyph, 'sm'), h('span', '', text), h('small', '', note));
   const ways = victoryConditionShort(state).map((c, i) => {
     const el = tile(c.glyph, c.text, c.detail ?? '', null, c.glyph === 'skull' ? '' : 'span');
-    el.title = c.text + '\n' + (full[i] ?? '') + '.';
+    el.title = [c.text, (full[i] ?? '') + '.', c.detail].filter(Boolean).join('\n');
     return el;
   });
   const areas = victoryRows(state, id, RULES).flatMap((r) => {
@@ -67,13 +70,14 @@ function victorySheet(state: GameState, id: string): HTMLElement {
   });
   const medals = v.rankPoints.slice(0, 3).map((p, i) => h('span', 'vp-medal m' + (i + 1), h('b', '', ordinal(i + 1)), String(p) + ' VP'));
   const last = v.rankPoints[v.rankPoints.length - 1] ?? 0;
+  const scale = h('div', 'vp-scale', h('span', 'vp-scale-label', 'In each area:'), ...medals, h('span', 'vp-medal', h('b', '', 'Last'), last + ' VP'));
+  scale.title = 'Points by place\nCounted afresh each turn, not added up. Equal nations share a place.';
   return h('div', 'nation-sheet',
     head('crown', 'How the war ends', 'Whichever comes first'),
     h('div', 'realm-tiles pair', ...ways),
     head('banner', 'Points every turn', 'Your place now'),
     h('div', 'realm-tiles pair', ...areas),
-    h('div', 'vp-scale', h('span', 'vp-scale-label', 'In each area:'), ...medals, h('span', 'vp-medal', h('b', '', 'Last'), last + ' VP')),
-    h('div', 'vp-note', 'Counted afresh each turn, not added up. Equal nations share a place.'),
+    scale,
     head('xp', 'Bonus at the end', 'See the Nation tab'),
     h('div', 'realm-tiles goals', tile('scroll', 'Your objectives', 'Each one that is met when the war ends', '+' + v.individual.points + ' VP each')),
     head('skull', 'How you lose', 'Any one of these'),
@@ -136,7 +140,6 @@ export function briefing(state: GameState, startTutorial?: () => void, onClose?:
     {name:'Nation', content:()=>[
       h('div','nation-sheet',
         h('p','story-lead',story.lead),
-        story.rest ? h('details','story-more',h('summary','',icon('scroll','sm'),'Read the full history'),para(story.rest)) : null,
         h('h3','sheet-head',icon('crown','sm'),h('span','','Your objectives'),h('small','',RULES.victory.individual.points + ' VP each if met at the end')),
         h('div','realm-tiles goals',...((n.ivcs ?? []).map(c => goalTile(state,id,c)))),
         h('h3','sheet-head',icon('xp','sm'),h('span','','Special abilities'),h('small','','Hover for the rule')),
@@ -146,7 +149,8 @@ export function briefing(state: GameState, startTutorial?: () => void, onClose?:
       title(year === 1650 ? 'After the Great Plague' : 'The Shadow returns'),
       para(year === 1650 ? 'The plague has emptied towns from Gondor to Eriador. The watch on Mordor is failing. In the north, Angmar presses the surviving kingdoms of Arnor. In the south, Gondor must choose between its eastern frontier and its exposed coast.' :
         'Sauron has returned to Mordor. His servants search for the lost Ring. Gondor guards the passes in the east, while the riders of Rohan watch the Gap and the scattered heirs of Arnor keep the northern roads.'),
-      title(ALLIANCE_LABELS[n.alliance]),para(side)]},
+      title(ALLIANCE_LABELS[n.alliance]),para(side),
+      ...(story.rest ? [title(n.name),para(story.lead + ' ' + story.rest)] : [])]},
     {name:'Victory points', content:()=>[victorySheet(state, id)]},
   ];
   for (const chapter of chapters) {

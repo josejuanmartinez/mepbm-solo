@@ -2,7 +2,6 @@
  * Short, rule-driven summary of what an order can bring (UI only): the experience
  * range it may earn and simple effects such as loyalty, health or new troops.
  */
-import type { OrderRegistry } from '../../engine/orders/registry';
 import type { Character, GameState, OrderInfo, RankKind, RulesConfig } from '../../engine/types';
 import type { IconName } from '../icons';
 import { taxLoyaltyDelta } from '../../engine/economy';
@@ -15,21 +14,18 @@ export interface Outcome {
   tone?: 'gain' | 'loss' | 'mixed';
 }
 
-/** The rank an order's success trains (definition override, else its required rank). */
-export function experienceKind(registry: OrderRegistry, info: OrderInfo): RankKind | null {
-  const def = registry.get(info.code);
-  if (def && def.experience !== undefined) return def.experience;
-  if (info.code === 'cast_spell' || info.code === 'research_spell') return 'mage';
-  return info.requiredRank?.kind ?? null;
+/** The rank an order's success trains (rules.characters.orderXp). */
+export function experienceKind(rules: RulesConfig, info: OrderInfo): RankKind | null {
+  return rules.characters.orderXp[info.code] ? info.requiredRank?.kind ?? null : null;
 }
 
-export function orderOutcomes(state: GameState, c: Character, info: OrderInfo, rules: RulesConfig, registry: OrderRegistry): Outcome[] {
+export function orderOutcomes(state: GameState, c: Character, info: OrderInfo, rules: RulesConfig): Outcome[] {
   const out: Outcome[] = [];
-  const kind = experienceKind(registry, info);
+  const kind = experienceKind(rules, info);
   if (kind) {
     const room = rules.characters.maxRank - c.ranks[kind];
-    const gain = Math.min(room, rules.characters.xpPerSuccess[kind]);
-    if (gain > 0) out.push({ icon: kind, text: `+0–+${gain}`, title: `${kind} rank +${gain} if the order succeeds` });
+    const [lo, hi] = rules.characters.orderXp[info.code]!;
+    if (room > 0) out.push({ icon: kind, text: `+${Math.min(room, lo)}–+${Math.min(room, hi)}`, title: `${kind} rank +${lo}-${hi} if the order succeeds` });
   }
   const e = rules.emissary;
   const add = (icon: IconName, text: string, title: string, tone?: Outcome['tone']) => out.push({ icon, text, title, ...(tone ? { tone } : {}) });
@@ -85,7 +81,7 @@ export function orderOutcomes(state: GameState, c: Character, info: OrderInfo, r
     case 'uncover_secrets': add('eye', 'secrets', 'Learn secrets about a nation'); break;
     case 'retire_character': add('figure', '−1', 'The character leaves your service', 'loss'); break;
     case 'prentice_magery': add('mage', '+rank', 'Mage rank rises by a few points', 'gain'); break;
-    case 'cast_spell': add('mage', 'spell', 'The spell takes effect'); break;
+    case 'cast_spell': add('mage', 'spell', 'The spell takes effect'); add('mage', `skill +${rules.magic.castGain[0]}\u2013${rules.magic.castGain[1]}`, 'Proficiency in this spell rises; mage rank does not', 'gain'); break;
     case 'find_artifact': case 'pick_up_artifact': case 'steal_artifact': add('chest', '+1', 'An artifact gained', 'gain'); break;
     case 'transfer_artifact': add('chest', 'give', 'The artifact goes to another character'); break;
     case 'drop_artifact': add('chest', 'hide', 'The artifact is left hidden in this hex'); break;
@@ -103,18 +99,19 @@ export function orderOutcomes(state: GameState, c: Character, info: OrderInfo, r
     case 'assassinate': add('heart', 'kill', 'The target may die'); break;
     case 'kidnap': add('figure', 'capture', 'The target is taken prisoner'); break;
     case 'rescue': add('figure', 'free', 'A captive is freed'); break;
-    case 'challenge': add('challenge', 'duel', 'Fight a duel; health at stake'); break;
-    case 'attack_army': case 'attack_pc': case 'destroy_pc': add('swords', 'battle', 'Battle; morale and troops at stake'); break;
-    case 'scout_area': case 'scout_hex': case 'scout_pc': case 'scout_character': add('eye', 'intel', 'New information'); break;
+    case 'challenge': add('challenge', 'duel', 'Fight a duel to the death'); break;
+    case 'attack_army': case 'attack_pc': case 'destroy_pc': add('swords', 'battle', 'Battle; morale and troops at stake'); add('command', `+${rules.combat.commandGainWinner[0]}–+${rules.combat.commandGainWinner[1]}`, 'Command rank for every commander in the army if it wins', 'gain'); break;
+    case 'scout_area': case 'recon_area': case 'scout_hex': case 'scout_pc': case 'scout_character': add('eye', 'intel', 'New information'); break;
     case 'research_spell': add('mage', 'spell', 'Learn a new spell'); break;
     case 'name_character': case 'recruit_character': add('figure', '+1', 'A new character', 'gain'); break;
     case 'market_sell': add('gold', '+', 'Sell resources for gold', 'gain'); add('chest', '−goods', 'The resources sold leave the PC', 'loss'); break;
     case 'nation_sell': add('gold', '+', 'Every PC sells a share of one product', 'gain'); add('chest', '−goods', 'The resources sold leave your PCs', 'loss'); break;
     case 'defend': add('shield', 'defence', 'Stronger defence this turn'); break;
-    case 'guard': {
+    case 'refuse_challenges': add('shield', 'no duels', 'No duel can be forced on this character this turn'); break;
+    case 'guard_character': case 'guard': {
       const g = rules.agent.guard;
-      add('agent', `+${g.xpMin}–+${g.xpMax}`, `Agent rank +${g.xpMin}-${g.xpMax} when ordered, again per thwarted theft or sabotage`);
-      add('shield', 'guard', 'Contests theft and sabotage at this PC and its bridges');
+      add('agent', `+${g.xpMin}–+${g.xpMax}`, `Agent rank +${g.xpMin}-${g.xpMax} when ordered, again per thwarted attempt`);
+      add('shield', 'guard', info.code === 'guard' ? 'Contests theft and sabotage at this PC and its bridges' : 'Contests assassination, kidnapping and artifact theft');
       break;
     }
   }
@@ -147,10 +144,10 @@ function side(list: Outcome[]): { text: string; lo?: number; hi?: number } | nul
  * kind (icon). Gains and losses of one kind share a pill: "−15 to +10" for numbers, "±troops" otherwise
  * (neutral tone). A kind with gains or losses drops its neutral entries ("move", "hold").
  */
-export function familyOutcomes(state: GameState, c: Character, infos: readonly OrderInfo[], rules: RulesConfig, registry: OrderRegistry): Outcome[] {
+export function familyOutcomes(state: GameState, c: Character, infos: readonly OrderInfo[], rules: RulesConfig): Outcome[] {
   const byIcon = new Map<IconName, Outcome[]>();
   for (const info of infos) {
-    for (const o of orderOutcomes(state, c, info, rules, registry)) {
+    for (const o of orderOutcomes(state, c, info, rules)) {
       const list = byIcon.get(o.icon) ?? [];
       list.push(o);
       byIcon.set(o.icon, list);

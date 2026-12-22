@@ -235,14 +235,7 @@ input[type='checkbox']:focus-visible { outline: 2px solid var(--gold); outline-o
   font-size-adjust: ex-height 0.56 !important;
   -webkit-font-smoothing: none;
 }
-/* Longer passages use a book face. Keep pixel headings and controls. */
-.realm-copy p, .realm-copy .fact, .report-screen .result-detail {
-  font-family: Georgia, serif !important;
-  font-size-adjust: none !important;
-  font-synthesis: auto !important;
-  -webkit-font-smoothing: auto;
-  line-height: 1.48;
-}
+.realm-copy p, .realm-copy .fact, .report-screen .result-detail { line-height: 1.45; }
 body:has(.report-screen,.modal) .toasts { visibility: hidden; }
 /* The native dropdown list ignores font-size-adjust, so options would show monogram at its raw,
  * tiny x-height: enlarge them by the same ratio (0.56 / monogram's 5:12). */

@@ -355,7 +355,6 @@ const respondEncounter: OrderDefinition = {
   code: 'respond_encounter',
   phase: 'admin',
   priority: -50,
-  experience: null,
   name: 'Investigate Encounter',
   description: 'Automatic. Respond to the encounter waiting in this hex: pick a choice, say a word, answer a riddle, deal with a dragon, or flee. Without this order the party withdraws.',
   params: [

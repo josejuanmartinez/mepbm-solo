@@ -1,12 +1,13 @@
 /** The Pedia: a picture book of the scenario. Pictures move while they are on screen and are dropped when scrolled away. */
 import { abilitiesOf, abilityText } from '../../engine/abilities';
 import { sellPrice } from '../../engine/market';
-import { capitalOf } from '../../engine/state';
+import { capitalOf, mapOwner } from '../../engine/state';
 import { RESOURCE_KINDS, TERRAINS, TROOP_TYPES, type Character, type GameState, type Nation, type RankKind, type ResourceKind } from '../../engine/types';
 import type { GameUi } from '../context';
 import { nationBadge } from '../heraldry';
 import { abilityIcon, ALLIANCE_ICON, icon, RANK_ICONS, RESOURCE_ICONS, TERRAIN_ICONS, TROOP_ICONS, type IconName } from '../icons';
 import { ALLIANCE_LABELS, TROOP_LABELS } from '../logic/nation';
+import { artifactWhereabouts } from '../logic/startingLore';
 import { nationStory } from '../logic/nationStory';
 import type { OrderFamily } from '../logic/orderFamilies';
 import { abilityScene, CLASS_KEYS, familiesByClass, resourceUses, richGround, tacticFacts, troopFacts, type ClassKey } from '../logic/pedia';
@@ -75,7 +76,7 @@ export function openPedia(ui: GameUi): void {
     artifacts: () => {
       const side = { free: 'Free Peoples', dark: 'Dark Servants', neutral: 'No alignment' } as const;
       const all = Object.values(state.artifacts).sort((a, b) => a.name.localeCompare(b.name));
-      catalogue(all, Object.values(side), (a) => side[a.alignment], (a) => `${a.name} ${a.effects.map((e) => ('rank' in e ? e.rank : e.type)).join(' ')}`, (a) => lazy('pedia-magic', () => artifactCard(state, a)), 'Find an artifact, or a skill such as mage');
+      catalogue(all, Object.values(side), (a) => side[a.alignment], (a) => `${a.name} ${a.effects.map((e) => ('rank' in e ? e.rank : e.type)).join(' ')}`, (a) => lazy('pedia-magic', () => artifactCard(state, a, [{ text: artifactWhereabouts(state, a.id) }])), 'Find an artifact, or a skill such as mage');
     },
     classes: () => classesPage(ui, page, lazy),
     troops: () => troopsPage(ui, page, lazy),
@@ -116,10 +117,10 @@ function nationsPage(state: GameState, page: HTMLElement, lazy: Lazy): void {
   }
   const show = (n: Nation) => {
     for (const [id, b] of rows) b.setAttribute('aria-pressed', String(id === n.id));
-    const seat = capitalOf(state, n.id), secret = !!seat?.hidden && n.id !== state.playerNationId, abilities = abilitiesOf(state, n.id), story = nationStory(state.scenarioId, n.id);
+    const seat = capitalOf(state, n.id), secret = !!seat?.hidden && mapOwner(state, seat) === undefined, abilities = abilitiesOf(state, n.id), story = nationStory(state.scenarioId, n.id);
     const picture = seat && !secret
       ? lazy('pedia-capital', () => settlementScene(state, { ownerKnown: true, live: true, name: seat.name, nationId: n.id, size: seat.size, fortification: seat.fortification, capital: true, hidden: !!seat.hidden }, seat.hex))
-      // A hidden capital stays a secret: its people on neutral ground instead.
+      // A hidden capital that is not a starting one stays a secret: its people on neutral ground instead.
       : lazy('pedia-capital', () => { const back = setting(state, undefined, 'hills'); return panorama(n.name, (ctx, t) => { ctx.drawImage(back, 0, 0); for (let i = 0; i < 5; i++) actor(ctx, state, n.id, 150 + i * 65, 138, t + i, { size: 86, banner: i === 2 }); }).canvas; });
     sheet.replaceChildren(
       h('header', 'pedia-title', nationBadge(n.color, n.id, state.scenarioId), h('div', '', h('h3', '', n.name), h('small', '', ALLIANCE_LABELS[n.alliance], seat ? (secret ? ' / Hidden capital' : ` / Capital: ${seat.name}, ${PC_SIZE_LABELS[seat.size].toLowerCase()}`) : ' / No capital'))),
@@ -138,7 +139,7 @@ function nationsPage(state: GameState, page: HTMLElement, lazy: Lazy): void {
 const CLASSES: Record<ClassKey, { title: string; glyph: IconName; does: string; scene: [string, string] }> = {
   command: { title: 'Commanders', glyph: RANK_ICONS.command, does: 'Lead armies, raise and drill troops, take settlements, and make armies fight better.', scene: ['Military', 'train_troops'] },
   agent: { title: 'Agents', glyph: RANK_ICONS.agent, does: 'Scout, guard, steal, sabotage and strike at enemy characters.', scene: ['Agents', 'assassinate'] },
-  emissary: { title: 'Emissaries', glyph: RANK_ICONS.emissary, does: 'Win loyalty, found camps, and make settlements larger and stronger.', scene: ['Settlements', 'influence_up'] },
+  emissary: { title: 'Emissaries', glyph: RANK_ICONS.emissary, does: 'Win loyalty, found camps, and make settlements larger.', scene: ['Settlements', 'influence_up'] },
   mage: { title: 'Mages', glyph: RANK_ICONS.mage, does: 'Learn and cast spells, and search for artifacts.', scene: ['Magic', 'cast_spell'] },
   anyone: { title: 'Anyone', glyph: 'figure', does: 'Orders that need no particular skill.', scene: ['Movement', 'move_character'] },
 };
@@ -219,7 +220,8 @@ function goodsPage(ui: GameUi, page: HTMLElement, lazy: Lazy): void {
     return h('article', 'pedia-good', lazy('pedia-road', () => caravanFilm(state, k, i)), h('div', 'pedia-good-body',
       h('h3', '', icon(k === 'gold' ? 'gold' : RESOURCE_ICONS[k]), k === 'gold' ? 'Gold' : RESOURCE_LABELS[k]),
       h('ul', '', ...resourceUses(k, rules, state).map((x) => h('li', '', x))),
-      k === 'gold' ? h('div', 'pedia-ground', 'Comes from taxes. Bigger settlements pay more, camps pay nothing.')
+      k === 'gold' ? h('div', 'pedia-ground', 'Comes from taxes: bigger settlements pay more, camps pay nothing. Mines give up to ',
+        ...Object.entries(rules.production.goldMine).flatMap(([t, n], j) => [j ? ', ' : '', `${n} `, icon(TERRAIN_ICONS[t as keyof typeof TERRAIN_ICONS], '', TERRAIN_LABELS[t as keyof typeof TERRAIN_LABELS])]), ' a turn to any settlement there, whatever its size.')
         : h('div', 'pedia-ground good', rich.length ? 'Richest in' : 'Same on all ground', ...rich.flatMap(([t, n]) => [icon(TERRAIN_ICONS[t], '', TERRAIN_LABELS[t]), `x${n} `])),
       k === 'gold' ? null : h('div', 'pedia-price', h('span', '', 'Buy ', h('b', '', String(state.market.prices[k]))), h('span', '', 'Sell ', h('b', '', String(sellPrice(rules, state.market, k)))), h('small', '', 'gold each this turn'))));
   })));

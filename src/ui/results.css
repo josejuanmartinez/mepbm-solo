@@ -101,6 +101,8 @@ dialog.march-guard::backdrop { background:transparent; }
 .side-1 .cv-bar-fill { background: linear-gradient(#e07a5c, #8c2f1f); }
 .cv-num { text-align: right; font-family: var(--font-ui); }
 .cv-army-stats { display: flex; justify-content: space-between; font-size: 12px; color: #c9a86a; }
+.cv-spoils { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; font-size: 13px; color: #e9c46a; }
+.cv-spoil { display: inline-flex; gap: 3px; align-items: center; padding: 0 5px; border: 1px solid #6b5230; background: #1b140c; color: #9fe08a; }
 .cv-outcome { font-size: 13px; min-height: 1em; }
 .cv-outcome.destroyed, .cv-outcome.disbanded { color: #ff8a70; }
 .cv-versus { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 40px; }
@@ -167,15 +169,16 @@ dialog.march-guard::backdrop { background:transparent; }
 .stake-pill { background: #fff8e6; border: 1px solid #d8bd88; border-radius: 9px; padding: 0 7px; font-size: 12px; }
 
 /* A result with an animated scene: the text on the left, the scene in a second column. */
-.result-line.has-film { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,42%); column-gap:10px; align-items:start; }
-.result-line.has-film > * { grid-column:1; }
-.result-line.has-film > .result-film { grid-column:2; grid-row:1 / span 6; }
+.result-line.has-side { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:10px; align-items:start; }
+.result-line.has-side.has-film { grid-template-columns:minmax(0,1fr) minmax(150px,42%); }
+.result-line.has-side > * { grid-column:1; }
+.result-line.has-side > .result-side { grid-column:2; grid-row:1 / span 6; }
 .result-film { display:block; width:100%; aspect-ratio:560/158; padding:0; border:0; background:#16121e; cursor:zoom-in; }
 .result-film .story-canvas { pointer-events:none; }
 .result-film:focus-visible { outline:2px solid #f6cb73; outline-offset:1px; }
 @media (max-width:560px) {
-  .result-line.has-film { grid-template-columns:1fr; }
-  .result-line.has-film > .result-film { grid-column:1; grid-row:auto; margin-top:6px; }
+  .result-line.has-side.has-film { grid-template-columns:1fr; }
+  .result-line.has-film > .result-side { grid-column:1; grid-row:auto; margin-top:6px; }
 }
 /* With scenes the dispatch beside the hex widens to fit its second column. */
 .march-guard .dispatch.has-films { width:min(680px, calc(100% - 28px)); max-height:min(72dvh, 560px); }

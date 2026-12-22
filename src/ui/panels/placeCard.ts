@@ -1,6 +1,6 @@
 /** Hover cards of settlements and characters: the living scene on top, the facts below. */
 import { hexLabel } from '../../engine/hex';
-import { visibleHexes } from '../../engine/state';
+import { mapOwner, visibleHexes } from '../../engine/state';
 import { RANK_KINDS, type Character, type GameState } from '../../engine/types';
 import { icon, PC_SIZE_ICONS, RANK_ICONS, type IconName } from '../icons';
 import { knownPcAt, type KnownPc } from '../map/renderer';
@@ -26,11 +26,23 @@ function known(state: GameState, viewer: string, hexId: string): KnownPc | null 
   return hex ? knownPcAt({ state, viewer, visible: visibleHexes(state, viewer) }, hex) : null;
 }
 
-/** Tip of a settlement. `text` is its plain title, shown alone when the viewer does not know the place. */
-export function pcTip(el: HTMLElement, state: GameState, hexId: string, text: string, viewer = state.playerNationId): void {
-  if (!known(state, viewer, hexId)) { el.title = text; return; }
+/** A settlement named by an objective: place and size are common knowledge; the owner too, until it changes hands. */
+function famous(state: GameState, viewer: string, hexId: string): KnownPc | null {
+  const pc = state.pcs[state.hexes[hexId]?.pcId ?? ''], seen = known(state, viewer, hexId);
+  if (!pc) return seen;
+  const owner = mapOwner(state, pc, viewer);
+  return { name: pc.name, ownerKnown: owner !== undefined, nationId: owner ?? null, size: pc.size, fortification: pc.fortification, capital: pc.capital, hidden: pc.hidden, live: true, ...(seen?.docks ? { docks: seen.docks } : {}) };
+}
+
+/**
+ * Tip of a settlement. `text` is its plain title, shown alone when the viewer does not know the place.
+ * `goal`: the settlement is the target of an objective; the text is added as a last line.
+ */
+export function pcTip(el: HTMLElement, state: GameState, hexId: string, text: string, viewer = state.playerNationId, goal = ''): void {
+  const look = () => (goal ? famous : known)(state, viewer, hexId);
+  if (!look()) { el.title = text; return; }
   cardTip(el, text, () => {
-    const pc = known(state, viewer, hexId)!, live = state.pcs[state.hexes[hexId]!.pcId ?? ''];
+    const pc = look()!, live = state.pcs[state.hexes[hexId]!.pcId ?? ''];
     const own = pc.live && live?.nationId === viewer ? live : undefined;
     return card('place', settlementScene(state, pc, hexId), pc.name,
       [PC_SIZE_LABELS[pc.size] + (pc.capital ? ', capital' : ''), pc.ownerKnown ? nationName(state, pc.nationId) : 'Unknown owner'].join(' / '), [
@@ -40,6 +52,7 @@ export function pcTip(el: HTMLElement, state: GameState, hexId: string, text: st
         pc.docks && ['anchor', pc.docks === 'port' ? 'Port' : 'Harbor'],
         pc.hidden && ['eye', 'Hidden from other nations'],
         !pc.live && ['help', 'As last known'],
+        goal ? ['scroll', goal] : null,
       ]);
   });
 }
@@ -53,7 +66,7 @@ export function characterTip(el: HTMLElement, state: GameState, c: Character, vi
   const relics = own ? c.artifacts.flatMap((id) => state.artifacts[id]?.name ?? []) : [];
   const text = [c.name, kind, ...(own ? [skills.map((k) => `${RANK_TITLES[k]} ${c.ranks[k]}`).join(', ') || 'No class ranks', `Hex ${hexLabel(c.hex)}`, `Health ${c.health}`, role] : ['Skills, health and gear unknown']), note].filter(Boolean).join('\n');
   cardTip(el, text, () => {
-    if (!own) return card('person foreign', portraitImage(c, state.scenarioId), c.name, kind, [['help', 'Skills, health and gear unknown']]);
+    if (!own) return card('person foreign', portraitImage(c, state.scenarioId), c.name, kind, [['help', 'Skills, health and gear unknown'], note ? ['scroll', note] : null]);
     const pc = c.status === 'captive' ? null : known(state, viewer, c.hex);
     return card('person', characterScene(state, c, pc), c.name, kind, [
       ...skills.map((k): Fact => [RANK_ICONS[k], `${RANK_TITLES[k]} ${c.ranks[k]}`]),

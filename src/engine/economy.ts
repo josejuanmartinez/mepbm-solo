@@ -35,38 +35,43 @@ import {
 const emptyResources = (): Resources => ({ food: 0, timber: 0, ore: 0, mounts: 0, leather: 0, rare: 0 });
 const clampPct = (v: number): number => Math.max(0, Math.min(100, v));
 
-/** Gold and resources one PC yields per turn at a given tax rate. */
 import { armyUpkeepFactor, darkBenefits, fortUpkeepFactor } from './balance';
 import { collapseNation } from './victory';
 import { climateAt } from './calendar';
 
-export function pcProduction(state: GameState, pc: PopulationCenter, taxRate: number, rules: RulesConfig): { gold: number; resources: Resources } {
+/** Gold (taxes + mine), the mined part of it, and the goods one PC yields per turn at a given tax rate. */
+export function pcProduction(state: GameState, pc: PopulationCenter, taxRate: number, rules: RulesConfig): { gold: number; mined: number; resources: Resources } {
   const terrain = state.hexes[pc.hex]?.terrain;
   const mods = terrain ? rules.production.terrainModifiers[terrain] ?? {} : {};
   const climate = climateAt(state, state.hexes[pc.hex]!);
   const base = rules.production.resourcesBySize[pc.size];
   const resources = emptyResources();
   // Under siege this turn (Siege 260 or an assault): no tax revenue, no products.
-  if (pc.siegedTurn === state.turn) return { gold: 0, resources };
+  if (pc.siegedTurn === state.turn) return { gold: 0, mined: 0, resources };
   for (const k of RESOURCE_KINDS) {
     resources[k] = Math.round((base[k] ?? 0) * (mods[k] ?? 1) * (pc.production?.[k] ?? 1) * (k === 'ore' || k === 'rare' ? climate.mineral : climate.organic) / 100);
   }
-  return { gold: Math.round((rules.production.goldBySize[pc.size] * taxRate) / 100), resources };
+  const mined = Math.round(((terrain && rules.production.goldMine[terrain]) || 0) * climate.mineral / 100);
+  return { gold: Math.round((rules.production.goldBySize[pc.size] * taxRate) / 100) + mined, mined, resources };
 }
 
 export interface NationIncome {
+  /** Taxes and mines together. */
   gold: number;
+  /** The part of `gold` that comes from mines. */
+  mined: number;
   resources: Resources;
 }
 
 /** Total production of a nation's PCs (ids sorted for determinism). */
 export function nationIncome(state: GameState, nationId: NationId, rules: RulesConfig): NationIncome {
   const nation = state.nations[nationId];
-  const out: NationIncome = { gold: 0, resources: emptyResources() };
+  const out: NationIncome = { gold: 0, mined: 0, resources: emptyResources() };
   if (!nation) return out;
   for (const pc of ownedPcs(state, nationId)) {
     const p = pcProduction(state, pc, nation.taxRate, rules);
     out.gold += p.gold;
+    out.mined += p.mined;
     for (const k of RESOURCE_KINDS) out.resources[k] += p.resources[k];
   }
   return out;
@@ -369,6 +374,20 @@ const marketSell: OrderDefinition = {
     return { success: true, text: `Sold ${qty} ${resourceName(k)} for ${gold} gold.`, data: { resource: k, amount: qty, gold } };
   },
 };
+
+/**
+ * Gold a nation would still lack at the end of this turn after selling every good it may sell
+ * (PCs under siege cannot) and taxing at the highest rate. 0 = it can get through on its own.
+ */
+export function unavoidableShortfall(state: GameState, nationId: NationId, rules: RulesConfig): number {
+  const nation = state.nations[nationId];
+  if (!nation) return 0;
+  const open = ownedPcs(state, nationId).filter((pc) => !pcUnderSiege(state, pc, rules));
+  const sales = RESOURCE_KINDS.reduce((sum, k) => sum + Math.floor(
+    sellProceeds(rules, state.market, k, open.reduce((n, pc) => n + (pc.stores?.[k] ?? 0), 0)) * marketFactor(state, nationId, 'sell')), 0);
+  const income = ownedPcs(state, nationId).reduce((sum, pc) => sum + pcProduction(state, pc, rules.economy.maxTaxRate, rules).gold, 0);
+  return Math.max(0, nationUpkeep(state, nationId, rules).gold - nation.gold - sales - income - botIncomeBonus(nation, income, rules));
+}
 
 const percentParam = { name: 'percent', type: 'number', integer: true, min: 1, max: 100, label: 'Percent of stores' } as const;
 

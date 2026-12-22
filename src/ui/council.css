@@ -8,7 +8,7 @@
 .active-officer small { font-size:11px; letter-spacing:1px; color:#edc477; }
 .turn-digest,.review-cash { margin:10px 0; padding:14px; line-height:1.55 }
 .turn-digest strong { display:block; font-size:20px; margin-bottom:4px }
-.turn-digest p,.council p { font-family:Georgia,serif!important; font-size-adjust:none!important; font-size:16px; line-height:1.42; -webkit-font-smoothing:auto; margin:6px 0 }
+.turn-digest p,.council p { font-size:15px; line-height:1.4; margin:6px 0 }
 .turn-digest p { color:#fff3dc }
 .review-cash.deficit { background:#712c18 }
 .council { width:min(780px,78vw); padding:10px; }
@@ -38,6 +38,8 @@
 
 .game .orders-content > .panel-heading { display:flex; flex-wrap:wrap; height:auto; gap:4px; padding:5px 8px; }
 .game .orders-content > .panel-heading .autofill { margin-left:auto; }
+.game .orders-content > .panel-heading .reissue { margin-left:auto; height:25px; padding:0 8px; }
+.game .orders-content > .panel-heading .reissue + .autofill { margin-left:4px; }
 .game .orders-content .slot-count { font-size:12px; }
 .game .orders-panel .quick-orders { gap:5px }
 .game .orders-panel .quick-order { min-height:32px; padding:5px }
@@ -65,8 +67,8 @@
 .slot-chips { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; overflow:auto; max-height:102px; margin:4px 0; }
 .slot-chip { display:flex; align-items:center; cursor:pointer; color:#ffe6bc; border:1px solid #664a33; background:#251d19; font-size:12px; padding:4px 3px; overflow-wrap:anywhere; text-align:left; }
 .slot-chip i { flex:none; width:6px; height:6px; margin:0 1px; border:1px solid #cdb687; transform:rotate(45deg); }
-.slot-chip b { flex:1; min-width:0; font-weight:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.slot-ranks { flex:none; display:flex; margin:0 0 0 1px; }
+.slot-chip b { flex:0 1 auto; min-width:0; font-weight:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.slot-ranks { flex:none; display:flex; margin:0 auto 0 4px; }
 .slot-ranks .rank-symbol { width:12px; height:12px; }
 .slot-chip .set { background:#86ce99; }
 .slot-chip .bad { background:#ed583c; }
@@ -98,7 +100,7 @@
 /* Council guidance stays beside the live editor without blocking map input. */
 .order-guide { position:absolute; z-index:35; right:14px; top:19%; width:min(315px,46%); max-height:72%; overflow:auto; padding:14px; background:linear-gradient(125deg,#183f42,#0c2127); color:#ffefcf; border:3px ridge #e1b466; box-shadow:0 6px 20px #0008; }
 .order-guide strong { color:#ffdb8d; font-size:15px; }
-.order-guide p { font:16px/1.35 Georgia,serif; font-family:Georgia,serif!important; font-size-adjust:none!important; -webkit-font-smoothing:auto; margin:9px 0; }
+.order-guide p { font-size:15px; line-height:1.35; margin:9px 0; }
 .guide-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .guide-dismiss { cursor:pointer; padding:5px; background:none; border:none; color:#ffe3a7; text-decoration:underline; }
 .game .orders-body .oe-slot.guided-slot { outline:3px solid #65f8da; outline-offset:1px; }

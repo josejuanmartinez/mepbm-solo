@@ -201,7 +201,7 @@
 
 /* ---- Letters ---- */
 .modal .letter-text, .letter-preview {
-  font:16px/1.5 Georgia,serif !important; font-family:Georgia,serif !important; font-size-adjust:none !important; font-synthesis:auto !important; -webkit-font-smoothing:auto;
+  font-size:16px; line-height:1.45;
   padding:12px 16px; border:0; border-left:3px solid #a3231f; border-radius:0 4px 4px 0; background:#fff9e8c0; box-shadow:0 1px 0 #8a663055;
 }
 .modal .letter-head { font-size:16px; gap:10px; margin-bottom:8px; }
@@ -307,25 +307,18 @@
 .tile-glyph { flex:none; display:grid; place-items:center; width:32px; height:32px; background:linear-gradient(#3b2a1b,#20150e); border-radius:2px; box-shadow:inset 0 0 0 1px #c9a24f; }
 .realm-tile .tile-glyph .px-icon { width:20px; height:20px; margin:0; }
 .tile-text { flex:1; min-width:0; display:flex; flex-direction:column; font-size:14px; line-height:1.2; }
-.tile-much { color:#7a1f18; font-size:15px; }
+.tile-much { color:#7a1f18; font-size:13px; }
 .realm-tile.met { background:#dbe9b7; border-color:#6f9444; }
 .goal-now { flex:none; max-width:42%; padding:2px 9px; font-size:13px; text-align:center; color:#5a3d1d; background:#ecd8a8; border-radius:9px; }
 .met .goal-now { color:#f1ffe0; background:#3d7a32; }
 
 /* ---- Realm records: Nation tab ---- */
-.realm-dialog .realm-copy .nation-sheet .story-lead { font:19px/1.45 Georgia,serif !important; font-family:Georgia,serif !important; font-size-adjust:none !important; font-synthesis:auto !important; -webkit-font-smoothing:auto; margin:2px 0 8px !important; }
-.story-more { margin:0 0 4px; }
-.story-more summary { display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 6px; font-size:14px; color:#6b2617; cursor:pointer; border:1px solid #a47c48; border-radius:3px; background:#fff6dd; list-style:none; }
-.story-more summary::-webkit-details-marker { display:none; }
-.story-more summary:hover { background:#ffe9b4; }
-.realm-dialog .realm-copy .story-more p { font:16px/1.55 Georgia,serif !important; font-family:Georgia,serif !important; font-size-adjust:none !important; font-synthesis:auto !important; -webkit-font-smoothing:auto; max-width:66ch; margin:10px 0 0 !important; }
-.realm-dialog .realm-copy .story-more p::first-letter { font:inherit !important; float:none; margin:0 !important; color:inherit; }
+.realm-dialog .realm-copy .nation-sheet .story-lead { font-size:16px !important; line-height:1.4 !important; margin:2px 0 8px !important; }
 .sheet-head { display:flex; align-items:center; gap:7px; margin:16px 0 7px; padding-bottom:4px; font-size:17px; color:#6b2617; border-bottom:2px solid #9b723d; }
 .realm-dialog .realm-copy .sheet-head small { margin-left:auto; font-size:13px !important; font-weight:normal; }
 
 /* ---- Realm records: Victory points tab ---- */
 .realm-tiles.pair { grid-template-columns:1fr 1fr; }
-.realm-dialog .realm-copy .tile-detail { font-size:14px !important; font-style:normal; line-height:1.2; color:#785125; }
 .realm-tile.span { grid-column:1 / -1; }
 .realm-tile .goal-now { max-width:none; white-space:nowrap; }
 .realm-tile.loss { background:#f6dcc6; border-color:#a3533c; }
@@ -334,13 +327,12 @@
 .vp-scale { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; font-size:14px; }
 .vp-medal { display:inline-flex; gap:6px; padding:2px 10px; border-radius:10px; color:#311c0c; background:#ecd8a8; box-shadow:inset 0 0 0 1px #a47c48; }
 .vp-medal.m1 { background:#f2c94c; } .vp-medal.m2 { background:#d5dade; } .vp-medal.m3 { background:#dc9f6b; }
-.vp-note { font-size:14px; color:#785125; margin-top:6px; }
 
 /* ---- New Campaign: parchment sheets laid on a dark table ---- */
 .setup-mode .campaign-setup { background:linear-gradient(#0a0705a8,#0a070580),var(--tex-wood,none),#2b1b12; }
 .setup-mode .setup-col, .setup-mode .nation-info { background:var(--tex-parchment,none),var(--parch); padding:10px; box-shadow:0 0 0 1px #0d0808,0 0 0 2px #a5793f,0 5px 14px #000a; }
 .setup-mode .nations-col { padding:10px 4px 6px 10px; }
-.nation-info .ni-desc { margin:8px 0; font:14.5px/1.45 Georgia,serif !important; font-family:Georgia,serif !important; font-size-adjust:none !important; font-synthesis:auto !important; -webkit-font-smoothing:auto; }
+.nation-info .ni-desc { margin:8px 0; font-size:14px; line-height:1.4; }
 .nation-info .realm-tiles { grid-template-columns:1fr; gap:4px; margin-top:6px; }
 .nation-info .realm-tile { padding:2px 7px 2px 2px; }
 .nation-info .tile-text { flex-flow:row wrap; justify-content:space-between; gap:0 8px; font-size:13px; }
@@ -422,7 +414,7 @@
   .realm-tiles, .realm-tiles.goals { gap:3px; }
   .realm-tiles.goals { margin-bottom:8px; }
   .sheet-head { margin:9px 0 5px; }
-  .realm-dialog .realm-copy .nation-sheet .story-lead { font-size:17px !important; }
+  .realm-dialog .realm-copy .nation-sheet .story-lead { font-size:15px !important; }
 }
 
 /* ---- Spell and artifact cards (panels/magicCard.ts) ---- */
@@ -504,18 +496,24 @@
 }
 
 /* ---- Skill gains as dice (panels/rankRoll.ts) ---- */
-.rank-rolls { display:flex; flex-wrap:wrap; gap:6px; margin:7px 0 2px 28px; }
-.rank-roll { display:inline-flex; align-items:center; gap:8px; padding:3px 12px 3px 5px; color:#f3e2b8; background:linear-gradient(110deg,#1d3a2a,#12231c 75%); border:1px solid #c9a24f; box-shadow:inset 0 0 0 1px #0008; overflow:hidden; }
-.rank-dice { display:block; height:54px; width:auto; image-rendering:pixelated; }
-.rr-text { display:flex; flex-direction:column; gap:1px; line-height:1.2; }
+.rank-rolls { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:3px; margin:3px 0 0; }
+.rank-roll { display:inline-flex; align-items:center; gap:5px; padding:1px 7px 1px 3px; color:#f3e2b8; background:linear-gradient(110deg,#1d3a2a,#12231c 75%); border:1px solid #c9a24f; box-shadow:inset 0 0 0 1px #0008; overflow:hidden; }
+.rank-dice { display:block; height:27px; width:auto; image-rendering:pixelated; }
+.rr-text { display:flex; align-items:center; gap:7px; line-height:1.1; }
 .rr-who { font-size:12px; color:#c9b48c; }
-.rr-rank { display:flex; align-items:center; gap:5px; font-size:15px; }
-.rr-rank .rank-symbol { width:18px; height:18px; }
-.rr-gain { color:#ffd76a; font-size:19px; }
-.rr-score { font-size:14px; color:#c9b48c; }
-.rr-score b { color:#a8e58a; font-size:17px; }
+.rr-rank { display:flex; align-items:center; gap:4px; font-size:13px; }
+.rr-rank .rank-symbol { width:14px; height:14px; }
+.rr-gain { color:#ffd76a; font-size:15px; }
+.rr-score { font-size:12px; color:#c9b48c; }
+.rr-score b { color:#a8e58a; font-size:14px; }
 .rr-arrow { margin:0 5px; }
 .rank-roll :is(.rr-gain,.rr-score) { opacity:0; }
 .rank-roll.landed :is(.rr-gain,.rr-score) { opacity:1; animation:rr-land .32s cubic-bezier(.2,1.7,.4,1); }
 @keyframes rr-land { from { opacity:0; transform:scale(1.8); } }
 @media (prefers-reduced-motion:reduce) { .rank-roll.landed * { animation:none !important; } }
+
+/* Letters and calls from allies: the writer's face beside the words. */
+.letter-reply .speech-bubble, .letter-entry .speech-bubble { max-width:none; width:auto; margin:8px 0; align-items:flex-start; }
+.letter-reply .speech-bubble .portrait { width:62px; height:76px; }
+.letter-reply .speech-text, .letter-entry .speech-text { font-size:16px; font-style:normal; line-height:1.35; }
+.letter-card .speech-text { font-size:14px; }

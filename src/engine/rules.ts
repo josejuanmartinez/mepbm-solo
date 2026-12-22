@@ -67,6 +67,7 @@ export function validateRules(raw: unknown): RulesConfig {
     need('command.bridges.majorNeedsRoad', typeof c.bridges?.majorNeedsRoad === 'boolean');
     need('visibility.armyEstimateRounding', isNum(r.visibility.armyEstimateRounding) && r.visibility.armyEstimateRounding > 0);
     need('visibility.sharedByAlliance', typeof r.visibility.sharedByAlliance === 'boolean');
+    need('production.goldMine', obj(r.production.goldMine) && Object.values(r.production.goldMine).every((v) => isNum(v) && Number(v) >= 0));
     for (const s of PC_SIZES) {
       need(`production.goldBySize.${s}`, isNum(r.production.goldBySize?.[s]));
       need(`production.resourcesBySize.${s}`, obj(r.production.resourcesBySize?.[s]));
@@ -82,7 +83,7 @@ export function validateRules(raw: unknown): RulesConfig {
     const cb = r.combat;
     for (const k of [
       'pcLoyaltyFactor', 'randomMinPercent', 'randomMaxPercent', 'maxRounds', 'nationModifierDefault', 'fortificationConstitutionPerLevel',
-      'moraleGainWinner', 'minArmyTroops', 'shieldFloorPercent', 'assaultFailKillPercent', 'winnerCharacterRisk', 'woundMin', 'woundMax',
+      'razeMoraleGain', 'minArmyTroops', 'shieldFloorPercent', 'assaultFailKillPercent', 'winnerCharacterRisk', 'woundMin', 'woundMax',
       'attackMaxRelation', 'allyMinRelation', 'pcCaptureRatio', 'pcFortDamage', 'capturedLoyalty', 'razeLoyaltyLoss',
       'capitalLossGoldPercent', 'capitalLossLoyalty',
     ]) {
@@ -112,11 +113,10 @@ export function validateRules(raw: unknown): RulesConfig {
     const ch = cb.challenge;
     for (const k of [
       'commandWeight', 'agentWeight', 'healthWeight', 'randomMinPercent', 'randomMaxPercent', 'killRatio', 'killPercent',
-      'woundMin', 'woundMax', 'winnerWoundMin', 'winnerWoundMax',
+      'woundMin', 'woundMax', 'winnerWoundMin', 'winnerWoundMax', 'moraleMin', 'moraleMax', 'rankGainMin', 'rankGainMax',
     ]) {
       need(`combat.challenge.${k}`, isNum(ch?.[k]));
     }
-    for (const k of RANK_KINDS) need(`characters.xpPerSuccess.${k}`, isNum(r.characters.xpPerSuccess?.[k]));
     for (const k of ['maxCharactersPerNation', 'ordersPerCharacter', 'championOrdersPerCharacter', 'maxNewCharactersPerTurn']) {
       need(`limits.${k}`, isNum(r.limits[k]));
     }
@@ -137,6 +137,7 @@ export function validateRules(raw: unknown): RulesConfig {
     need('characters.newCharacterRank', isNum(r.characters.newCharacterRank));
     need('characters.nameMinPcSize', (PC_SIZES as readonly unknown[]).includes(r.characters.nameMinPcSize));
     need('characters.nameCost', isNum(r.characters.nameCost));
+    need('characters.nameOwnClassCost', isNum(r.characters.nameOwnClassCost));
     const e = r.economy;
     for (const k of [
       'minTaxRate', 'maxTaxRate', 'taxLoyaltyStep', 'characterUpkeepPerSkillPoint', 'insolvencyLoyaltyLoss', 'insolvencyDesertionPercent',
@@ -202,11 +203,11 @@ export function validateRules(raw: unknown): RulesConfig {
     bools('agent', ag, ['captivesToCapital']);
     table('agent.fortificationDifficulty', ag.fortificationDifficulty, FORTIFICATIONS);
     const agentAction = [...odds, 'caughtPercent'];
-    for (const k of ['scoutHex', 'scoutArea', 'scoutCharacter', 'scoutPc']) nums(`agent.${k}`, ag[k], [...agentAction, 'range']);
+    for (const k of ['scoutHex', 'scoutArea', 'reconArea', 'scoutCharacter', 'scoutPc']) nums(`agent.${k}`, ag[k], [...agentAction, 'range']);
     for (const k of ['sabotageFortification', 'sabotageBridge', 'assassinate', 'kidnap', 'rescue']) nums(`agent.${k}`, ag[k], agentAction);
     nums('agent.steal', ag.steal, [...agentAction, 'goldPercent', 'alliedCaughtPercent', 'allyStopTurns']);
-    nums('agent.steal.xpUnits', ag.steal?.xpUnits, ['foreign', 'allied']);
-    nums('agent.stealArtifact', ag.stealArtifact, [...agentAction, 'xpUnits']);
+    need('agent.steal.alliedXp', range(ag.steal?.alliedXp));
+    nums('agent.stealArtifact', ag.stealArtifact, agentAction);
     table('agent.steal.maxGoldBySize', ag.steal?.maxGoldBySize, PC_SIZES);
     nums('agent.guard', ag.guard, ['minRank', 'xpMin', 'xpMax', 'rankMultiplier', 'thwartBonus', 'thiefKillPercent', 'thiefCapturePercent', 'injury', 'guardKillPercent', 'guardInjurePercent']);
     const mg = r.magic;
@@ -216,7 +217,6 @@ export function validateRules(raw: unknown): RulesConfig {
     nums('magic.research.difficultyRank', mg.research?.difficultyRank, ['easy', 'average', 'hard']);
     nums('magic.castEase', mg.castEase, ['easy', 'average', 'hard']);
     need('magic.secondSpellHealth', range(mg.secondSpellHealth));
-    need('magic.knownSpellOpensLostList', typeof mg.knownSpellOpensLostList === 'boolean');
     need('magic.castGain', range(mg.castGain));
     need('magic.castGainFailure', range(mg.castGainFailure));
     need('magic.levelStep', isNum(mg.levelStep) && mg.levelStep > 0);
@@ -235,12 +235,14 @@ export function validateRules(raw: unknown): RulesConfig {
     }
     for (const p of AI_PERSONALITIES) nums(`ai.personality.${p}`, ai.personality?.[p], ['attackRatioFactor', 'recruitSharePercent']);
     nums('ai', ai, [
-      'reserveTurns', 'minReserveGold', 'minNetIncomePercent', 'minCharactersKept', 'retreatRatio', 'strikeRangeTurns', 'characterRangeTurns', 'minStrikeTroops',
+      'reserveTurns', 'minReserveGold', 'minNetIncomePercent', 'minCharactersKept', 'retreatRatio', 'fleeRatio', 'strikeRangeTurns', 'characterRangeTurns', 'minStrikeTroops',
       'armyTargetTroops', 'foodReserveTurns', 'resourceKeep', 'lowLoyalty', 'agentMinChance', 'emissaryMinChance', 'spellMinChance', 'unknownArmyTroops',
       'safetyRatio', 'bridgeThreatRadius', 'emissaryCompany', 'companyRallyTurns', 'curseCompany', 'artifactLeadTurns', 'threatenMinChance',
     ]);
     table('ai.unseenGarrisonPercent', ai.unseenGarrisonPercent, PC_SIZES);
     table('ai.influenceRankBySize', ai.influenceRankBySize, PC_SIZES);
+    nums('letters.aid', r.letters.aid, ['chance', 'minGold', 'minGoods', 'maxSharePercent']);
+    nums('ai.duels', ai.duels, ['challengeRatio', 'refuseRatio']);
     nums('ai.aid', ai.aid, ['minGift', 'maxSharePercent']);
     nums('ai.buyout', ai.buyout, ['everyTurns', 'budgetPercent', 'minParticipants']);
     nums('ai.tax', ai.tax, ['min', 'max', 'emergencyMax', 'step', 'lowLoyalty', 'highLoyalty']);
@@ -273,6 +275,8 @@ export function validateRules(raw: unknown): RulesConfig {
     need('abilities.scoutOrders', Array.isArray(ab?.scoutOrders) && Array.isArray(ab?.strikeOrders) && Array.isArray(ab?.secretOrders));
     need('abilities.hardyLoss', [ab?.hardyLoss?.supplied, ab?.hardyLoss?.unsupplied].every((x: unknown) => Array.isArray(x) && x.length === 2 && x.every(isNum)));
     need('characters.healRange', range(r.characters.healRange));
+    need('characters.orderXp', !!r.characters.orderXp && Object.values(r.characters.orderXp).every(range));
+    for (const k of ['moraleGainWinner', 'commandGainWinner', 'trainingGainWinner', 'spoilsFoodPercent'] as const) need(`combat.${k}`, range(r.combat[k]));
     nums('companies', r.companies, ['minRelation', 'maxMembers']);
     const hs = r.hostages;
     nums('hostages', hs, ['maxPerCharacter', 'maxTotal']);

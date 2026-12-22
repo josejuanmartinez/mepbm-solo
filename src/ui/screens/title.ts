@@ -14,12 +14,12 @@ import { TERRAIN_COLORS } from '../map/theme';
 import { nationArt } from '../art';
 import { portrait } from '../panels/portraits';
 import { rankChips } from '../panels/widgets';
-import { ALLIANCES } from '../../engine/types';
+import { ALLIANCES, RESOURCE_KINDS, resourceName } from '../../engine/types';
 import { opening, preview } from './opening';
 import { scenarioAbilities } from '../../engine/abilities';
 import { allianceEmblem } from '../pixelArt/allianceEmblem';
 import { nationBadge } from '../heraldry';
-import { ALLIANCE_ICON, icon, iconUrl } from '../icons';
+import { ALLIANCE_ICON, icon, iconUrl, RESOURCE_ICONS } from '../icons';
 import { ALLIANCE_LABELS } from '../logic/nation';
 import { AUTOSAVE_SLOT, listSlots, readSlot, type SaveFile } from '../logic/save';
 import { toast } from '../modal';
@@ -54,18 +54,11 @@ const randomSeed = (): number => Math.floor(Math.random() * 1_000_000_000);
 
 
 
-type Bit = string | HTMLElement;
 const g = (name: Parameters<typeof icon>[0]): HTMLElement => icon(name, 'sm');
-/** One glyph line: leading icon + short label, then up to two compact clauses. */
-function glyphRow(lead: Parameters<typeof icon>[0], label: string, a: Bit[], b: Bit[]): HTMLElement {
-  return h('div', 'glyph-row', h('span', 'glyph-lead', icon(lead, 'sm'), h('span', '', label)),
-    h('span', 'glyph-body', h('span', 'glyph-clause', ...a), b.length ? h('span', 'glyph-clause', ...b) : null));
-}
-/** One glyph per material any troop type needs to be raised (gold first), from rules.troops cost tables. */
-function costGlyphs(table: Record<string, Partial<Record<string, number>>>): HTMLElement[] {
-  const order = ['gold', 'food', 'timber', 'ore', 'mounts', 'leather', 'rare'] as const;
-  const used = new Set(Object.values(table).flatMap((c) => Object.entries(c).filter(([, v]) => (v ?? 0) > 0).map(([k]) => k)));
-  return order.filter((k) => used.has(k)).map((k) => g(k));
+/** Gold and every material that troops or fortifications can cost under the simplified economy, one glyph each. */
+function onceGlyphs(): HTMLElement[] {
+  const costs: Partial<Record<string, number>>[] = [...Object.values(RULES.troops.simplifiedCost), ...Object.values(RULES.emissary.fortify.simplifiedResources)];
+  return [icon('gold', 'sm', 'Gold'), ...RESOURCE_KINDS.filter((k) => costs.some((c) => (c[k] ?? 0) > 0)).map((k) => icon(RESOURCE_ICONS[k], 'sm', resourceName(k)))];
 }
 /** Icon + value in one green pill; the tooltip says what it means. */
 function chip(name: Parameters<typeof icon>[0], value: string, tip: string): HTMLElement {
@@ -533,15 +526,11 @@ function renderSetup(o: TitleOptions, onBack: () => void): HTMLElement {
             const d = RULES.troops.upkeepDiscountPercent;
             const box = h('div','balance-list opt-glyphs');
             const paint = (): void => {
-              const fortOn = { f: { gold: 1, ...RULES.emissary.fortify.simplifiedResources.citadel } };
-              if (simple.checked) box.replaceChildren(
-                glyphRow('army', '', [...costGlyphs(RULES.troops.simplifiedCost), ' once'], []),
-                glyphRow('fort', '', [...costGlyphs(fortOn), ' once'], []));
+              if (simple.checked) box.replaceChildren(h('p', 'opt-line', 'Armies and fortifications need no ', icon('gold', 'sm', 'Gold'), ' upkeep. You only pay ', ...onceGlyphs(), ' once, to raise them.'));
               else {
                 const x = d[difficulty];
                 const parts: [string, number][] = x.player === x.others ? [['All', -x.player]] : [['You', -x.player], ['AI', -x.others]];
-                box.replaceChildren(glyphRow('army', '', [g('gold'), '/turn +', ...costGlyphs(RULES.troops.cost)], []),
-                  glyphRow('fort', '', [g('gold'), '/turn'], []),
+                box.replaceChildren(h('p', 'opt-line', 'Armies and fortifications cost ', icon('gold', 'sm', 'Gold'), ' every turn. Discount for this difficulty:'),
                   h('div','glyph-diff', diffPill(parts)));
               }
             };

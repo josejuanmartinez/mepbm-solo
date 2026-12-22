@@ -15,6 +15,8 @@ describe('skill gains rolled as dice', () => {
       { rank: 'command', gain: 3, who: 'Elfhelm' }, { rank: 'command', gain: 7, who: 'Eomer' }]);
     expect(of('A: Siege \u2014 Host besieges Bree (chance 60%; command Elfhelm +3, Eomer +2).')).toEqual([
       { rank: 'command', gain: 3, who: 'Elfhelm' }, { rank: 'command', gain: 2, who: 'Eomer' }]);
+    // The order's own gain and the turn's experience are one roll.
+    expect(of('Maben: Prentice Magery \u2014 Studied magic and gained 5 mage ranks. Rank up: mage 55 -> 58.')).toEqual([{ rank: 'mage', gain: 8, from: 50, to: 58 }]);
     expect(of('100 archers recruited at Bree.')).toEqual([]);
   });
 

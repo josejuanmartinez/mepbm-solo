@@ -110,7 +110,7 @@ function routeOf(state: GameState, order: Order, rules: RulesConfig): { path: He
 }
 
 const AGENT = new Set(['steal_gold', 'sabotage_fortification', 'sabotage_bridge', 'assassinate', 'kidnap', 'rescue', 'scout_hex', 'scout_area', 'scout_character', 'scout_pc', 'guard']);
-const EMISSARY = new Set(['influence_pc', 'influence_up', 'influence_down', 'create_camp', 'improve_pc', 'fortify_pc', 'recruit_character']);
+const EMISSARY = new Set(['influence_pc', 'influence_up', 'influence_down', 'create_camp', 'improve_pc', 'recruit_character']);
 
 /** Hexes the player is present at or acts on this turn (own PCs, armies, characters, pending order targets). */
 export function playerFootprint(state: GameState, rules: RulesConfig): Set<HexId> {

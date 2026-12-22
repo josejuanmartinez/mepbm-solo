@@ -14,7 +14,7 @@
     "ai": { "base": 40, "powerWeight": 35, "costWeight": 90, "minChance": 5, "maxChance": 85, "artifactShare": 0.25 }
   },
   "abilities": {
-    "scoutOrders": ["scout_hex", "scout_area", "scout_pc", "scout_character"],
+    "scoutOrders": ["scout_hex", "scout_area", "recon_area", "scout_pc", "scout_character"],
     "secretOrders": ["uncover_secrets"],
     "strikeOrders": ["assassinate", "kidnap"],
     "stealthChance": 50,
@@ -112,6 +112,7 @@
   },
   "production": {
     "goldBySize": { "camp": 0, "village": 2500, "town": 5000, "major_town": 7500, "city": 10000 },
+    "goldMine": { "mountains": 1000, "hills": 500 },
     "resourcesBySize": {
       "camp": { "food": 100 },
       "village": { "food": 300, "timber": 20, "leather": 20 },
@@ -406,7 +407,11 @@
       },
       "terrain": {}
     },
-    "moraleGainWinner": 5,
+    "moraleGainWinner": [1, 10],
+    "commandGainWinner": [1, 5],
+    "trainingGainWinner": [1, 5],
+    "spoilsFoodPercent": [25, 75],
+    "razeMoraleGain": 5,
     "minArmyTroops": 100,
     "shieldFloorPercent": 10,
     "loserFate": {
@@ -433,11 +438,15 @@
       "randomMinPercent": 70,
       "randomMaxPercent": 130,
       "killRatio": 2,
-      "killPercent": 25,
+      "killPercent": 100,
       "woundMin": 20,
       "woundMax": 60,
       "winnerWoundMin": 0,
-      "winnerWoundMax": 15
+      "winnerWoundMax": 15,
+      "moraleMin": 1,
+      "moraleMax": 15,
+      "rankGainMin": 1,
+      "rankGainMax": 15
     }
   },
   "limits": {
@@ -454,10 +463,16 @@
     "maxNewCharactersPerTurn": 1
   },
   "characters": {
-    "xpPerSuccess": { "command": 2, "agent": 3, "emissary": 3, "mage": 3 },
+    "orderXp": {
+      "upgrade_relations": [1, 5], "downgrade_relations": [1, 5], "fortify_pc": [1, 5],
+      "recruit_character": [1, 10], "improve_pc": [1, 10], "create_camp": [1, 10],
+      "assassinate": [1, 10], "kidnap": [1, 10], "rescue": [1, 10], "interrogate_hostage": [1, 5],
+      "sabotage_bridge": [1, 10], "sabotage_fortification": [1, 10], "steal_artifact": [1, 10], "steal_gold": [1, 10]
+    },
     "maxRank": 100,
     "healRange": [1, 5],
     "nameCost": 10000,
+    "nameOwnClassCost": 5000,
     "newCharacterRank": 30,
     "nameMinPcSize": "town"
   },
@@ -586,6 +601,7 @@
     "captivesToCapital": true,
     "scoutHex": { "minRank": 1, "base": 70, "caughtPercent": 0, "range": 3 },
     "scoutArea": { "minRank": 1, "base": 60, "caughtPercent": 0, "range": 1 },
+    "reconArea": { "minRank": 1, "base": 70, "caughtPercent": 0, "range": 1 },
     "scoutCharacter": { "minRank": 1, "base": 50, "caughtPercent": 15, "range": 2 },
     "scoutPc": { "minRank": 1, "base": 60, "caughtPercent": 10, "range": 2 },
     "steal": {
@@ -596,7 +612,7 @@
       "maxGoldBySize": { "camp": 500, "village": 1000, "town": 2500, "major_town": 4000, "city": 6000 },
       "alliedCaughtPercent": 10,
       "allyStopTurns": 10,
-      "xpUnits": { "foreign": 3, "allied": 1 }
+      "alliedXp": [1, 3]
     },
     "sabotageFortification": { "minRank": 25, "base": 30, "caughtPercent": 40 },
     "sabotageBridge": { "minRank": 20, "base": 45, "caughtPercent": 25 },
@@ -615,10 +631,9 @@
       "guardKillPercent": 10,
       "guardInjurePercent": 30
     },
-    "stealArtifact": { "minRank": 30, "base": 25, "caughtPercent": 45, "xpUnits": 3 }
+    "stealArtifact": { "minRank": 30, "base": 25, "caughtPercent": 45 }
   },
   "magic": {
-    "knownSpellOpensLostList": true,
     "rankFactor": 0.5,
     "minChance": 5,
     "maxChance": 95,
@@ -670,6 +685,7 @@
     "scrying": { "radius": 1 }
   },
   "ai": {
+    "duels": { "challengeRatio": 1.6, "refuseRatio": 1.2 },
     "difficulty": {
       "easy": {
         "incomeBonusPercent": 0,
@@ -706,6 +722,7 @@
     "aid": { "minGift": 1000, "maxSharePercent": 50 },
     "buyout": { "everyTurns": 5, "budgetPercent": 40, "minParticipants": 2 },
     "retreatRatio": 0.7,
+    "fleeRatio": 0.4,
     "strikeRangeTurns": 4,
     "characterRangeTurns": 3,
     "minStrikeTroops": 400,
@@ -831,5 +848,6 @@
     "xp": [1, 10]
   },
   "letters": { "perAllyPerTurn": 2, "safetyRatio": 1.1, "maxTravelTurns": 2, "willingness": 85, "busyPenalty": 30,
+    "aid": { "chance": 35, "minGold": 1000, "minGoods": 200, "maxSharePercent": 25 },
     "court": { "perNeutralPerTurn": 1, "minOffer": 500, "goldPerPoint": 200, "maxGainPerLetter": 25, "leanPenaltyPercent": 1, "pcValueBySize": { "camp": 500, "village": 1500, "town": 3000, "major_town": 6000, "city": 10000 } } }
 }

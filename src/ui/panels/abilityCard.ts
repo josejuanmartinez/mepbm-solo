@@ -28,7 +28,7 @@ export function abilityBrief(a: NationAbility, scenarioId?: string): [string, st
     case 'armyMorale': return ['New armies', `morale ${a.morale}`];
     case 'uncoverSecrets': return ['Anyone uncovers secrets', `at rank ${a.rank}`];
     case 'stormProof': return ['Storms at sea', 'no effect on fleets'];
-    case 'lostSpell': return ['Lost spell', /lost spell (.*)\.$/.exec(abilityText(a, scenarioId))?.[1] ?? ''];
+    case 'lostSpell': return ['Lost spell', (/lost spell (.*)\.$/.exec(abilityText(a, scenarioId))?.[1] ?? '').replace(/ \([^()]* list\)$/, '')];
   }
 }
 

@@ -94,11 +94,15 @@ describe('entity visibility', () => {
     expect(isPcVisible({ ...foreign, hidden: true }, 'n01', v2)).toBe(false);
     expect(isPcVisible({ ...foreign, hidden: true }, 'n01', {})).toBe(false);
 
-    const ch = Object.values(s.characters).find((c) => c.nationId !== 'n01')!;
+    const side = (id: string) => s.nations[id]!.alliance;
+    const ch = Object.values(s.characters).find((c) => side(c.nationId) !== side('n01'))!;
+    // sworn allies tell each other where their people are
+    const friend = Object.values(s.characters).find((c) => c.nationId !== 'n01' && side(c.nationId) === side('n01') && c.status === 'active')!;
+    expect(isCharacterVisible(friend, 'n01', {}, s)).toBe(true);
     const at = { [ch.hex]: true as const };
-    // foreign characters (allies too) are not seen just by sharing sight of the hex
+    // other foreign characters are not seen just by sharing sight of the hex
     expect(isCharacterVisible({ ...ch, status: 'active', armyId: undefined }, 'n01', at, s)).toBe(false);
-    const led = Object.values(s.armies).find((a) => a.nationId !== 'n01')!;
+    const led = Object.values(s.armies).find((a) => side(a.nationId) !== side('n01'))!;
     const cmdr = s.characters[led.commanderId]!;
     // a foreign commander must be scouted like anyone else
     expect(isCharacterVisible({ ...cmdr, status: 'active' }, 'n01', { [cmdr.hex]: true as const }, s)).toBe(false);

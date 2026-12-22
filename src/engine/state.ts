@@ -148,8 +148,11 @@ export function isPcVisible(pc: PopulationCenter, viewer: NationId, visible: Hex
 export function isCharacterVisible(c: Character, viewer: NationId, visible: HexSet, state?: GameState): boolean {
   if (c.status === 'dead') return false;
   // Foreign characters, army commanders included, are known only through scouting (intel).
-  void visible; void state;
-  return c.nationId === viewer;
+  // Sworn allies tell each other where their people are.
+  void visible;
+  if (c.nationId === viewer) return true;
+  const side = state ? nationSide(state, viewer) : null;
+  return side !== null && nationSide(state!, c.nationId) === side;
 }
 
 /** Can `viewer` see this army? Own always; others if the hex is visible. */
@@ -165,15 +168,13 @@ export function armyTroopCount(a: Army): number {
 }
 
 /**
- * The opening map shows every population centre that is not hidden, with its owner: starting
- * holdings are common knowledge (hidden ones only when the player can see them).
+ * Every nation knows who holds every starting population centre, hidden ones included, until it
+ * changes hands. (Whether a hidden one is drawn on the map is a separate matter: isPcVisible.)
  */
-export function recordMapOwners(state: GameState, rules: RulesConfig): void {
-  const viewer = state.playerNationId;
-  const sight = visibleHexes(state, viewer, rules);
+export function recordMapOwners(state: GameState): void {
   const owners: NonNullable<GameState['mapOwners']> = {};
   for (const pc of Object.values(state.pcs)) {
-    if (!pc.hidden || isPcVisible(pc, viewer, sight)) owners[pc.id] = pc.nationId;
+    owners[pc.id] = pc.nationId;
   }
   state.mapOwners = owners;
 }
@@ -199,7 +200,8 @@ export function mapOwner(state: GameState, pc: Pick<PopulationCenter, 'id' | 'na
   const side = nationSide(state, viewer);
   if (now && (now === viewer || (side !== null && nationSide(state, now) === side))) return now;
   const owner = state.mapOwners?.[pc.id];
-  return owner === pc.nationId && now === owner ? owner : undefined;
+  // `pc` may be an old sighting with its former owner: only what we were told since counts.
+  return owner !== undefined && now === owner ? owner : undefined;
 }
 
 export function mapOwnerName(state: GameState, pc: Pick<PopulationCenter, 'id' | 'nationId'>) {

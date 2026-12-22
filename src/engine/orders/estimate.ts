@@ -48,7 +48,7 @@ export function estimateOrder(state: GameState, nationId: NationId, order: Order
     };
     const ctx: TurnContext = {
       state: copy, rules, rng, registry, turn: copy.turn, phase: def.phase,
-      scratch: { [SCRATCH_ACTORS]: { [ch.id]: Math.max(1, mine.length) }, [SCRATCH_ORDERS]: { [ch.id]: mine.map((o) => o.code) }, [SCRATCH_XP]: {} },
+      scratch: { [SCRATCH_ACTORS]: { [ch.id]: Math.max(1, mine.length) }, [SCRATCH_ORDERS]: { [ch.id]: mine.map((o) => o.code) }, [SCRATCH_XP]: [] },
       report: () => {},
     };
     let success = false;

@@ -11,6 +11,7 @@
  *   guard {}                         (605, priority -100) guard the PC here and its bridges this turn.
  *   scout_hex {}                     inspect the current hex.
  *   scout_area {}                    snapshots of every hex within scoutArea.range (no hidden things).
+ *   recon_area {}                    (925) the same with command rank instead of agent rank; trains nothing.
  *   scout_character {}               search here for foreign characters.
  *   scout_pc {}                      current hex: loyalty, docks, garrison (+ detailed snapshot).
  *   steal_gold {pcId}                at a foreign PC: steal goldPercent of the owner's treasury (cap by size).
@@ -69,7 +70,20 @@ function opposingGuards(ctx: OrderExecContext, hex: HexId, victim: NationId | nu
   return out;
 }
 
+const SCRATCH_WATCH = 'agent.guardedCharacters';
+
+/** Guard Character guards standing beside `t` who are not on the issuer's own side of the attempt. */
+function guardsOf(ctx: OrderExecContext, t: Character): Character[] {
+  const posts = ((ctx.scratch[SCRATCH_WATCH] as Record<string, GuardPost[]> | undefined) ?? {})[t.id] ?? [];
+  return posts.flatMap((g) => {
+    const c = ctx.state.characters[g.characterId];
+    return c && (c.status === 'active' || c.status === 'hidden') && c.hex === t.hex && g.nationId !== ctx.nationId ? [c] : [];
+  });
+}
+
 export interface AttemptSpec {
+  /** The skill used (default agent; Recon Area works with command). */
+  skill?: 'agent' | 'command';
   /** Order code (nation abilities may raise the effective rank). */
   code?: string;
   action: AgentAction;
@@ -81,6 +95,8 @@ export interface AttemptSpec {
   target?: Character;
   /** "steal gold from X" — used in victim/caught reports. */
   what: string;
+  /** Guard Character guards of `target` contest the attempt (assassination, kidnapping, artifact theft, rescue). */
+  watched?: boolean;
   /** Theft / sabotage: hexes whose Guard Location guards contest the attempt. */
   guarded?: HexId[];
 }
@@ -100,7 +116,7 @@ export function agentChance(ctx: OrderExecContext, spec: Omit<AttemptSpec, 'what
   const r = ctx.rules.agent;
   const c = ctx.character;
   const bonus = effectiveStealth(ctx.state, c) * r.stealthFactor + (c.status === 'hidden' ? r.hiddenBonus : 0);
-  const rank = abilityAgentRank(ctx.state, ctx.nationId, spec.code, effectiveRank(ctx.state, c, 'agent'), ctx.rules);
+  const rank = abilityAgentRank(ctx.state, ctx.nationId, spec.code, effectiveRank(ctx.state, c, spec.skill ?? 'agent'), ctx.rules);
   const p = actionChance(spec.action.base, rank, r.rankFactor, spec.difficulty, r.minChance, r.maxChance, bonus);
   return spec.target ? applyProtection(p, protectionOf(ctx.state, spec.target)) : p;
 }
@@ -116,6 +132,10 @@ export function attempt(ctx: OrderExecContext, spec: AttemptSpec): AttemptResult
       const out = contestGuard(ctx, g, spec, chance);
       if (out) return out;
     }
+  }
+  for (const g of spec.watched && spec.target ? guardsOf(ctx, spec.target) : []) {
+    const out = contestGuard(ctx, g, spec, chance);
+    if (out) return out;
   }
   if (ctx.rng.chance(chance)) return { success: true, chance };
   const caughtPct = spec.action.caughtPercent;
@@ -239,11 +259,11 @@ function foreignPcHere(ctx: OrderValidationContext, pcId: string, allowFriendly 
 }
 
 /** Foreign active character in the agent's hex. */
-function foreignCharacterHere(ctx: OrderValidationContext, id: string): string[] {
+function foreignCharacterHere(ctx: OrderValidationContext, id: string, allowFriendly = false): string[] {
   const t = ctx.state.characters[id];
   if (!t) return [];
   if (t.status !== 'active') return [`${t.name} cannot be found`];
-  const errors = tooFriendly(ctx, t.nationId);
+  const errors = allowFriendly ? [] : tooFriendly(ctx, t.nationId);
   if (t.hex !== ctx.character.hex) errors.push(`${t.name} is not at ${hexLabel(ctx.character.hex)}`);
   return errors;
 }
@@ -261,7 +281,6 @@ const guard: OrderDefinition = {
   },
   description: 'Automatic. Guard the population centre here, and the bridges on its hex sides, against theft and sabotage this turn. Agent rank +1-5 when ordered, and again for each thwarted attempt. A guard holds off agents of up to about twice its rank. Thwarted agents may be killed, captured or wounded. A guard who fails may be wounded or killed.',
   requiredRank: rank(A.guard.minRank),
-  experience: null,
   params: [],
   execute(ctx): OrderResult {
     const m = (ctx.scratch[SCRATCH_GUARDS] as Record<HexId, GuardPost[]> | undefined) ?? {};
@@ -269,6 +288,32 @@ const guard: OrderDefinition = {
     (m[ctx.character.hex] ??= []).push({ nationId: ctx.nationId, characterId: ctx.character.id });
     const xp = gainAgentRank(ctx, ctx.character);
     return { success: true, text: `stands guard at ${hexLabel(ctx.character.hex)} (agent rank +${xp}).`, data: { agentXp: xp } };
+  },
+};
+
+const guardCharacter: OrderDefinition = {
+  code: 'guard_character',
+  phase: 'agent',
+  priority: -100,
+  name: 'Guard Character',
+  description: 'Automatic. Guard another character in this hex against assassination, kidnapping and artifact theft this turn. Agent rank +1-5 when ordered, and again for each thwarted attempt. A guard holds off agents of up to about twice its rank. Guard a hostage of ours to stop a rescue. A guard who fails may be wounded or killed.',
+  requiredRank: rank(A.guard.minRank),
+  params: [{ name: 'characterId', type: 'characterId', label: 'Character to guard' }],
+  validate(ctx, order) {
+    const t = ctx.state.characters[str(order.params.characterId)];
+    if (!t) return [];
+    const c = ctx.character;
+    if (t.id === c.id) return [`${c.name} cannot guard themselves`];
+    if (t.status === 'dead') return [`${t.name} is dead`];
+    if (t.status === 'captive' && t.captorNationId !== ctx.nationId) return [`${t.name} is a captive of another nation`];
+    return t.hex !== c.hex ? [`${t.name} is not at ${hexLabel(c.hex)}`] : [];
+  },
+  execute(ctx, order): OrderResult {
+    const t = ctx.state.characters[str(order.params.characterId)]!;
+    const m = (ctx.scratch[SCRATCH_WATCH] ??= {}) as Record<string, GuardPost[]>;
+    (m[t.id] ??= []).push({ nationId: ctx.nationId, characterId: ctx.character.id });
+    const xp = gainAgentRank(ctx, ctx.character);
+    return { success: true, text: `guards ${t.name} (agent rank +${xp}).`, data: { agentXp: xp } };
   },
 };
 
@@ -306,19 +351,20 @@ const scoutHex: OrderDefinition = {
   },
 };
 
-const scoutArea: OrderDefinition = {
-  code: 'scout_area',
+/** Scout Area (910, agent rank) and Recon Area (925, command rank): the same survey. */
+const surveyArea = (code: 'scout_area' | 'recon_area', key: 'scoutArea' | 'reconArea', skill: 'agent' | 'command', more: Pick<OrderDefinition, 'name' | 'description'>): OrderDefinition => ({
+  code,
   phase: 'postCombat',
-  name: 'Scout Area',
-  description: 'Automatic. Scout every hex around the agent. Hidden things are not found.',
-  requiredRank: rank(A.scoutArea.minRank),
+  ...more,
+  requiredRank: { kind: skill, min: A[key].minRank },
   validate: scoutLand,
   params: [],
   execute(ctx): OrderResult {
     const hex = ctx.character.hex;
-    const res = attempt(ctx, { code: 'scout_area', action: ctx.rules.agent.scoutArea, victim: null, hex, difficulty: 0, what: `scout the area around ${hexLabel(hex)}` });
+    const action = ctx.rules.agent[key];
+    const res = attempt(ctx, { code, skill, action, victim: null, hex, difficulty: 0, what: `scout the area around ${hexLabel(hex)}` });
     if (!res.success) return failed(ctx, res, `scout the area around ${hexLabel(hex)}`, [hex]);
-    const hexes = recordArea(ctx.state, ctx.nationId, hex, ctx.rules.agent.scoutArea.range, ctx.rules, { includeHidden: false, details: false, source: 'scout' });
+    const hexes = recordArea(ctx.state, ctx.nationId, hex, action.range, ctx.rules, { includeHidden: false, details: false, source: 'scout' });
     const lines = hexes
       .map((h) => ({ h, snap: ctx.state.intel[ctx.nationId]![h]! }))
       .filter((x) => x.snap.pc || x.snap.armies)
@@ -326,7 +372,9 @@ const scoutArea: OrderDefinition = {
     ctx.report(ctx.nationId, { category: 'intel', text: `Area scouting around ${hexLabel(hex)}: ${lines.length ? lines.join(' | ') : 'nothing of note'}.`, hexes, data: { intel: true } });
     return { success: true, text: `scouted ${hexes.length} hexes around ${hexLabel(hex)} (chance ${res.chance}%).`, hexes, data: { chance: res.chance, ...scoutedForces(ctx.nationId, hexes.map(h => ctx.state.intel[ctx.nationId]![h]!)) } };
   },
-};
+});
+const scoutArea = surveyArea('scout_area', 'scoutArea', 'agent', { name: 'Scout Area', description: 'Automatic. Scout every hex around the agent. Hidden things are not found.' });
+const reconArea = surveyArea('recon_area', 'reconArea', 'command', { name: 'Recon Area', description: 'Easy. A commander surveys this hex and every hex around it, with or without an army. Hidden things are not found.' });
 
 const scoutCharacter: OrderDefinition = {
   code: 'scout_character',
@@ -444,7 +492,7 @@ const stealGold: OrderDefinition = {
         ctx.report(ctx.nationId, { category: 'diplomacy' as never, text: `${owner.name} found our hand in their treasury at ${pc.name} and asks us to stop: no stealing from them for ${turns} turns (until turn ${until}).`, hexes: [pc.hex], pcId: pc.id, data: { theftBan: owner.id } });
       }
     }
-    return { success: true, text: `stole ${amount} gold at ${pc.name}${allied ? ' (from an ally)' : ''} (chance ${res.chance}%).`, pcId: pc.id, hexes: [pc.hex], experienceUnits: allied ? s.xpUnits.allied : s.xpUnits.foreign, data: { chance: res.chance, gold: amount } };
+    return { success: true, text: `stole ${amount} gold at ${pc.name}${allied ? ' (from an ally)' : ''} (chance ${res.chance}%).`, pcId: pc.id, hexes: [pc.hex], ...(allied ? { xp: s.alliedXp } : {}), data: { chance: res.chance, gold: amount } };
   },
 };
 
@@ -513,7 +561,7 @@ const assassinate: OrderDefinition = {
   execute(ctx, order): OrderResult {
     const t = ctx.state.characters[str(order.params.characterId)]!;
     const what = `assassinate ${t.name}`;
-    const res = attempt(ctx, { code: 'assassinate', action: ctx.rules.agent.assassinate, victim: t.nationId, hex: t.hex, difficulty: characterDifficulty(ctx, t), target: t, what });
+    const res = attempt(ctx, { code: 'assassinate', action: ctx.rules.agent.assassinate, victim: t.nationId, hex: t.hex, difficulty: characterDifficulty(ctx, t), target: t, watched: true, what });
     if (!res.success) return failed(ctx, res, what, [t.hex]);
     killCharacter(ctx.state, t, ctx.rules);
     creditKill(ctx.state, ctx.nationId, t);
@@ -530,7 +578,8 @@ const stealArtifact: OrderDefinition = {
   requiredRank: rank(A.stealArtifact.minRank),
   params: [characterParam('other'), { name: 'artifactId', type: 'artifactId', optional: true, label: 'Artifact (optional)' }],
   validate(ctx, order) {
-    const errors = foreignCharacterHere(ctx, str(order.params.characterId));
+    // Rulebook 685: any other nation's character, allies included.
+    const errors = foreignCharacterHere(ctx, str(order.params.characterId), true);
     const t = ctx.state.characters[str(order.params.characterId)];
     if (ctx.character.artifacts.length >= ctx.rules.magic.maxArtifactsPerCharacter) errors.push(`${ctx.character.name} cannot carry more artifacts`);
     if (t && errors.length === 0 && t.artifacts.length === 0) errors.push(`${t.name} carries no artifact we know of`);
@@ -543,13 +592,13 @@ const stealArtifact: OrderDefinition = {
     if (!id) return { success: false, text: `${t.name} carries no artifact.` };
     const a = ctx.state.artifacts[id]!;
     const what = `steal an artifact from ${t.name}`;
-    const res = attempt(ctx, { code: 'steal_artifact', action: ctx.rules.agent.stealArtifact, victim: t.nationId, hex: t.hex, difficulty: characterDifficulty(ctx, t), target: t, what });
+    const res = attempt(ctx, { code: 'steal_artifact', action: ctx.rules.agent.stealArtifact, victim: t.nationId, hex: t.hex, difficulty: characterDifficulty(ctx, t), target: t, watched: true, what });
     if (!res.success) return failed(ctx, res, what, [t.hex]);
     t.artifacts = t.artifacts.filter((x) => x !== id);
     ctx.character.artifacts.push(id);
     a.location = { kind: 'character', characterId: ctx.character.id };
     ctx.report(t.nationId, { category: 'intel', text: `${a.name} was stolen from ${t.name} at ${hexLabel(t.hex)}.`, hexes: [t.hex], characterId: t.id, data: { artifactStolen: true } });
-    return { success: true, text: `stole ${a.name} from ${t.name} (chance ${res.chance}%).`, hexes: [t.hex], experienceUnits: ctx.rules.agent.stealArtifact.xpUnits, data: { chance: res.chance, artifactId: id } };
+    return { success: true, text: `stole ${a.name} from ${t.name} (chance ${res.chance}%).`, hexes: [t.hex], data: { chance: res.chance, artifactId: id } };
   },
 };
 
@@ -567,7 +616,7 @@ const kidnap: OrderDefinition = {
     const t = ctx.state.characters[str(order.params.characterId)]!;
     const what = `kidnap ${t.name}`;
     const hex = t.hex;
-    const res = attempt(ctx, { code: 'kidnap', action: ctx.rules.agent.kidnap, victim: t.nationId, hex, difficulty: characterDifficulty(ctx, t), target: t, what });
+    const res = attempt(ctx, { code: 'kidnap', action: ctx.rules.agent.kidnap, victim: t.nationId, hex, difficulty: characterDifficulty(ctx, t), target: t, watched: true, what });
     if (!res.success) return failed(ctx, res, what, [hex]);
     const seized = captureCharacter(ctx.state, t, ctx.nationId, ctx.rules, ctx.character);
     delete t.companyLeaderId;
@@ -596,7 +645,7 @@ const rescue: OrderDefinition = {
     const pc = pcAt(ctx.state, t.hex);
     const difficulty = pc && pc.nationId === captor ? pcDifficulty(ctx, pc) : 0;
     const what = `free ${t.name}`;
-    const res = attempt(ctx, { action: ctx.rules.agent.rescue, victim: captor, hex: t.hex, difficulty, what });
+    const res = attempt(ctx, { action: ctx.rules.agent.rescue, victim: captor, hex: t.hex, difficulty, target: t, watched: true, what });
     if (!res.success) return failed(ctx, res, what, [t.hex]);
     freeCaptive(t);
     delete ctx.state.ransoms?.[t.id];
@@ -607,5 +656,5 @@ const rescue: OrderDefinition = {
 
 export const agentModule: EngineModule = {
   id: 'agent',
-  orders: [guard, scoutHex, scoutArea, scoutCharacter, scoutPc, stealGold, sabotageFortification, sabotageBridge, assassinate, stealArtifact, kidnap, rescue],
+  orders: [guard, guardCharacter, scoutHex, scoutArea, reconArea, scoutCharacter, scoutPc, stealGold, sabotageFortification, sabotageBridge, assassinate, stealArtifact, kidnap, rescue],
 };

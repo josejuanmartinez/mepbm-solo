@@ -11,7 +11,7 @@ import { pickStartingSpells } from './effects';
 import { ensureSpellRanks, normalizeArtifactEffects, placeStartingArtifacts } from './arcana';
 import { ensurePcStores } from './stores';
 import { assignIndividualConditions } from './ivc';
-import { assignAbilities } from './abilities';
+import { assignAbilities, scenarioAbilities } from './abilities';
 import { assignLeaders } from './leaders';
 import { recordMapOwners } from './state';
 import { assignKnownSites } from './intel';
@@ -870,7 +870,10 @@ export function buildGameState(
   // Mages without a listed spell book start with random easy spells (one per rank step, distinct categories).
   const spellRng = createRng(seedFrom(seed ^ 0x5bd1e995));
   for (const c of Object.values(characters)) {
-    if (c.ranks.mage > 0 && c.spells.length === 0) c.spells = pickStartingSpells(spells, c.ranks.mage, spellRng, rules);
+    if (c.ranks.mage > 0 && c.spells.length === 0) c.spells = pickStartingSpells(spells, c.ranks.mage, spellRng, rules, {
+      side: nations[c.nationId]?.alliance,
+      lostSpells: scenarioAbilities(scen.id, c.nationId).flatMap((a) => (a.kind === 'lostSpell' ? [a.spell] : [])),
+    });
   }
   const artifacts: Record<string, Artifact> = {};
   for (const a of catalogs.artifacts.artifacts) {
@@ -970,7 +973,7 @@ export function buildGameState(
   assignAbilities(state);
   assignLeaders(state);
   assignKnownSites(state, rules);
-  recordMapOwners(state, rules);
+  recordMapOwners(state);
   assignIndividualConditions(state, createRng(seedFrom(seed ^ 0x2c1b3c6d)), rules);
   refreshVictoryPoints(state, rules);
   return state;

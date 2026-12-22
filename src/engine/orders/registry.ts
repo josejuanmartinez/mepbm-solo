@@ -37,8 +37,10 @@ import type {
 export const SCRATCH_ACTORS = 'turn.actors';
 /** Accepted orders of the turn: characterId -> order codes (Perceive Mission, spell 424). */
 export const SCRATCH_ORDERS = 'turn.orders';
-/** Scratch key: characterId -> rank kind -> successful orders this turn (written by turn.ts, read in phase "ranks"). */
+/** Scratch key: OrderGain[] of the turn (written by turn.ts, read in phase "ranks"). */
 export const SCRATCH_XP = 'ranks.xp';
+/** One successful order's skill gain (scratch SCRATCH_XP holds the turn's list), with the report row that shows it. */
+export interface OrderGain { characterId: string; kind: RankKind; range: [number, number]; row?: ReportEntry }
 
 /** Report entry as handed to ctx.report (phase defaults to the current phase). */
 export type ReportInput = Omit<ReportEntry, 'phase'> & { phase?: Phase };
@@ -92,10 +94,8 @@ export interface OrderResult {
   combat?: ReportEntry['combat'];
   /** Set false to skip charging the order's gold cost even on success. */
   charge?: boolean;
-  /** Rank that gains experience from this success (overrides the definition's; null = none). */
-  experience?: RankKind | null;
-  /** Experience units earned (default 1; each worth rules.characters.xpPerSuccess[kind]). */
-  experienceUnits?: number;
+  /** Rank gain [min, max] instead of rules.characters.orderXp for this order. */
+  xp?: [number, number];
 }
 
 export interface OrderDefinition {
@@ -103,6 +103,8 @@ export interface OrderDefinition {
   code: string;
   /** Owner-mappable numeric order number (usually set via data/orders.json). */
   numericCode?: number;
+  /** Within one priority, orders of characters with a higher value run first (challenges: the highest rank). */
+  precedence?: (character: Character) => number;
   phase: Phase;
   /** Order type (one per type and character per turn, misc excepted). Default misc; data/orders.json may override. */
   orderType?: OrderType;
@@ -114,11 +116,6 @@ export interface OrderDefinition {
   hidden?: boolean;
   /** Only champions may issue it. */
   championOnly?: boolean;
-  /**
-   * Rank that gains rules.characters.xpPerSuccess on success (applied in phase
-   * "ranks"). Default: the requiredRank kind; null = no experience.
-   */
-  experience?: RankKind | null;
   /** Allow the same character to issue this code more than once per turn. Default false. */
   allowDuplicate?: boolean;
   params: OrderParamSpec[];

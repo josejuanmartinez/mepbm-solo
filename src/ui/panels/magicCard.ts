@@ -62,7 +62,7 @@ export function artifactTip(el: HTMLElement, state: GameState, a: Artifact, note
   cardTip(el, text, build);
 }
 /** The card itself, for pages that show it outright. */
-export const artifactCard = (state: GameState, a: Artifact): HTMLElement => artifactParts(state, a, []).build();
+export const artifactCard = (state: GameState, a: Artifact, notes: Notes = []): HTMLElement => artifactParts(state, a, notes).build();
 
 function spellParts(state: GameState, s: Spell, caster: Character | undefined, rules: RulesConfig | undefined, notes: Notes) {
   const kind = [s.list ?? sentence(s.school), s.difficulty].filter(Boolean).join(', ');

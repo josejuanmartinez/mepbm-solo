@@ -27,8 +27,6 @@
 .realm-copy { overflow-y:auto; padding:clamp(18px,3vw,38px); color:#311c0c; }
 .realm-copy h2 { font:bold clamp(25px,2.1vw,34px)/1.15 var(--font-display); margin:0 0 16px; padding-bottom:9px; color:#6b2617; border-bottom:3px double #9b723d; }
 .realm-dialog .realm-copy p { font:clamp(17px,1.32vw,20px)/1.38 var(--font-body); margin:0 0 13px; }
-.realm-copy p:first-of-type { display: flow-root; }
-.realm-copy p:first-of-type::first-letter { float:left; font:54px/.85 var(--font-display); margin:4px 6px 0 0; color:#892d17; }
 .realm-copy small { color:#785125; font:italic 15px var(--font-body); }
 @media(max-width:740px) {
   .war-intro { display:block; height:auto; }
@@ -81,14 +79,13 @@
 .strategy-row { display:flex; align-items:center; gap:14px; padding:12px 0; border-bottom:1px solid #8e662f66 }
 .strategy-row b { background:#184041; color:#ffdb8d; box-shadow:0 0 0 2px #bf985c; border-radius:50%; min-width:32px; text-align:center; line-height:32px }
 .strategy-row strong { color:#742910; font-size:17px }
-.strategy-row div div,.strategy-lead { font:16px/1.35 Georgia,serif; font-family:Georgia,serif!important; font-size-adjust:none!important; -webkit-font-smoothing:auto }
+.strategy-row div div,.strategy-lead { font-size:16px; line-height:1.35 }
 .strategy-lead { background:#183738; color:#ffedc8; padding:12px 16px; border-left:4px solid #b9843c }
 .strategy-goal { display:flex; align-items:center; gap:8px; margin:6px 0 }
 .realm-tabs button { font-size:clamp(12px,1.05vw,16px) }
 /* Realm records: ~70% of the original copy size so every tab fits without scrolling (floored at a readable size). */
 .realm-dialog .realm-copy h2 { font-size: clamp(16px,1.3vw,19px) !important; margin-bottom: 6px !important; padding-bottom: 4px !important; }
 .realm-dialog .realm-copy p { font-size: 14.5px !important; line-height: 1.4 !important; margin: 0 0 8px !important; }
-.realm-dialog .realm-copy p:first-of-type::first-letter { font: 3.05em/.82 Georgia, serif !important; font-size-adjust: none !important; margin: 2px 5px 0 0 !important; }
 .realm-dialog .realm-copy .ability-list .ability { font-size: 13.5px; padding: 6px 8px; }
 .realm-dialog .realm-copy small, .realm-dialog .strategy-row strong, .realm-dialog .strategy-row div div, .realm-dialog .strategy-lead { font-size: 14px !important; }
 .realm-dialog .realm-copy { overflow-y: auto !important; padding: 14px 20px !important; }

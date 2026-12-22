@@ -5,10 +5,12 @@
  */
 import { effectiveRank, pickStartingSpells } from '../effects';
 import { hasAbility, nameRankMax } from '../abilities';
-import { capitalOf } from '../state';
-import { actionChance } from '../odds';
+import { pcAt, capitalOf } from '../state';
+import { goldShort } from '../economy';
+import { actionChance, nationSide } from '../odds';
+import { abilityLostSpells } from '../arcana';
 import { characterLimitForTurn, RULES } from '../rules';
-import { PC_SIZES, RANK_KINDS, type Character, type CharacterId, type GameState, type NationId, type RankKind, type Relation, type RulesConfig } from '../types';
+import { PC_SIZES, RANK_KINDS, type Character, type CharacterId, type GameState, type NationId, type Order, type RankKind, type Relation, type RulesConfig } from '../types';
 import type { EngineModule, OrderDefinition, OrderValidationContext } from './registry';
 import { commanders } from '../victory';
 
@@ -75,15 +77,55 @@ const setTax: OrderDefinition = {
 };
 
 
-function nameValidate({ state, rules, nationId, character, turn }: OrderValidationContext, pcId: string): string[] {
+/** Unspent points go to command, or to the issuer's best class when the issuer has no command rank. */
+const spareClass = (c: Character): RankKind => c.ranks.command > 0 ? 'command' : [...RANK_KINDS].sort((a, b) => c.ranks[b] - c.ranks[a])[0]!;
+
+/**
+ * The ranks a Name New Character order gives. `own`: nothing asked for exceeds the namer's own ranks, so it
+ * is the cheaper kind any character may give anywhere; unspent points then never lift a rank above the namer's.
+ */
+export function namedRanks(state: GameState, c: Character, params: Order['params'], rules: RulesConfig): { ranks: Record<RankKind, number>; own: boolean } {
+  const base = rules.characters.newCharacterRank;
+  const cap = (k: RankKind): number => nameRankMax(state, c.nationId, k, base);
+  const ranks = { command: 0, agent: 0, emissary: 0, mage: 0 };
+  if (typeof params.rank === 'string' && params.rank) {
+    const k = params.rank as RankKind, own = c.ranks[k] > 0;
+    ranks[k] = own ? Math.min(cap(k), c.ranks[k]) : cap(k);
+    return { ranks, own };
+  }
+  for (const k of RANK_KINDS) ranks[k] = Number(params[k] ?? 0);
+  const own = RANK_KINDS.every((k) => ranks[k] <= c.ranks[k]);
+  const extra = RANK_KINDS.reduce((s, k) => s + Math.max(0, ranks[k] - base), 0);
+  const left = Math.max(0, base + extra - RANK_KINDS.reduce((s, k) => s + ranks[k], 0));
+  const spare = spareClass(c);
+  ranks[spare] = Math.max(ranks[spare], Math.min(own ? Math.min(cap(spare), c.ranks[spare]) : cap(spare), ranks[spare] + left));
+  return { ranks, own };
+}
+
+export function nameCost(state: GameState, c: Character, params: Order['params'], rules: RulesConfig): number {
+  return namedRanks(state, c, params, rules).own ? rules.characters.nameOwnClassCost : rules.characters.nameCost;
+}
+
+/** The most points this character may give a new one in class `k` where they stand. */
+export function nameRankLimit(state: GameState, c: Character, k: RankKind, rules: RulesConfig): number {
+  const cap = nameRankMax(state, c.nationId, k, rules.characters.newCharacterRank);
+  const here = pcAt(state, c.hex);
+  return c.ranks.command > 0 && here?.capital && here.nationId === c.nationId ? cap : Math.min(cap, c.ranks[k]);
+}
+
+function nameValidate({ state, rules, nationId, character, turn }: OrderValidationContext, pcId: string, params: Order['params']): string[] {
   const errors: string[] = [];
   const pc = state.pcs[pcId];
   if (!pc) return errors; // param check reports it
-  if (!pc.capital) errors.push('Name New Character requires the national capital.');
+  const { own } = namedRanks(state, character, params, rules);
+  if (!own && character.ranks.command <= 0) errors.push(`${character.name} may only name characters of their own classes, up to their own rank`);
+  else if (!own && !pc.capital) errors.push(`${character.name} may name other classes or higher ranks than their own only at the national capital`);
   if (character.hex !== pc.hex) errors.push(`${character.name} must be at ${pc.name}`);
-  if (PC_SIZES.indexOf(pc.size) < PC_SIZES.indexOf(rules.characters.nameMinPcSize)) {
+  if (!own && PC_SIZES.indexOf(pc.size) < PC_SIZES.indexOf(rules.characters.nameMinPcSize)) {
     errors.push(`${pc.name} is too small (needs ${rules.characters.nameMinPcSize} or larger)`);
   }
+  const short = goldShort(state, nationId, nameCost(state, character, params, rules), rules, turn?.phase);
+  if (short) errors.push(short);
   const named = (turn?.scratch[SCRATCH_NAMED(nationId)] as number | undefined) ?? 0;
   if (named >= rules.limits.maxNewCharactersPerTurn) errors.push(`only ${rules.limits.maxNewCharactersPerTurn} new character(s) per turn`);
   const limit = characterLimitForTurn(rules, state.turn);
@@ -95,9 +137,7 @@ const nameCharacter: OrderDefinition = {
   code: 'name_character',
   phase: 'admin',
   name: 'Name New Character',
-  description: `Automatic. Name a new character at your capital. Share ${RULES.characters.newCharacterRank} rank points among command, agent, emissary and mage, in steps of 10. Unspent points go to command.`,
-  requiredRank: { kind: 'command', min: 1 },
-  cost: (rules: RulesConfig) => rules.characters.nameCost,
+  description: `Automatic. Name a new character. Any character may name one of their own classes, up to their own rank, at any of our population centres, for ${RULES.characters.nameOwnClassCost} gold. At the capital a commander may also name other classes or higher ranks, for ${RULES.characters.nameCost} gold. Share ${RULES.characters.newCharacterRank} rank points among command, agent, emissary and mage, in steps of 10. Unspent points go to command, or to the namer's best class.`,
   params: [
     { name: 'pcId', type: 'pcId', owner: 'own', label: 'Population center' },
     { name: 'name', type: 'string', optional: true, label: 'Name (5-17 letters) *' },
@@ -108,7 +148,8 @@ const nameCharacter: OrderDefinition = {
     { name: 'rank', type: 'enum', optional: true, values: RANK_KINDS, label: 'Class' },
   ],
   validate(ctx, order) {
-    const errors = nameValidate(ctx, str(order.params.pcId));
+    const errors = nameValidate(ctx, str(order.params.pcId), order.params);
+    if (!RANK_KINDS.some((k) => ctx.character.ranks[k] > 0)) errors.push(`${ctx.character.name} has no class to teach`);
     const name = str(order.params.name);
     if (!order.params.rank && !/^\p{Lu}\p{L}{4,16}$/u.test(name)) errors.push('Use 5-17 letters beginning with a capital.');
     if (order.params.rank && RANK_KINDS.some(k => order.params[k] !== undefined)) errors.push('Choose either a single class or individual ranks.');
@@ -130,18 +171,13 @@ const nameCharacter: OrderDefinition = {
     const rank = str(order.params.rank) as RankKind;
     const { id, name: fallback } = reserveCharacterIdentity(ctx.state, ctx.nationId);
     const name = str(order.params.name) || fallback;
-    const ranks = { command: 0, agent: 0, emissary: 0, mage: 0 };
-    const base = ctx.rules.characters.newCharacterRank;
-    if (rank) ranks[rank] = nameRankMax(ctx.state, ctx.nationId, rank, base);
-    else {
-      for (const k of RANK_KINDS) ranks[k] = Number(order.params[k] ?? 0);
-      const extra = RANK_KINDS.reduce((s, k) => s + Math.max(0, ranks[k] - base), 0);
-      ranks.command += Math.max(0, 30 + extra - Object.values(ranks).reduce((a, b) => a + b, 0));
-    }
+    const { ranks } = namedRanks(ctx.state, ctx.character, order.params, ctx.rules);
+    const price = nameCost(ctx.state, ctx.character, order.params, ctx.rules);
+    ctx.state.nations[ctx.nationId]!.gold -= price;
     const ab = ctx.rules.abilities;
     const stealthBonus = hasAbility(ctx.state, ctx.nationId, 'newStealth') && ctx.rng.chance(ab.stealthChance) ? ab.stealthBonus : 0;
     const challengeBonus = hasAbility(ctx.state, ctx.nationId, 'newChallenge') && ctx.rng.chance(ab.challengeChance) ? ab.challengeBonus : 0;
-    const spells = pickStartingSpells(ctx.state.spells, ranks.mage, ctx.rng, ctx.rules);
+    const spells = pickStartingSpells(ctx.state.spells, ranks.mage, ctx.rng, ctx.rules, { side: nationSide(ctx.state, ctx.nationId), lostSpells: abilityLostSpells(ctx.state, ctx.nationId) });
     const c: Character = {
       id,
       name,
@@ -163,12 +199,23 @@ const nameCharacter: OrderDefinition = {
     ctx.scratch[key] = ((ctx.scratch[key] as number | undefined) ?? 0) + 1;
     return {
       success: true,
-      text: `${name} joins at ${pc.name}.`,
+      text: `${name} joins at ${pc.name} for ${price} gold.`,
+      charge: false,
       hexes: [pc.hex],
       pcId: pc.id,
       data: { newCharacterId: id, rank },
     };
   },
+};
+
+const pass: OrderDefinition = {
+  code: 'pass',
+  phase: 'admin',
+  name: 'Pass',
+  description: 'Automatic. Do nothing with this order slot. The character counts as ready.',
+  allowDuplicate: true,
+  params: [],
+  execute: () => ({ success: true, text: 'bides their time.' }),
 };
 
 const retireCharacter: OrderDefinition = {
@@ -265,5 +312,5 @@ function adjustRelations(delta: -1 | 1): OrderDefinition {
 
 export const adminModule: EngineModule = {
   id: 'admin',
-  orders: [adjustRelations(1), adjustRelations(-1), setTax, nameCharacter, retireCharacter],
+  orders: [adjustRelations(1), adjustRelations(-1), setTax, nameCharacter, retireCharacter, pass],
 };

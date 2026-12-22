@@ -765,7 +765,7 @@ Keep handoff notes ≤ 15 lines.
 
 ### 2026-12-22 - Pedia, scene cards, northern snow
 - Pedia (topbar button after Orders, key I): `ui/panels/pedia.ts openPedia(ui)`, facts in `ui/logic/pedia.ts` (derived from rules, tested).
-  Pictures go through `lazy(cls, make)`, so only those on screen exist. Capitals the player does not know stay unnamed.
+  Pictures go through `lazy(cls, make)`, so only those on screen exist. Hidden capitals founded later stay unnamed.
 - `ui/panels/placeCard.ts`: `pcTip(el, state, hex, text)` and `characterTip(el, state, c, viewer?, note?)` give any element a hover card with the
   living scene. Settlements show only what `knownPcAt` knows; foreign characters show the portrait and nation, no skills.
   A hover card needs the class `magic-card`, or its animation keeps running after the tip closes.
@@ -797,3 +797,31 @@ Keep handoff notes ≤ 15 lines.
 
 ### 2026-12-22 - Yes/no order fields
 - Boolean order params render as one line (`label.oe-field.oe-check` in orderEditor.ts): box, then text; clicking the text ticks it too.
+
+### 2026-12-22 - Objective hover cards
+- `ivcLine.ts` pills use `pcTip(..., goal)` / `characterTip(..., note)`: living scene plus the objective's rule. With `goal`, a town
+  shows its scene and size even under fog (objectives are public); its owner comes from `mapOwner`.
+- Starting knowledge: every nation knows who holds all starting settlements (hidden too; `recordMapOwners`) and artifacts
+  (`logic/startingLore.ts`), until they change hands; then "unknown". Hidden settlements are still not drawn on the map until found.
+
+### 2026-12-22 - One pixel face, shorter records
+- Long passages (records, letters, Council, order guide, reports) use the pixel font too; no Georgia and no drop caps. Do not add a book face back.
+- Realm records: explanations of Victory points slots are hovers; the full nation history is at the end of the Scenario tab.
+
+### Personal orders, duels, aid letters, reissue (2026-12-22)
+- Orders: `refuse_challenges` 215, `guard_character` 610, `pass` 999 (repeatable). Duels are to the death (`combat.challenge.killPercent` 100); army commanders can only be challenged by a character with an army; a losing commander's troops lose morale.
+- `name_character`: own classes at any own PC (`characters.nameOwnClassCost`), other classes only by commanders at the capital (`namesOwnClass`, `nameCost`).
+- `disband_army` only by the army's commander. `steal_artifact` may target allies.
+- `isCharacterVisible` includes sworn allies' characters; `mapOwner` trusts a known capture over an old sighting.
+- `GameState.lastOrders` (optional in old saves) feeds the reissue button in `orderEditor.ts`.
+- Letters: `send_curse/send_agent/send_emissary`; allies ask for aid (`aidCall`, `letters.aid`; for gold only when `unavoidableShortfall` > 0: selling everything and top taxes cannot cover the turn), accepting fills a caravan order.
+- Bots challenge/refuse in `planDuels` (`ai.duels`).
+- UI: `rankGains.ts` merges gains per person and skill into one roll; `selectionRing` in `MapEffects.ts`; `probeOrder(..., spent)` skips spell kinds already used this turn.
+- Gotcha: `game.ts` refreshes the panels before playback, else they show pre-turn health.
+- `recon_area` 925 (command rank, no rank gain) shares `surveyArea` with `scout_area`. Each order's rank gain is written on its own report row (`OrderGain` in scratch SCRATCH_XP). Casting trains spell proficiency only, not mage rank.
+- Rank gains follow the rulebook: `characters.orderXp` (code -> range; not listed = none), `combat.commandGainWinner` for commanders of a winning army; `takeSpoils` in combat.ts also gives morale, training and the losers' food (`CombatViewArmy.spoils`).
+- Fleeing: an army commander may order `move_character`; it runs only if the army is gone by the movement phase (bots: `ai.fleeRatio`).
+- `pickStartingSpells` no longer hands out lost spells (nation ability only) or spells of the other side. Knowing one lost spell no longer opens its list (`knownSpellOpensLostList` removed). `fortify_pc`/`dismantle_fortification` need command rank (bots: `planWalls`).
+- Tests: `tests/personalOrders.test.ts`.
+- Gold mines (rulebook H-1 Mining): `production.goldMine` per terrain; `pcProduction().mined` is included in `.gold`; `NationIncome.mined`, forecast `mined`. Title hosts: horse/spears, foot, bows, drawn far rank first (`titleScene.ts` `battle`).
+- Naming: `namedRanks(state,c,params,rules)` gives the ranks and `own` (nothing above the namer's ranks: any own PC, 5000); else a commander at the capital, 10000. `orderVignette` draws a duel for challenge/refuse_challenges.

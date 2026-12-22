@@ -47,9 +47,9 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const E = RULES.emissary;
 const rank = (min: number) => ({ kind: 'emissary' as const, min });
 
-function chance(ctx: OrderExecContext, odds: ActionOdds, difficulty: number, bonus = 0): number {
+function chance(ctx: OrderExecContext, odds: ActionOdds, difficulty: number, bonus = 0, skill: 'emissary' | 'command' = 'emissary'): number {
   const r = ctx.rules.emissary;
-  return actionChance(odds.base, effectiveRank(ctx.state, ctx.character, 'emissary'), r.rankFactor, difficulty, r.minChance, r.maxChance, bonus);
+  return actionChance(odds.base, effectiveRank(ctx.state, ctx.character, skill), r.rankFactor, difficulty, r.minChance, r.maxChance, bonus);
 }
 
 /** The PC param must exist, be known to us and be where the emissary stands. */
@@ -99,7 +99,6 @@ const influencePc: OrderDefinition = {
   hidden: true,
   description: 'Raise loyalty at our population centre, or lower it at another nation\'s. At our PC (automatic): loyalty +1-10 and emissary rank +1-5. At another PC (average): loyalty 5-15 lower and emissary rank +1-10 on success. At loyalty 15 or less that PC may come over to us. Fails while armies of a nation that dislikes or hates us are here.',
   requiredRank: rank(E.influence.minRank),
-  experience: null,
   params: [pcParam()],
   validate(ctx, order) {
     return atPc(ctx, str(order.params.pcId)).errors;
@@ -266,8 +265,8 @@ const fortifyPc: OrderDefinition = {
   code: 'fortify_pc',
   phase: 'emissary',
   name: 'Upgrade Fortification',
-  description: 'Average. Raise our population centre\'s fortification by one level. Its size sets the highest level. Costs gold on success. Under the simplified army economy it also costs timber and ore, and forts have no upkeep.',
-  requiredRank: rank(E.fortify.minRank),
+  description: 'Average. A commander raises our population centre\'s fortification by one level. Its size sets the highest level. Costs gold on success. Under the simplified army economy it also costs timber and ore, and forts have no upkeep.',
+  requiredRank: { kind: 'command', min: E.fortify.minRank },
   params: [pcParam('own')],
   validate(ctx, order) {
     const f = ctx.rules.emissary.fortify;
@@ -287,7 +286,7 @@ const fortifyPc: OrderDefinition = {
     const pc = ctx.state.pcs[str(order.params.pcId)]!;
     const f = ctx.rules.emissary.fortify;
     const next = FORTIFICATIONS[FORTIFICATIONS.indexOf(pc.fortification) + 1]!;
-    const p = chance(ctx, f, ctx.rules.emissary.fortificationDifficulty[next]);
+    const p = chance(ctx, f, ctx.rules.emissary.fortificationDifficulty[next], 0, 'command');
     if (!ctx.rng.chance(p)) return { success: false, text: `building at ${pc.name} made no progress (chance ${p}%).`, pcId: pc.id, hexes: [pc.hex], data: { chance: p } };
     const from = pc.fortification;
     const gold = fortCost(ctx.state, ctx.nationId, f.cost[next]);
@@ -306,7 +305,7 @@ const dismantleFortification: OrderDefinition = {
   phase: 'emissary',
   name: 'Downgrade Fortification',
   description: 'Lower our population centre\'s fortification by one level. Saves its upkeep.',
-  requiredRank: rank(E.dismantle.minRank),
+  requiredRank: { kind: 'command', min: E.dismantle.minRank },
   params: [pcParam('own')],
   validate(ctx, order) {
     const { pc, errors } = atPc(ctx, str(order.params.pcId));
@@ -315,7 +314,7 @@ const dismantleFortification: OrderDefinition = {
   },
   execute(ctx, order): OrderResult {
     const pc = ctx.state.pcs[str(order.params.pcId)]!;
-    const p = chance(ctx, ctx.rules.emissary.dismantle, 0);
+    const p = chance(ctx, ctx.rules.emissary.dismantle, 0, 0, 'command');
     if (!ctx.rng.chance(p)) return { success: false, text: `failed to pull down the walls of ${pc.name} (chance ${p}%).`, pcId: pc.id, hexes: [pc.hex], data: { chance: p } };
     const from = pc.fortification;
     pc.fortification = FORTIFICATIONS[FORTIFICATIONS.indexOf(pc.fortification) - 1]!;

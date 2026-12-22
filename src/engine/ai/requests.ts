@@ -24,11 +24,12 @@ import { characterRoute, planArmyMove, areHostile } from '../movement';
 import { companyAllowed, companyMembers } from '../orders/movement';
 import { createRng, seedFromString } from '../rng';
 import { armyTroopCount, capitalOf, isCharacterFree, nationName, pcAt } from '../state';
-import { nationIncome, nationUpkeep } from '../economy';
+import { nationIncome, nationUpkeep, unavoidableShortfall } from '../economy';
 import { nationSide } from '../odds';
 import { buyoutPlan } from '../market';
-import { ordersAllowed } from '../rules';
-import { isWater, type AllyLetter, type Army, type Character, type CompanyClass, type GameState, type HexId, type LetterKind, type NationId, type Order, type OrdersByNation, type RankKind, type RulesConfig } from '../types';
+import { ordersAllowed, RULES } from '../rules';
+import { knownSpells } from '../effects';
+import { isWater, RESOURCE_KINDS, type AllyLetter, type Army, type Character, type CompanyClass, type GameState, type HexId, type LetterKind, type NationId, type Order, type OrdersByNation, type RankKind, type RulesConfig } from '../types';
 
 export interface LetterRequest {
   to: NationId;
@@ -235,6 +236,29 @@ export function answerLetter(state: GameState, orders: readonly Order[], req: Le
     };
   }
 
+  if (isTask(req.kind)) {
+    const kind = req.kind, cls = TASK_CLASS[kind];
+    const pc = pcAt(state, req.hex);
+    if (kind === 'send_emissary' && !pc) return no(`There is no settlement at ${where} for an emissary to work in.`);
+    const able = Object.values(state.characters)
+      .filter((c) => c.nationId === req.to && isCharacterFree(c) && !c.armyId && !c.companyLeaderId && rankOf(c, cls) > 0 && (kind !== 'send_curse' || curseOf(state, c)))
+      .map((c) => ({ c, route: c.hex === req.hex ? [] : characterRoute(state, c.hex, req.hex) }))
+      .filter((x) => x.route && x.route.length <= rules.movement.characterPoints * rules.letters.maxTravelTurns);
+    if (!able.length) return no(kind === 'send_curse' ? `None of our mages near ${where} knows a curse.` : `We have no ${CLASS_NAMES[cls]} free near ${where}.`);
+    const best = able.sort((p, q) => busyness(state, p.c, orders) - busyness(state, q.c, orders) || rankOf(q.c, cls) - rankOf(p.c, cls) || p.route!.length - q.route!.length)[0]!;
+    if (!willing(busyness(state, best.c, orders))) return no(`${best.c.name} is bound to other errands this turn.`);
+    const turns = Math.ceil(best.route!.length / rules.movement.characterPoints);
+    const list = taskOrders(state, best.c, kind, req.hex, rules);
+    const what = { send_curse: 'lay a curse on the foe we find', send_agent: 'work in the shadows', send_emissary: 'speak with the people' }[kind];
+    return {
+      ...base, accepted: true, characterId: best.c.id, previousPath: plannedPath(state, best.c, orders, rules),
+      path: [best.c.hex, ...best.route!.slice(0, rules.movement.characterPoints)], activeUntil: state.turn + turns,
+      ...(list ? { orders: list } : {}),
+      reply: turns ? `${best.c.name} sets out for ${where}${turns > 1 ? ` (${turns} turns on the road)` : ''} and will ${what} on arrival.`
+        : list ? `${best.c.name} is already at ${where} and will ${what} this turn.` : `${best.c.name} is already at ${where} and will watch for a chance.`,
+    };
+  }
+
   // join_company
   const leader = req.leaderId ? state.characters[req.leaderId] : undefined;
   const cls = req.charClass ?? 'agent';
@@ -263,8 +287,45 @@ export function answerLetter(state: GameState, orders: readonly Order[], req: Le
   };
 }
 
+const TASK_CLASS = { send_curse: 'mage', send_agent: 'agent', send_emissary: 'emissary' } as const;
+type TaskKind = keyof typeof TASK_CLASS;
+const isTask = (k: LetterKind): k is TaskKind => k in TASK_CLASS;
+
+/** The strongest curse a character knows. */
+function curseOf(state: GameState, c: Character): string | undefined {
+  const known = knownSpells(state, c).filter((id) => state.spells[id]?.effects.some((e) => e.type === 'curse'));
+  const power = (id: string): number => Math.max(...state.spells[id]!.effects.map((e) => (e.type === 'curse' ? e.rankDivisor ? 100 / e.rankDivisor : e.damage : 0)));
+  return known.sort((a, b) => power(b) - power(a) || (a < b ? -1 : 1))[0];
+}
+
+/** What an ally's character does about a letter that sends it to `hex`: travel, then act there. */
+function taskOrders(state: GameState, c: Character, kind: TaskKind, hex: HexId, rules: RulesConfig): Order[] | undefined {
+  const order = (code: string, params: Order['params']): Order[] => [{ characterId: c.id, code, params }];
+  if (c.hex !== hex) {
+    const route = characterRoute(state, c.hex, hex);
+    return route?.length ? order('move_character', { destination: route[Math.min(route.length, rules.movement.characterPoints) - 1]! }) : undefined;
+  }
+  const hostile = (id: NationId): boolean => areHostile(state, c.nationId, id, rules);
+  const pc = pcAt(state, hex);
+  if (kind === 'send_emissary') return pc && pc.nationId !== c.nationId && (!pc.nationId || hostile(pc.nationId)) ? order('influence_down', { pcId: pc.id }) : undefined;
+  // Only people they or we saw here lately.
+  const seen = (t: Character): boolean => [c.nationId, state.playerNationId].some((n) => {
+    const s = state.characterSightings?.[n]?.[t.id];
+    return !!s && s.hex === hex && s.turn >= state.turn - 1;
+  });
+  const total = (t: Character): number => t.ranks.command + t.ranks.agent + t.ranks.emissary + t.ranks.mage;
+  const foe = Object.values(state.characters).filter((t) => t.hex === hex && t.status === 'active' && hostile(t.nationId) && seen(t))
+    .sort((a, b) => total(b) - total(a) || (a.id < b.id ? -1 : 1))[0];
+  if (kind === 'send_curse') {
+    const spellId = curseOf(state, c);
+    return foe && spellId ? order('cast_spell', { spellId, characterId: foe.id }) : undefined;
+  }
+  if (foe && c.ranks.agent >= rules.agent.assassinate.minRank) return order('assassinate', { characterId: foe.id });
+  return pc?.nationId && !pc.hidden && hostile(pc.nationId) && c.ranks.agent >= rules.agent.steal.minRank ? order('steal_gold', { pcId: pc.id }) : undefined;
+}
+
 /** Accepted letters still in force this turn: their orders replace that ally character's planned orders. */
-export function applyLetters(state: GameState, orders: OrdersByNation): OrdersByNation {
+export function applyLetters(state: GameState, orders: OrdersByNation, rules: RulesConfig = RULES): OrdersByNation {
   const out: OrdersByNation = { ...orders };
   for (const l of state.letters ?? []) {
     if (!l.accepted || !l.characterId) continue;
@@ -279,6 +340,7 @@ export function applyLetters(state: GameState, orders: OrdersByNation): OrdersBy
       if (c.hex === leader.hex) list = [{ characterId: c.id, code: 'join_company', params: { characterId: leader.id } }];
       else list = [{ characterId: c.id, code: 'move_character', params: { destination: leader.hex } }];
     }
+    else if (isTask(l.kind) && (l.activeUntil ?? 0) >= state.turn) list = taskOrders(state, c, l.kind, l.hex, rules);
     if (!list) continue;
     out[l.to] = [...(out[l.to] ?? []).filter((o) => o.characterId !== c.id), ...list];
   }
@@ -288,7 +350,7 @@ export function applyLetters(state: GameState, orders: OrdersByNation): OrdersBy
 /** An ally asks the player for help (ally -> player letter). */
 export interface AllyCall {
   nationId: NationId;
-  kind: 'army' | 'company' | 'buyout';
+  kind: 'army' | 'company' | 'buyout' | 'aid';
   hex: HexId;
   text: string;
   /** The ally character leading the effort. */
@@ -370,7 +432,44 @@ export function allyCalls(state: GameState, orders: OrdersByNation, allies: read
     }
   }
   const trade = buyoutCall(state, allies, rules);
-  return [...(trade ? [trade] : []), ...calls].slice(0, 3);
+  const aid = aidCall(state, allies, rules);
+  return [...(trade ? [trade] : []), ...(aid ? [aid] : []), ...calls].slice(0, 3);
+}
+
+/** An ally short of gold or of one product asks for a share of what we have to spare. */
+function aidCall(state: GameState, allies: readonly NationId[], rules: RulesConfig): AllyCall | null {
+  const me = state.playerNationId, us = state.nations[me], side = nationSide(state, me);
+  const home = capitalOf(state, me), a = rules.letters.aid, pending = state.pendingOrders;
+  if (!us || !side || !home || pending.some((o) => o.code === 'caravan_transport')) return null;
+  const helper = Object.values(state.characters)
+    .filter((c) => c.nationId === me && isCharacterFree(c) && c.hex === home.hex && pending.filter((o) => o.characterId === c.id).length < ordersAllowed(rules, c))
+    .sort((x, y) => pending.filter((o) => o.characterId === x.id).length - pending.filter((o) => o.characterId === y.id).length || (x.id < y.id ? -1 : 1))[0];
+  if (!helper) return null;
+  const net = (id: NationId): number => nationIncome(state, id, rules).gold - nationUpkeep(state, id, rules).gold;
+  const share = (n: number, step: number): number => Math.floor((n * a.maxSharePercent) / 100 / step) * step;
+  for (const id of allies) {
+    const ally = state.nations[id], dest = capitalOf(state, id);
+    if (!ally || ally.eliminated || !dest || dest.hidden || nationSide(state, id) !== side || !seeded(state, `aid|${id}`).chance(a.chance)) continue;
+    const writer = Object.values(state.characters).filter((c) => c.nationId === id && isCharacterFree(c))
+      .sort((x, y) => y.ranks.emissary - x.ranks.emissary || (x.id < y.id ? -1 : 1))[0];
+    if (!writer) continue;
+    const call = (resource: string, amount: number, fromPcId: string, why: string): AllyCall => ({
+      nationId: id, kind: 'aid', hex: dest.hex, allyCharacterId: writer.id, helperId: helper.id,
+      orders: [{ characterId: helper.id, code: 'caravan_transport', params: { fromPcId, pcId: dest.id, resource, amount } }],
+      text: `${writer.name} of ${ally.name}: ${why} Could you send ${amount} ${resource === 'rare' ? 'mithril' : resource} by caravan to ${dest.name}?`,
+    });
+    // A deficit is routine: they ask only when neither selling everything nor the highest taxes gets them through the turn.
+    const need = unavoidableShortfall(state, id, rules);
+    const gift = Math.min(Math.ceil(need / a.minGold) * a.minGold, share(us.gold + Math.min(0, net(me)) * rules.ai.reserveTurns, a.minGold));
+    if (need > 0 && gift >= a.minGold) return call('gold', gift, home.id, 'even selling all our goods and raising taxes as high as they go, we cannot pay our upkeep this turn.');
+    for (const k of RESOURCE_KINDS) {
+      if (k === 'rare' || (ally.resources[k] ?? 0) >= a.minGoods) continue;
+      const store = Object.values(state.pcs).filter((p) => p.nationId === me).sort((x, y) => (y.stores?.[k] ?? 0) - (x.stores?.[k] ?? 0) || (x.id < y.id ? -1 : 1))[0];
+      const goods = share(store?.stores?.[k] ?? 0, a.minGoods / 2);
+      if (store && goods >= a.minGoods) return call(k, goods, store.id, `our stores of ${k} are all but bare.`);
+    }
+  }
+  return null;
 }
 
 /** Allies plan a buyout this turn: they invite the player (same side only) to take an equal share. */

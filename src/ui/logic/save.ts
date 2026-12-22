@@ -167,7 +167,7 @@ export function migrateState(state: GameState): GameState {
     // Saves from before starting spell books: nobody knows any spell yet.
     const noBooks = !Object.values(state.characters).some((c) => (c.spells ?? []).length);
     if (noBooks) for (const c of Object.values(state.characters)) {
-      if (c.ranks.mage > 0 && (c.spells ?? []).length === 0 && c.status !== 'dead') c.spells = pickStartingSpells(state.spells, c.ranks.mage, rng, RULES);
+      if (c.ranks.mage > 0 && (c.spells ?? []).length === 0 && c.status !== 'dead') c.spells = pickStartingSpells(state.spells, c.ranks.mage, rng, RULES, { side: state.nations[c.nationId]?.alliance });
     }
   }
   ensureSpellRanks(state, createRng(seedFrom((state.seed ?? 0) ^ 0x27d4eb2f)), RULES);
@@ -191,7 +191,12 @@ export function migrateState(state: GameState): GameState {
     }
   }
   // Legacy saves lack a reliable transfer history after the opening turn.
-  if (!state.mapOwners && state.turn === state.scenario.startTurn) recordMapOwners(state, RULES);
+  if (!state.mapOwners && state.turn === state.scenario.startTurn) recordMapOwners(state);
+  // Saves from before hidden starting settlements were common knowledge: those still in their first hands.
+  if (state.mapOwners) for (const p of map?.pcs ?? []) {
+    const pc = state.pcs[p.id];
+    if (p.hidden && pc && !(p.id in state.mapOwners) && pc.nationId === (p.nationId ?? null)) state.mapOwners[p.id] = pc.nationId;
+  }
   return state;
 }
 

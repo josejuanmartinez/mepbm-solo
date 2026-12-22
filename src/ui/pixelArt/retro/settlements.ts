@@ -388,7 +388,7 @@ export function settlement(place: Place, buildingsOnly = false) {
         for (const d of [-1, 1]) k.tower(286 + d * 62, 96, 7, 26, coast, 'crenel', 7); backdrop(() => k.stairs(284, 88, 118, marble, 4, 0.22)); k.jetty(286, 9, 118, 24);
         k.tower(172, 124, 7, 44, coast, 'none', 7); rect(168, 73, 9, 6, PANE + 1, 7);
       });
-      s.lamp(172, 78, 40); s.lamp(284, 62, 40); k.banner(284, 0, 14, 1); k.walkers(3, 117, 248, 322, 'guard', [FLAG + 1], true); k.ship(224, 146, 'swan'); k.ship(362, 150, 'swan', 2); k.ship(90, 145, 'cog', 4);
+      s.lamp(172, 78, 40); s.lamp(284, 62, 40); k.banner(284, 0, 14, 1); k.ship(224, 146, 'swan'); k.ship(362, 150, 'swan', 2); k.ship(90, 145, 'cog', 4);
       s.act((t, dark) => { if (dark > 0.3) for (let i = 4; i < 150; i++) { const a = t * 0.5, x = 172 + i * Math.cos(a), y = 76 + i * 0.1; if (bayer(Math.round(x), Math.round(y)) < 7) for (let j = -i * 0.05; j <= i * 0.05; j++) plot(x, y + j, FIRE + 4, 3); } for (let i = 0; i < 8; i++) { const x = 200 + ((i * 41 + t * 9) % 190), y = 34 + Math.sin(t + i) * 9 + i * 3, w = Math.round(Math.sin(t * 6 + i)); plot(x, y, marble.at + 4); for (const d of [-1, 1]) block(x + d, y - w, 1, 1, marble.at + 4); } });
     },
     umbar() {

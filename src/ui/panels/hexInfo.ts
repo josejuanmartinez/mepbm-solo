@@ -1,3 +1,4 @@
+import { pcTip } from './placeCard';
 import { climateAt } from '../../engine/calendar';
 import { pcProduction } from '../../engine/economy';
 import { knownArmySize, knownCommander } from '../../engine/intel';
@@ -61,7 +62,7 @@ export function settlementHeading(state: GameState, known: KnownPc, hex?: HexId,
     caption.tabIndex=0;
     caption.replaceChildren(...(owner?[nationBadge(owner.color,owner.id,state.scenarioId)]:[]),
       h('b','',known.name), h('small','pp-hex',hexLabel(hex)));
-    caption.title=[known.name,PC_SIZE_LABELS[known.size],owner?.name,known.live?'':'Last known',hexLabel(hex)].filter(Boolean).join(' / ');
+    pcTip(caption,state,hex,[known.name,PC_SIZE_LABELS[known.size],owner?.name,known.live?'':'Last known',hexLabel(hex)].filter(Boolean).join(' / '));
   }
   const title = h('div', 'pc-name', picture ? settlement(state, known, hex) : null, caption, tags);
   if (known.capital) title.append(h('span', 'badge capital', 'Capital'));
@@ -121,7 +122,8 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
       for (const k of RESOURCE_KINDS) grid.append(h('span', '', icon(RESOURCE_ICONS[k]), k, h('b', '', '+' + resources[k])));
       sec.append(h('h3', '', home ? 'Production this turn' : 'Production, turn ' + intel?.output?.turn), grid);
     }
-    if (income) sec.append(row('Tax income', '+' + income.gold + ' gold'));
+    if (income) sec.append(row('Tax income', '+' + (income.gold - income.mined) + ' gold'));
+    if (income?.mined) sec.append(row('Gold mine', '+' + income.mined + ' gold'));
     if (home) {
       // Resources are kept at each population centre.
       const store = storesByPc(state, viewer, RULES).find((r) => r.pc.id === home.id);

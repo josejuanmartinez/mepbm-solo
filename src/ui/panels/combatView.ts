@@ -4,7 +4,7 @@ import { motion } from '../logic/motion';
  * Left and right: the two sides (commander portraits / host art / the settlement), their troops
  * counting down round by round, the balance of power, the outcome and what befell each character.
  */
-import type { CombatView, CombatViewArmy, CombatViewFate, GameState, NationId, TroopType } from '../../engine/types';
+import type { CombatSpoils, CombatView, CombatViewArmy, CombatViewFate, GameState, NationId, TroopType } from '../../engine/types';
 import { TROOP_TYPES } from '../../engine/types';
 import { TERRAIN_LABELS } from '../map/theme';
 import { hexLabel } from '../../engine/hex';
@@ -19,6 +19,17 @@ const reduced = () => motion.matches;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-GB');
 const sum = (r: Partial<Record<TroopType, number>>) => TROOP_TYPES.reduce((s, t) => s + (r[t] ?? 0), 0);
 const SIZE_LABEL: Record<string, string> = { camp: 'Camp', village: 'Village', town: 'Town', major_town: 'Major town', city: 'City' };
+
+/** Combat rewards of one of the viewer's armies. */
+function spoilsRow(s: CombatSpoils): HTMLElement {
+  const row = h('div', 'cv-spoils', h('b', '', 'Spoils'));
+  const pill = (glyph: Parameters<typeof icon>[0], text: string, title: string) => { const p = h('span', 'cv-spoil', icon(glyph, 'sm'), text); p.title = title; row.append(p); };
+  if (s.food) pill('food', `+${fmt(s.food)}`, 'Food taken from the beaten army');
+  if (s.morale) pill('banner', `+${s.morale}`, 'Army morale');
+  for (const t of TROOP_TYPES) if (s.training[t]) pill(TROOP_ICONS[t], `+${s.training[t]}`, `${TROOP_LABELS[t]}: training`);
+  for (const c of s.command) pill('command', `${c.name} +${c.gain}`, `${c.name}: command rank`);
+  return row;
+}
 
 function shields(state: GameState, ids: readonly NationId[]): HTMLElement {
   const box = h('div', 'cv-shields');
@@ -115,6 +126,7 @@ export function renderCombatView(state: GameState, view: CombatView, viewer: Nat
     for (const a of view.sides[side].armies) {
       const r = troopRows(a);
       col.append(r.el);
+      if (a.spoils && a.nationId === viewer) col.append(spoilsRow(a.spoils));
       setters.push(r.set);
     }
     const roster = h('div', 'cv-roster');

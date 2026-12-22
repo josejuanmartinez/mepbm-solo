@@ -137,7 +137,7 @@ const castSpell: OrderDefinition = {
     }
     practise(m.castGain);
     if (order.params.practice === true) {
-      return { success: true, text: `practised ${spell.name}: proficiency now ${spellRank(c, spell.id)} (chance ${p}%${healthCost ? `, ${healthCost} health` : ''}).`, charge: false, experience: 'mage', data: { chance: p, spellId: spell.id, practice: true } };
+      return { success: true, text: `practised ${spell.name}: proficiency now ${spellRank(c, spell.id)} (chance ${p}%${healthCost ? `, ${healthCost} health` : ''}).`, charge: false, data: { chance: p, spellId: spell.id, practice: true } };
     }
     const outcomes = spell.effects.map((e) => executeEffect(ctx, c, e, t, spell.id));
     return {
@@ -145,7 +145,6 @@ const castSpell: OrderDefinition = {
       text: `${spell.name}: ${outcomes.map((o) => o.text).join('; ')} (chance ${p}%${healthCost ? `, ${healthCost} health` : ''}).`,
       hexes: [...new Set([c.hex, ...outcomes.flatMap((o) => o.hexes)])],
       charge: false,
-      experience: 'mage',
       data: { chance: p, spellId: spell.id },
     };
   },
@@ -176,7 +175,7 @@ const researchSpell: OrderDefinition = {
     if (character.spells.includes(spell.id)) errors.push(`${character.name} already knows ${spell.name}`);
     else if (character.spells.length >= rules.magic.maxKnownSpells) errors.push(`${character.name} already knows ${rules.magic.maxKnownSpells} spells`);
     if (!spell.learnable && !spell.lost) errors.push(`${spell.name} cannot be learned by research`);
-    errors.push(...researchBlocks(state, character, spell, rules));
+    errors.push(...researchBlocks(state, character, spell));
     const prereq = spellPrerequisite(state, knownSpells(state, character), spell);
     if (prereq) errors.push(prereq);
     return errors;
@@ -189,7 +188,7 @@ const researchSpell: OrderDefinition = {
     const p = researchChance(ctx, spell);
     if (!ctx.rng.chance(p)) return { success: false, text: `research into ${spell.name} failed (chance ${p}%, ${cost} gold spent).`, charge: false, data: { chance: p } };
     const prof = learnSpell(c, spell.id, ctx.rng, ctx.rules);
-    return { success: true, text: `learned ${spell.name} (${spell.list ?? spell.school}, proficiency ${prof}; chance ${p}%).`, charge: false, experience: 'mage', data: { chance: p, spellId: spell.id } };
+    return { success: true, text: `learned ${spell.name} (${spell.list ?? spell.school}, proficiency ${prof}; chance ${p}%).`, charge: false, data: { chance: p, spellId: spell.id } };
   },
 };
 
@@ -262,7 +261,6 @@ const useScryingArtifact: OrderDefinition = {
   phase: 'mage',
   name: 'Use Scrying Artifact',
   description: 'Automatic. Use a carried scrying artifact to see a hex and the hexes around it.',
-  experience: null,
   params: [
     { name: 'artifactId', type: 'artifactId', label: 'Scrying artifact' },
     { name: 'hexId', type: 'hexId', label: 'Hex to scry' },
@@ -289,7 +287,6 @@ const pickUpArtifact: OrderDefinition = {
   priority: -10,
   name: 'Pick Up Artifact',
   description: 'Take an artifact lying openly in the character\'s hex. Hidden ones need Find Artifact.',
-  experience: null,
   params: [{ name: 'artifactId', type: 'artifactId', label: 'Artifact' }],
   validate(ctx, order) {
     const a = ctx.state.artifacts[str(order.params.artifactId)];
@@ -316,7 +313,6 @@ const transferArtifact: OrderDefinition = {
   priority: -5,
   name: 'Transfer Artifact',
   description: 'Automatic. Give a carried artifact to another of our characters in the same hex.',
-  experience: null,
   allowDuplicate: true,
   params: [
     { name: 'artifactId', type: 'artifactId', label: 'Artifact' },
@@ -347,7 +343,6 @@ const dropArtifact: OrderDefinition = {
   phase: 'mage',
   name: 'Drop Artifact',
   description: 'Automatic. Hide a carried artifact in this hex. Recovering it takes Find Artifact, which is easy for the nation that hid it.',
-  experience: null,
   allowDuplicate: true,
   params: [{ name: 'artifactId', type: 'artifactId', label: 'Artifact' }],
   validate(ctx, order) {
@@ -370,7 +365,6 @@ const useHidingArtifact: OrderDefinition = {
   name: 'Use Hiding Artifact',
   description: 'Automatic. Use the Mantle of Doriath to hide the population centre here. The one it hid before becomes visible again.',
   params: [{ name: 'artifactId', type: 'artifactId', label: 'Hiding artifact' }],
-  experience: null,
   validate(ctx, order) {
     const id = str(order.params.artifactId);
     const artifact = ctx.state.artifacts[id];
@@ -397,7 +391,7 @@ const useHidingArtifact: OrderDefinition = {
 const prentice: OrderDefinition = {
   code: 'prentice_magery', phase: 'mage', name: 'Prentice Magery',
   description: 'Automatic. Study at one of your settlements to gain 1-5 mage rank.',
-  requiredRank: { kind: 'mage', min: 1 }, params: [], experience: null,
+  requiredRank: { kind: 'mage', min: 1 }, params: [],
   validate({ state, character, nationId, rules }) {
     if (pcAt(state,character.hex)?.nationId !== nationId) return ['Requires a settlement of your nation'];
     return character.ranks.mage >= rules.characters.maxRank ? ['Mage rank is already at maximum'] : [];

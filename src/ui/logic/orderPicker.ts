@@ -7,6 +7,9 @@ import { marketFactor } from '../../engine/abilities';
 import { fortResources } from '../../engine/balance';
 import { economyForecast } from './nation';
 import { validateOrder, type OrderRegistry } from '../../engine/orders';
+import { nameCost } from '../../engine/orders/admin';
+import { spellCategory } from '../../engine/orders/registry';
+import { RANK_KINDS } from '../../engine/types';
 import { equipCost, recruitCost, hireCost, scaleCost } from '../../engine/orders/command';
 import { FORTIFICATIONS, type GameState, type Order, type OrderInfo, type ResourceKind, type RulesConfig, type TroopType } from '../../engine/types';
 import { isMovementOrder, paramCandidates, type CandidateContext } from './orders';
@@ -38,6 +41,7 @@ export function priceFor(ctx: CandidateContext, rules: RulesConfig, info: OrderI
     case 'caravan_transport':
       if (p.resource === 'gold') return { gold: amount + Math.ceil((amount * rules.economy.transport.feePercent) / 100) };
       break;
+    case 'name_character': return { gold: nameCost(state, c, p, rules) };
     case 'cast_spell': return state.spells[String(p.spellId)]?.cost ?? {};
     case 'improve_pc':
       if (pc?.nationId === c.nationId) return { gold: rules.emissary.improve.cost[pc.size] };
@@ -53,15 +57,19 @@ export function priceFor(ctx: CandidateContext, rules: RulesConfig, info: OrderI
 
 // Probe only values offered by the editor. A bad default (e.g. no cavalry)
 // must not prevent picking an order that works for a different troop type.
-export function probeOrder(ctx: CandidateContext, rules: RulesConfig, registry: OrderRegistry, info: OrderInfo, defaults: Params): { reason?: string; params: Params } {
+export function probeOrder(ctx: CandidateContext, rules: RulesConfig, registry: OrderRegistry, info: OrderInfo, defaults: Params, spent: ReadonlySet<string> = new Set()): { reason?: string; params: Params } {
   const { state, character, nationId, orderCode: code } = ctx;
   if (isMovementOrder(code)) return { params: defaults };
   const choices: [string, (string | undefined)[]][] = [];
   for (const spec of info.params) {
     if (spec.optional && !(code === 'train_troops' && spec.name === 'troopType')) continue;
-    const values = spec.type === 'hexId' ? neighborIds(character.hex).filter(id => state.hexes[id])
+    // Two spells a turn, of different kinds: leave out the kinds already cast.
+    const open = (id: string) => code !== 'cast_spell' || spec.name !== 'spellId' || !state.spells[id] || !spent.has(spellCategory(state.spells[id]!));
+    const found = spec.type === 'hexId' ? neighborIds(character.hex).filter(id => state.hexes[id])
       : paramCandidates(ctx, spec)?.filter(c => !c.context).map(c => c.value);
-    if (!values) continue;
+    if (!found) continue;
+    const values = found.filter(open);
+    if (found.length && !values.length) return { params: defaults, reason: 'A second spell must be of another kind (healing, combat, conjuring, movement or lore)' };
     if (!values.length) {
       const reason = ({ pick_up_artifact: 'No artifact lying here', transfer_artifact: 'No artifact to give or no recipient',
         drop_artifact: 'No artifact carried', sabotage_bridge: 'No adjacent bridge' } as Record<string, string>)[code];
@@ -73,7 +81,7 @@ export function probeOrder(ctx: CandidateContext, rules: RulesConfig, registry: 
     choices.push([spec.name, spec.optional ? [undefined, ...ordered] : ordered]);
   }
   const params = { ...defaults };
-  if (code === 'name_character') params.rank = 'command';
+  if (code === 'name_character') params.rank = [...RANK_KINDS].sort((a, b) => character.ranks[b] - character.ranks[a])[0]!;
   if (code === 'create_camp') params.name = 'Camp';
   let reason: string | undefined;
   function valid(i: number): boolean {
@@ -89,10 +97,18 @@ export function probeOrder(ctx: CandidateContext, rules: RulesConfig, registry: 
     const errors = validateOrder(state, nationId, { code, characterId: character.id, params }, { rules, registry });
     // Spell targets are optional fields in the form and depend on the chosen spell.
     const error = code === 'cast_spell' ? spellBlock(ctx, rules, info, params, errors) : errors[0];
-    reason ??= error;
+    // Never name the nation of somebody the player may not know is here.
+    reason ??= error && /are too friendly$/.test(error) ? 'No enemy character known here' : error;
     return !error;
   }
-  if (!valid(0)) return { params: defaults, reason: reason ?? 'No valid target' };
+  if (!valid(0)) {
+    // No spell has a target now: any known one can still be practised.
+    if (code === 'cast_spell') for (const id of character.spells) {
+      const spell = state.spells[id], practice = { spellId: id, practice: true };
+      if (spell && !spent.has(spellCategory(spell)) && !validateOrder(state, nationId, { code, characterId: character.id, params: practice }, { rules, registry }).length) return { params: practice };
+    }
+    return { params: defaults, reason: reason ?? 'No valid target' };
+  }
   const suggested = { ...defaults };
   for (const [name] of choices) {
     if (params[name] !== undefined && (name in defaults || name === 'troopType' || name === 'spellId' || name === 'pcId')) suggested[name] = params[name]!;

@@ -323,11 +323,15 @@ describe('characters', () => {
     expect(p.state.characters.x!.hex).toBe(h(0));
   });
 
-  it('commanders cannot move alone; members leave by moving independently', () => {
+  it('a commander who orders Move Character only flees if the army is gone; members leave by moving independently', () => {
     const s = smallWorld();
     const a = addArmy(s, 'A', 'n01', h(0), { heavyInf: stack(100) });
     addCharacter(s, 'x', 'n01', h(0));
-    expect(validateOrder(s, 'n01', { characterId: a.commanderId, code: 'move_character', params: { destination: h(1) } }, opts).join()).toMatch(/Move Army/);
+    const flee = { characterId: a.commanderId, code: 'move_character', params: { destination: h(1) } };
+    expect(validateOrder(s, 'n01', flee, opts)).toEqual([]);
+    const stood = run(s, { n01: [flee] });
+    expect(stood.state.characters[a.commanderId]!.hex).toBe(h(0));
+    expect(stood.reports.n01!.entries.find((e) => e.orderCode === 'move_character')).toMatchObject({ success: false });
     const r = run(s, { n01: [{ characterId: 'x', code: 'join_army', params: { armyId: 'A' } }, moveArmy(s, 'A', { destination: h(2) })] });
     expect(r.state.characters.x!.armyId).toBe('A');
     expect(r.state.characters.x!.hex).toBe(h(2));

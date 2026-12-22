@@ -19,7 +19,16 @@ export function rankGains(e: Pick<ResultSource, 'text'>): RankGain[] {
   // Experience: "Rank up: agent 30 -> 33, mage 12 -> 15." or "gains experience: ...".
   const xp = /(?:Rank up|gains experience): (.+)$/s.exec(text);
   if (xp) for (const m of xp[1]!.matchAll(new RegExp(`${KIND} (\\d+) (?:->|\\u2192) (\\d+)`, 'gi'))) put(m[1]!, Number(m[3]) - Number(m[2]), { from: Number(m[2]), to: Number(m[3]) });
-  return out;
+  // Several gains of one skill by one person are one roll: e.g. an order that trains twice (or older saved reports).
+  const actor = /^([^:\n]+): /.exec(text)?.[1];
+  const merged: RankGain[] = [];
+  for (const g of out) {
+    const same = merged.find((m) => m.rank === g.rank && (m.who === g.who || (!g.who && m.who === actor)));
+    if (!same) { merged.push(g); continue; }
+    same.gain += g.gain;
+    if (g.to !== undefined) { same.to = g.to; same.from = g.to - same.gain; }
+  }
+  return merged;
 }
 
 const TAIL = /\s*Rank up: (?:\w+ \d+ (?:->|\u2192) \d+(?:, )?)+\.?/;

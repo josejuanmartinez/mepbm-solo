@@ -1,13 +1,13 @@
 /** Speech bubble "from" a nation: its leader's portrait, nation name (with shield) and a line. */
 import { nationLeader } from '../../engine/leaders';
-import type { GameState, NationId } from '../../engine/types';
+import type { Character, GameState, NationId } from '../../engine/types';
 import { nationBadge } from '../heraldry';
 import { h } from './dom';
 import { portrait } from './portraits';
 
-export function speechBubble(state: GameState, nationId: NationId, text: string | Node, color?: string): HTMLElement {
+export function speechBubble(state: GameState, nationId: NationId, text: string | Node, color?: string, speaker?: Character): HTMLElement {
   const n = state.nations[nationId];
-  const leader = nationLeader(state, nationId);
+  const leader = speaker ?? nationLeader(state, nationId);
   const shield = h('span', 'speech-shield');
   shield.append(nationBadge(n?.color ?? '#999', nationId, state.scenarioId));
   const bubble = h(

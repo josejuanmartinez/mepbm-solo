@@ -70,10 +70,10 @@ export function resultLine(e: ResultSource, fallback?: string) {
     detail = (name === who ? '' : name + ' / ') + 'Health ' + heal[2] + (gain ? ' -> ' + heal[3] : '') + heal[4];
     if (!gain && !detail.includes(';') && e.success !== false) status = 'No change';
   }
-  const recruit = /^(\d+) (\w+) recruited at (.+?) into (.+) for ([\d,]+ gold.*)\.$/.exec(detail);
+  const recruit = /^(\d+) (\w+) recruited at (.+?) into (.+) for ([\d,]+ gold[^.]*)\.(.*)$/s.exec(detail);
   if (recruit) {
     symbol = 'army';
-    detail = '+' + recruit[1] + ' ' + recruit[2] + ' at ' + recruit[3] + ' \u00b7 ' + recruit[4];
+    detail = '+' + recruit[1] + ' ' + recruit[2] + ' at ' + recruit[3] + ': ' + recruit[4] + recruit[6];
     cost = recruit[5]!;
   }
   if (/^Studied magic and gained \d+ mage ranks?\.$/.test(detail)) {

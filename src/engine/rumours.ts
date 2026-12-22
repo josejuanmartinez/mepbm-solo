@@ -147,7 +147,6 @@ export function resolveRumours(ctx: TurnContext): void {
       ctx.report(req.nationId, { category: 'rumour', characterId: c.id, hexes: [c.hex], text: `${c.name} listened in the taverns but learned no secrets (chance ${p}%).`, data: { rumour: 'none' } });
       continue;
     }
-    c.ranks.emissary = Math.min(rules.characters.maxRank, c.ranks.emissary + rules.characters.xpPerSuccess.emissary);
     const count = 1 + Math.floor(rank / u.secretsPerRank);
     const here = Object.values(state.pcs).find((pc) => pc.hex === c.hex);
     const focusOn = here?.nationId && here.nationId !== req.nationId && ctx.rng.chance(Math.min(100, u.focusBase + rank * u.focusRankFactor)) ? here.nationId : null;
@@ -163,7 +162,6 @@ const spreadRumours: OrderDefinition = {
   code: 'spread_rumours',
   phase: 'emissary',
   requiredRank: { kind: 'emissary', min: 1 },
-  experience: null,
   name: 'Spread Rumours',
   description: 'Automatic. Mix false tales into the rumours about our nation this turn. Some that others hear, public or uncovered, name wrong places or settlements. Our allies may be fooled too.',
   params: [],
@@ -179,7 +177,6 @@ const uncoverSecrets: OrderDefinition = {
   code: 'uncover_secrets',
   phase: 'emissary',
   requiredRank: { kind: 'emissary', min: RULES.rumours.uncover.minRank },
-  experience: null,
   name: 'Uncover Secrets',
   description: 'Average. Listen for the rumours and secrets of other nations: capitals and large settlements (their locations become known), treasuries, armies, characters and this turn\'s events. 1 secret, plus 1 per 25 emissary rank. At another nation\'s settlement, only that nation\'s secrets. Some may be false.',
   params: [],

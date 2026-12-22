@@ -26,7 +26,7 @@ it('every scenario ability has a short label', () => {
   for (const [year, table] of Object.entries(abilities as unknown as Record<string, Record<string, NationAbility[]>>)) {
     for (const list of Object.values(table)) {
       if (!Array.isArray(list)) continue;
-      for (const a of list) for (const part of abilityBrief(a, year)) expect(part).toMatch(/\S/);
+      for (const a of list) for (const part of abilityBrief(a, year)) { expect(part).toMatch(/\S/); expect(part).not.toContain(' list)'); }
     }
   }
 });

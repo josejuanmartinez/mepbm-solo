@@ -69,7 +69,7 @@ export function abilityAgentRank(state: GameState, nationId: NationId, code: str
 /** Does an ability waive the rank requirement of an order for a character without that rank? */
 export function abilityWaivesRank(state: GameState, nationId: NationId, code: string, kind: RankKind, has: number, rules: RulesConfig): boolean {
   if (kind === 'emissary' && rules.abilities.secretOrders.includes(code)) return has < (ability(state, nationId, 'uncoverSecrets')?.rank ?? 0);
-  return kind === 'agent' && has <= 0 && rules.abilities.scoutOrders.includes(code) && hasAbility(state, nationId, 'scoutMinRank');
+  return (kind === 'agent' || kind === 'command') && has <= 0 && rules.abilities.scoutOrders.includes(code) && hasAbility(state, nationId, 'scoutMinRank');
 }
 
 /** Emissary rank Uncover Secrets works with: any character of a nation with the ability counts as at least its rank. */

@@ -76,8 +76,6 @@
 .mg-tile-play > span { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; } .mg-tile-play small { margin-left:auto; font-size:13px; }
 .mg-tile-play .px-icon { margin:0; }
 .mg-tile-play:is(:hover,:focus-visible) { background:linear-gradient(100deg,#fff0ad,#f5c062); outline:2px solid #fff0b8; }
-.mg-tile-note { display:flex; align-items:center; gap:7px; margin:6px 0 2px; padding:4px 9px; font-size:14px; color:#e2cd9c; background:#1a1410; border:1px solid #c9a24f66; }
-.mg-tile-note .px-icon { flex:none; margin:0; } .mg-tile-note span { flex:1; min-width:0; } .mg-tile-note b { margin-left:auto; color:#ffe27a; font-weight:400; }
 
 .encounter-ask { margin:10px 0 5px; font-size:16px; color:#6b2617; }
 .encounter-card .encounter-riddle { padding:10px 16px; font-size:21px; font-style:italic; text-align:center; border-block:1px solid #a47c48; }

@@ -1,4 +1,4 @@
-/** Skill gains as tumbling dice: they roll, land on what was gained, and the new rank lights up. */
+/** Skill gains as small tumbling dice, rolling on a loop: they land on what was gained, and the new rank lights up. */
 import type { RankKind } from '../../engine/types';
 import { motion } from '../logic/motion';
 import { diceFor, type RankGain } from '../logic/rankGains';
@@ -7,7 +7,7 @@ import { shade } from '../map/sprites';
 import { h } from './dom';
 import { RANK_TITLES, rankSymbol } from './widgets';
 
-const DIE = 46, H = 54, ROLL_S = 1.25, FRAME_MS = 45;
+const DIE = 46, H = 54, ROLL_S = 1.25, REST_S = 2.6, FRAME_MS = 45;
 const COLORS: Record<RankKind, string> = { command: '#c8402c', agent: '#4a5878', emissary: '#3c8a4c', mage: '#7a48c0' };
 type V = [number, number, number];
 /** Pips on the 3x3 grid of a face. */
@@ -76,10 +76,13 @@ function dice(faces: number[], color: string, landed: () => void): HTMLCanvasEle
     const r = canvas.getBoundingClientRect();
     if (!start && (document.hidden || !r.height || r.bottom < 0 || r.top > innerHeight)) { setTimeout(() => requestAnimationFrame(tick), 200); return; }
     start ||= now;
-    const t = (now - start) / 1000;
+    let t = (now - start) / 1000;
+    // Thrown again and again; out of sight it waits.
+    if (t >= end + REST_S) { start = 0; t = 0; setTimeout(() => requestAnimationFrame(tick), 60); return; }
     if (now - last >= FRAME_MS || t >= end) { last = now; paint(Math.min(t, end)); }
     if (t >= ROLL_S + (faces.length - 1) * 0.14) land();
     if (t < end) requestAnimationFrame(tick);
+    else setTimeout(() => requestAnimationFrame(tick), (end + REST_S - t) * 1000);
   };
   paint(motion.matches ? end : 0);
   requestAnimationFrame(tick);

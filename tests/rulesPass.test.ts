@@ -264,19 +264,19 @@ describe('order outcome hints', () => {
     const c = addCharacter(s, 'em', 'n01', '1,1');
     c.ranks.emissary = 50;
     const info = reg.info('influence_pc', RULES)!;
-    const outs = orderOutcomes(s, c, info, RULES, reg);
+    const outs = orderOutcomes(s, c, info, RULES);
     // influence teaches 1-10 emissary ranks on success (rules.emissary.influence.otherXp)
     expect(outs[0]).toMatchObject({ icon: 'emissary' });
     expect(outs[0]!.text).toMatch(/^\+\d+–\+\d+$/);
     expect(outs[1]!.icon).toBe('loyalty');
     c.ranks.emissary = RULES.characters.maxRank;
-    expect(orderOutcomes(s, c, info, RULES, reg).some((o) => o.icon === 'emissary')).toBe(false);
+    expect(orderOutcomes(s, c, info, RULES).some((o) => o.icon === 'emissary')).toBe(false);
   });
 
   it('grouped orders show one pill per kind, gains and losses together', () => {
     const s = smallWorld(5);
     const c = addCharacter(s, 'cm', 'n01', '1,1');
-    const fam = (...codes: string[]) => familyOutcomes(s, c, codes.map((k) => reg.info(k, RULES)!), RULES, reg);
+    const fam = (...codes: string[]) => familyOutcomes(s, c, codes.map((k) => reg.info(k, RULES)!), RULES);
     const one = (outs: ReturnType<typeof fam>, icon: string) => {
       const list = outs.filter((o) => o.icon === icon);
       expect(list).toHaveLength(1);

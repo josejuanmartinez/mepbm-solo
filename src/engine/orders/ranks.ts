@@ -3,9 +3,9 @@
  * (Healing is the F6 handler "combat.heal" in orders/combat.ts, refined there.)
  *
  *   ranks.experience  (before, 10)  every successful order (turn.ts records it in scratch
- *                     SCRATCH_XP) raises the order's experience rank (OrderDefinition.experience,
- *                     OrderResult.experience, default the requiredRank kind) by
- *                     rules.characters.xpPerSuccess[kind], capped at characters.maxRank.
+ *                     SCRATCH_XP) raises the skill the order needs (requiredRank kind) by a roll in
+ *                     rules.characters.orderXp[code] (rulebook ranges; no entry, no gain), capped at characters.maxRank,
+ *                     and says so on that order's own report row.
  *   ranks.commitment  (after, 0)    uncommitted neutrals gain pressure from relations each turn:
  *                     per side, relationWeight * sum over that side's nations of the average of
  *                     both relations (neutral->n, n->neutral); totals never go below 0. A side
@@ -21,37 +21,24 @@ import { freeCaptive } from '../hostages';
 import { hexLabel } from '../hex';
 import { nationSide } from '../odds';
 import { isCharacterFree, nationName } from '../state';
-import { RANK_KINDS, type CommittedAlliance, type RankKind } from '../types';
-import { SCRATCH_XP, type EngineModule, type TurnContext } from './registry';
-import type { TurnReport } from '../types';
+import type { CommittedAlliance } from '../types';
+import { SCRATCH_XP, type EngineModule, type OrderGain, type TurnContext } from './registry';
 
 export function applyExperience(ctx: TurnContext): void {
-  const xp = (ctx.scratch[SCRATCH_XP] as Record<string, Partial<Record<RankKind, number>>> | undefined) ?? {};
   const { state, rules } = ctx;
-  for (const id of Object.keys(xp).sort()) {
-    const c = state.characters[id];
+  for (const { characterId, kind, range, row } of (ctx.scratch[SCRATCH_XP] as OrderGain[] | undefined) ?? []) {
+    const c = state.characters[characterId];
     if (!c || c.status === 'dead') continue;
-    const gains: string[] = [];
-    const data: Record<string, number> = {};
-    for (const k of RANK_KINDS) {
-      const n = xp[id]![k] ?? 0;
-      if (n <= 0) continue;
-      const before = c.ranks[k];
-      c.ranks[k] = Math.min(rules.characters.maxRank, before + n * rules.characters.xpPerSuccess[k]);
-      if (c.ranks[k] > before) {
-        gains.push(`${k} ${before} -> ${c.ranks[k]}`);
-        data[k] = c.ranks[k] - before;
-      }
-    }
-    if (gains.length === 0) continue;
-    // Fold the rank gain into the character's last successful order of the turn: one row, not two.
-    const reports = ctx.scratch['turn.reports'] as Record<string, TurnReport> | undefined;
-    const entries = reports?.[c.nationId]?.entries ?? [];
-    const host = [...entries].reverse().find((e) => e.characterId === c.id && e.category === 'order' && e.success);
-    if (host) {
-      host.text = host.text.replace(/\.?\s*$/, '') + `. Rank up: ${gains.join(', ')}.`;
-      host.data = { ...(host.data ?? {}), experience: true, ...data };
-    } else ctx.report(c.nationId, { category: 'event', text: `${c.name} gains experience: ${gains.join(', ')}.`, characterId: c.id, hexes: [c.hex], data: { experience: true, ...data } });
+    const before = c.ranks[kind];
+    c.ranks[kind] = Math.min(rules.characters.maxRank, before + ctx.rng.int(range[0], range[1]));
+    const gain = c.ranks[kind] - before;
+    if (gain <= 0) continue;
+    const text = `${kind} ${before} -> ${c.ranks[kind]}`;
+    const data = { experience: true, [kind]: gain };
+    if (row) {
+      row.text = row.text.replace(/\.?\s*$/, '') + `. Rank up: ${text}.`;
+      row.data = { ...(row.data ?? {}), ...data };
+    } else ctx.report(c.nationId, { category: 'event', text: `${c.name} gains experience: ${text}.`, characterId: c.id, hexes: [c.hex], data });
   }
 }
 

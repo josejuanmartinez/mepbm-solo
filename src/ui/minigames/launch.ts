@@ -7,16 +7,14 @@ import { commandedArmy } from '../../engine/army';
 import { pcAt } from '../../engine/state';
 import type { Character, GameState, Order } from '../../engine/types';
 import type { GameUi } from '../context';
-import { icon, type IconName } from '../icons';
 import { canAct, type SummaryRow } from '../logic/orders';
-import { h } from '../panels/dom';
 import { playGame, type Game } from './arena';
 import { battleGame } from './battle';
 import { digGame } from './dig';
 import { duelGame } from './duel';
 import { runeGame } from './runes';
 
-interface Offer { kind: FeatKind; target: string; name: string; glyph: IconName; unit: string; game: () => Game }
+interface Offer { kind: FeatKind; target: string; game: () => Game }
 
 function offerFor(ui: GameUi, c: Character, order: Order): Offer | null {
   const { state, rules } = ui, max = rules.minigames;
@@ -27,37 +25,28 @@ function offerFor(ui: GameUi, c: Character, order: Order): Offer | null {
       if (!army || army.commanderId !== c.id) return null;
       const foe = order.code === 'attack_army' ? attackArmyTargets(ui, army, param('nationId'))[0] : undefined;
       const seen = foe && state.armySizes?.[state.playerNationId]?.[foe.id];
-      return { kind: 'battle', target: '', name: 'Read the Line', glyph: 'swords', unit: '% strength',
+      return { kind: 'battle', target: '',
         game: () => battleGame(state, foe?.nationId ?? pcAt(state, army.hex)?.nationId ?? null, !!seen && seen.turn >= state.turn - 1, max.battle) };
     }
     case 'challenge': {
       const foe = state.characters[param('characterId')];
-      return foe ? { kind: 'duel', target: foe.id, name: 'Strike, Parry, Feint', glyph: 'challenge', unit: '% duel strength',
+      return foe ? { kind: 'duel', target: foe.id,
         game: () => duelGame(state, c, foe, duelValue(state, c, rules), duelValue(state, foe, rules), max.duel) } : null;
     }
     case 'research_spell': {
       const spell = state.spells[param('spellId')];
-      return spell ? { kind: 'research', target: spell.id, name: 'Rune Weaving', glyph: 'mage', unit: '% chance',
+      return spell ? { kind: 'research', target: spell.id,
         game: () => runeGame(spell.name, spellDifficulty(spell), max.research) } : null;
     }
     case 'find_artifact':
-      return { kind: 'find', target: '', name: 'Hot and Cold', glyph: 'chest', unit: '% chance', game: () => digGame(c.ranks.mage, max.find) };
+      return { kind: 'find', target: '', game: () => digGame(c.ranks.mage, max.find) };
     default: return null;
   }
 }
 
-/** Store a result; the order cards read it from there. */
+/** Store a result for the turn's resolution. */
 export function keepFeat(state: GameState, key: string, score: number): void {
   (state.feats ??= {})[key] = score;
-}
-
-/** One line on an order's card: which minigame comes after End Turn. Null when the order has none. */
-export function minigameNote(ui: GameUi, c: Character, order: Order): HTMLElement | null {
-  const offer = offerFor(ui, c, order);
-  if (!offer) return null;
-  const el = h('div', 'mg-tile-note', icon(offer.glyph, 'sm'), h('span', '', 'After End Turn: ' + offer.name), h('b', '', `+${ui.rules.minigames[offer.kind]}%`));
-  el.title = `A short game before this order is carried out: up to +${ui.rules.minigames[offer.kind]}${offer.unit}.\nYou can skip it: losing or skipping costs nothing.`;
-  return el;
 }
 
 export interface TurnGame { key: string; who: string; order: string; game: () => Game }

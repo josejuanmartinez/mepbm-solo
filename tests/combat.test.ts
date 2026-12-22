@@ -187,7 +187,8 @@ describe('army vs army', () => {
     addArmy(s, 'B', 'n11', H, { heavyInf: stack(300, 50) }, { morale: 45 });
     addPc(s, neighborIds(H)[0]!, 'n11', 'village');
     const r = run(s, { n01: [cmd(s, 'A', 'attack_army', { nationId: 'n11' })] });
-    expect(r.state.armies.A!.morale).toBe(50 + C.moraleGainWinner);
+    expect(r.state.armies.A!.morale).toBeGreaterThanOrEqual(50 + C.moraleGainWinner[0]);
+    expect(r.state.armies.A!.morale).toBeLessThanOrEqual(50 + C.moraleGainWinner[1]);
     const b = r.state.armies.B;
     if (b) {
       expect(b.hex).toBe(H);

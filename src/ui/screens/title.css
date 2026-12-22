@@ -322,11 +322,9 @@
 .option-card.open .balance-list { display: block; }
 /* Glyph summaries in option cards */
 .opt-glyphs { display: none; margin-top: 6px; font: 12px Verdana, Tahoma, sans-serif; }
-.option-card.open .opt-glyphs { display: flex; flex-direction: column; gap: 6px; }
-.glyph-row { display: grid; grid-template-columns: 64px 1fr; align-items: start; gap: 6px; }
-.glyph-lead { display: inline-flex; align-items: center; gap: 4px; color: #ffdc89; font-weight: bold; padding-top: 1px; }
-.glyph-body { display: flex; flex-wrap: wrap; gap: 3px 10px; }
-.glyph-clause { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.option-card.open .opt-glyphs { display: flex; flex-direction: column; gap: 3px; }
+.opt-line { margin: 0; font-size: 13px; line-height: 1.35; color: #f5dfb5; }
+.opt-line .px-icon { width: 16px; height: 16px; margin: 0 1px; vertical-align: -3px; }
 .gtag { padding: 0 5px; border-radius: 8px; font-weight: bold; }
 .gtag.good { background: #2f5a1e; color: #d8f5b0; }
 .gtag.bad { background: #5a2a1e; color: #f5c6b0; }
@@ -337,9 +335,9 @@
 .diff-part { display: inline-flex; align-items: center; gap: 2px; }
 .diff-pill .gtag { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px 0 2px; }
 .diff-pill .gtag .px-icon { width: 13px; height: 13px; }
-.balance-list .chip-row { display: grid; grid-template-columns: 52px auto auto; justify-content: start; align-items: center; gap: 6px; }
+.balance-list .chip-row { margin: 0; display: grid; grid-template-columns: 52px auto auto; justify-content: start; align-items: center; gap: 6px; }
 .balance-list .chip-label { color: #ffdc89; font-weight: bold; }
-.gchip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 3px; border-radius: 10px; background: #2f5a1e; color: #d8f5b0; font-weight: bold; white-space: nowrap; cursor: help; }
+.gchip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 3px; border-radius: 10px; background: #2f5a1e; color: #d8f5b0; font-weight: bold; white-space: nowrap; cursor: help; line-height: 1.2; }
 .gchip .px-icon { width: 14px; height: 14px; }
 /* Idle map figure in the corner of each nation card */
 .shield-card { position: relative; }

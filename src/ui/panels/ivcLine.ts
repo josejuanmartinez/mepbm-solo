@@ -1,16 +1,18 @@
 /**
  * An individual victory condition as a glyph and a sentence whose targets are pills; hovering a
  * pill tells what the target is (artifact powers, town, character) and its current state: who owns the town, who carries the artifact, whether the
- * character lives, progress so far. Only what the player may know: foreign holders of artifacts stay unknown.
+ * character lives, progress so far. Only what the player may know: starting owners and holders, until they change.
  */
 import { ivcStatus, ivcText } from '../../engine/ivc';
-import { nationName } from '../../engine/state';
+import { mapOwner, nationName } from '../../engine/state';
 import { hexLabel } from '../../engine/hex';
-import { RANK_KINDS, type GameState, type IndividualVictoryCondition, type NationId } from '../../engine/types';
+import { type GameState, type IndividualVictoryCondition, type NationId } from '../../engine/types';
 import { PC_SIZE_LABELS } from '../map/theme';
 import { icon, type IconName } from '../icons';
+import { artifactWhereabouts } from '../logic/startingLore';
 import { h } from './dom';
 import { artifactTip } from './magicCard';
+import { characterTip, pcTip } from './placeCard';
 
 /** A target pill: what it is (artifact powers, town, character) and its current state, on hover. */
 function pill(glyph: IconName, text: string, title: string): HTMLElement {
@@ -43,18 +45,22 @@ export function ivcLine(state: GameState, me: NationId, c: IndividualVictoryCond
         return ['chest', 'Gain ', pill('chest', '+' + (c.count ?? '?'), `Artifacts your characters hold beyond those held at the start (found, stolen, picked up or given).\nSo far: ${s.progress}`), ' artifacts over your start'];
       case 'hold_pc': {
         const pc = Object.values(state.pcs).find((p) => p.hex === c.target);
-        // Owners of hidden foreign towns are not common knowledge.
-        const owner = !pc ? 'no town there' : pc.hidden && pc.nationId !== me ? 'owner unknown' : who(pc.nationId);
+        // Starting owners are common knowledge until the town changes hands.
+        const holder = pc && mapOwner(state, pc, me);
+        const owner = !pc ? 'no town there' : holder === undefined ? 'unknown' : who(holder);
         const facts = pc ? [PC_SIZE_LABELS[pc.size], pc.fortification !== 'none' ? pc.fortification : null, pc.capital ? 'capital' : null].filter(Boolean).join(', ') : '';
         const loyalty = pc && pc.nationId === me ? `\nLoyalty ${pc.loyalty}` : '';
-        return ['town', 'Hold ', pill('town', name, `${name}${facts ? ' (' + facts + ')' : ''}\nHex ${c.target ? hexLabel(c.target) : '?'}\nOwner: ${owner}${loyalty}\nHeld at game end to count.`)];
+        const text = `${name}${facts ? ' (' + facts + ')' : ''}\nHex ${c.target ? hexLabel(c.target) : '?'}\nOwner: ${owner}${loyalty}\nHeld at game end to count.`;
+        const el = pill('town', name, text);
+        if (pc) pcTip(el, state, pc.hex, text, me, 'Held at game end to count.');
+        return ['town', 'Hold ', el];
       }
       case 'hoard_rare':
         return ['rare', 'Most ', pill('rare', 'mithril', `Mithril (rare metal): mined in mountains and bought from the caravans; it arms the best troops.\nYour stores: ${s.progress}`), ' in your stores of any nation'];
       case 'hoard_artifacts':
         return ['chest', 'Most ', pill('chest', 'artifacts', `Artifacts held by your characters, compared with every other nation.\nYou hold: ${s.progress}`), ' of any nation'];
       case 'hold_artifact': {
-        const held = s.met ? 'Held by your nation: ' + s.progress : 'Not held by your nation; whereabouts unknown';
+        const held = artifactWhereabouts(state, c.target ?? '', me);
         const el = pill('chest', name, `${name}\n${held}`), a = state.artifacts[c.target ?? ''];
         if (a) artifactTip(el, state, a, [{ text: held, tone: s.met ? 'good' : undefined }]);
         return ['chest', 'Own ', el];
@@ -62,8 +68,10 @@ export function ivcLine(state: GameState, me: NationId, c: IndividualVictoryCond
       case 'character_dead': {
         const ch = c.target ? state.characters[c.target] : undefined;
         const nation = ch ? (ch.nationId === me ? 'your nation' : nationName(state, ch.nationId)) : 'unknown nation';
-        const ranks = ch ? RANK_KINDS.filter((k) => ch.ranks[k] > 0).map((k) => `${k} ${ch.ranks[k]}`).join(', ') : '';
-        return ['skull', pill('figure', name, `${name} (${nation})${ranks ? '\n' + ranks : ''}\n${s.met ? 'Dead' : 'Alive'}. Killed by anyone (challenge, assassination, battle) counts.`), ' must be dead'];
+        const fate = `${s.met ? 'Dead' : 'Alive'}. Killed by anyone (challenge, assassination, battle) counts.`;
+        const el = pill('figure', name, `${name} (${nation})\n${fate}`);
+        if (ch) characterTip(el, state, ch, me, fate);
+        return ['skull', el, ' must be dead'];
       }
     }
   })();

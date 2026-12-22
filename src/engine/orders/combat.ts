@@ -24,7 +24,7 @@
 import { armyCharacters, commandedArmy } from '../army';
 import { effectiveRank } from '../effects';
 import { RULES } from '../rules';
-import { isWater, type Character, type GameState, type PopulationCenter, type RulesConfig } from '../types';
+import { isWater, RANK_KINDS, type Character, type GameState, type PopulationCenter, type RulesConfig } from '../types';
 import {
   assaultPc,
   dropDeadCharactersArtifacts,
@@ -50,7 +50,7 @@ import { isNavalCapable } from '../army';
 import { armyTroopCount, isCharacterFree, nationName, pcAt } from '../state';
 import { TACTICS, type Army, type CombatView, type CombatViewFate, type Order, type OrderParamSpec, type Tactic } from '../types';
 import { nationSide } from '../odds';
-import { type EngineModule, type OrderDefinition, type OrderExecContext, type OrderValidationContext, type TurnContext } from './registry';
+import { SCRATCH_ORDERS, type EngineModule, type OrderDefinition, type OrderExecContext, type OrderValidationContext, type TurnContext } from './registry';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const tacticParam = (optional: boolean): OrderParamSpec => ({ name: 'tactic', type: 'enum', values: TACTICS, label: 'Tactic', ...(optional ? { optional: true } : {}) });
@@ -173,7 +173,6 @@ export function attackArmyTargets(ctx: Pick<OrderValidationContext, 'state' | 'r
 const attackArmy: OrderDefinition = {
   code: 'attack_army',
   phase: 'combat',
-  experience: 'command',
   name: 'Attack Army',
   description: 'Automatic. The army attacks a nation\'s armies in its hex, or every hostile army there if no nation is given. Allies in the hex join the battle.',
   params: [{ name: 'nationId', type: 'nationId', owner: 'other', optional: true, label: 'Nation' }, tacticParam(true)],
@@ -214,7 +213,6 @@ const attackArmy: OrderDefinition = {
 const attackPc: OrderDefinition = {
   code: 'attack_pc',
   phase: 'combat',
-  experience: 'command',
   name: 'Capture Population Center',
   description:
     'Automatic. The army assaults the population centre in its hex, fighting the owner\'s armies there first. A strong enough assault that leaves no garrison captures it. The PC drops one size and passes to the attacking nation with the most troops there.',
@@ -231,7 +229,6 @@ const attackPc: OrderDefinition = {
 const destroyPc: OrderDefinition = {
   code: 'destroy_pc',
   phase: 'combat',
-  experience: 'command',
   name: 'Destroy Population Center',
   description:
     'Automatic. The army assaults the population centre in its hex, fighting the owner\'s armies there first. A strong enough assault that leaves no garrison reduces it to ruins. The PC is gone for everyone.',
@@ -274,12 +271,52 @@ function executePcAssault(ctx: OrderExecContext, order: Order, mode: 'capture' |
   return { success: true, text: `${army.name} prepares to ${aim} ${pc.name} at ${hexLabel(pc.hex)} (see the assault report).`, armyId: army.id, pcId: pc.id, hexes: [pc.hex] };
 }
 
+/** Characters that already fought a duel this turn: one each (rulebook G-1). */
+const SCRATCH_DUELLED = 'combat.duelled';
+
+const refuseChallenges: OrderDefinition = {
+  code: 'refuse_challenges',
+  phase: 'combat',
+  priority: 9,
+  name: 'Refuse All Personal Challenges',
+  description: `Automatic. Turn down every challenge to a duel this turn. Without this order a character fights whoever challenges them, to the death. If an army commander turns one down, the army loses ${RULES.combat.challenge.moraleMin}-${RULES.combat.challenge.moraleMax} morale. Ignored if the character also issues a challenge.`,
+  params: [],
+  execute(ctx) {
+    const issues = submittedOrders(ctx, ctx.character.id).includes('challenge');
+    return issues
+      ? { success: false, text: 'a challenger cannot also refuse challenges.' }
+      : { success: true, text: 'will accept no challenge this turn.' };
+  },
+};
+
+function submittedOrders(ctx: TurnContext, id: string): string[] {
+  return (ctx.scratch[SCRATCH_ORDERS] as Record<string, string[]> | undefined)?.[id] ?? [];
+}
+
+/** Morale of the armies two duellists command: `down` loses heart, `up` gains it. Returns the report text. */
+function duelMorale(ctx: OrderExecContext, up: Character, upArmy: Army | null | undefined, downArmy: Army | null | undefined): string {
+  const d = ctx.rules.combat.challenge;
+  let text = '';
+  if (downArmy && ctx.state.armies[downArmy.id]) {
+    const n = Math.min(downArmy.morale, ctx.rng.int(d.moraleMin, d.moraleMax));
+    downArmy.morale -= n;
+    text += ` ${downArmy.name} loses ${n} morale.`;
+  }
+  if (upArmy && up.status !== 'dead') {
+    const n = Math.min(100 - upArmy.morale, ctx.rng.int(d.moraleMin, d.moraleMax));
+    upArmy.morale += n;
+    text += ` ${upArmy.name} gains ${n} morale.`;
+  }
+  return text;
+}
+
 const challenge: OrderDefinition = {
   code: 'challenge',
   phase: 'combat',
   priority: 10,
   name: 'Challenge',
-  description: 'Automatic. Challenge an enemy character in the same hex to single combat. Duel value: challenge, challenge and combat artifact bonuses, command and agent rank, scaled by health. The loser is wounded or killed.',
+  description: `Automatic. Challenge an enemy character in the same hex to a duel to the death. The loser dies; the winner gains ${RULES.combat.challenge.rankGainMin}-${RULES.combat.challenge.rankGainMax} rank points. Only a character with an army may challenge an army commander. Each character fights one duel a turn, and the target may have refused all challenges. When an army commander loses, their army loses morale, or routs if nobody can take command.`,
+  precedence: (c) => Math.max(...RANK_KINDS.map((k) => c.ranks[k])),
   params: [{ name: 'characterId', type: 'characterId', owner: 'other', label: 'Opponent' }],
   validate(ctx, order) {
     const t = ctx.state.characters[str(order.params.characterId)];
@@ -287,6 +324,7 @@ const challenge: OrderDefinition = {
     const errors: string[] = [];
     if (t.status !== 'active') errors.push(`${t.name} cannot be challenged`);
     if (relationToward(ctx.state, ctx.nationId, t.nationId) > ctx.rules.combat.attackMaxRelation) errors.push(`relations with ${nationName(ctx.state, t.nationId)} are too friendly`);
+    if (commandedArmy(ctx.state, t) && !ctx.character.armyId) errors.push(`${t.name} commands an army: only a character with an army may challenge them`);
     if (ctx.turn && t.hex !== ctx.character.hex) errors.push(`${t.name} is not at ${hexLabel(ctx.character.hex)}`);
     return errors;
   },
@@ -294,6 +332,17 @@ const challenge: OrderDefinition = {
     const a = ctx.character;
     const b = ctx.state.characters[str(order.params.characterId)]!;
     const hex = a.hex;
+    const duelled = (ctx.scratch[SCRATCH_DUELLED] ??= {}) as Record<string, true>;
+    const spent = [a, b].find((c) => duelled[c.id]);
+    if (spent) return { success: false, text: `${spent.name} already fought a duel this turn.`, hexes: [hex] };
+    const armyA = commandedArmy(ctx.state, a), armyB = commandedArmy(ctx.state, b);
+    const theirs = submittedOrders(ctx, b.id);
+    if (theirs.includes('refuse_challenges') && !theirs.includes('challenge')) {
+      const mood = armyB ? duelMorale(ctx, a, armyA, armyB) : '';
+      ctx.report(b.nationId, { category: 'combat', text: `${b.name} refused the challenge of ${a.name} (${nationName(ctx.state, a.nationId)}) at ${hexLabel(hex)}.${mood}`, hexes: [hex], characterId: b.id, data: { challengeRefused: true } });
+      return { success: false, text: `${b.name} refused the challenge.${mood}`, hexes: [hex] };
+    }
+    duelled[a.id] = duelled[b.id] = true;
     const healthBefore: [number, number] = [a.health, b.health];
     const artsBefore = [a, b].map((c) => c.artifacts.map((id) => ctx.state.artifacts[id]?.name ?? id));
     const r = resolveDuel(ctx.state, a, b, ctx.rng, ctx.rules);
@@ -315,10 +364,26 @@ const challenge: OrderDefinition = {
     };
     const loser = ctx.state.characters[r.loserId]!;
     const fate = (killed: boolean, dmg: number): string => (killed ? 'is slain' : dmg > 0 ? `is wounded (-${dmg} health)` : 'is unhurt');
+    let after = '';
+    if (!r.winnerKilled) {
+      const d = ctx.rules.combat.challenge;
+      // The skill that carried the duel: the highest rank.
+      const k = [...RANK_KINDS].sort((x, y) => winner.ranks[y] - winner.ranks[x])[0]!;
+      const gain = Math.min(ctx.rules.characters.maxRank - winner.ranks[k], ctx.rng.int(d.rankGainMin, d.rankGainMax));
+      winner.ranks[k] += gain;
+      if (gain > 0) after += ` ${winner.name} gains ${gain} ${k} ranks.`;
+    }
+    const [upArmy, downArmy] = winner.id === a.id ? [armyA, armyB] : [armyB, armyA];
+    if (downArmy && loser.status === 'dead' && downArmy.commanderId === loser.id) {
+      for (const c of armyCharacters(ctx.state, downArmy.id)) delete c.armyId;
+      delete ctx.state.armies[downArmy.id];
+      after += ` ${downArmy.name} has nobody left to lead it and routs.`;
+    }
+    after += duelMorale(ctx, winner, upArmy, downArmy);
     const text =
       `Duel at ${hexLabel(hex)}: ${a.name} (${nationName(ctx.state, a.nationId)}) against ${b.name} (${nationName(ctx.state, b.nationId)}). ` +
       `${winner.name} wins; ${loser.name} ${fate(r.loserKilled, r.loserDamage)}` +
-      `${r.winnerDamage > 0 || r.winnerKilled ? `; ${winner.name} ${fate(r.winnerKilled, r.winnerDamage)}` : ''}.`;
+      `${r.winnerDamage > 0 || r.winnerKilled ? `; ${winner.name} ${fate(r.winnerKilled, r.winnerDamage)}` : ''}.${after}`;
     // Duel card data from one side's point of view (turn results widget).
     const side = (me: typeof a, foe: typeof a) => {
       const meWon = r.winnerId === me.id;
@@ -411,7 +476,6 @@ const threaten: OrderDefinition = {
   code: 'threaten_pc',
   phase: 'combat',
   priority: -5,
-  experience: null,
   requiredRank: { kind: 'command', min: RULES.threaten.minRank },
   name: 'Threaten Population Centre',
   description: `Hard. Demand the surrender of a disliked or hated nation's population centre here, without a fight. Fails if any army here is hostile to us, or we to it. Success by command rank, loyalty, fortifications and the troops of all our armies here against the force needed. Force needed: camp ${RULES.threaten.force.camp}, village ${RULES.threaten.force.village}, town ${RULES.threaten.force.town}, major town ${RULES.threaten.force.major_town}, city ${RULES.threaten.force.city}. Gains ${RULES.threaten.xp[0]}-${RULES.threaten.xp[1]} command.`,
@@ -448,7 +512,6 @@ const siege: OrderDefinition = {
   code: 'siege_pc',
   phase: 'combat',
   priority: -4,
-  experience: null,
   requiredRank: { kind: 'command', min: RULES.siege.minRank },
   name: 'Siege Population Centre',
   description: 'Average. Besiege an enemy population centre here without fighting its defenders, who make it harder. A besieged centre produces nothing, cannot trade and eats its food stores. Once they run out, its loyalty falls. Success by command rank, our troops here, fortifications and defenders. Every commander with the army gains 1-5 command.',
@@ -579,7 +642,7 @@ export function healCharacters(ctx: TurnContext): void {
 
 export const combatModule: EngineModule = {
   id: 'combat',
-  orders: [defend, standAndDefend, attackArmy, attackPc, destroyPc, threaten, siege, challenge],
+  orders: [defend, standAndDefend, attackArmy, attackPc, destroyPc, threaten, siege, refuseChallenges, challenge],
   phaseHandlers: [
     { id: 'combat.resolve', phase: 'combat', stage: 'after', priority: 0, run: resolveCombat },
     // PCs change hands right after the battles, before character orders and movement (rulebook X-10).

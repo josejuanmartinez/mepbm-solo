@@ -20,6 +20,23 @@ const fresh = (): GameState => newGame('scenario-a', 'n01', 5);
 const registry = createRegistry();
 
 describe('production & upkeep math', () => {
+  it('mines give gold in mountains and hills whatever the size or tax rate, but not under siege', () => {
+    const s = fresh();
+    for (const terrain of ['mountains', 'hills', 'plains'] as const) {
+      const hex = Object.values(s.hexes)[0]!;
+      hex.terrain = terrain;
+      const camp: PopulationCenter = {
+        id: 'pcM', name: 'M', hex: hex.id, nationId: 'n01', size: 'camp', fortification: 'none',
+        loyalty: 50, docks: 'none', hidden: false, capital: false,
+      };
+      const p = pcProduction(s, camp, 0, RULES), big = pcProduction(s, { ...camp, size: 'city' }, 60, RULES);
+      expect(p.gold).toBe(p.mined);
+      expect(big.mined).toBe(p.mined);
+      expect(p.mined > 0).toBe(terrain !== 'plains');
+      expect(pcProduction(s, { ...camp, siegedTurn: s.turn }, 0, RULES).gold).toBe(0);
+    }
+  });
+
   it('pcProduction applies size, tax rate and terrain modifiers', () => {
     const s = fresh();
     const hex = Object.values(s.hexes).find((h) => h.terrain === 'plains')!;

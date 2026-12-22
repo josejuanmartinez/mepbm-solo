@@ -100,15 +100,15 @@ export function ordersForCharacter(
       const commands = !!commandedArmy(state, c);
       // Command taken over or hired this turn (army administration runs before movement).
       const willCommand = !!prospectiveArmy(state, c);
-      if (['upgrade_relations', 'downgrade_relations', 'set_tax', 'name_character'].includes(info.code) &&
+      if (['upgrade_relations', 'downgrade_relations', 'set_tax'].includes(info.code) &&
           (!pc?.capital || pc.nationId !== c.nationId)) unavailable = 'requires your capital';
-      if (['market_buy', 'market_sell'].includes(info.code) && pc?.nationId !== c.nationId) unavailable = 'requires your settlement';
+      if (['market_buy', 'market_sell', 'name_character'].includes(info.code) && pc?.nationId !== c.nationId) unavailable = 'requires your settlement';
       if (info.code === 'nation_sell' && !(pc?.nationId === c.nationId && pc.capital)) unavailable = 'requires your capital';
       if (['join_army', 'leave_army', 'create_army'].includes(info.code) && commands) unavailable = 'already commands an army';
       // Resolve command after pending hires, disbands and handovers.
       if (info.code === 'move_character' && willCommand) unavailable = 'use Move Army or transfer command first';
       if (isArmyMove(info.code) && !willCommand) unavailable = commands ? (disbandsArmy(state, c) ? 'the army is disbanded this turn: use Move Character' : 'hands over command this turn') : 'requires an army commander';
-      if (info.code === 'disband_army' && !c.armyId) unavailable = 'not with an army';
+      if (info.code === 'disband_army' && !commands) unavailable = 'requires an army commander';
       if (['attack_army', 'attack_pc', 'destroy_pc', 'defend'].includes(info.code) && !commands) unavailable = 'requires an army commander';
       if (info.code === 'attack_army' && commands) {
         // Only with an army to fight: one in the hex now, unless the army marches elsewhere first.
@@ -269,7 +269,8 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
         }
         if (c.id === me.id || c.status === 'dead' || !okOwner(c.nationId)) continue;
         const own = c.nationId === nationId;
-        if (!own && !isCharacterVisible(c, nationId, visible, state)) continue;
+        const guards = ctx.orderCode === 'guard_character';
+        if (!own && !isCharacterVisible(c, nationId, visible, state) && !(guards && c.captorNationId === nationId)) continue;
         const who = own ? '' : ` — ${nationName(state, c.nationId)}`;
         out.push({ value: c.id, label: `${c.name} (${hexLabel(c.hex)}${STATUS_NOTE[c.status]})${who}`, hex: c.hex });
       }
@@ -277,7 +278,7 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
       if (owner !== 'own') {
         for (const k of Object.values(state.characterSightings?.[nationId] ?? {})) {
           if (!okOwner(k.nationId) || out.some(x => x.value === k.id)) continue;
-          if (local && (k.hex !== me.hex || k.turn < state.turn - 1)) continue;
+          if (ctx.orderCode === 'guard_character' || (local && (k.hex !== me.hex || k.turn < state.turn - 1))) continue;
           out.push({ value: k.id, label: `${k.name} (last seen ${hexLabel(k.hex)}, turn ${k.turn}) — ${nationName(state, k.nationId)}`, hex: k.hex });
         }
       }
@@ -298,14 +299,15 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
       for (const pc of Object.values(state.pcs)) {
         if (!okOwner(pc.nationId)) continue;
         if (local && pc.hex !== me.hex) continue;
-        if (ctx.orderCode === 'name_character' && !pc.capital) continue;
         const own = pc.nationId === nationId;
         const snap = state.intel[nationId]?.[pc.hex]?.pc;
         if (!own && !isPcVisible(pc, nationId, visible) && snap?.id !== pc.id) continue;
         const who = own ? '' : ` — ${mapOwnerName(state, pc)}`;
-        out.push({ value: pc.id, label: `${pc.name} (${hexLabel(pc.hex)})${who}`, hex: pc.hex });
+        out.push({ value: pc.id, label: `${pc.name} (${hexLabel(pc.hex)})${who}`, hex: pc.hex, heading: own ? nationName(state, nationId) : mapOwnerName(state, pc) });
       }
-      return out.sort(byDistanceThenLabel(me.hex));
+      // Our own first, then by nation, each list by name.
+      const mine = nationName(state, nationId);
+      return out.sort((a, b) => Number(b.heading === mine) - Number(a.heading === mine) || a.heading!.localeCompare(b.heading!) || a.label.localeCompare(b.label));
     }
     case 'armyId': {
       const out: Candidate[] = [];
@@ -400,7 +402,7 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
           const rank = me.ranks[s.requiredRank.kind] ?? 0;
           const why = [
             ...(rank < s.requiredRank.min ? [`needs ${s.requiredRank.kind} rank ${s.requiredRank.min} (has ${rank})`] : []),
-            ...researchBlocks(state, me, s, ctx.rules ?? RULES),
+            ...researchBlocks(state, me, s),
             ...[spellPrerequisite(state, [...known], s)].filter((x): x is string => !!x),
           ];
           return { s, depth, c: { value: s.id, label: `${s.name} (${spellDifficulty(s)}, ${s.requiredRank.kind} ${s.requiredRank.min})`, depth, group: listOf(s), ...(why.length ? { unavailable: why.join('; ') } : {}) } };
@@ -417,7 +419,7 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
 const HOSTAGE_ORDERS = new Set(['transfer_hostages', 'release_hostage', 'interrogate_hostage', 'take_custody', 'imprison_hostage', 'execute_hostage', 'demand_ransom']);
 
 const LOCAL_TARGET_ORDERS = new Set(['transfer_hostages', ...HOSTAGE_ORDERS,
-  'assassinate', 'kidnap', 'rescue', 'challenge', 'recruit_character', 'transfer_artifact', 'transfer_command',
+  'assassinate', 'kidnap', 'rescue', 'challenge', 'guard_character', 'steal_artifact', 'recruit_character', 'transfer_artifact', 'transfer_command',
   'join_company', 'join_army', 'transfer_troops',
 ]);
 

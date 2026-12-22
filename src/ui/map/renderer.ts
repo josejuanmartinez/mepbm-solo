@@ -665,10 +665,11 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     outline(id, 'rgba(26,15,6,0.8)', 7, HEX_SIZE * 0.9);
     outline(id, '#f2c14e', 4, HEX_SIZE * 0.9);
   }
-  outline(scene.selected, 'rgba(8,24,30,0.94)', 9, HEX_SIZE * 0.97);
-  outline(scene.selected, '#64fff1', 5, HEX_SIZE * 0.97);
-  outline(scene.selected, COLORS.selected, 3, HEX_SIZE * 0.94);
-  outline(scene.selected, 'rgba(255,246,214,0.9)', 1, HEX_SIZE * 0.94 - 2 * px);
+  // The selected hex has one mark: the turning ring in MapEffects. It stands still here for reduced motion.
+  if (motion.matches) {
+    outline(scene.selected, 'rgba(8,24,30,0.94)', 6, HEX_SIZE * 0.95);
+    outline(scene.selected, COLORS.selected, 3, HEX_SIZE * 0.95);
+  }
   if (scene.hover !== scene.selected) {
     outline(scene.hover, 'rgba(26,15,6,0.55)', 4, HEX_SIZE * 0.96);
     outline(scene.hover, COLORS.hover, 2, HEX_SIZE * 0.96);

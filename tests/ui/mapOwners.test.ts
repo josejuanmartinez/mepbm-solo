@@ -4,6 +4,7 @@ import { applyPcFall } from '../../src/engine/combat';
 import { RULES } from '../../src/engine/rules';
 import { mapOwnerName, visibleHexes } from '../../src/engine/state';
 import { knownPcAt } from '../../src/ui/map/renderer';
+import { artifactWhereabouts } from '../../src/ui/logic/startingLore';
 import { parseSave, serializeSave } from '../../src/ui/logic/save';
 
 describe('population centre heraldry', () => {
@@ -20,6 +21,34 @@ describe('population centre heraldry', () => {
       expect(mapOwnerName(state, site)).not.toBe('Unknown owner');
     });
   }
+
+  it('knows the owners of hidden starting centres until they change hands, also in older saves', () => {
+    const state = newGame('2950', viewer, 42);
+    const secret = Object.values(state.pcs).filter(p => p.hidden && p.nationId && p.nationId !== viewer);
+    expect(secret.length).toBeGreaterThan(1);
+    for (const pc of secret) {
+      expect(mapOwnerName(state, pc)).toBe(state.nations[pc.nationId!]!.name);
+      delete state.mapOwners![pc.id];
+    }
+    const taken = secret[0]!;
+    taken.nationId = Object.keys(state.nations).find(n => n !== viewer && n !== taken.nationId && state.nations[n]!.alliance !== state.nations[viewer]!.alliance)!;
+    const loaded = parseSave(serializeSave(state)).state;
+    expect(mapOwnerName(loaded, loaded.pcs[taken.id]!)).toBe('Unknown owner');
+    expect(mapOwnerName(loaded, loaded.pcs[secret[1]!.id]!)).not.toBe('Unknown owner');
+    // Known by name, still not on the map.
+    expect(knownPcAt({ state: loaded, viewer, visible: {} }, loaded.hexes[secret[1]!.hex]!)).toBeNull();
+  });
+
+  it('knows which nation holds a starting artifact until it changes hands', () => {
+    const state = newGame('2950', viewer, 42);
+    const holder = Object.values(state.characters).find(c => c.nationId !== viewer && c.artifacts.length)!, id = holder.artifacts[0]!;
+    const nation = state.nations[holder.nationId]!.name;
+    expect(artifactWhereabouts(state, id)).toBe(`Held by ${nation} since the start`);
+    holder.artifacts = holder.artifacts.filter(a => a !== id);
+    expect(artifactWhereabouts(state, id)).toBe(`Began with ${nation}; whereabouts now unknown`);
+    Object.values(state.characters).find(c => c.nationId === viewer)!.artifacts.push(id);
+    expect(artifactWhereabouts(state, id)).toContain('one of yours');
+  });
 
   it('knows who took a PC from us or that we retook; forgets owners of PCs changing hands between others', () => {
     const state = newGame('2950', viewer, 42);
