@@ -7,14 +7,14 @@ const cache = new Map<string, HTMLCanvasElement>();
 /** Foot of the horse in the 58x62 drawing, and the hand that holds the spear or standard. */
 export const riderAnchor = { ox: 25, oy: 58, hand: 35 };
 
-/** A mounted spearman of the Mark. Gallops over 8 beats, idles over 16. */
-export function riderFigure(color: string, motion: Motion, banner = false): HTMLCanvasElement {
-  const id = `${color}|${motion.kind}|${motion.beat}|${banner}`;
+/** A mounted spearman of the Mark. Gallops over 8 beats, idles over 16. With `coat`, only the saddled horse, in that colour (mounted.ts adds the rider). */
+export function riderFigure(color: string, motion: Motion, banner = false, coat = ''): HTMLCanvasElement {
+  const id = `${color}|${motion.kind}|${motion.beat}|${banner}|${coat}`;
   let canvas = cache.get(id);
   if (canvas) return canvas;
   const cloth = [-.72, -.45, -.18, .06, .32, .58].map(f => shade(color, f)).join(' ');
   const clay = createClay(58, 62, {
-    horse: '#2a1420 #55291f #864524 #b56a30 #dc9948 #f8cc80', far: '#1e1019 #38201f #573223 #6f4229', mane: '#a87c48 #dab46c #f8e4a4 #fffbe0', sock: '#8d8078 #d5c8b4 #fff8e6',
+    horse: coat ? [-.75, -.5, -.2, .05, .28, .5].map(f => shade(coat, f)).join(' ') : '#2a1420 #55291f #864524 #b56a30 #dc9948 #f8cc80', far: coat ? [-.82, -.66, -.45, -.3].map(f => shade(coat, f)).join(' ') : '#1e1019 #38201f #573223 #6f4229', mane: coat ? [-.7, -.55, -.35, -.1].map(f => shade(coat, f)).join(' ') : '#a87c48 #dab46c #f8e4a4 #fffbe0', sock: '#8d8078 #d5c8b4 #fff8e6',
     cloth, skin: '#7a3d30 #c07a52 #eeb07c #ffd9a8', gold: '#6a3517 #b9731f #efb13c #ffe58a #fffbdc', steel: '#2d3850 #62748e #a4b8c8 #eef6f6', leather: '#22131a #51291f #8a4d2c', wood: '#5a301f #a1663a #d59a5c', shield: '#0f2c22 #1a5238 #2e7d4c #55a562',
   });
   // Everything is modelled 12 rows up, to leave headroom for the spear.
@@ -46,6 +46,7 @@ export function riderFigure(color: string, motion: Motion, banner = false): HTML
   const y = by - breath, wind = run ? 5 + Math.sin(a + 1) * 1.5 : idle ? 1 + Math.sin(a) * 1.2 : 0;
   limb(21, 13 + y, 4, 14 - wind, 24 + y - wind * .7, 5, 2, 'cloth'); limb(17, 18 + y, 4, 10 - wind * 1.4, 29 + y - wind * 1.3, 3, 1, 'cloth');
   limb(25, 22 + by, 3.4, 30, 28 + by, 2.7, 10, 'leather'); limb(30, 28 + by, 2.3, 28, 35 + by, 1.9, 10, 'leather'); limb(28, 36 + by, 1.8, 32, 36 + by, 1.6, 10, 'leather');
+  if (!coat) {
   limb(24, 22 + y, 4.8, 24.5, 14 + y, 5, 9, 'steel'); limb(20, 22 + y, 1.2, 29, 22 + y, 1.2, 14, 'gold');
   limb(22, 11 + y, 3.6, 28, 11.5 + y, 3, 11, 'cloth');
   ball(26, 6 + y, 4.4, 4.6, 5, 11, 'skin'); limb(21.5, 6 + y, 2, 20, 12 + y, 1.6, 12, 'mane'); limb(27, 10 + y, 2, 27, 11.5 + y, 1.4, 15, 'mane');
@@ -59,6 +60,7 @@ export function riderFigure(color: string, motion: Motion, banner = false): HTML
   } // standardBearer() draws the pole of a standard.
   limb(28, 12.5 + y, 2.4, 32, 17.5 + y, 2, 13, 'steel'); ball(34.6, hy, 2.4, 2.2, 2, 17, 'skin');
   ball(17.5, 20 + y, 6.8, 7, 3, 15, 'gold'); ball(17.5, 20 + y, 5.6, 5.8, 2.6, 16.4, 'shield'); ball(17.5, 20 + y, 2, 2, 2.4, 18.6, 'gold');
+  }
   const art = clay.fire({ crease: 3.4, ink: '#160d16', relief: .9 });
   canvas = document.createElement('canvas'); canvas.width = 58; canvas.height = 62;
   const ctx = canvas.getContext('2d')!;
@@ -71,7 +73,8 @@ export function riderFigure(color: string, motion: Motion, banner = false): HTML
   }
   ctx.putImageData(image, 0, 0);
   const px = (x: number, q: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(q) + 12, 1, 1); };
-  px(46 + hx, 13 + nod, '#1a0f18'); px(52 + hx, 18 + nod, '#1a0f18'); px(28, 7 + y, '#1a0f18'); px(28, 6 + y, '#1a0f18');
+  px(46 + hx, 13 + nod, '#1a0f18'); px(52 + hx, 18 + nod, '#1a0f18');
+  if (!coat) { px(28, 7 + y, '#1a0f18'); px(28, 6 + y, '#1a0f18'); }
   cache.set(id, canvas);
   return canvas;
 }

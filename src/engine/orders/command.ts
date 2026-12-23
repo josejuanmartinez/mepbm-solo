@@ -31,7 +31,7 @@ import {
 } from '../army';
 import { desert, goldShort, pcUnderSiege, spendableGold } from '../economy';
 import { ability, costPercent, hasAbility, recruitTrainingFloor } from '../abilities';
-import { addStores, availableStores, missingStores, takeStores } from '../stores';
+import { addStores, availableStores, leftAfterSales, missingStores, takeStores } from '../stores';
 import { hexLabel } from '../hex';
 import { RULES } from '../rules';
 import { armyTroopCount, pcAt, isCharacterFree } from '../state';
@@ -81,6 +81,13 @@ export function missingFor(state: GameState, nationId: NationId, cost: Cost, hex
       const k = o.params.resource as keyof Resources;
       if (goods[k]) goods[k] = Math.max(0, goods[k]! - (typeof o.params.amount === 'number' ? o.params.amount : 0));
     }
+  }
+  const pc = planning ? pcAt(state, hex) : undefined;
+  if (pc?.nationId === nationId) for (const k of RESOURCE_KINDS) {
+    const need = goods[k] ?? 0, { left, sellers } = leftAfterSales(state, pc, k);
+    if (!need || !sellers.length || need <= left) continue;
+    out.push(`${need} ${k} (${left} left at ${pc.name} after your sales)`);
+    delete goods[k];
   }
   out.push(...missingStores(state, nationId, hex, goods, rules));
   return out;

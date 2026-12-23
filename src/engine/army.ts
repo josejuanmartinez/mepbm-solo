@@ -26,6 +26,32 @@ export function armyFoodNeed(army: Army, rules: RulesConfig): number {
   return n;
 }
 
+/** Rations for a mountain climb: a full turn's food on hand (foragers still need some). */
+export function fedToClimb(army: Army, rules: RulesConfig): boolean {
+  return army.food > 0 && army.food >= armyFoodNeed(army, rules);
+}
+
+/**
+ * While orders are being written: the army as it will march, after the commander's own orders to hire,
+ * recruit and load or unload food (all run before movement). The real army is not changed.
+ */
+export function armyAtMarch(state: GameState, c: Character, army: Army): Army {
+  const out: Army = { ...army, troops: { ...army.troops } };
+  for (const o of state.pendingOrders) {
+    if (o.characterId !== c.id) continue;
+    const n = (k: string): number => Number(o.params[k] ?? 0) || 0;
+    if (o.code === 'recruit' || o.code === 'create_army') {
+      const t = o.params.troopType as TroopType;
+      if (!TROOP_TYPES.includes(t)) continue;
+      const was = out.troops[t] ?? { count: 0, training: 0, weapons: 0, armor: 0 };
+      out.troops[t] = { ...was, count: was.count + n('count') };
+      if (o.code === 'create_army') out.food += n('food');
+    } else if (o.code === 'pick_up_food') out.food += n('amount');
+    else if (o.code === 'drop_food') out.food = Math.max(0, out.food - n('amount'));
+  }
+  return out;
+}
+
 /** Max food the army can carry. */
 export function armyFoodCapacity(army: Army, rules: RulesConfig): number {
   return armyTroopCount(army) * rules.command.foodCarryPerTroop;

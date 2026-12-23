@@ -1,6 +1,6 @@
 import { hasWarships } from './nation';
 import { nationSide } from '../../engine/odds';
-import { visibleHexes } from '../../engine/state';
+import { isPcSecret, visibleHexes } from '../../engine/state';
 import type { GameState, HexId, ReportEntry, TurnReport } from '../../engine/types';
 import type { ResultCard } from './turnResults';
 
@@ -114,7 +114,7 @@ export function replayScenes(before: GameState, after: GameState, reports: Recor
   }
   for (const pc of Object.values(before.pcs)) {
     const now = after.pcs[pc.id];
-    if ((pc.hidden && pc.nationId !== me) || (now?.hidden && now.nationId !== me)) continue;
+    if (isPcSecret(before, pc, me) || (now && isPcSecret(after, now, me))) continue;
     if (!now) add('Settlement lost', pc.name + ' was destroyed.', pc.hex);
     else if (pc.nationId !== now.nationId) {
       // Our side's captures and losses are known; strangers' remain a mystery.
@@ -126,7 +126,7 @@ export function replayScenes(before: GameState, after: GameState, reports: Recor
     }
     else if (pc.size !== now.size) add(pc.name, pc.size.replace('_',' ') + ' to ' + now.size.replace('_',' '), pc.hex);
   }
-  for (const pc of Object.values(after.pcs)) if (!before.pcs[pc.id] && (!pc.hidden || pc.nationId === me))
+  for (const pc of Object.values(after.pcs)) if (!before.pcs[pc.id] && !isPcSecret(after, pc, me))
     add('New settlement', pc.name + ' was founded.', pc.hex);
   for (const a of Object.values(before.armies)) if (!after.armies[a.id]) {
     const path = reports[a.nationId]?.entries.find(e => e.armyId === a.id && Array.isArray(e.data?.path))?.data?.path;

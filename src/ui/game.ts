@@ -9,7 +9,7 @@ import { briefing } from './screens/briefing';
 import { playTurnCard, showTurnResolution } from './screens/turnCard';
 import { familyByCode } from './logic/orderFamilies';
 import { councilKey, councilLevel, loadCouncilXp, resetCouncilXp, saveCouncilXp, taskXp } from './logic/councilLevel';
-import { nextTask } from './logic/councilTasks';
+import { could, couldDo, nextTask } from './logic/councilTasks';
 import { Adviser } from './panels/adviser';
 import { SelectionVoice } from './voices';
 import { bottomPages } from './panels/bottom';
@@ -883,7 +883,7 @@ export class GameScreen implements GameUi, LetterHost {
     const open = new Map<string, HTMLElement>(), finished = new Set<string>();
     const item = (key: string, done: boolean, title: string, detail: string, action?: HTMLElement, why?: string): HTMLElement | null => {
       if (done) { finished.add(key); return null; }
-      const li = h('li', 'todo-item', h('span', 'todo-mark', '\u25cb'),
+      const li = h('li', 'todo-item', h('span', 'todo-mark', icon('book')),
         h('div', 'todo-text', h('strong', '', title), detail ? glyphLine('small', '', detail) : null), action ?? null);
       if (why) li.title = why;
       open.set(key, li);
@@ -899,12 +899,14 @@ export class GameScreen implements GameUi, LetterHost {
       if (!info || !who) continue;
       const done = pending(order);
       const tip = realm.find(t => t.order?.code === order.code && t.order.characterId === order.characterId);
-      items.push(item('order:' + order.characterId + ':' + order.code, done, who.name + ': ' + (familyByCode.get(order.code)?.name ?? orderName(info)), tip ? tip.plan ?? (tip.action === 'plan' ? tip.button : '') : '',
+      // A plan with amounts ("Recruit 800 levies") says more than the order's own phrase.
+      const plan = tip ? tip.plan ?? (tip.action === 'plan' ? tip.button : '') : '';
+      items.push(item('order:' + order.characterId + ':' + order.code, done, /\d/.test(plan) ? could(who.name, plan) : couldDo(who.name, order.code, familyByCode.get(order.code)?.name ?? orderName(info)), '',
         button('Show me how', 'btn primary', () => { this.dock.show(); this.guide.start(order.characterId, order); }), tip?.body));
     }
     for (const tip of realm.filter(t => !t.order && t.target).slice(0, 2)) {
       const target = tip.target!;
-      items.push(item('tip:' + tip.title, false, tip.title, '', button(tip.button, 'btn', () =>
+      items.push(item('tip:' + tip.title, false, tip.title.startsWith('Feed ') ? could('We', tip.title) : tip.title, '', button(tip.button, 'btn', () =>
         tip.action === 'select' ? this.selectCharacter(target, true) : this.showHex(target, true)), tip.body));
     }
     const next = memo.find(o => !state.pendingOrders.some(p => p.code === o.code && p.characterId === o.characterId));
@@ -930,14 +932,14 @@ export class GameScreen implements GameUi, LetterHost {
     for (const id of done) finished.add(id);
     if (!task || !task.order) {
       if (progress.complete) finished.add('step:all');
-      return item('step:all', progress.complete, 'Finish all turn orders', progress.used + ' of ' + progress.slots + ' set',
+      return item('step:all', progress.complete, 'Some characters could still take orders', progress.used + ' of ' + progress.slots + ' set',
         button('Next', 'btn', () => this.run('nextIdle'), 'Next character without orders'));
     }
     const order = task.order;
-    if (task.action === 'letter') return item(task.id, false, task.title, 'Send a letter to an ally',
+    if (task.action === 'letter') return item(task.id, false, could('We', task.title), '',
       button('Write letter', 'btn primary', () => document.querySelector<HTMLButtonElement>('.letter-write')?.click()));
     const who = this.state.characters[order.characterId];
-    return item(task.id, false, task.title, who ? who.name + ' can do it' : '',
+    return item(task.id, false, could(who?.name ?? 'We', task.title), '',
       button('Show me how', 'btn primary', () => { this.dock.show(); this.guide.start(order.characterId, order); }));
   }
 
@@ -947,7 +949,6 @@ export class GameScreen implements GameUi, LetterHost {
     item: (key: string, done: boolean, title: string, detail: string, action?: HTMLElement, why?: string) => HTMLElement | null,
     memo: Order[], finished: Set<string>): HTMLElement | null {
     const kinds = ['command', 'mage', 'emissary', 'agent'] as const;
-    const noun = { command: 'commander', mage: 'mage', emissary: 'emissary', agent: 'agent' } as const;
     const main = (r: (typeof progress.active)[number]) => kinds.reduce((a, k) => r.character.ranks[k] > r.character.ranks[a] ? k : a, kinds[0]);
     const pool = (k: (typeof kinds)[number]) => {
       const lead = progress.active.filter(r => main(r) === k);
@@ -956,11 +957,10 @@ export class GameScreen implements GameUi, LetterHost {
     };
     const steps = ([['command', 1], ['command', 2], ['mage', 2], ['emissary', 2], ['agent', 2]] as const)
       .map(([k, n]) => ({ k, n, rows: pool(k) })).filter(s => s.rows.length);
-    const total = steps.length + 1;
     const at = steps.findIndex(s => !s.rows.some(r => r.orders.length >= Math.min(s.n, r.slots)));
     steps.forEach((s, i) => { if (at < 0 || i < at) finished.add('step:' + s.k + s.n); });
     if (at < 0 || progress.complete)
-      return item('step:all', progress.complete, 'Finish all turn orders', 'Step ' + total + ' of ' + total + ': ' + progress.used + ' of ' + progress.slots + ' set',
+      return item('step:all', progress.complete, 'Some characters could still take orders', progress.used + ' of ' + progress.slots + ' set',
         button('Next', 'btn', () => this.run('nextIdle'), 'Next character without orders'));
     const s = steps[at]!;
     // Prefer whoever is closest to finishing the step (e.g. the commander who already has 1 order).
@@ -972,8 +972,7 @@ export class GameScreen implements GameUi, LetterHost {
     const kindOf = (o: Order) => this.registry.info(o.code, this.rules)?.requiredRank?.kind;
     const order = memo.find(o => !pending(o) && o.characterId === target.character.id && kindOf(o) === s.k);
     const who = target;
-    const an = /^[aeiou]/.test(noun[s.k]) ? 'an ' : 'a ';
-    return item('step:' + s.k + s.n, false, 'Give ' + s.n + ' order' + (s.n > 1 ? 's' : '') + ' to ' + an + noun[s.k], 'Step ' + (at + 1) + ' of ' + total + ': ' + who.character.name,
+    return item('step:' + s.k + s.n, false, could(who.character.name, 'take ' + s.n + ' order' + (s.n > 1 ? 's' : '')), '',
       button('Show me how', 'btn primary', () => {
         this.dock.show();
         this.guide.start(who.character.id, order, s.k);

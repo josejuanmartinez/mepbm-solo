@@ -4,19 +4,29 @@ import { armySide, hasWarships } from '../logic/nation';
 import { isArmyMove, isMovementOrder, previewRoute } from '../logic/orders';
 import { HEX_SIZE, worldToScreen, type Camera, type Viewport } from './camera';
 import { routePoint } from './route';
-import { walkFrames, walkIndex, armySprite, characterSprite, drawSprite, shipSprite, unitLook } from './sprites';
+import { walkFrames, walkIndex, armySprite, drawSprite, shipSprite, unitLook, heroCrest } from './sprites';
+import { figure, FIGURE } from './figures';
+import { mountedSprite } from './mounted';
+import { drawPennant, drawPrint, printsAlong, PRINT_GAP, trailShift, type Mover } from './trail';
 
+/** Milliseconds a unit takes to cross a hex. */
+const PACE = 760;
 type Paint = (ctx: CanvasRenderingContext2D, cam: Camera, vp: Viewport, elapsed: number) => void;
+
+/** A drawn-up move, for the renderer's still trail. */
+export interface OrderTrail { characterId: string; path: string[]; mover: Mover; color: string; shift: { x: number; y: number } }
 
 // Separate from replay movement. Rebuilding the order list preserves unchanged clocks.
 export class OrderEffects {
   get active() { return this.loops.size > 0; }
+  trails: OrderTrail[] = [];
   private loops = new Map<string, { start: number; paint: Paint }>();
 
   sync(state: GameState, rules: RulesConfig) {
     const next = new Map<string, { start: number; paint: Paint }>();
     const now = performance.now();
-    const offsets = new Map<string, number>();
+    const offsets = new Map<string, number>(), leaving = new Map<string, number>();
+    this.trails = [];
     for (const o of state.pendingOrders) {
       const c = state.characters[o.characterId];
       if (!c || c.nationId !== state.playerNationId || !state.hexes[c.hex]) continue;
@@ -27,35 +37,63 @@ export class OrderEffects {
         const plan = previewRoute(state, c, o, rules);
         if (!plan?.reachable.length) continue;
         const path = [plan.route[0]!, ...plan.reachable].map(id => state.hexes[id]!);
-        const points = path.map(h => hexToPixel(h, HEX_SIZE));
+        const order = leaving.get(c.hex) ?? 0, shift = trailShift(order);
+        leaving.set(c.hex, order + 1);
+        const points = path.map(h => { const p = hexToPixel(h, HEX_SIZE); return { x: p.x + shift.x, y: p.y + shift.y }; });
         const end = points.length - 1;
         const army = isArmyMove(o.code);
         const look = unitLook(c.nationId, state.scenarioId, c);
         const color = state.nations[c.nationId]!.color;
+        const mover: Mover = army ? 'army' : 'character', prints = printsAlong(points, PRINT_GAP);
+        this.trails.push({ characterId: c.id, path: path.map(h => h.id), mover, color, shift });
+        const coat = heroCrest(look)?.coat ?? look, foot = coat === 'rider' ? 'northman' : coat;
+        const isSea = (t: number) => isWater(path[Math.min(end, Math.round(t))]!.terrain);
         const side = armySide(state, c.nationId);
         const war = army && hasWarships(c.armyId ? state.armies[c.armyId] : undefined);
         next.set(key, { start, paint(ctx, cam, vp, ms) {
-          const step = Math.min(end,(ms / 1150) % (end + .42));
-          const i = Math.min(end - 1,Math.floor(step));
-          const p = worldToScreen(cam, vp, routePoint(points, step));
-          const scale = Math.min(80, cam.zoom * 1.3);
-          const water = isWater(path[Math.min(end, Math.round(step))]!.terrain);
-          const pose = step === end ? 'rest' : walkFrames[walkIndex(step)]!;
-          const sprite = water ? shipSprite(color, war, army, Math.floor(ms / 170) % 4)
-            : army ? armySprite(color, side, look, pose) : characterSprite(color, look, pose);
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = water ? '#cdfaff' : '#ffda76';
-          for (let j = 1; j <= 6; j++) {
-            const t = step - j * .08;
-            if (t <= 0 || t >= end) continue;
-            const q = worldToScreen(cam, vp, routePoint(points, t));
-            ctx.fillRect(Math.round(q.x), Math.round(q.y + Math.sin(j * 7 + ms / 200) * 3), 2, 2);
+          // Set out, travel, plant the pennant, then set out again.
+          const lap = ms % ((end + 1.1) * PACE), step = Math.min(end, lap / PACE), there = Math.min(1, Math.max(0, (lap / PACE - end) / .55));
+          const z = cam.zoom, at = (t: number) => worldToScreen(cam, vp, routePoint(points, Math.max(0, Math.min(end, t))));
+          const size = Math.min(84, z * 1.3);
+          // Fresh prints glow behind the traveller and cool down.
+          for (const p of prints) {
+            const age = step - p.t;
+            if (age < 0 || age > 1.5) continue;
+            const q = worldToScreen(cam, vp, p);
+            ctx.globalAlpha = (1 - age / 1.5) * (1 - there);
+            drawPrint(ctx, { ...p, x: q.x, y: q.y }, z, mover, isSea(p.t), isSea(p.t) ? '#ffffff' : '#fff3b8', age < .5 ? '#ff9c2e' : null, 1.15);
           }
-          ctx.save();
-          ctx.translate(Math.round(p.x),Math.round(p.y));
-          if(points[i+1]!.x < points[i]!.x)ctx.scale(-1,1);
-          drawSprite(ctx, sprite, 0, 0, scale);
-          ctx.restore();
+          // Dust from the hooves, spray from the bow.
+          if (step < end) for (let j = 1; j <= 7; j++) {
+            const age = (ms / 620 + j / 7) % 1, q = at(step - .1 - age * .3), s = Math.max(1, z * (.03 + age * .05));
+            ctx.globalAlpha = (1 - age) * .75;
+            ctx.fillStyle = isSea(step) ? '#e6fbff' : j % 2 ? '#e9cf9c' : '#b99763';
+            ctx.fillRect(Math.round(q.x + Math.sin(j * 9) * z * .1), Math.round(q.y - age * z * .16 + Math.cos(j * 5) * z * .04), s, s);
+          }
+          ctx.globalAlpha = 1;
+          const put = (t: number, art: (water: boolean, flip: boolean) => void) => {
+            const p = at(t), i = Math.max(0, Math.min(end - 1, Math.floor(t))), flip = points[i + 1]!.x < points[i]!.x;
+            ctx.save();
+            ctx.translate(Math.round(p.x), Math.round(p.y));
+            if (flip) ctx.scale(-1, 1);
+            art(isSea(t), flip);
+            ctx.restore();
+          };
+          const goal = worldToScreen(cam, vp, points[end]!);
+          drawPennant(ctx, { x: goal.x + z * .34, y: goal.y + z * .2 }, z, color, mover, ms, there || 1);
+          // The company files in behind its standard.
+          if (army && !isSea(step)) for (let j = 4; j >= 1; j--) {
+            const t = step - .13 - j * .13;
+            if (t > .05 && !isSea(t)) put(t, () => {
+              const k = size / 46 * .62, art = figure(color, foot, step === end ? { kind: 'still', beat: 0 } : { kind: 'walk', beat: (walkIndex(step) + j * 3) % 8 }, 1);
+              ctx.drawImage(art, -FIGURE.ox * k, -FIGURE.oy * k + (j % 2 ? -z * .09 : z * .05), art.width * k, art.height * k);
+            });
+          }
+          put(step, water => {
+            const sprite = water ? shipSprite(color, war, army, Math.floor(ms / 170) % 4)
+              : army ? armySprite(color, side, look, step === end ? 'rest' : walkFrames[walkIndex(step)]!) : mountedSprite(color, look, step === end ? 0 : Math.floor(ms / 62) % 8);
+            drawSprite(ctx, sprite, 0, water ? 0 : z * .1, size);
+          });
         }});
         continue;
       }

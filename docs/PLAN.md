@@ -826,3 +826,27 @@ Keep handoff notes ≤ 15 lines.
 - Gold mines (rulebook H-1 Mining): `production.goldMine` per terrain; `pcProduction().mined` is included in `.gold`; `NationIncome.mined`, forecast `mined`. Title hosts: horse/spears, foot, bows, drawn far rank first (`titleScene.ts` `battle`).
 - Naming: `namedRanks(state,c,params,rules)` gives the ranks and `own` (nothing above the namer's ranks: any own PC, 5000); else a commander at the capital, 10000. `orderVignette` draws a duel for challenge, and walking away for refuse_challenges.
 - D-1 size table: goods = `production.resources` x `percentBySize` (camp 100% ... city 20%) x terrain x climate; Improve costs 4000/6000/8000/10000. `raisedAt` (orders/command.ts) counts the player's earlier Recruit/Hire orders at the PC while planning.
+- Sales while planning: `leftAfterSales` (stores.ts) is what earlier pending sales leave; a second seller gets "No food left to sell", earlier orders are never edited. `probeOrder` in the editor runs on the state without the order being replaced.
+- Mountains without a road: `fedToClimb` (army.ts) needs a full turn's rations, else the step costs 4/3 (16, unaffordable) and `ArmyMovePlan.hungry` says why. Planning uses `armyAtMarch` (food, recruits and hires ordered this turn).
+- `rivalCandidates`: targets of lore spells (enemies/neutrals, starting characters known). `artifactKnown`/`effectHint`: figures only when researched or carried.
+
+### 2026-12-23 - Trails, picture minigames, Council wording
+- `map/trail.ts` draws a move: `drawTrail` (prints, wake), `drawPennant` at the goal. `OrderEffects.trails` lists every move ordered this turn;
+  the renderer draws them all beneath settlements (the focused character's in gold), `OrderEffects` animates travellers, glowing prints and pennants.
+  Trails do not depend on the selection. Routes leaving one hex are nudged apart (`trailShift`). The drag preview uses the same painter.
+- `map/mounted.ts` `mountedSprite(color, look, step)`: any character on a galloping horse (`riderFigure(..., coat)` gives the horse alone).
+  Lone characters ride on order trails and in the turn replay; armies march as a column.
+- `figures.ts`: `Motion.stance` (`high low thrust duck jump parry`, beats 0-3 wind-up, 4-7 strike) draws on the larger `FENCER` frame, not `FIGURE`.
+- Duel game: rival winds up high, low or straight; duck, jump or parry. Battle game: spears beat horses beat bows beat spears; same troop = half a point.
+  What is on screen when the player answers counts, also after a feint. Skill gives more time and fewer feints; scouting removes battle feints.
+- `arena.ts`: `Game.demo` (animated intro), `Choice.big` (the picture is the button), `Stage.tell` (screen readers only), `Round` 'even'.
+- Council: `couldDo(name, code, orderName)` in `councilTasks.ts` words suggestions ("Beorn could study magic", never a command); a new order type needs a phrase there.
+
+### 2026-12-23 - Artifact powers, selection colour, one-line goods
+- New artifact effects from the import texts (`arcana.powerEffect`): `openSeas` (a fleet with the holder aboard ignores storms, not pirates),
+  `hidePc` (the Mantle), `victory` (the Ring). `migrateState` restores them in old saves. Every artifact now shows a power.
+- The selected hex is violet (`SELECT_COLOR` in `MapEffects.ts`, `COLORS.selected`): keep that colour off terrain and labels.
+- Settlements stand `PC_LIFT` above the hex centre (`renderer.ts`) so the nameplate does not cover them.
+- Topbar goods always stay on one line; the type shrinks below 1760px and 1660px, and gold stacks its forecast below 1320px.
+- Hidden settlements of allies are drawn, faded (`state.isAllyHiddenPc`, shared sight only); enemies' and neutrals' never (`isPcSecret`).
+  Orders are unchanged: `isPcVisible` still keeps them the owner's to enter or supply.

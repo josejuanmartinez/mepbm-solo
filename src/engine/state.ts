@@ -138,6 +138,17 @@ export function isPcVisible(pc: PopulationCenter, viewer: NationId, visible: Hex
   return !pc.hidden && visible[pc.hex] === true;
 }
 
+/** A hidden PC shown to `viewer` all the same: allies who share their sight share these places too. Entering or supplying them stays the owner's. */
+export function isAllyHiddenPc(state: GameState, pc: PopulationCenter, viewer: NationId, rules: RulesConfig = RULES): boolean {
+  return pc.hidden && !!pc.nationId && pc.nationId !== viewer && rules.visibility.sharedByAlliance &&
+    scopeNations(state, viewer, 'allegiance').includes(pc.nationId);
+}
+
+/** Is this PC hidden from `viewer` (neither its own nor an ally's)? */
+export function isPcSecret(state: GameState, pc: PopulationCenter, viewer: NationId, rules: RulesConfig = RULES): boolean {
+  return pc.hidden && pc.nationId !== viewer && !isAllyHiddenPc(state, pc, viewer, rules);
+}
+
 /**
  * Can `viewer` see this character? Own always (unless dead). Characters of other nations,
  * allies included, are never seen just by sharing sight of a hex (rulebook: they must be

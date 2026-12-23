@@ -9,7 +9,7 @@ import { willLeadCompany } from '../../engine/army';
  */
 import { allyCalls, answerAnyone, answerLetter, lettersLeft, type AllyCall } from '../../engine/ai/requests';
 import { hexLabel } from '../../engine/hex';
-import { capitalOf, nationName } from '../../engine/state';
+import { capitalOf, isPcSecret, nationName } from '../../engine/state';
 import { nationSide } from '../../engine/odds';
 import { courtableNeutrals, courtLettersLeft, giftablePcs, previewCourt, sendCourt } from '../../engine/diplomacy';
 import { RESOURCE_KINDS, type CourtOffer, type ResourceKind } from '../../engine/types';
@@ -86,7 +86,7 @@ function placeName(state: GameState, hex: HexId): string {
 /** The settlement at `hex`, if we know of it. */
 function placePc(host: LetterHost, hex: HexId) {
   const pc = host.state.pcs[host.state.hexes[hex]?.pcId ?? ''];
-  return pc && (!pc.hidden || pc.nationId === host.state.playerNationId) ? pc : undefined;
+  return pc && !isPcSecret(host.state, pc, host.state.playerNationId) ? pc : undefined;
 }
 
 /** A letter's words with the face of whoever writes them. */

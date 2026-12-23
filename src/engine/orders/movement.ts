@@ -23,10 +23,10 @@ import { darkBenefits } from '../balance';
 import { RULES } from '../rules';
 import { hasAbility } from '../abilities';
 import { isWater } from '../types';
-import { isNavalCapable, anchored, shiftShips, transportsNeeded, armyCharacters, armyFoodNeed, commandedArmy, disbandsArmy, estimateTroops, prospectiveArmy, willLeadCompany, SCRATCH_DISBANDED } from '../army';
+import { armyAtMarch, isNavalCapable, anchored, shiftShips, transportsNeeded, armyCharacters, armyFoodNeed, commandedArmy, disbandsArmy, estimateTroops, prospectiveArmy, willLeadCompany, SCRATCH_DISBANDED } from '../army';
 import { detachCharacter } from '../combat';
 import { edgeBetween, hexLabel, parseHexId } from '../hex';
-import { effectiveRank } from '../effects';
+import { characterEffects, effectiveRank } from '../effects';
 import { canAnchor, evasionChance, blocksMovement, characterRoute, fortificationStops, planArmyMove, relationToward } from '../movement';
 import { killCharacter, SCRATCH_COMBAT_INTENTS, type CombatIntent } from '../combat';
 import { nationSide } from '../odds';
@@ -49,6 +49,7 @@ export interface MoveIntent {
   steps: { hex: HexId; cost: number }[];
   allowance: number;
   outOfPoints: boolean;
+  hungry?: string;
   forced: boolean;
   naval?: boolean;
   evasive?: boolean;
@@ -213,8 +214,9 @@ const moveArmy: OrderDefinition = {
     if ((req.path ? 1 : 0) + (req.destination ? 1 : 0) !== 1) return ['give either a destination or a path'];
     const intents = (turn?.scratch[SCRATCH_INTENTS] as MoveIntent[] | undefined) ?? [];
     if (intents.some((i) => i.armyId === army.id)) return [`${army.name} already has movement orders`];
-    const plan = planArmyMove(state, army, req, rules);
+    const plan = planArmyMove(state, turn ? army : armyAtMarch(state, character, army), req, rules);
     if (typeof plan === 'string') return [plan];
+    if (plan.steps.length === 0 && plan.hungry) return [`${army.name} ${plan.hungry}`];
     if (plan.steps.length === 0) return [`${army.name} lacks the movement points for the first step`];
     return [];
   },
@@ -240,7 +242,7 @@ const moveArmy: OrderDefinition = {
       start: army.hex,
       steps: plan.steps,
       allowance: plan.allowance,
-      outOfPoints: plan.outOfPoints,
+      outOfPoints: plan.outOfPoints, ...(plan.hungry ? { hungry: plan.hungry } : {}),
       forced: req.forced, evasive: req.evasive,
       goal: plan.route[plan.route.length - 1]!,
     });
@@ -347,7 +349,8 @@ export function resolveArmyMovement(ctx: TurnContext): void {
     if (m.naval && state.hexes[hex]?.terrain === 'sea' && ctx.rng.int(1,100) <= rules.movement.seaRiskPercent) {
       const fleet = state.armies[m.armyId]!;
       const pirates = ctx.rng.int(0,1) === 1;
-      const calm = !pirates && hasAbility(state, fleet.nationId, 'stormProof');
+      const calm = !pirates && (hasAbility(state, fleet.nationId, 'stormProof') || Object.values(state.characters).some((c) =>
+        (c.id === fleet.commanderId || c.armyId === fleet.id) && characterEffects(state, c).some((e) => e.type === 'openSeas')));
       if (pirates) fleet.food = Math.floor(fleet.food / 2);
       else if (!calm) fleet.morale = Math.max(0, fleet.morale - rules.movement.forcedMarchMoraleLoss);
       if (!calm) {
@@ -453,6 +456,8 @@ export function resolveArmyMovement(ctx: TurnContext): void {
     } else if (h?.kind === 'fort') {
       const pc = state.pcs[h.pcId]!;
       why = `halted at ${hexLabel(h.hex)} before the fortifications of ${pc.name} (${nationName(pc.nationId ?? '')})`;
+    } else if (m.hungry) {
+      why = `halted at ${hexLabel(a.hex)}: ${m.hungry}`;
     } else if (m.outOfPoints) {
       why = `out of movement points at ${hexLabel(a.hex)} (goal ${hexLabel(m.goal)})`;
     } else {

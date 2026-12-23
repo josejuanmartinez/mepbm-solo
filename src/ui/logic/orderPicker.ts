@@ -9,7 +9,8 @@ import { economyForecast } from './nation';
 import { validateOrder, type OrderRegistry } from '../../engine/orders';
 import { nameCost } from '../../engine/orders/admin';
 import { spellCategory } from '../../engine/orders/registry';
-import { RANK_KINDS } from '../../engine/types';
+import { leftAfterSales } from '../../engine/stores';
+import { RANK_KINDS, RESOURCE_KINDS } from '../../engine/types';
 import { equipCost, recruitCost, hireCost, scaleCost } from '../../engine/orders/command';
 import { FORTIFICATIONS, type GameState, type Order, type OrderInfo, type ResourceKind, type RulesConfig, type TroopType } from '../../engine/types';
 import { isMovementOrder, paramCandidates, type CandidateContext } from './orders';
@@ -60,6 +61,13 @@ export function priceFor(ctx: CandidateContext, rules: RulesConfig, info: OrderI
 export function probeOrder(ctx: CandidateContext, rules: RulesConfig, registry: OrderRegistry, info: OrderInfo, defaults: Params, spent: ReadonlySet<string> = new Set()): { reason?: string; params: Params } {
   const { state, character, nationId, orderCode: code } = ctx;
   if (isMovementOrder(code)) return { params: defaults };
+  if (code === 'market_sell' && !Number(defaults.amount)) {
+    const here = pcAt(state, character.hex);
+    if (here?.nationId === nationId) {
+      const sellers = [...new Set(RESOURCE_KINDS.flatMap((k) => leftAfterSales(state, here, k).sellers))];
+      return { params: defaults, reason: sellers.length ? `Nothing left to sell here: ${sellers.join(' and ')} already ${sellers.length > 1 ? 'sell' : 'sells'} it` : 'Nothing stored here to sell' };
+    }
+  }
   const choices: [string, (string | undefined)[]][] = [];
   for (const spec of info.params) {
     if (spec.optional && !(code === 'train_troops' && spec.name === 'troopType')) continue;

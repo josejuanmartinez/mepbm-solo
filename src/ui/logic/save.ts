@@ -21,7 +21,7 @@ import { assignKnownSites } from '../../engine/intel';
 import { refreshArmyNames } from '../../engine/army';
 import { pickStartingSpells } from '../../engine/effects';
 import { createRng, seedFrom } from '../../engine/rng';
-import { ensureSpellRanks } from '../../engine/arcana';
+import { ensureSpellRanks, normalizeArtifactEffects } from '../../engine/arcana';
 import { newGame } from '../../engine/data';
 
 /**
@@ -169,6 +169,11 @@ export function migrateState(state: GameState): GameState {
     if (noBooks) for (const c of Object.values(state.characters)) {
       if (c.ranks.mage > 0 && (c.spells ?? []).length === 0 && c.status !== 'dead') c.spells = pickStartingSpells(state.spells, c.ranks.mage, rng, RULES, { side: state.nations[c.nationId]?.alliance });
     }
+  }
+  // Artifact powers once dropped at import (open seas, hiding, victory).
+  for (const a of Object.values(state.artifacts ?? {})) if (!a.effects.length) {
+    const def = bundle?.artifacts?.artifacts.find((d) => d.id === a.id);
+    if (def) a.effects = normalizeArtifactEffects(def, state.spells ?? {});
   }
   ensureSpellRanks(state, createRng(seedFrom((state.seed ?? 0) ^ 0x27d4eb2f)), RULES);
   ensurePcStores(state, RULES);

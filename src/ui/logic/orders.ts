@@ -5,7 +5,7 @@ import { allianceText, TROOP_LABELS } from './nation';
  * pending-order bookkeeping and the turn-sheet summary. Unit-tested in
  * tests/ui/orders.test.ts.
  */
-import { commandedArmy, disbandsArmy, prospectiveArmy, troopTypesPresent, willLeadCompany } from '../../engine/army';
+import { armyAtMarch, commandedArmy, disbandsArmy, prospectiveArmy, troopTypesPresent, willLeadCompany } from '../../engine/army';
 import { abilityWaivesRank } from '../../engine/abilities';
 import { artifactLocation, knownSpells, spellDifficulty, spellPrerequisite } from '../../engine/effects';
 import { researchBlocks } from '../../engine/arcana';
@@ -17,6 +17,8 @@ import { type OrderRegistry } from '../../engine/orders';
 import { ordersAllowed, RULES } from '../../engine/rules';
 import { inControl } from '../../engine/hostages';
 import { armyTroopCount, mapOwnerName, isArmyVisible, isCharacterVisible, isPcVisible, nationName, type HexSet } from '../../engine/state';
+import { nationSide } from '../../engine/odds';
+import { SCENARIOS } from '../../engine/data';
 import type {
   Character,
   CharacterId,
@@ -160,6 +162,10 @@ export interface Candidate {
   hex?: HexId;
   /** Section heading (spell family); a header row is drawn where it changes. */
   heading?: string;
+  /** People and armies: the bare name, their nation (as last known) and where they are, for the pill. */
+  name?: string;
+  nationId?: NationId;
+  note?: string;
 }
 
 /** Spell families shown as sections in spell lists, in display order, by spell list. */
@@ -189,6 +195,30 @@ export interface CandidateContext {
   orderCode: string;
   /** Rules in play (defaults to the standard set). */
   rules?: RulesConfig;
+}
+
+/** Our own first, then nation by nation, each list by name; the nation is the heading when there are several. */
+function byNation(state: GameState, me: NationId, list: Candidate[]): Candidate[] {
+  const several = new Set(list.map((c) => c.nationId)).size > 1;
+  const title = (c: Candidate): string => (c.nationId ? nationName(state, c.nationId) : '');
+  return list.map((c) => (several && c.nationId ? { ...c, heading: title(c) } : c))
+    .sort((a, b) => Number(b.nationId === me) - Number(a.nationId === me) || title(a).localeCompare(title(b)) || a.label.localeCompare(b.label));
+}
+
+/**
+ * Targets of spells that seek out or read a person: enemies and neutrals only, never our own side.
+ * Every nation knows who served the others at the start; people hired later appear once sighted.
+ */
+export function rivalCandidates(state: GameState, me: NationId, known: Candidate[]): Candidate[] {
+  const side = nationSide(state, me);
+  const rival = (id: NationId): boolean => id !== me && !state.nations[id]?.eliminated && (side === null || nationSide(state, id) !== side);
+  const out = known.filter((c) => c.nationId && rival(c.nationId));
+  for (const first of SCENARIOS[state.scenarioId]?.characters.characters ?? []) {
+    const c = state.characters[first.id];
+    if (!c || c.status === 'dead' || !rival(first.nationId) || out.some((x) => x.value === c.id)) continue;
+    out.push({ value: c.id, label: c.name, name: c.name, nationId: first.nationId });
+  }
+  return byNation(state, me, out);
 }
 
 const dist = (a: HexId, b: HexId): number => {
@@ -271,15 +301,14 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
         const own = c.nationId === nationId;
         const guards = ctx.orderCode === 'guard_character';
         if (!own && !isCharacterVisible(c, nationId, visible, state) && !(guards && c.captorNationId === nationId)) continue;
-        const who = own ? '' : ` — ${nationName(state, c.nationId)}`;
-        out.push({ value: c.id, label: `${c.name} (${hexLabel(c.hex)}${STATUS_NOTE[c.status]})${who}`, hex: c.hex });
+        out.push({ value: c.id, label: `${c.name} (${hexLabel(c.hex)}${STATUS_NOTE[c.status]})`, hex: c.hex, name: c.name, nationId: c.nationId, note: hexLabel(c.hex) + STATUS_NOTE[c.status] });
       }
       // Use the reported location, never the character's current hidden position.
       if (owner !== 'own') {
         for (const k of Object.values(state.characterSightings?.[nationId] ?? {})) {
           if (!okOwner(k.nationId) || out.some(x => x.value === k.id)) continue;
           if (ctx.orderCode === 'guard_character' || (local && (k.hex !== me.hex || k.turn < state.turn - 1))) continue;
-          out.push({ value: k.id, label: `${k.name} (last seen ${hexLabel(k.hex)}, turn ${k.turn}) — ${nationName(state, k.nationId)}`, hex: k.hex });
+          out.push({ value: k.id, label: `${k.name} (last seen ${hexLabel(k.hex)}, turn ${k.turn})`, hex: k.hex, name: k.name, nationId: k.nationId, note: `${hexLabel(k.hex)}, turn ${k.turn}` });
         }
       }
       // Intel-only sightings (not currently visible).
@@ -287,11 +316,11 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
         for (const snap of Object.values(state.intel[nationId] ?? {})) {
           for (const k of snap.characters ?? []) {
             if (k.id === me.id || k.nationId === nationId || out.some((x) => x.value === k.id) || !state.characters[k.id]) continue;
-            out.push({ value: k.id, label: `${k.name} (last seen ${hexLabel(snap.hex)}, turn ${snap.turn}) — ${nationName(state, k.nationId)}`, hex: snap.hex });
+            out.push({ value: k.id, label: `${k.name} (last seen ${hexLabel(snap.hex)}, turn ${snap.turn})`, hex: snap.hex, name: k.name, nationId: k.nationId, note: `${hexLabel(snap.hex)}, turn ${snap.turn}` });
           }
         }
       }
-      return out.sort(byDistanceThenLabel(me.hex));
+      return byNation(state, nationId, out);
     }
     case 'pcId': {
       const out: Candidate[] = [];
@@ -319,8 +348,7 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
         if (ctx.orderCode === 'transfer_troops' && a.id === mine?.id) continue;
         const own = a.nationId === nationId;
         if (!own && !isArmyVisible(a, nationId, visible)) continue;
-        const who = own ? '' : ` — ${nationName(state, a.nationId)}`;
-        out.push({ value: a.id, label: `${a.name} (${hexLabel(a.hex)})${who}`, hex: a.hex });
+        out.push({ value: a.id, label: `${a.name} (${hexLabel(a.hex)})`, hex: a.hex, name: a.name, nationId: a.nationId, note: hexLabel(a.hex) });
       }
       return out.sort(byDistanceThenLabel(me.hex));
     }
@@ -483,6 +511,8 @@ export interface RoutePreview {
   usedCost: number;
   allowance: number;
   outOfPoints: boolean;
+  /** Set when only a lack of food keeps the army from a mountain. */
+  hungry?: string;
   error?: string;
 }
 
@@ -510,7 +540,7 @@ export function previewRoute(state: GameState, c: Character, order: Order, rules
   if (isArmyMove(order.code) && !disbandsArmy(state, c)) {
     const army = prospectiveArmy(state, c);
     if (!army) return { route: [c.hex], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance: 0, outOfPoints: false, error: `${c.name} does not command an army` };
-    const plan = planArmyMove(state, army, { naval: order.code === 'move_navy', ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), evasive: order.params.evasive === true, forced: order.code === 'force_march' || order.params.forcedMarch === true }, rules);
+    const plan = planArmyMove(state, armyAtMarch(state, c, army), { naval: order.code === 'move_navy', ...(path?.length ? { path } : {}), ...(dest && !path?.length ? { destination: dest } : {}), evasive: order.params.evasive === true, forced: order.code === 'force_march' || order.params.forcedMarch === true }, rules);
     if (typeof plan === 'string') return { route: [army.hex, ...(path ?? (dest ? [dest] : []))], reachable: [], costs: [], fullCost: 0, usedCost: 0, allowance: 0, outOfPoints: false, error: plan };
     return {
       route: [army.hex, ...plan.route],
@@ -520,6 +550,7 @@ export function previewRoute(state: GameState, c: Character, order: Order, rules
       usedCost: plan.steps[plan.steps.length - 1]?.cost ?? 0,
       allowance: plan.allowance,
       outOfPoints: plan.outOfPoints,
+      ...(plan.hungry ? { hungry: plan.hungry } : {}),
     };
   }
   const allowance = rules.movement.characterPoints;
@@ -553,7 +584,8 @@ export function previewRoute(state: GameState, c: Character, order: Order, rules
 export function extendPath(state: GameState, c: Character, code: string, path: HexId[], hex: HexId, rules: RulesConfig): HexId[] {
   const start = path[path.length - 1] ?? c.hex;
   if (hex === start) return path;
-  const army = isArmyMove(code) ? prospectiveArmy(state, c) : undefined;
+  const now = isArmyMove(code) ? prospectiveArmy(state, c) : undefined;
+  const army = now && armyAtMarch(state, c, now);
   const cost: StepCost = army ? (a, b) => (code === 'move_navy' ? navyStepCost : armyStepCost)(state, army, a, b, rules) : (a, b) => characterStepCost(state, a, b, rules);
   if (dist(start, hex) === 1) return [...path, hex];
   const found = findRoute(state, start, hex, cost);

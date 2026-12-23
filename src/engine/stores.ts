@@ -12,7 +12,7 @@
 import { pcProduction } from './economy';
 import { distanceIds } from './hex';
 import { capitalOf, pcAt } from './state';
-import { RESOURCE_KINDS, type GameState, type HexId, type NationId, type PopulationCenter, type ResourceKind, type Resources, type RulesConfig } from './types';
+import { RESOURCE_KINDS, type GameState, type HexId, type NationId, type Order, type PopulationCenter, type ResourceKind, type Resources, type RulesConfig } from './types';
 
 type Amounts = Partial<Record<ResourceKind, number>>;
 
@@ -92,6 +92,27 @@ function suppliers(state: GameState, nationId: NationId, hex: HexId, rules: Rule
   const others = ownPcs(state, nationId).filter((pc) => pc !== here)
     .sort((a, b) => distanceIds(hex, a.hex) - distanceIds(hex, b.hex) || a.id.localeCompare(b.id));
   return [...local, ...others];
+}
+
+/**
+ * While orders are being written: what is left of a product at a PC after the sales the player has
+ * already ordered (those listed before `order`, or all of them). Sales run before every other use of
+ * the stores. Also says who sells it, for messages.
+ */
+export function leftAfterSales(state: GameState, pc: PopulationCenter, k: ResourceKind, order?: Order): { left: number; sellers: string[] } {
+  let left = storeOf(pc, k);
+  const sellers: string[] = [];
+  for (const o of state.pendingOrders) {
+    if (o === order) break;
+    const c = state.characters[o.characterId];
+    if (!c || c.nationId !== pc.nationId || o.params.resource !== k) continue;
+    const sold = o.code === 'nation_sell' ? Math.floor((left * Math.min(100, Number(o.params.percent ?? 0))) / 100)
+      : o.code === 'market_sell' && c.hex === pc.hex ? Math.min(left, Number(o.params.amount ?? 0)) : 0;
+    if (sold <= 0) continue;
+    left -= sold;
+    sellers.push(c.name);
+  }
+  return { left, sellers };
 }
 
 /** How much of a resource the nation can spend at `hex`. */

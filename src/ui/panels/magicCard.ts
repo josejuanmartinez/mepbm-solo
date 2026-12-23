@@ -2,7 +2,7 @@
 import { spellLevel, spellRank } from '../../engine/arcana';
 import type { Artifact, Character, Effect, GameState, RulesConfig, Spell } from '../../engine/types';
 import { icon, RANK_ICONS, type IconName } from '../icons';
-import { effectText } from '../logic/effectText';
+import { artifactKnown, effectHint, effectText } from '../logic/effectText';
 import { relicLook, type Model } from '../logic/relicLook';
 import { cardTip } from '../tooltip';
 import { h } from './dom';
@@ -22,6 +22,9 @@ function effectGlyph(e: Effect): IconName {
     case 'challengeBonus': return 'challenge';
     case 'grantSpell': return 'mage';
     case 'spellAccess': case 'lore': return 'book';
+    case 'openSeas': return 'anchor';
+    case 'hidePc': return 'stealth';
+    case 'victory': return 'crown';
     case 'heal': return 'heart';
     case 'curse': return 'skull';
     case 'scry': case 'scrying': return 'palantir';
@@ -51,10 +54,13 @@ const plain = (name: string, kind: string, effects: [IconName, string][], notes:
 
 function artifactParts(state: GameState, a: Artifact, notes: Notes) {
   const { model } = relicLook(a), kind = sentence(MODEL_NAMES[model] ?? model) + ', ' + SIDES[a.alignment];
-  const effects = a.effects.filter((e) => !('amount' in e) || e.amount !== 0).map((e): [IconName, string] => [effectGlyph(e), sentence(effectText(state, e))]);
+  // Exact figures only for what we carry or have researched; otherwise just the kind of power.
+  const known = artifactKnown(state, a);
+  const effects = a.effects.filter((e) => !('amount' in e) || e.amount !== 0).map((e): [IconName, string] => [effectGlyph(e), sentence((known ? effectText : effectHint)(state, e))]);
   const all: Notes = [
     a.usableBy?.length ? { text: `Usable only by ${a.usableBy.map((u) => (u === 'neutral' ? 'neutrals' : SIDES[u])).join(' and ')}.` } : null,
-    a.requiredRank ? { text: `Holder needs ${a.requiredRank.kind} ${a.requiredRank.min}.` } : null, ...notes];
+    a.requiredRank ? { text: known ? `Holder needs ${a.requiredRank.kind} ${a.requiredRank.min}.` : `Holder needs ${a.requiredRank.kind} rank.` } : null, ...notes,
+    known || !effects.length ? null : { text: 'Cast Research Artifact to learn more.' }];
   return { text: plain(a.name, kind, effects, all), build: () => card('artifact', artifactArt(a), a.name, kind, effects, all) };
 }
 export function artifactTip(el: HTMLElement, state: GameState, a: Artifact, notes: Notes = []): void {

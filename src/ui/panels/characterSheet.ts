@@ -34,7 +34,7 @@ export function characterSheet(state: GameState, c: Character, viewer: NationId,
   if (badges.length) line('Status', badges.join(' · '));
   const hex = state.hexes[c.hex];
   const pc = hex && !c.captorNationId ? knownPcAt({state,viewer,visible:visibleHexes(state,viewer,rules)},hex) : null;
-  line('Location', icon('flag', 'sm'), ` ${hexLabel(c.hex)}${pc && (!pc.hidden || pc.nationId === viewer) ? ' · ' + pc.name : ''}`);
+  line('Location', icon('flag', 'sm'), ` ${hexLabel(c.hex)}${pc && (!pc.hidden || pc.live) ? ' · ' + pc.name : ''}`);
   if (c.captorNationId) {
     // Rulebook: where your hostages are held is unknown until they escape; captors know.
     const holder = c.heldById ? state.characters[c.heldById] : undefined;

@@ -266,10 +266,14 @@
   .game .topbar .plaque.turn {padding-inline:8px}
   .game .topbar .res-row .plaque {padding-inline:4px;gap:3px}
 }
-@media (max-width:1320px) {
+@media (max-width:1660px) {
+  .game .res-row .plaque.res {font-size:12px;padding-inline:3px;gap:2px}
+  .game .res-row .plaque.res .px-icon {width:15px;height:15px}
   .game .topbar .btn:not(.icon) {font-size:13px;padding-inline:4px}
   .game .topbar .plaque.nation {font-size:15px;max-width:16ch;white-space:normal;line-height:1.15}
   .game .topbar .plaque.nation .nation-badge {flex:none}
+}
+@media (max-width:1320px) {
   .game .topbar .gold-total {display:grid;grid-template-columns:20px auto;gap:2px}
   .game .topbar .gold-next {grid-column:2}
 }

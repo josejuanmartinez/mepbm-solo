@@ -193,9 +193,9 @@ describe('validation catches injected errors', () => {
   it('catalogs demonstrate every effect type', async () => {
     const { EFFECT_TYPES } = await import('../src/engine/types');
     const used = new Set([...CATALOGS.spells.spells, ...CATALOGS.artifacts.artifacts].flatMap((x) => x.effects.map((e) => e.type)));
-    // spellAccess / scrying come from imported artifact power texts (arcana.normalizeArtifactEffects);
+    // spellAccess, scrying, openSeas, hidePc and victory come from imported artifact power texts (arcana.normalizeArtifactEffects);
     // revealHidden / loyaltyChange / moraleChange stay available to modded catalogs.
-    const engineOnly = new Set(['spellAccess', 'scrying', 'revealHidden', 'loyaltyChange', 'moraleChange']);
+    const engineOnly = new Set(['spellAccess', 'scrying', 'revealHidden', 'loyaltyChange', 'moraleChange', 'openSeas', 'hidePc', 'victory']);
     expect([...EFFECT_TYPES].filter((t) => !used.has(t) && !engineOnly.has(t))).toEqual([]);
   });
 

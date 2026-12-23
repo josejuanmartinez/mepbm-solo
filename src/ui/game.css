@@ -503,7 +503,7 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
 .game .map-btn:hover { background: linear-gradient(#af8649,#68431d); }
 .game .minimap { border-width: 9px; border-image-width: 9px; box-shadow: 2px 4px 9px #241605aa; }
 .game .map-pick-banner { max-width: 78%; white-space: normal; }
-@media (max-width: 1320px) {
+@media (max-width: 1660px) {
   .game .campaign-year { display: none; }
   .game .topbar { gap: 4px; padding-inline: 6px; }
   .game .topbar .btn:not(.icon) { padding-inline: 7px; }
@@ -511,8 +511,8 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
   .game .plaque.res { padding-inline: 4px; font-size: 13px; }
 }
 @media (max-width: 1760px) {
-  .game .res-row { display: grid; grid-template-columns: repeat(3,auto); }
-  .game .res-row .plaque { height: 23px; }
+  .game .res-row .plaque { font-size: 14px; }
+  .game .res-row .px-icon { width: 17px; height: 17px; }
   .game .topbar-info { gap: 3px; }
   .game .plaque.nation { font-size: 15px; }
 }

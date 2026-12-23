@@ -12,6 +12,7 @@ import { nationBadge } from '../heraldry';
 import { icon, PC_SIZE_ICONS } from '../icons';
 import type { Candidate } from '../logic/orders';
 import { h } from './dom';
+import { artifactKnown } from '../logic/effectText';
 import { artifactTip, spellTip } from './magicCard';
 import { characterTip, pcTip } from './placeCard';
 import { rankSymbol } from './widgets';
@@ -59,7 +60,7 @@ function spellPill(state: GameState, rules: RulesConfig, caster: Character, id: 
 function artifactPill(state: GameState, rules: RulesConfig, caster: Character, id: string, label: string): HTMLElement | null {
   const a = state.artifacts[id];
   if (!a) return null;
-  const power = artifactPower(a);
+  const power = artifactKnown(state, a, caster.nationId) ? artifactPower(a) : 0;
   const pill = h('span', 'pp-pill artifact', icon('chest', 'sm'), h('b', '', a.name), power ? h('small', '', `power ${Math.round(power)}`) : null);
   const where = label.includes('(') ? label.slice(label.indexOf('(')) : '';
   const p = caster.ranks.mage > 0 ? locateChance(caster, a, rules) : null;
@@ -68,24 +69,30 @@ function artifactPill(state: GameState, rules: RulesConfig, caster: Character, i
   return pill;
 }
 
+/** Nation badge, name and where they are as far as we know. */
+const foreignPill = (state: GameState, c: Candidate): HTMLElement =>
+  h('span', 'pp-pill', shield(state, c.nationId), h('b', '', c.name ?? c.label), c.note ? h('small', 'pp-hex', c.note) : null);
+
 /** Pill for one candidate, or null when the type has no rich form (falls back to the label). */
 export function candidatePill(state: GameState, rules: RulesConfig, caster: Character, spec: OrderParamSpec, cand: Candidate): HTMLElement | null {
   if (spec.type === 'characterId') {
     const c = state.characters[cand.value];
     if (c?.nationId !== caster.nationId) {
-      const name = h('span', 'pp-name', cand.label);
-      if (c) characterTip(name, state, c, caster.nationId);
-      return name;
+      const pill = foreignPill(state, cand);
+      if (c) characterTip(pill, state, c, caster.nationId);
+      return pill;
     }
     return characterPill(state, c, caster.nationId);
   }
+  if (spec.type === 'armyId') return foreignPill(state, cand);
+  if (spec.type === 'nationId') return h('span', 'pp-pill', shield(state, cand.value), h('b', '', cand.label));
   if (spec.type === 'pcId') return pcPill(state, cand.value);
   if (spec.type === 'spellId') return spellPill(state, rules, caster, cand.value);
   if (spec.type === 'artifactId') return artifactPill(state, rules, caster, cand.value, cand.label);
   return null;
 }
 
-export const PILL_TYPES = new Set(['characterId', 'pcId', 'spellId', 'artifactId']);
+export const PILL_TYPES = new Set(['characterId', 'armyId', 'nationId', 'pcId', 'spellId', 'artifactId']);
 
 /** Tallest the open list gets, and the room kept to the window's edge (CSS px). */
 const LIST_HEIGHT = 280, LIST_GAP = 8;

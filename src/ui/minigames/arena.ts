@@ -6,7 +6,10 @@ import { button, h } from '../panels/dom';
 import { sfx } from '../sound';
 import './minigames.css';
 
-export interface Choice { label: string; glyph?: IconName; art?: HTMLElement; note?: string }
+export interface Choice { label: string; glyph?: IconName; art?: HTMLElement; note?: string; /** The picture is the button. */ big?: boolean }
+
+/** true won, false lost, 'even' drawn, null to come. */
+export type Round = boolean | 'even' | null;
 
 export interface Stage {
   /** Everything the game shows goes in here. */
@@ -22,10 +25,12 @@ export interface Stage {
   wait(ms: number): Promise<void>;
   /** The line under the scene. */
   say(text: string, tone?: '' | 'good' | 'bad'): void;
+  /** For screen readers only: what the pictures show. */
+  tell(text: string): void;
   /** Buttons (also keys 1-9). With `seconds`, a fuse burns and -1 comes back when it is out. */
   ask(choices: readonly Choice[], seconds?: number): Promise<number>;
-  /** Pips for the rounds: true won, false lost, null to come. */
-  tally(rounds: readonly (boolean | null)[]): void;
+  /** Pips for the rounds. */
+  tally(rounds: readonly Round[]): void;
 }
 
 export interface Game {
@@ -33,6 +38,8 @@ export interface Game {
   glyph: IconName;
   /** How to play, one short line each. */
   how: string[];
+  /** Pictures that explain the game better than words; animated until the intro closes. */
+  demo?(stage: Stage): HTMLElement;
   /** What a win is worth, e.g. "Up to +5% strength". */
   prize: string;
   play(stage: Stage): Promise<{ score: number; line: string }>;
@@ -88,6 +95,7 @@ export function playGame(game: Game, seed: string, turn?: TurnStep): Promise<num
         return () => { on = false; };
       },
       wait: (ms) => new Promise((r) => setTimeout(() => { if (live) r(); }, ms)),
+      tell(text) { line.className = 'mg-line mg-unseen'; line.textContent = text; },
       say(text, tone = '') { line.className = 'mg-line ' + tone; line.textContent = text; },
       ask: (items, seconds) => new Promise((r) => {
         let timer = 0;
@@ -98,7 +106,7 @@ export function playGame(game: Game, seed: string, turn?: TurnStep): Promise<num
           if (live) r(i);
         };
         choices.replaceChildren(...items.map((c, i) => {
-          const b = button(h('span', 'mg-choice', h('kbd', '', String(i + 1)), c.art ?? (c.glyph ? icon(c.glyph) : null), h('span', '', h('b', '', c.label), c.note ? h('small', '', c.note) : null)), 'mg-btn', () => answer(i));
+          const b = button(h('span', c.big ? 'mg-choice mg-big' : 'mg-choice', h('kbd', '', String(i + 1)), c.art ?? (c.glyph ? icon(c.glyph) : null), h('span', '', h('b', '', c.label), c.note ? h('small', '', c.note) : null)), c.big ? 'mg-btn mg-pic' : 'mg-btn', () => answer(i));
           return b;
         }));
         choices.querySelector('button')?.focus({ preventScroll: true });
@@ -110,9 +118,10 @@ export function playGame(game: Game, seed: string, turn?: TurnStep): Promise<num
           timer = window.setTimeout(() => answer(-1), seconds * 1000);
         }
       }),
-      tally(rounds) { pips.replaceChildren(...rounds.map((r) => h('i', r === null ? '' : r ? 'won' : 'lost'))); },
+      tally(rounds) { pips.replaceChildren(...rounds.map((r) => h('i', r === null ? '' : r === 'even' ? 'even' : r ? 'won' : 'lost'))); },
     };
     const start = button('Play', 'btn primary mg-go', () => {
+      stopDemo();
       box.replaceChildren(pips, el, line, fuse, choices);
       void game.play(stage).then(({ score, line: verdict }) => {
         if (!live) return;
@@ -121,20 +130,22 @@ export function playGame(game: Game, seed: string, turn?: TurnStep): Promise<num
         const stars = h('div', 'mg-stars', ...[.3, .6, .95].map((at) => h('i', result! >= at ? 'on' : '')));
         stars.setAttribute('aria-label', `${Math.round(result * 100)}%`);
         fuse.hidden = true;
-        choices.replaceChildren(h('div', 'mg-verdict', stars, h('p', '', verdict), h('strong', result > 0 ? 'good' : '', game.reward(result))));
+        choices.replaceChildren(h('div', 'mg-verdict', stars, verdict ? h('p', '', verdict) : null, h('strong', result > 0 ? 'good' : '', game.reward(result))));
         line.textContent = '';
         const done = button('Continue', 'btn primary mg-go', () => modal.close());
         choices.append(done);
         done.focus();
       });
     });
+    const stops: (() => void)[] = [], stopDemo = () => stops.forEach((f) => f());
+    const demo = game.demo?.({ ...stage, loop: (draw) => { const stop = stage.loop(draw); stops.push(stop); return stop; } });
     const buttons = h('div', 'mg-actions', start);
     if (turn) {
       buttons.append(button('Skip', 'btn mg-skip', () => modal.close()));
       if (turn.step < turn.of) buttons.append(button('Skip all', 'btn mg-skip-all', () => { turn.skipAll(); modal.close(); }));
     }
     box.append(h('div', 'mg-intro',
-      turn ? h('div', 'mg-who', h('b', '', turn.who), h('span', '', turn.order), turn.of > 1 ? h('small', '', `${turn.step} of ${turn.of}`) : null) : null, h('div', 'mg-medal', icon(game.glyph)), h('ol', '', ...game.how.map((t) => h('li', '', t))),
+      turn ? h('div', 'mg-who', h('b', '', turn.who), h('span', '', turn.order), turn.of > 1 ? h('small', '', `${turn.step} of ${turn.of}`) : null) : null, demo ? null : h('div', 'mg-medal', icon(game.glyph)), demo ?? null, game.how.length > 1 ? h('ol', '', ...game.how.map((t) => h('li', '', t))) : h('p', 'mg-one', game.how[0] ?? ''),
       h('div', 'mg-prize', icon('plus', 'sm'), game.prize), h('small', '', 'One try each turn. Losing or leaving costs nothing.'), buttons));
     start.focus();
   });

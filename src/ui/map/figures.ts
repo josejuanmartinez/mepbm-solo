@@ -6,7 +6,22 @@ import { shade } from './sprites';
  * Standing figures, modelled in clay so one description serves both the map (k = 1)
  * and the council chamber (k > 1). Sixteen idle beats loop without a seam.
  */
-export type Motion = { kind: 'idle' | 'walk' | 'drill' | 'still' | 'speak'; beat: number };
+export type Motion = { kind: 'idle' | 'walk' | 'drill' | 'still' | 'speak'; beat: number; stance?: Stance };
+/** Fencing (minigames). Beats 0-3 hold the wind-up with a tremble, 4-7 carry it through. */
+export type Stance = 'high' | 'low' | 'thrust' | 'duck' | 'jump' | 'parry';
+/** Weapon angle (radians from upright, forward positive), grip from the centre line and the ground, squat (1 = upright), lean, legs tucked, shield forward. */
+interface Fence { tilt: number; gx: number; gy: number; squat: number; lean: number; tuck?: boolean; guard?: boolean }
+function fence(stance: Stance, beat: number): Fence {
+  const t = beat < 4 ? 0 : (beat - 3) / 4, shake = beat < 4 ? Math.sin(beat * Math.PI / 2) : 0, mix = (a: number, b: number) => a + (b - a) * t;
+  switch (stance) {
+    case 'high': return { tilt: mix(-.55, 1.5) + shake * .05, gx: mix(3, 21), gy: mix(47, 27) + shake * .8, squat: 1, lean: mix(-3, 6) };
+    case 'low': return { tilt: mix(-1.95, -4.6) + shake * .05, gx: mix(-9, 20), gy: mix(16, 9) + shake * .6, squat: .8, lean: mix(4, 7) };
+    case 'thrust': return { tilt: 1.5, gx: mix(-3, 26) + shake, gy: 29, squat: mix(.94, 1), lean: mix(-4, 7) };
+    case 'duck': return { tilt: 1.1, gx: 13, gy: 13, squat: .56, lean: 4 };
+    case 'jump': return { tilt: .5, gx: 15, gy: 32, squat: .96, lean: 1, tuck: true };
+    case 'parry': return { tilt: -.5, gx: -6, gy: 22, squat: .96, lean: 2, guard: true };
+  }
+}
 type Head = 'helm' | 'winged' | 'crest' | 'turban' | 'veil' | 'hood' | 'bear' | 'wild' | 'circlet' | 'orc' | 'shade' | 'dwarf' | 'hat' | 'bare';
 type Arm = 'spear' | 'axe' | 'bow' | 'sword' | 'staff' | 'scimitar' | 'glaive' | 'none';
 interface Look { head: Head; arm: Arm; skin?: string; hair?: string; beard?: number; robe?: boolean; plate?: boolean; shield?: boolean; tall?: number; wide?: number; hunch?: number; cloth?: string; heave?: number }
@@ -34,12 +49,15 @@ export const HAIR = [DARKHAIR, BROWN, RED, BLOND, WHITE];
 export interface Trait extends Partial<Look> { key: string }
 const cache = new Map<string, HTMLCanvasElement>();
 export const FIGURE = { w: 50, h: 66, ox: 21, oy: 61, hand: 36 };
+/** Stances swing weapons wide, so their drawing is larger. */
+export const FENCER = { w: 112, h: 104, ox: 52, oy: 92, hand: 67 };
+export const armOf = (look: string): Arm => (LOOKS[look] ?? LOOKS['ranger']!).arm;
 
 export function figure(color: string, look: string, motion: Motion, k = 1, crest: { color: string; art: readonly string[] } | null = null, banner = false, trait: Trait | null = null): HTMLCanvasElement {
-  const id = [color, look, motion.kind, motion.beat, k, crest?.color, banner, trait?.key].join('|');
+  const id = [color, look, motion.kind, motion.beat, motion.stance, k, crest?.color, banner, trait?.key].join('|');
   let canvas = cache.get(id);
   if (canvas) return canvas;
-  const L: Look = { ...(LOOKS[look] ?? LOOKS['ranger']!), ...trait }, W = Math.ceil(FIGURE.w * k), H = Math.ceil(FIGURE.h * k);
+  const L: Look = { ...(LOOKS[look] ?? LOOKS['ranger']!), ...trait }, pose = motion.stance ? fence(motion.stance, motion.beat) : null, frame = pose ? FENCER : FIGURE, W = Math.ceil(frame.w * k), H = Math.ceil(frame.h * k);
   const steel = look === 'orc' ? '#14121a #33303a #5a5558 #8b8478 #c6bca0' : look === 'east' || look === 'rider' ? '#4a2412 #8d5320 #cd8c35 #f7cb66 #fff6c4' : '#232c44 #4b5c7a #8095ac #bccbd4 #f2f8f6';
   const clay = createClay(W, H, {
     cloth: L.cloth ?? [-.8, -.6, -.36, -.12, .1, .36].map(f => shade(color, f)).join(' '), under: [-.82, -.66, -.46, -.26].map(f => shade(color, f)).join(' '),
@@ -47,7 +65,7 @@ export function figure(color: string, look: string, motion: Motion, k = 1, crest
     fur: '#24130f #51301f #855330 #b98048 #e2b478', blade: '#33405e #7387a4 #c0d2dc #ffffff', field: crest ? [-.6, -.3, 0, .3].map(f => shade(crest.color, f)).join(' ') : [-.6, -.3, 0, .3].map(f => shade(color, f)).join(' '),
     wrap: '#77706e #aaa295 #d8d1bd #fffbe8', dark: '#050408 #0a0810', gem: '#1c7f94 #3fd0d4 #b8fff0 #ffffff',
   });
-  const wide = L.wide ?? 1, tall = L.tall ?? 1, cx = FIGURE.ox, foot = FIGURE.oy - 1;
+  const wide = L.wide ?? 1, tall = (L.tall ?? 1) * (pose?.squat ?? 1), cx = frame.ox, foot = frame.oy - 1;
   // Model space: x from the centre line, y up from the ground.
   const X = (x: number) => (cx + x) * k, Y = (y: number) => (foot - y * tall) * k;
   type M = Parameters<typeof clay.ball>[6];
@@ -57,7 +75,7 @@ export function figure(color: string, look: string, motion: Motion, k = 1, crest
   const walk = motion.kind === 'walk', drill = motion.kind === 'drill', speak = motion.kind === 'speak';
   const breath = idle ? Math.sin(turn) * .8 * heave : walk ? Math.abs(Math.sin(turn)) * 1.4 : 0;
   // The weight rolls from hip to hip while the shoulders counter it.
-  const hip = idle ? Math.sin(turn + .8) * .9 : 0, lean = (idle ? -Math.sin(turn + .8) * .5 : walk ? 1.6 : 0) + (L.hunch ?? 0);
+  const hip = idle ? Math.sin(turn + .8) * .9 : 0, lean = (idle ? -Math.sin(turn + .8) * .5 : walk ? 1.6 : 0) + (L.hunch ?? 0) + (pose?.lean ?? 0);
   const glance = idle ? [0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -2.4, -3, -3, -2.4, -1, 0][motion.beat & 15]! * (speak ? .4 : 1) : 0;
   const gust = (y: number, a = 1) => (idle || drill ? Math.sin(turn + y) * 1.5 + 1 : walk ? 4 + Math.sin(turn * 2 + y) * 1.6 : .6) * a;
   // Drill: raise, level, thrust and recover.
@@ -70,8 +88,8 @@ export function figure(color: string, look: string, motion: Motion, k = 1, crest
     limb(dx * wide * .7 + sx * .7, shoulders - 1, r * .8, dx * wide - 2 - gust(dx * .25 + 1, 1.3), L.robe ? 5 : 11 + Math.abs(dx) * .3, r + 1, z, look === 'woodsman' ? 'fur' : 'cloth');
   // Legs.
   for (const side of [-1, 1]) {
-    const s = walk ? Math.sin(turn + (side > 0 ? 0 : Math.PI)) : 0, lift = walk ? Math.max(0, Math.cos(turn + (side > 0 ? 0 : Math.PI))) : 0;
-    const hx = side * 3 * wide + hip + lunge * .3, fx = side * (4 + (drill ? 2 : 0)) * wide + s * 6 + (side > 0 ? lunge * .7 : 0), fy = 2 + lift * 4;
+    const s = walk ? Math.sin(turn + (side > 0 ? 0 : Math.PI)) : 0, lift = walk ? Math.max(0, Math.cos(turn + (side > 0 ? 0 : Math.PI))) : pose?.tuck ? 2.2 : 0;
+    const hx = side * 3 * wide + hip + lunge * .3, fx = side * (4 + (drill ? 2 : pose ? 3.5 : 0)) * wide + s * 6 + (side > 0 ? lunge * .7 : 0), fy = 2 + lift * 4;
     const kx = (hx + fx) / 2 + 1 + s * 1.4, ky = 11 + lift * 2.5;
     limb(hx, 20, 3.4 * wide, kx, ky, 2.8, side > 0 ? 1 : -3, 'under'); limb(kx, ky, 2.7, fx, fy + 2, 2.4, side > 0 ? 1.5 : -2.5, 'leather');
     limb(fx, fy, 2.4, fx + 2.6, fy - .4, 1.9, side > 0 ? 3 : -1, 'leather');
@@ -136,8 +154,8 @@ export function figure(color: string, look: string, motion: Motion, k = 1, crest
     for (let i = -2; i <= 2; i++) limb(hx + i * 2.4, hy + 7.5 - Math.abs(i) * .5, .9, hx + i * 3.1, hy + 12.5 - Math.abs(i) * 1.4, .4, 10, 'steel');
   }
   // Weapon and near arm, turning together about the grip.
-  const tilt = (idle ? Math.sin(turn - .5) * .035 : walk ? Math.sin(turn) * .07 : 0) + aim * 1.42 + (L.hunch ? .08 : 0);
-  const gx = FIGURE.hand - cx + (banner ? 0 : (wide - 1) * 6 + lunge * 1.4 - (speak ? 1 : 0)), gy = (25 + breath * .7 + aim * 3) , vx = Math.sin(tilt), vy = Math.cos(tilt) / tall;
+  const tilt = pose ? pose.tilt : (idle ? Math.sin(turn - .5) * .035 : walk ? Math.sin(turn) * .07 : 0) + aim * 1.42 + (L.hunch ? .08 : 0);
+  const gx = pose ? pose.gx : FIGURE.hand - cx + (banner ? 0 : (wide - 1) * 6 + lunge * 1.4 - (speak ? 1 : 0)), gy = pose ? pose.gy : (25 + breath * .7 + aim * 3), vx = Math.sin(tilt), vy = Math.cos(tilt) / tall;
   const along = (d: number, side = 0): [number, number] => [gx + vx * d + Math.cos(tilt) * side, gy + vy * d - Math.sin(tilt) * side / tall];
   const rod = (a: number, b: number, r: number, m: M, r1 = r, z = 12) => { const p = along(a), q = along(b); limb(p[0], p[1], r, q[0], q[1], r1, z, m); };
   const edge = (a: number, sa: number, b: number, sb: number, r: number, m: M, r1 = r, z = 13) => { const p = along(a, sa), q = along(b, sb); limb(p[0], p[1], r, q[0], q[1], r1, z, m); };
@@ -149,7 +167,7 @@ export function figure(color: string, look: string, motion: Motion, k = 1, crest
   else if (L.arm === 'staff') { rod(-22, 20, 1.1, 'wood'); for (const d of [-1, 1]) edge(19, 0, 24, d * 3, 1, 'wood', .8); const p = along(24.4); ball(p[0], p[1], 2.7, 2.7, 13, 'gem'); }
   else if (L.arm === 'glaive') { rod(-22, 15, 1, 'wood'); for (let i = 0; i < 6; i++) edge(14 + i * 2, i * i * .12, 16 + i * 2, (i + 1) ** 2 * .12, 2.3 - i * .25, 'blade'); edge(15, -1, 17, -4, 1.1, 'blade', .4); }
   else { const curve = L.arm === 'scimitar' ? .05 : 0; for (let i = 0; i < 10; i++) edge(4 + i * 2, i * i * curve, 6 + i * 2, (i + 1) ** 2 * curve, 1.7 - i * .06, look === 'shade' ? 'steel' : 'blade'); edge(3, -3.4, 3, 3.4, 1.1, 'gold'); rod(-4, 2, 1.1, 'leather'); const p = along(-5); ball(p[0], p[1], 1.5, 1.5, 13, 'gold'); }
-  const elbow = [sx + sw + 2.5, 27 + breath * .5] as const;
+  const elbow: readonly [number, number] = pose ? [(sx + sw + gx) / 2 + 1, (shoulders + gy) / 2 - 2] : [sx + sw + 2.5, 27 + breath * .5];
   limb(sx + sw, shoulders - 1, 3, elbow[0], elbow[1], 2.7, 8, 'cloth'); limb(elbow[0], elbow[1], 2.5, gx - .8, gy, 2, 10, L.plate ? 'steel' : 'leather', 13); ball(gx, gy, 2.2, 2.1, 14, 'skin');
   // Off hand: shield, open palm when speaking, or thumb in the belt.
   const ax = sx - sw;
@@ -157,7 +175,8 @@ export function figure(color: string, look: string, motion: Motion, k = 1, crest
     const g = Math.sin(turn * 2), ex = ax - 5, px = ax - 9 - g * 1.5, py = 34 + g * 3;
     limb(ax, shoulders - 1, 3, ex, 27, 2.7, 9, 'cloth'); limb(ex, 27, 2.6, px, py, 1.9, 11, 'cloth', 13); ball(px, py + 1.6, 2, 2.1, 14, 'skin'); limb(px, py + 2, 1, px - 2, py + 5, .8, 14, 'skin'); limb(px, py + 2, .9, px + 1.6, py + 5.4, .8, 14, 'skin');
   } else if ((L.shield || crest) && L.arm !== 'bow') {
-    const qx = ax - 1.5, qy = 23 + breath * .6;
+    const qx = pose?.guard ? sx + sw + 6 : ax - 1.5, qy = pose?.guard ? 28 : 23 + breath * .6;
+    if (pose?.guard) limb(sx, shoulders - 2, 2.8, qx, qy, 2.4, 11, 'cloth');
     ball(qx, qy, 7.6, 7.8 / tall, 13, 'gold', 3); ball(qx, qy, 6.4, 6.6 / tall, 14.4, 'field', 3); if (!crest) { ball(qx, qy, 2.1, 2.1 / tall, 17, 'gold'); for (const a of [.8, 2.4, 3.9, 5.5]) ball(qx + Math.cos(a) * 4.8, qy + Math.sin(a) * 4.8, .8, .8, 16.5, 'gold'); }
   } else {
     limb(ax, shoulders - 1, 3, ax - 2.6, 26, 2.6, 9, 'cloth'); limb(ax - 2.6, 26, 2.4, ax + 2, waist + .5, 1.9, 11, L.plate ? 'steel' : 'leather'); ball(ax + 2.6, waist + .4, 2, 1.9, 12.6, 'skin');

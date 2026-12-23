@@ -13,7 +13,7 @@
 import { commandedArmy } from '../../engine/army';
 import { distanceIds, hexLabel } from '../../engine/hex';
 import { nationSide } from '../../engine/odds';
-import { mapOwner, nationName } from '../../engine/state';
+import { isPcSecret, mapOwner, nationName } from '../../engine/state';
 import { TERRAIN_LABELS } from '../map/theme';
 import { characterRoute, planArmyMove } from '../../engine/movement';
 import type { OrderRegistry } from '../../engine/orders';
@@ -136,7 +136,7 @@ export function placeText(state: GameState, hex: HexId, nationId: NationId): str
   const pc = h?.pcId ? state.pcs[h.pcId] : undefined;
   const mySide = nationSide(state, nationId);
   const foe = Object.values(state.armies).find((a) => a.hex === hex && a.nationId !== nationId && nationSide(state, a.nationId) !== mySide);
-  if (pc && !(pc.hidden && pc.nationId !== me)) {
+  if (pc && !isPcSecret(state, pc, me)) {
     if (pc.nationId !== me && mapOwner(state, pc) === undefined) return pc.name + ' (' + at + ', Unknown owner)';
     const owner = pc.nationId === me ? 'your' : pc.nationId === nationId ? 'their own' : pc.nationId ? `${nationName(state, pc.nationId)}'s` : 'the independent';
     return `${owner} ${pc.size.replace('_', ' ')} ${pc.name} (${at})`;

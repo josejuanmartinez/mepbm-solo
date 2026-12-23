@@ -174,7 +174,7 @@ export const COLORS = {
   ripple: 'rgba(222,236,226,0.55)',
   fog: 'rgba(65,49,29,0.4)',
   hover: 'rgba(255,246,214,0.95)',
-  selected: '#f4c542',
+  selected: '#cf5cff',
   highlight: 'rgba(244,197,66,0.95)',
   highlightFill: 'rgba(255,214,110,0.22)',
   label: 'rgba(40,26,12,0.8)',

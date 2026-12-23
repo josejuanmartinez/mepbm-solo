@@ -25,9 +25,10 @@ import { buildMinimapImage, drawMinimap } from './minimap';
 import { minimapToWorld, minimapTransform, type MinimapTransform } from './minimapMath';
 import { hasWarships, armySide } from '../logic/nation';
 import { onLandPainted } from './livingLand';
-import { figureBeat, walkFrames, walkIndex, shipSprite, armySprite, characterSprite, drawSprite, unitLook } from './sprites';
+import { figureBeat, walkFrames, walkIndex, shipSprite, armySprite, drawSprite, unitLook } from './sprites';
 import { REPLAY_HEX_MS, routePoint } from './route';
 import { MapEffects } from './MapEffects';
+import { mountedSprite } from './mounted';
 import { pickHex } from './picking';
 import { DEFAULT_LAYERS, knownPcAt, renderMap, type LayerFlags, type Scene } from './renderer';
 import { FORT_ICONS, PC_SIZE_ICONS, TERRAIN_ICONS, icon, type IconName } from '../icons';
@@ -43,6 +44,7 @@ export interface DestinationPreview {
   message: string;
   path?: HexId[];
   costs?: number[];
+  army?: boolean;
   /** Steps from this index on are only reachable by forced march (drawn orange). */
   forcedFrom?: number;
   commit?: () => void;
@@ -386,7 +388,7 @@ export class MapView {
   select(hex: HexId | null, character: string | null = null): void {
     if (!this.scene) return;
     const target = hex && this.scene.state.hexes[hex];
-    if (target && hex !== this.scene.selected) this.effects.burst(hexToPixel(target, HEX_SIZE), 'gold');
+    if (target && hex !== this.scene.selected) this.effects.burst(hexToPixel(target, HEX_SIZE), 'select');
     this.scene.selected = hex;
     this.scene.focusedCharacter = character;
     this.requestRedraw();
@@ -910,7 +912,8 @@ export class MapView {
       return;
     }
     const preview = this.moveDrag?.preview;
-    const scene = preview ? { ...this.scene, liveRoute: true, highlightPath: preview.path ?? [], marchCosts: preview.costs ?? [], forcedFrom: preview.forcedFrom } : this.scene;
+    this.scene.trails = this.effects.orders.trails;
+    const scene = preview ? { ...this.scene, liveRoute: true, liveArmy: !!preview.army, highlightPath: preview.path ?? [], marchCosts: preview.costs ?? [], forcedFrom: preview.forcedFrom } : this.scene;
     clearTimeout(this.terrainTimer);
     const tick = this.cam.zoom >= 34 && !this.effects.motion.matches ? 1 + Math.floor(performance.now() / 250) : 0;
     const { token, terrain, banners, countBounds, plates, marquees, shines, animated } = renderMap(this.ctx, scene, this.cam, this.vp, this.dpr, tick, tick ? figureBeat(performance.now()) : 0);
@@ -1352,8 +1355,8 @@ const MARCH_MAX_ZOOM = 56;
 
 /** Walk frames (and the resting pose last) of a marching unit on its gold-ringed footing, 96×96 each. */
 function marchFrames(state: GameState, color: string, army: boolean, nation: string, look: ReturnType<typeof unitLook> | undefined): HTMLCanvasElement[] {
-  return ([...walkFrames, 'rest'] as const).map(pose => {
-    const mover = army ? armySprite(color, armySide(state, nation), look, pose) : characterSprite(color, look, pose);
+  return ([...walkFrames, 'rest'] as const).map((pose, i) => {
+    const mover = army ? armySprite(color, armySide(state, nation), look, pose) : mountedSprite(color, look ?? 'ranger', i % walkFrames.length);
     const sprite = document.createElement('canvas');
     sprite.width = sprite.height = 96;
     const foot = sprite.getContext('2d')!;

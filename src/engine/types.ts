@@ -417,6 +417,9 @@ export const EFFECT_TYPES = [
   'lore',
   'spellAccess',
   'scrying',
+  'openSeas',
+  'hidePc',
+  'victory',
 ] as const;
 export type EffectType = (typeof EFFECT_TYPES)[number];
 
@@ -478,7 +481,13 @@ export type Effect =
   /** Artifact/ability: lets a mage research a lost spell list (or one lost spell). */
   | { type: 'spellAccess'; list?: string; spellId?: SpellId }
   /** Scrying artifact (order 935): reveal any hex and the hexes within `radius` of it. */
-  | { type: 'scrying'; radius: number };
+  | { type: 'scrying'; radius: number }
+  /** A fleet with the holder aboard crosses open sea without storms (as the stormProof ability). */
+  | { type: 'openSeas' }
+  /** Order 945: hides one population centre at a time. */
+  | { type: 'hidePc' }
+  /** The One Ring: its fate can end the war (order one_ring). */
+  | { type: 'victory' };
 
 /** Lore spell mechanics (rulebook order 940 spells). */
 export const LORE_KINDS = [

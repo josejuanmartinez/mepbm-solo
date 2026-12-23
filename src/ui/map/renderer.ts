@@ -30,7 +30,7 @@ import { ruins } from '../pixelArt/ruins';
 import { EDGE_CORNERS, hexLabel, hexToPixel, inBounds, neighborOffset, type Point } from '../../engine/hex';
 import { hasWarships, armySide, showMapCharacter } from '../logic/nation';
 import { calendar } from '../../engine/calendar';
-import { armyTroopCount, mapOwner, isArmyVisible, isPcVisible, type HexSet } from '../../engine/state';
+import { armyTroopCount, mapOwner, isAllyHiddenPc, isArmyVisible, isPcVisible, type HexSet } from '../../engine/state';
 import type {
   Army,
   Character,
@@ -44,7 +44,8 @@ import type {
   PopulationCenter,
 } from '../../engine/types';
 import { leatherTexture } from '../theme/textures';
-import { routePoint } from './route';
+import type { OrderTrail } from './OrderEffects';
+import { drawPennant, drawTrail } from './trail';
 import { HEX_SIZE, visibleHexRange, type Camera, type Viewport } from './camera';
 import { type Sprite, shipSprite, livePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
 import { fogSheet } from './fogSheet';
@@ -101,6 +102,9 @@ export interface Scene {
   /** Stand and Defend preview: the guarded hex sides of an army's hex (0=NE .. 5=NW). */
   guardSides?: { hex: HexId; sides: number[] } | null;
   liveRoute?: boolean;
+  liveArmy?: boolean;
+  /** Moves ordered this turn (OrderEffects). */
+  trails?: OrderTrail[];
   /** Live route steps from this index on need a forced march. */
   forcedFrom?: number;
   marchCosts?: number[];
@@ -129,7 +133,7 @@ export interface KnownPc {
 
 export function knownPcAt(scene: Pick<Scene, 'state' | 'viewer' | 'visible'>, hex: Hex): KnownPc | null {
   const pc: PopulationCenter | undefined = hex.pcId ? scene.state.pcs[hex.pcId] : undefined;
-  if (pc && isPcVisible(pc, scene.viewer, scene.visible)) {
+  if (pc && (isPcVisible(pc, scene.viewer, scene.visible) || isAllyHiddenPc(scene.state, pc, scene.viewer))) {
     const owner = mapOwner(scene.state, pc, scene.viewer);
     return { name: pc.name, ownerKnown: owner !== undefined, nationId: owner ?? null, size: pc.size, fortification: pc.fortification, capital: pc.capital, hidden: pc.hidden, live: true, ...(pc.docks !== 'none' ? { docks: pc.docks } : {}) };
   }
@@ -142,6 +146,8 @@ export function knownPcAt(scene: Pick<Scene, 'state' | 'viewer' | 'visible'>, he
 }
 
 const SQRT3 = Math.sqrt(3);
+/** Settlements stand this far above the middle of their hex (hex radii), so the nameplate does not cover them. */
+const PC_LIFT = .17;
 /** Free space a settlement's name needs around it, in CSS px. */
 const LABEL_AIR = { x: 16, y: 10 };
 const UNOWNED_COLOR = '#9a8f7a';
@@ -604,49 +610,19 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
 
   // Lay the route beneath settlements and standards to keep their art legible.
   const path = scene.highlightPath;
-  if (!scene.liveRoute && path && path.length > 1) {
-    ctx.save();
-    const points = path.map(id => hexToPixel(state.hexes[id]!, HEX_SIZE));
-    const end = points.length - 1;
-    ctx.lineJoin = ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (let k = 0; k <= end * 16; k++) {
-      const p = routePoint(points, k / 16);
-      ctx.lineTo(p.x, p.y);
+  const wet = (ids: HexId[]) => (step: number) => isWater(state.hexes[ids[Math.min(ids.length - 1, Math.round(step))]!]!.terrain);
+  // Every move ordered this turn keeps its trail; the focused character's is drawn last, in gold.
+  const trails = (scene.trails ?? []).map((t) => ({ ...t, strong: !!path && path.length > 1 && t.characterId === scene.focusedCharacter }))
+    .sort((a, b) => Number(a.strong) - Number(b.strong));
+  if (trails.length) {
+    screenT();
+    for (const t of trails) {
+      const points = t.path.map((id) => { const p = hexToPixel(state.hexes[id]!, HEX_SIZE); return toScreen({ x: p.x + t.shift.x, y: p.y + t.shift.y }); });
+      drawTrail(ctx, points, z, { mover: t.mover, color: t.color, strong: t.strong, water: wet(t.path) });
+      const end = points.at(-1)!;
+      if (motion.matches) drawPennant(ctx, { x: end.x + z * .34, y: end.y + z * .2 }, z, t.color, t.mover, 0); // else OrderEffects flies it
     }
-    const width = Math.min(.26, Math.max(.12, 8 * px));
-    ctx.strokeStyle = '#27180de6';
-    ctx.lineWidth = width;
-    ctx.stroke();
-    ctx.strokeStyle = '#ffd163';
-    ctx.lineWidth = width * .59;
-    ctx.stroke();
-    for (let i = 0; i < end; i++) {
-      const a = points[i]!, b = points[i + 1]!;
-      ctx.save();
-      ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
-      ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
-      ctx.beginPath();
-      ctx.moveTo(-.09, -.12);
-      ctx.lineTo(.065, 0);
-      ctx.lineTo(-.09, .12);
-      ctx.strokeStyle = '#2c1809';
-      ctx.lineWidth = width * .85;
-      ctx.stroke();
-      ctx.strokeStyle = '#fff2b0';
-      ctx.lineWidth = width * .45;
-      ctx.stroke();
-      ctx.restore();
-    }
-    ctx.beginPath();
-    hexPath(ctx, points[end]!, .91);
-    ctx.strokeStyle = '#321c0c';
-    ctx.lineWidth = 6 * px;
-    ctx.stroke();
-    ctx.strokeStyle = '#ffdc6b';
-    ctx.lineWidth = 3 * px;
-    ctx.stroke();
-    ctx.restore();
+    worldT();
   }
 
   // Selection and hover outlines sit under settlements, standards and their badges.
@@ -723,8 +699,10 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const busy = layers.units && (scene.armiesByHex[v.hex.id]?.some(a=>isArmyVisible(a,scene.viewer,scene.visible)) ||
           scene.charsByHex[v.hex.id]?.some(c=>showMapCharacter(c,scene.viewer)));
         const buildingScale = scale * (busy ? .76 : .9);
-        drawSprite(ctx,sprite,v.c.x,v.c.y,buildingScale);
-        const site = toScreen(v.c);
+        // Stand clear of the nameplate below.
+        const base = v.c.y - PC_LIFT;
+        drawSprite(ctx,sprite,v.c.x,base,buildingScale);
+        const site = toScreen({ x: v.c.x, y: base });
         // At tactical zoom the crown belongs to the nameplate. At atlas zoom
         // centre it over the keep, clear of the two flank positions for units.
         if (pc.capital && z<40) {
@@ -742,7 +720,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         if (pc.live && pc.ownerKnown && pc.nationId && z>=48 && pc.fortification!=='none') {
           // A narrow forked standard at the left wall, away from the crown.
           const step = Math.max(px,scale/54);
-          const x = v.c.x-.32*scale, y = v.c.y-.10*scale;
+          const x = v.c.x-.32*scale, y = base-.10*scale;
           ctx.fillStyle='#422b22';
           ctx.fillRect(x-step,y-16*step,2*step,27*step);
           ctx.fillStyle='#ffda82';
@@ -1321,34 +1299,12 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   if (scene.liveRoute && path && path.length > 1) {
     ctx.save();
     screenT();
-    ctx.lineJoin = ctx.lineCap = 'round';
     const points = path.map(id => toScreen(hexToPixel(state.hexes[id]!, HEX_SIZE)));
-    const reached = scene.marchCosts?.length ?? 0;
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1]!, b = points[i]!;
-      const beyond = i > reached;
-      const forced = !beyond && scene.forcedFrom !== undefined && i > scene.forcedFrom;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.setLineDash(beyond ? [8, 10] : []);
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = '#180f0c';
-      ctx.stroke();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = beyond ? '#ff694e' : forced ? '#ff9a2e' : '#ffdc56';
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-    for (const [i, p] of points.entries()) {
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, i === points.length - 1 ? 8 : 4, 0, Math.PI * 2);
-      ctx.fillStyle = '#151516';
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = i > reached ? '#ff694e' : scene.forcedFrom !== undefined && i > scene.forcedFrom ? '#ff9a2e' : '#ffdc56';
-      ctx.stroke();
-    }
+    const reached = scene.marchCosts?.length ?? 0, color = state.nations[scene.viewer]?.color ?? '#893523';
+    drawTrail(ctx, points, z, { mover: scene.liveArmy ? 'army' : 'character', color, strong: true, water: wet(path),
+      tint: (step) => (step > reached ? '#c8402c' : scene.forcedFrom !== undefined && step > scene.forcedFrom ? '#e87a1c' : undefined) });
+    const end = points.at(-1)!;
+    drawPennant(ctx, end, z, points.length - 1 > reached ? '#8c8078' : color, scene.liveArmy ? 'army' : 'character', 0);
     ctx.restore();
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);

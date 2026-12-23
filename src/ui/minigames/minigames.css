@@ -10,6 +10,13 @@
 .mg-pips { display:flex; gap:8px; min-height:16px; }
 .mg-pips i { width:14px; height:14px; transform:rotate(45deg); background:#2b1d14; border:1px solid #c9a24f; box-sizing:border-box; }
 .mg-pips i.won { background:#8ed16a; border-color:#e2ffc9; } .mg-pips i.lost { background:#a33a28; border-color:#ee8061; }
+.mg-pips i.even { background:#d9b04e; border-color:#fff0b0; }
+.mg-unseen { position:absolute; width:1px; height:1px; min-height:0; overflow:hidden; clip-path:inset(50%); }
+.mg-pic { flex:0 1 196px; padding:6px; } .mg-pic:hover:not(:disabled), .mg-pic:focus-visible { transform:translateY(-3px); }
+.mg-big { position:relative; flex-direction:column; gap:3px; } .mg-big canvas { width:100%; image-rendering:pixelated; border:1px solid #0d0808; background:#241a2a; } .mg-big b { text-align:center; font-size:18px; }
+.mg-big kbd { position:absolute; left:5px; top:5px; }
+.mg-demo { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; } .mg-demo canvas { width:176px; image-rendering:pixelated; border:2px solid #0d0808; box-shadow:0 0 0 1px #c9a24f; }
+.mg-one { margin:0; font-size:19px; }
 .mg-fuse { width:min(420px,90%); height:7px; border:1px solid #0d0808; background:#2b1d14; }
 .mg-fuse i { display:block; height:100%; transform-origin:0 50%; background:linear-gradient(90deg,#c9502e,#ffd76a); }
 @keyframes mg-burn { to { transform:scaleX(0); } }

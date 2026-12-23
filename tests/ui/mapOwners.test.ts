@@ -35,8 +35,20 @@ describe('population centre heraldry', () => {
     const loaded = parseSave(serializeSave(state)).state;
     expect(mapOwnerName(loaded, loaded.pcs[taken.id]!)).toBe('Unknown owner');
     expect(mapOwnerName(loaded, loaded.pcs[secret[1]!.id]!)).not.toBe('Unknown owner');
-    // Known by name, still not on the map.
-    expect(knownPcAt({ state: loaded, viewer, visible: {} }, loaded.hexes[secret[1]!.hex]!)).toBeNull();
+  });
+
+  it('draws the hidden centres of allies, never those of other nations', () => {
+    const state = newGame('2950', 'n12', 42);
+    const visible = Object.fromEntries(Object.keys(state.hexes).map(id => [id, true as const]));
+    const hidden = Object.values(state.pcs).filter(p => p.hidden && p.nationId && p.nationId !== 'n12');
+    const ally = hidden.filter(p => state.nations[p.nationId!]!.alliance === state.nations.n12!.alliance);
+    expect(ally.map(p => p.name)).toContain('Tol Burûth');
+    expect(ally.length).toBeLessThan(hidden.length);
+    for (const pc of hidden) {
+      const known = knownPcAt({ state, viewer: 'n12', visible }, state.hexes[pc.hex]!);
+      if (ally.includes(pc)) expect(known).toMatchObject({ name: pc.name, nationId: pc.nationId, hidden: true, live: true });
+      else expect(known).toBeNull();
+    }
   });
 
   it('knows which nation holds a starting artifact until it changes hands', () => {

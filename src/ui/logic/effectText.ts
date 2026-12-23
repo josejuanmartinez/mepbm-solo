@@ -1,4 +1,4 @@
-import type { Effect, GameState } from '../../engine/types';
+import type { Artifact, Effect, GameState, NationId } from '../../engine/types';
 
 /** Short player-facing wording of one spell/artifact effect. */
 export function effectText(state: GameState, e: Effect): string {
@@ -13,6 +13,9 @@ export function effectText(state: GameState, e: Effect): string {
     case 'grantSpell': return `can cast ${spell(e.spellId)}`;
     case 'spellAccess': return `opens the ${e.list ?? spell(e.spellId ?? '')} spells to research`;
     case 'scrying': return 'scries a distant place and what stands there';
+    case 'openSeas': return 'fleets cross the open seas without storms';
+    case 'hidePc': return 'hides one population centre from other nations';
+    case 'victory': return 'its fate can end the war';
     case 'heal': return `heals ${e.amount} health`;
     case 'curse': return `curse: ${e.damage ? e.damage + ' damage' : 'damage by mage rank'}${e.range ? ' within ' + e.range + ' hexes' : ''}`;
     case 'scry': return `reveals ${e.target} within ${e.range} hexes`;
@@ -30,5 +33,24 @@ export function effectText(state: GameState, e: Effect): string {
     case 'lore': return 'reveals ' + String(e.lore).replace(/([A-Z])/g, ' $1').toLowerCase();
     case 'locateArtifact': return e.radius === 0 ? 'finds the exact hex of an artifact' : `finds artifacts within ${e.radius} hex${e.radius === 1 ? '' : 'es'}`;
     case 'conjure': return `conjures ${e.what} (${e.perRank} per mage rank)`;
+  }
+}
+
+/** Do we know an artifact's exact powers? Only when one of ours carries it, or we have researched it. */
+export function artifactKnown(state: GameState, a: Artifact, me: NationId = state.playerNationId): boolean {
+  return !!a.researchedBy?.includes(me) || (a.location.kind === 'character' && state.characters[a.location.characterId]?.nationId === me);
+}
+
+/** What common lore says of an artifact's effect: its kind, never the figure. */
+export function effectHint(state: GameState, e: Effect): string {
+  switch (e.type) {
+    case 'rankBonus': return `improves ${e.rank} rank`;
+    case 'combatBonus': return 'strengthens an army in combat';
+    case 'defenseBonus': return 'shields an army from damage';
+    case 'stealthBonus': return 'improves stealth';
+    case 'challengeBonus': return 'helps in challenges';
+    case 'protection': return 'protects from hostile agents and curses';
+    case 'heal': return 'heals the wounded';
+    default: return effectText(state, e).replace(/\s*(?:by|within|up to)?\s*[+\u2212-]?\d+(?:-\d+)?%?(?: hexes| hex)?/g, '');
   }
 }

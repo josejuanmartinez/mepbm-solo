@@ -13,8 +13,8 @@
  *   dock PC or, if movement.coastLanding, any `coast` hex (cost = land terrain cost).
  */
 import { isWater } from './types';
-import { anchored, transportsNeeded, armyLandPoints, isNavalCapable, troopTypesPresent } from './army';
-import { edgeBetween, findPath, hexId, line, parseHexId } from './hex';
+import { anchored, transportsNeeded, armyFoodNeed, armyLandPoints, fedToClimb, isNavalCapable, troopTypesPresent } from './army';
+import { edgeBetween, findPath, hexId, hexLabel, line, parseHexId } from './hex';
 import { armyTroopCount, pcAt } from './state';
 import type { Army, EdgeFeature, GameState, Hex, HexEdge, HexId, NationId, RulesConfig, TerrainCostTable } from './types';
 
@@ -128,7 +128,10 @@ function armyLandCost(state: GameState, army: Army, from: HexId, to: HexId, rule
   if (row && (road || mounted)) cost = row[mounted ? (road ? 2 : 1) : 0];
   if (crossing) cost += mounted && !road && b.terrain === 'forest' ? 2 : 1;
   else if (f.includes('river')) cost += mounted && road && (b.terrain === 'forest' || b.terrain === 'swamp') ? 3 : rules.movement.riverCrossingCost;
-  return army.food > 0 ? cost : Math.ceil(cost * 4 / 3);
+  // Rulebook E: without food a mountain with no road costs 16, more than any army has. A climb takes a
+  // full turn's rations; coming down needs none.
+  const fed = b.terrain === 'mountains' && !road ? fedToClimb(army, rules) : army.food > 0;
+  return fed ? cost : Math.ceil(cost * 4 / 3);
 }
 
 /** Army step cost including sea movement for armies with enough transports. */
@@ -242,6 +245,8 @@ export interface ArmyMovePlan extends RoutePlan {
   allowance: number;
   /** The full requested/found route (start excluded). */
   route: HexId[];
+  /** Why the army halts below a mountain: too little food for the climb. */
+  hungry?: string;
 }
 
 /** Plan an army move (path or destination). Returns an error string if impossible. */
@@ -281,5 +286,14 @@ export function planArmyMove(state: GameState, army: Army, req: ArmyMoveRequest,
   if (req.forced && (req.naval || isSea(state, army.hex) || route.some(h => isSea(state, h)))) return 'Force March Army requires a land route.';
   const plan = planRoute(army.hex, route, cost, allowance);
   if (typeof plan === 'string') return plan;
+  // The next step would be affordable with rations: say so.
+  const at = plan.steps.length, from = at ? route[at - 1]! : army.hex, up = route[at];
+  if (plan.outOfPoints && up && !req.naval && state.hexes[up]?.terrain === 'mountains' && !fedToClimb(army, rules)) {
+    const need = Math.max(1, armyFoodNeed(army, rules));
+    const step = armyStepCost(state, { ...army, food: need }, from, up, rules);
+    if (step !== null && (plan.steps[at - 1]?.cost ?? 0) + step * (req.evasive ? 2 : 1) <= allowance) {
+      return { ...plan, allowance, route, hungry: `needs ${need} food to climb the mountain at ${hexLabel(up)} (carries ${army.food})` };
+    }
+  }
   return { ...plan, allowance, route };
 }

@@ -406,18 +406,24 @@ describe('navies', () => {
 
   it('a storm-proof nation is halted only by pirates', () => {
     const rules = {...RULES,movement:{...RULES.movement,seaRiskPercent:100}};
-    const halts = (proof: boolean): string[] => Array.from({length:24},(_,seed) => {
+    const halts = (proof: boolean, amulet = false): string[] => Array.from({length:24},(_,seed) => {
       const s = coastWorld();
       setTerrain(s,h(0,1),'coastalWaters');
       s.rngState = seed + 1;
       if (proof) s.nations.n01!.abilities = [{kind:'stormProof'}];
       const a = addArmy(s,'A','n01',h(0),{heavyInf:stack(100)},{navy:{warships:0,transports:1}});
+      if (amulet) {
+        s.artifacts.sea = {id:'sea',name:'Amulet',alignment:'neutral',effects:[{type:'openSeas'}],lore:'',location:{type:'character',characterId:a.commanderId}} as unknown as GameState['artifacts'][string];
+        s.characters[a.commanderId]!.artifacts.push('sea');
+      }
       const r = resolveTurn(s,{n01:[{characterId:a.commanderId,code:'move_navy',params:{path:seaPath}}]},{...opts,rules});
       return r.reports.n01!.entries.map(e => /pirates halted|storm halted/.exec(e.text)?.[0]).find(Boolean) ?? 'none';
     });
     expect(halts(false)).toContain('storm halted');
     expect(halts(true)).not.toContain('storm halted');
     expect(halts(true)).toContain('pirates halted');
+    expect(halts(false,true)).not.toContain('storm halted');
+    expect(halts(false,true)).toContain('pirates halted');
   });
 
   it('an inland march leaves the fleet at its port and keeps charging upkeep', () => {

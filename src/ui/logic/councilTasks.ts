@@ -19,6 +19,26 @@ export interface CouncilTask {
   action?: 'letter';
 }
 
+/** What a suggestion proposes: "Beorn could study magic". */
+const DEEDS: Record<string, string> = {
+  prentice_magery: 'study magic', research_spell: 'research a spell', cast_spell: 'cast a spell',
+  move_character: 'travel', move_army: 'move the army', force_march: 'force march the army', move_navy: 'sail the fleet', move_company: 'move the company',
+  stand_and_defend: 'stand and defend', defend: 'defend here', attack_army: 'attack an army', attack_pc: 'attack a town', destroy_pc: 'destroy a town', siege_pc: 'besiege a town', threaten_pc: 'threaten a town',
+  recruit: 'recruit troops', create_army: 'hire an army', train_troops: 'train the troops', equip_troops: 'upgrade the equipment', pick_up_food: 'load food for the army', build_ships: 'build ships', recon_area: 'scout the area',
+  challenge: 'challenge an enemy', refuse_challenges: 'refuse challenges',
+  influence_up: 'raise loyalty here', influence_down: 'lower a rival\'s loyalty', create_camp: 'found a camp', improve_pc: 'improve this settlement', fortify_pc: 'fortify this settlement',
+  build_bridge: 'build a bridge', destroy_bridge: 'destroy a bridge', sabotage_bridge: 'destroy a bridge', sabotage_fortification: 'sabotage fortifications',
+  market_buy: 'buy goods', market_sell: 'sell goods', nation_sell: 'sell goods across the realm', caravan_transport: 'send a caravan', nation_transport: 'send caravans', set_tax: 'change the taxes',
+  scout_area: 'scout the area', scout_hex: 'inspect this place', scout_character: 'look for hidden characters', guard: 'guard this place', guard_character: 'guard a companion',
+  steal_gold: 'steal gold', steal_artifact: 'steal an artifact', assassinate: 'assassinate an enemy', kidnap: 'kidnap an enemy', recruit_character: 'bribe a character', rescue: 'rescue a hostage',
+  upgrade_relations: 'improve relations', downgrade_relations: 'worsen relations', name_character: 'recruit a new character', spread_rumours: 'spread rumours', uncover_secrets: 'uncover secrets',
+  find_artifact: 'search for an artifact', pick_up_artifact: 'pick up an artifact', transfer_artifact: 'give an artifact away',
+};
+/** `name` = the order's own name, for orders without a phrase of their own. */
+export const couldDo = (who: string, code: string, name: string): string => could(who, DEEDS[code] ?? 'use ' + name);
+/** The Council suggests, it never commands: every line reads "someone could do something". */
+export const could = (who: string, deed: string): string => `${who} could ${deed[0]!.toLowerCase()}${deed.slice(1)}`;
+
 /** Highest tier with tasks; the Council's level picks the tier (capped here). */
 export const TOP_TIER = 6;
 

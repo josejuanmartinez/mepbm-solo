@@ -23,11 +23,11 @@ import { bestRecruit, hireCost, maxRecruit, recruitableAt, recruitCost } from '.
 import { withFee, pcProduction, pcUnderSiege, spendableGold, taxLoyaltyDelta } from '../../engine/economy';
 import { darkBenefits } from '../../engine/balance';
 import { buyCost, sellProceeds } from '../../engine/market';
-import { availableStores } from '../../engine/stores';
+import { availableStores, leftAfterSales } from '../../engine/stores';
 import { nationSide } from '../../engine/odds';
 import { knownArmySize } from '../../engine/intel';
 import { armyTroopCount, pcAt, isArmyVisible, nationName } from '../../engine/state';
-import { PHASES, RESOURCE_KINDS } from '../../engine/types';
+import { PHASES, RESOURCE_KINDS, resourceName } from '../../engine/types';
 import { confirmDialog, toast } from '../modal';
 import { families, familyByCode, confirmActions, type OrderFamily } from '../logic/orderFamilies';
 import { anchored, transportsNeeded } from '../../engine/army';
@@ -55,6 +55,7 @@ import {
   paramCandidates,
   PHASE_CATEGORY,
   previewRoute,
+  rivalCandidates,
   setCharacterOrder,
   sortCharacterOrders,
 } from '../logic/orders';
@@ -649,6 +650,8 @@ export class OrderEditor {
     const used = mine.filter((_, i) => i !== slot);
     // Availability belongs to each underlying order, including its type and slot limits.
     const options = () => {
+      // The choice replaces this slot's order, so what that order sells or spends is free again.
+      const without = order ? { ...state, pendingOrders: state.pendingOrders.filter((o) => o !== order) } : state;
       const byCode = new Map(ordersForCharacter(c,registry,rules,true,state)
         .flatMap(g => g.orders).map(o => [o.info.code,o]));
       return (group: OrderFamily) => Object.keys(group.modes).flatMap(code => {
@@ -660,8 +663,8 @@ export class OrderEditor {
         const clash = info.type !== 'misc' && used.find(o => orderTypeOf(state, registry, o) === info.type);
         const reason = unavailable || (duplicate ? 'Already ordered in another slot' : undefined) ||
           (clash ? 'Only one ' + ORDER_TYPE_LABELS[info.type] + ' order per turn (' + orderName(registry.info(clash.code,rules)!) + ' is set)' : undefined);
-        const defaults = this.defaultParams(c,info);
-        const probe = reason ? { params: defaults, reason } : probeOrder(this.candCtx(c,code),rules,registry,info,defaults,new Set(used.map(o => orderTypeOf(state,registry,o))));
+        const defaults = this.defaultParams(c,info,without);
+        const probe = reason ? { params: defaults, reason } : probeOrder({ ...this.candCtx(c,code), state: without },rules,registry,info,defaults,new Set(used.map(o => orderTypeOf(state,registry,o))));
         return [{ info, code, ...probe }];
       });
     };
@@ -832,7 +835,7 @@ export class OrderEditor {
         const preview = previewRoute(state, c, next, rules);
         if (preview?.error || preview?.outOfPoints) {
           card.querySelector('.march-warning')?.remove();
-          card.append(h('div', 'oe-route warn march-warning', preview.error || `Shorten the route to ${preview.allowance} MP before switching.`));
+          card.append(h('div', 'oe-route warn march-warning', preview.error || (preview.hungry && `The army ${preview.hungry}.`) || `Shorten the route to ${preview.allowance} MP before switching.`));
           return;
         }
         return this.write(c, slot, next);
@@ -982,7 +985,14 @@ export class OrderEditor {
       card.append(stacks,h('div','small','One troop type per order. An army with no troops or ships dissolves.'));
     }
     card.append(orderDetailsCard(registry.describe(order.code, state, rules) ?? info.description, rules));
-    const errors = validateOrder(state, state.playerNationId, order, { rules, registry });
+    let errors = validateOrder(state, state.playerNationId, order, { rules, registry });
+    // Nothing to sell: say why, rather than that zero is too small an amount.
+    if (order.code === 'market_sell' && !Number(order.params.amount) && order.params.resource) {
+      errors = validateOrder(state, state.playerNationId, { ...order, params: { ...order.params, amount: 1 } }, { rules, registry });
+      const at = state.pendingOrders.indexOf(order), here = pcAt(state, c.hex), k = order.params.resource as ResourceKind;
+      const was = here && leftAfterSales(state, here, k, at < 0 ? undefined : order);
+      errors = [was && was.left <= 0 ? `No ${resourceName(k)} left to sell here${was.sellers.length ? ': ' + was.sellers.join(' and ') + ' already sells it' : ''}.` : 'Choose how much to sell.'];
+    }
     const form = h('div', 'oe-params');
     for (const spec of info.params) {
       if (order.code === 'cast_spell' && spec.name !== 'spellId' && spec.name !== 'practice') {
@@ -1017,8 +1027,9 @@ export class OrderEditor {
             `oe-route${p.outOfPoints ? ' warn' : ''}`,
             `Route ${p.route.length - 1} ${p.route.length === 2 ? 'hex' : 'hexes'} · ${fmt(p.fullCost)} of ${fmt(p.allowance)} movement points`,
             meter, // per-hex costs are drawn on the map path
-            p.outOfPoints && last ? h('div', '', 'Out of points: stops at ', hexLink(hexLabel(last), () => this.ui.showHex(last, true))) : null,
-            p.outOfPoints && !last ? h('div', '', 'Cannot afford even the first step.') : null,
+            p.hungry ? h('div', '', 'The army ' + p.hungry + '.') : null,
+            p.outOfPoints && last ? h('div', '', p.hungry ? 'Stops at ' : 'Out of points: stops at ', hexLink(hexLabel(last), () => this.ui.showHex(last, true))) : null,
+            p.outOfPoints && !last && !p.hungry ? h('div', '', 'Cannot afford even the first step.') : null,
           ),
         );
       }
@@ -1036,7 +1047,7 @@ export class OrderEditor {
     return card;
   }
 
-  private defaultParams(c: Character, info: OrderInfo): Record<string, OrderParamValue> {
+  private defaultParams(c: Character, info: OrderInfo, state = this.ui.state): Record<string, OrderParamValue> {
     const out: Record<string, OrderParamValue> = {};
     for (const spec of info.params) {
       if (spec.optional) continue;
@@ -1057,9 +1068,9 @@ export class OrderEditor {
     if (info.code === 'market_sell') {
       // Sell everything of the best-stocked product held at this PC.
       const here = pcAt(this.ui.state, c.hex);
-      const stores = here?.nationId === c.nationId ? here.stores ?? {} : {};
-      const k = RESOURCE_KINDS.reduce((b, r) => ((stores[r] ?? 0) > (stores[b] ?? 0) ? r : b), RESOURCE_KINDS[0]);
-      if ((stores[k] ?? 0) > 0) Object.assign(out, { resource: k, amount: stores[k]! });
+      const left = (k: ResourceKind): number => here?.nationId === c.nationId ? leftAfterSales(state, here, k).left : 0;
+      const k = RESOURCE_KINDS.reduce((b, r) => (left(r) > left(b) ? r : b), RESOURCE_KINDS[0]);
+      Object.assign(out, { resource: k, amount: left(k) });
     }
     if (info.code === 'nation_sell') out.percent = 100;
     if (info.code === 'caravan_transport') {
@@ -1148,15 +1159,7 @@ export class OrderEditor {
     let note = '';
     if (order.code === 'market_sell' || order.code === 'nation_sell') {
       // What is left to sell after the sales ordered before this one.
-      const left = (pc: PopulationCenter): number => {
-        let n = pc.stores?.[k] ?? 0;
-        for (const o of state.pendingOrders) {
-          if (o === order || o.params.resource !== k) continue;
-          if (o.code === 'nation_sell' && pc.nationId === me) n -= Math.floor((n * Math.min(100, Number(o.params.percent ?? 0))) / 100);
-          if (o.code === 'market_sell' && pcAt(state, state.characters[o.characterId]?.hex ?? '')?.id === pc.id) n -= Number(o.params.amount ?? 0);
-        }
-        return Math.max(0, n);
-      };
+      const left = (pc: PopulationCenter): number => leftAfterSales(state, pc, k, order).left;
       const here = pcAt(state, c.hex);
       const qty = order.code === 'nation_sell'
         ? Object.values(state.pcs).filter((p) => p.nationId === me).reduce((s, p) => s + left(p), 0)
@@ -1258,8 +1261,7 @@ export class OrderEditor {
     // Sell: a new product defaults to all of it stored at this PC.
     if (cur.code === 'market_sell' && typeof patch.resource === 'string' && patch.amount === undefined) {
       const here = pcAt(this.ui.state, c.hex);
-      const n = here?.stores?.[patch.resource as ResourceKind] ?? 0;
-      if (n > 0) patch = { ...patch, amount: n };
+      patch = { ...patch, amount: here ? leftAfterSales(this.ui.state, here, patch.resource as ResourceKind, cur).left : 0 };
     }
     // Recruit: a new troop type resets the count to the most that can be raised of it; when gold or
     // materials are short, to what the PC can raise, so the order shows what to buy.
@@ -1271,7 +1273,7 @@ export class OrderEditor {
     if (isMovementOrder(cur.code)) {
       const p = previewRoute(this.ui.state, c, next, this.ui.rules);
       if (p?.error || p?.outOfPoints) {
-        const reason = p.error || `Needs ${fmt(p.fullCost)} MP / ${fmt(p.allowance)} max`;
+        const reason = p.error || (p.hungry && `The army ${p.hungry}.`) || `Needs ${fmt(p.fullCost)} MP / ${fmt(p.allowance)} max`;
         this.forms.querySelector('.march-warning')?.remove();
         const notice = h('div', 'oe-route warn march-warning', reason);
         notice.role = 'alert';
@@ -1289,14 +1291,17 @@ export class OrderEditor {
     if (k === 'gold') return [state.nations[c.nationId]!.gold];
     return Object.values(state.pcs).filter(pc => pc.nationId === c.nationId &&
       (order.code === 'nation_transport' ? pc.id !== order.params.pcId : pc.id === order.params.fromPcId)
-      && !pcUnderSiege(state,pc,rules)).map(pc => pc.stores?.[k] ?? 0);
+      && !pcUnderSiege(state,pc,rules)).map(pc => leftAfterSales(state, pc, k).left);
   }
 
   private quantityLimit(c: Character, order: Order): number | undefined {
     const { state, rules } = this.ui;
     const k = order.params.resource as ResourceKind;
     if (order.code === 'caravan_transport') return this.transportStocks(c,order)[0];
-    if (order.code === 'market_sell') return pcAt(state,c.hex)?.stores?.[k] ?? 0;
+    if (order.code === 'market_sell') {
+      const here = pcAt(state, c.hex);
+      return here ? leftAfterSales(state, here, k, order).left : 0;
+    }
     if (order.code === 'pick_up_food') {
       const army = commandedArmy(state,c);
       return army && Math.min(availableStores(state,c.nationId,army.hex,'food',rules), armyFoodCapacity(army,rules)-army.food);
@@ -1355,17 +1360,18 @@ export class OrderEditor {
         inp.value = typeof value === 'number' ? String(value) : '';
         inp.addEventListener('change', () => this.update(c, slot, { [spec.name]: inp.value === '' ? undefined : Number(inp.value) }));
         const numRow = h('span', 'oe-input-row oe-number');
-        const span = (): number => Number(inp.max) || Number.MAX_SAFE_INTEGER;
+        const span = (): number => inp.max === '' ? Number.MAX_SAFE_INTEGER : Number(inp.max);
         const nudge = (sign: number) => () => {
           const top = span(), step = Math.max(Number(inp.step) || 1, top <= 100 || top === Number.MAX_SAFE_INTEGER ? 1 : top <= 1000 ? 10 : 100);
           const now = Number(inp.value) || 0, next = sign > 0 ? Math.floor(now / step + 1) * step : Math.ceil(now / step - 1) * step;
-          this.update(c, slot, { [spec.name]: Math.max(spec.min ?? 0, Math.min(top, next)) });
+          this.update(c, slot, { [spec.name]: Math.min(top, Math.max(spec.min ?? 0, next)) });
         };
         const what = spec.label ?? spec.name;
         numRow.append(button('\u2212', 'btn small oe-nudge', nudge(-1), 'Less: ' + what), inp, button('+', 'btn small oe-nudge', nudge(1), 'More: ' + what));
         field.append(numRow);
         const limit = spec.name === 'amount' ? this.quantityLimit(c,order) : spec.name === 'percent' ? 100 : undefined;
-        if (limit && limit > 0) inp.max = String(limit);
+        if (limit !== undefined) inp.max = String(Math.max(0, limit));
+        if (limit === 0) numRow.append(h('span', 'muted small', 'none left'));
         if (limit && limit > 0) numRow.append(button('Max ' + fmt(limit),'btn small',
           () => this.update(c,slot,{[spec.name]:limit})));
         // Recruit count: show (and offer) the most of the chosen troop type that can be raised.
@@ -1433,6 +1439,7 @@ export class OrderEditor {
         let cands = paramCandidates(this.candCtx(c, order.code), spec) ?? [];
         // Cast Spell: offer only the targets this spell accepts (e.g. own characters in range for a heal).
         const spell = order.code === 'cast_spell' ? this.ui.state.spells[String(order.params.spellId)] : undefined;
+        if (spell && spec.type === 'characterId' && spell.effects.some((e) => e.type === 'lore')) cands = rivalCandidates(state, c.nationId, cands);
         if (spell) cands = cands.filter((x) => spell.effects.every((e) => !effectTargetParams(e).includes(spec.name) ||
           validateEffectTarget(this.ui.state, this.ui.rules, c, e, { [spec.name]: x.value } as EffectTarget).length === 0));
         // Two spells a turn only from different families: the family already cast is locked.
@@ -1592,12 +1599,12 @@ export class OrderEditor {
       }
     }
     const cost = fmt(route.fullCost) + ' / ' + fmt(route.allowance) + ' MP';
-    const error = route.outOfPoints ? 'Out of range ' + cost : validateOrder(state, c.nationId, order, { rules, registry })[0];
-    if (error) return { message: target + error, path: route.route, costs: route.costs, forcedFrom };
+    const error = route.hungry ? 'The army ' + route.hungry : route.outOfPoints ? 'Out of range ' + cost : validateOrder(state, c.nationId, order, { rules, registry })[0];
+    if (error) return { message: target + error, path: route.route, costs: route.costs, army: !!army, forcedFrom };
     const pending = state.pendingOrders;
     return {
       message: target + cost + (previous ? ' | Release to change move' : ' | Release to move'),
-      path: route.route, costs: route.costs, forcedFrom,
+      path: route.route, costs: route.costs, army: !!army, forcedFrom,
       commit: () => {
         if (state !== this.ui.state || pending !== state.pendingOrders || c.hex !== from) return;
         this.ui.selectCharacter(c.id);

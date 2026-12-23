@@ -4,7 +4,7 @@
  *  - Artifact powers: imported artifacts carry their power text ("Combat 750", "Mage 30 /
  *    Access to Spirit Mastery", "Scrying -", ...); normalizeArtifactEffects turns every
  *    power into an engine effect (rank bonuses, combat points, lost-list access, scrying,
- *    open seas / hiding / victory are informational or handled by their own order).
+ *    storm-free open seas, hiding a PC, victory).
  *  - Starting placement (placeStartingArtifacts): an artifact a nation owns at start is
  *    carried by one of its characters (the one at the placement hex, else the best user
  *    of the artifact's bonus); every other artifact is secreted in a land hex (seeded,
@@ -45,6 +45,9 @@ export function powerEffect(power: string, spells: Record<SpellId, Spell> | read
     return list ? { type: 'spellAccess', list } : null;
   }
   if (/^scry/i.test(t)) return { type: 'scrying', radius: 1 };
+  if (/^open seas/i.test(t)) return { type: 'openSeas' };
+  if (/^hide pop/i.test(t)) return { type: 'hidePc' };
+  if (/^game victory/i.test(t)) return { type: 'victory' };
   const word = /^(command|agent|emissary|mage)\b/i.exec(t)?.[1]?.toLowerCase();
   if (word && Number.isFinite(num) && num > 0) return { type: 'rankBonus', rank: RANK_WORDS[word]!, amount: num };
   if (/^stealth/i.test(t) && Number.isFinite(num) && num > 0) return { type: 'stealthBonus', amount: num };

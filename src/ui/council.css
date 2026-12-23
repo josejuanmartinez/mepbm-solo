@@ -135,7 +135,8 @@ body:has(.order-guide:not([hidden])) .voice-bubble { display:none; }
 .todo-item { display:flex; align-items:center; gap:8px; padding:6px 7px; background:#0c2a2fcc; border:1px solid #6d5632; }
 .todo-item.done { opacity:.6; }
 .todo-item.done strong { text-decoration:line-through; }
-.todo-mark { flex:none; width:16px; color:#ffd46a; text-align:center; }
+.todo-mark { flex:none; width:24px; color:#ffd46a; text-align:center; }
+.todo-mark .px-icon { display:block; width:24px; height:24px; margin:0; }
 .todo-item.done .todo-mark { color:#86ce99; }
 .todo-text { flex:1; min-width:0; }
 .todo-text strong { display:block; font-size:13px; color:#ffe7b0; overflow-wrap:anywhere; }

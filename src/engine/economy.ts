@@ -12,7 +12,7 @@
 import { marketFactor } from './abilities';
 import { armyTroopCount, pcAt } from './state';
 import { areHostile } from './movement';
-import { addStores, ensurePcStores, missingStores, receivingPc, syncNationResources, takeStores } from './stores';
+import { addStores, ensurePcStores, missingStores, receivingPc, syncNationResources, takeStores, leftAfterSales } from './stores';
 import { buyCost, sellProceeds, updateMarket } from './market';
 import type { EngineModule, OrderDefinition, TurnContext } from './orders/registry';
 import {
@@ -345,6 +345,9 @@ export function pcUnderSiege(state: GameState, pc: PopulationCenter, rules: Rule
   return Object.values(state.armies).some((a) => a.hex === pc.hex && a.nationId !== pc.nationId && armyTroopCount(a) > 0 && areHostile(state, a.nationId, pc.nationId!, rules));
 }
 
+const soldOut = (k: ResourceKind, left: number, where: string, sellers: string[]): string =>
+  `${left > 0 ? `Only ${left}` : 'No'} ${resourceName(k)} left to sell at ${where}: ${sellers.join(' and ')} already ${sellers.length > 1 ? 'sell' : 'sells'} the rest.`;
+
 const marketSell: OrderDefinition = {
   code: 'market_sell',
   // Rulebook 31x/32x run before recruiting (400s) and Hire Army (770): goods bought here can be used this turn.
@@ -354,11 +357,15 @@ const marketSell: OrderDefinition = {
   description: 'Automatic. Sell one product from this population centre\'s stores to the caravans at the market price. Not while the PC is under siege.',
   allowDuplicate: true,
   params: [resourceParam, amountParam],
-  validate({ state, rules, nationId, character }, order) {
+  validate({ state, rules, nationId, character, turn }, order) {
     const here = pcAt(state, character.hex);
     if (here?.nationId !== nationId) return ['Caravan trade requires a population centre of your nation here.'];
     if (pcUnderSiege(state, here, rules)) return [`${here.name} is under siege.`];
     const k = res(order.params.resource);
+    if (!turn) {
+      const { left, sellers } = leftAfterSales(state, here, k, order);
+      if (sellers.length && amt(order.params.amount) > left) return [soldOut(k, left, here.name, sellers)];
+    }
     const miss = missingStores(state, nationId, character.hex, { [k]: amt(order.params.amount) }, rules);
     return miss.length ? [`not enough: ${miss.join(', ')}`] : [];
   },
@@ -400,9 +407,14 @@ const nationSell: OrderDefinition = {
   name: 'Nation Sell to Caravans',
   description: 'Automatic. From the capital, every one of our population centres not under siege sells this percentage of its stores of one product at the market price.',
   params: [resourceParam, percentParam],
-  validate({ state, nationId, character }) {
+  validate({ state, nationId, character, turn }, order) {
     const here = pcAt(state, character.hex);
-    return here?.nationId === nationId && here.capital ? [] : ['Must be given at your own capital.'];
+    if (here?.nationId !== nationId || !here.capital) return ['Must be given at your own capital.'];
+    if (turn) return [];
+    const k = res(order.params.resource);
+    const after = ownedPcs(state, nationId).map((pc) => leftAfterSales(state, pc, k, order));
+    const sellers = [...new Set(after.flatMap((x) => x.sellers))];
+    return sellers.length && after.every((x) => x.left <= 0) ? [soldOut(k, 0, 'your population centres', sellers)] : [];
   },
   execute(ctx, order) {
     const k = res(order.params.resource);

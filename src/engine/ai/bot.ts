@@ -340,7 +340,9 @@ export class NationBot {
       route = routeTo(this.g, f, best);
       if (!route) return false;
     }
-    const plan = planArmyMove(this.state, a, { path: route, forced: false }, this.rules);
+    let plan = planArmyMove(this.state, a, { path: route, forced: false }, this.rules);
+    // Too hungry for a mountain: go round it.
+    if (typeof plan !== 'string' && plan.hungry) plan = planArmyMove(this.state, a, { destination: route.at(-1)!, forced: false }, this.rules);
     if (typeof plan === 'string' || !plan.steps.length) return false;
     return this.add(cmd, 'move_army', { path: plan.steps.map(step => step.hex) });
   }

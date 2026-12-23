@@ -189,6 +189,9 @@ const EFFECT_PARAMS: Record<EffectType, string[]> = {
   lore: [],
   spellAccess: [],
   scrying: ['radius'],
+  openSeas: [],
+  hidePc: [],
+  victory: [],
 };
 
 function validateRankRequirement(r: Loose, where: string, p: string[], required: boolean): void {

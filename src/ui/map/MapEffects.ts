@@ -9,7 +9,9 @@ import { worldToScreen, type Camera, type Viewport } from './camera';
 import { inAngmar, snowfall } from './theme';
 import type { Point } from '../../engine/hex';
 
-const colors = { good: '#96ffb7', bad: '#ff7041', info: '#a4ebff', gold: '#ffcf55' };
+/** Violet: no terrain, road or label on the map uses it. */
+const SELECT_COLOR = '#cf5cff';
+const colors = { good: '#96ffb7', bad: '#ff7041', info: '#a4ebff', gold: '#ffcf55', select: '#d070ff' };
 type Burst = { at: Point; start: number; color: string };
 
 /** The chosen hex: its only mark, one hexagon that swells, turns a sixth and shrinks back into the outline. */
@@ -31,7 +33,7 @@ function selectionRing(ctx: CanvasRenderingContext2D, at: Point, z: number, ms: 
   ctx.save();
   ctx.lineJoin = 'miter';
   ctx.globalAlpha = 1;
-  hexagon(z * (.95 + .22 * swell), turn, '#f4c542', 3);
+  hexagon(z * (.95 + .22 * swell), turn, SELECT_COLOR, 3);
   ctx.restore();
 }
 
