@@ -850,3 +850,14 @@ Keep handoff notes ≤ 15 lines.
 - Topbar goods always stay on one line; the type shrinks below 1760px and 1660px, and gold stacks its forecast below 1320px.
 - Hidden settlements of allies are drawn, faded (`state.isAllyHiddenPc`, shared sight only); enemies' and neutrals' never (`isPcSecret`).
   Orders are unchanged: `isPcVisible` still keeps them the owner's to enter or supply.
+
+### 2026-12-23 - Units and their scenery, VGA style
+- `figure(..., k)`: always model at the size drawn, never stretch a sprite. `k` of .8 or more (but not exactly 1, the map size) gives natural proportions and
+  `retro/studio.ts` `expose()` (lamp, cast shadows, small palette shared by all poses of one id). Map size, small sizes and fencing stances use
+  `clay.fire({ cel: true })`: flat tones, no dither, big heads. `createClay(..., scale)` keeps coordinates on a finer canvas; `panel` is cut cloth, `slab` a board.
+- `scenery.ts` `actor` draws people through `figure` with `map/likeness.ts` (also the council: `seated`), plus `flyStandard` (sprites.ts) for banners.
+- `retro/props.ts`: chest, tent, desk, bookcase, throne, dummy, bars. `retro/rooms.ts` `paintRoom` court / prison / study (its window is transparent:
+  the town is painted first). Palettes per culture in `retro/halls.ts`.
+- Open country: `landscape.ts` `wilds(terrain, hex, hour)` uses the settlement painter (`scenes.wilds` in settlements.ts). Only wide strips (hexInfo, scenes.ts) still use the old one.
+- Spies' stories show the target town at night (`vista().paint(ctx, t, 0, 560, 20)`).
+- `portrait-study/vga-portraits.patch` (+ .png): untried idea of the same treatment for character portraits; not in the game.

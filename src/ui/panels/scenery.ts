@@ -8,7 +8,12 @@ import { healthBar } from './widgets';
 import { characterPill } from './pillPicker';
 import { pcTip } from './placeCard';
 import { armySide, TROOP_LABELS } from '../logic/nation';
-import { armySprite, characterSprite, drawSprite, walkFrames, livePose, figureBeat, pcArchitecture, shipSprite, unitLook } from '../map/sprites';
+import { drawSprite, flyStandard, heroCrest, pcArchitecture, shipSprite, unitLook } from '../map/sprites';
+import { figure, FIGURE, type Motion, type Trait } from '../map/figures';
+import { likeness } from '../map/likeness';
+import { hallStyle } from '../pixelArt/retro/halls';
+import { paintRoom, SCONCES, type Room } from '../pixelArt/retro/rooms';
+import { barsProp, chestProp, deskProp, dummyProp, place, tentProp } from '../pixelArt/retro/props';
 import { riderAnchor, riderFigure } from '../map/riders';
 import { icon, PC_SIZE_ICONS } from '../icons';
 import { PC_SIZE_LABELS, terrainArtFor } from '../map/theme';
@@ -68,16 +73,32 @@ export function setting(state: GameState, hex?: string, fallback: Terrain = 'pla
   return landscape(tile ? terrainArtFor(state.scenarioId,tile) : fallback, hex ?? 'court');
 }
 
-export function actor(ctx: Brush, state: GameState, id: string, x: number, y: number, t: number,
-  opts: { ordered?: boolean; person?: Character | undefined; walk?: boolean; left?: boolean; size?: number; banner?: boolean; hood?: boolean } = {}) {
+type Act = { ordered?: boolean; person?: Character | undefined; walk?: boolean; left?: boolean; size?: number; banner?: boolean; hood?: boolean; talk?: boolean; unarmed?: boolean; mounted?: boolean };
+/** A person on the stage, modelled at the size they are drawn so that their pixels match the scenery's. */
+export function actor(ctx: Brush, state: GameState, id: string, x: number, y: number, t: number, opts: Act = {}) {
   const color = state.nations[id]?.color ?? '#956139';
   const look = opts.hood ? 'shade' : unitLook(id,state.scenarioId,opts.person);
-  const pose = opts.walk ? walkFrames[Math.floor(t*14)%walkFrames.length]! : livePose(motion.matches ? 0 : figureBeat(t*1000),opts.person?.id ?? String(y),opts.ordered);
-  const sprite = opts.banner ? armySprite(color,armySide(state,id),look,pose) : characterSprite(color,look,pose);
+  // Steps of an eighth keep the sprite cache small; the hundredth avoids the map size, which stands on an enamelled base.
+  const k = Math.max(.5,Math.round((opts.size ?? 69)*.8/46*8)/8)+.01;
+  const seed = [...(opts.person?.id ?? String(Math.round(y)))].reduce((n,c)=>n+c.charCodeAt(0)*7,0), still = motion.matches;
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
   if (opts.left) ctx.scale(-1,1);
-  drawSprite(ctx,sprite,0,0,(opts.size ?? 69)*.8);
+  for(const [j,w] of [[-1,9],[0,13],[1,14],[2,11]] as const) box(ctx,'#0d081066',-w*k,j,w*2*k,1);
+  if (opts.mounted) {
+    const art = riderFigure(color,{kind:opts.walk?'walk':still?'still':'idle',beat:opts.walk?Math.floor(t*14)%8:Math.floor(t*9)+seed&15});
+    ctx.drawImage(art,-riderAnchor.ox,-riderAnchor.oy);
+    ctx.restore();
+    return;
+  }
+  const hero = opts.hood ? null : heroCrest(look), coat = hero?.coat ?? look;
+  const base = !opts.person || opts.hood ? null : hero ? {key:opts.person.id,long:opts.person.gender==='f'} : likeness(opts.person,coat,false);
+  const trait: Trait | null = opts.unarmed ? {...base,key:(base?.key ?? '')+'|unarmed',arm:'none',shield:false} : base;
+  const beat = Math.floor(t*9)+seed&15;
+  const pose: Motion = opts.walk ? {kind:'walk',beat:Math.floor(t*14)%8} : still ? {kind:'still',beat:0} :
+    {kind:opts.ordered?'drill':opts.talk?'speak':'idle',beat};
+  if (opts.banner) flyStandard(ctx,color,armySide(state,id),(FIGURE.hand-FIGURE.ox)*k,Math.max(2-y,-(FIGURE.oy+5)*k),0,t,k>1.4?2:1);
+  ctx.drawImage(figure(color,coat,pose,k,opts.unarmed?null:hero,opts.banner,trait),-Math.round(FIGURE.ox*k),-Math.round(FIGURE.oy*k));
   ctx.restore();
 }
 
@@ -252,14 +273,7 @@ export function settlementScene(state:GameState, pc:KnownPc, hex:string) {
   });
 }
 
-function tent(ctx:Brush,x:number,y:number,color:string) {
-  for(let i=0;i<30;i++) {
-    box(ctx,ink,x-i,y-30+i,2*i+1,1);
-    box(ctx,'#d9b677',x-i+2,y-30+i,Math.max(1,i-2),1);
-    box(ctx,color,x,y-30+i,Math.max(1,i-1),1);
-    if(i>11) box(ctx,ink,x-(i-11)*.4,y-30+i,(i-11)*.8,1);
-  }
-}
+const tent=(ctx:Brush,x:number,y:number,color:string)=>place(ctx,tentProp(color),x,y+3);
 
 export function armyScene(state:GameState,a:Army,pc:KnownPc|null) {
   const base=setting(state,a.hex), color=state.nations[a.nationId]!.color;
@@ -317,7 +331,7 @@ export function armyScene(state:GameState,a:Army,pc:KnownPc|null) {
       const size=54-(ranks-row-1)*7;
       const type=troops[i%troops.length];
       mark(labels[i%labels.length]!,x,y,32,size);
-      actor(ctx,state,a.nationId,x,y,t+i,{size,left:side>0,banner:slot<2 && row===0 && count>=6});
+      actor(ctx,state,a.nationId,x,y,t+i,{size,mounted:unitLook(a.nationId,state.scenarioId)==='rider'&&(type==='heavyCav'||type==='lightCav'),left:side>0,banner:slot<2 && row===0 && count>=6});
       if(type==='archers') {
         ctx.strokeStyle=gold;
         ctx.lineWidth=2;
@@ -363,65 +377,38 @@ export function armyScene(state:GameState,a:Army,pc:KnownPc|null) {
   );
 }
 
-export function chest(ctx:Brush,x:number,y:number,open:boolean) {
-  box(ctx,ink,x-16,y-18,32,19);
-  box(ctx,'#9b532b',x-14,y-16,28,15);
-  for (const i of [-11,8]) box(ctx,gold,x+i,y-16,3,16);
-  box(ctx,ink,x-15,y-11,30,2);
-  box(ctx,gold,x-3,y-13,6,6);
-  if(open) {
-    box(ctx,'#542a1e',x-16,y-28,32,12);
-    box(ctx,gold,x-16,y-18,32,6);
-    box(ctx,'#fff6b8',x-8,y-20,13,3);
+export function chest(ctx:Brush,x:number,y:number,open:boolean) { place(ctx,chestProp(open),x,y+2); }
+
+const rooms=new Map<string,HTMLCanvasElement>();
+/** The inside of a nation's buildings. Each room is painted once and shared. */
+function interior(state:GameState,nation:string,kind:Room) {
+  const color=state.nations[nation]?.color ?? '#893232', style=pcArchitecture(state.scenarioId,nation), id=[kind,style,color].join('|');
+  let room=rooms.get(id);
+  if(!room) {
+    room=paintRoom(kind,hallStyle(style),color);
+    if(rooms.size>=12) rooms.delete(rooms.keys().next().value!);
+    rooms.set(id,room);
   }
+  return room;
+}
+export const hall=(state:GameState,nation:string,prison=false)=>interior(state,nation,prison?'prison':'court');
+
+/** Planks running down to the water, widening towards the viewer. */
+function jetty(ctx:Brush) {
+  const row=(y:number)=>Math.floor(Math.sqrt(Math.max(0,(y-124)/34))*7.99);
+  for(let y=124;y<158;y++) {
+    const w=Math.round(72+(y-124)*1.95), plank=row(y), seam=row(y-1)!==plank;
+    box(ctx,ink,247-w,y,w*2+2,1);
+    box(ctx,seam?'#4a2519':['#8c5230','#9b5e36','#83492b'][plank%3]!,248-w,y,w*2,1);
+    if(!seam) for(let i=0;i<5;i++) box(ctx,'#b57542',248-w+(plank*83+i*61+y%2*4)%(w*2-14),y,6+i*2,1);
+    for(const d of [-1,1]) box(ctx,'#d59a58',248+d*(w-2)-1,y,2,1);
+  }
+  for(const [x,y] of [[172,126],[324,126],[116,154],[380,154]] as const) { box(ctx,ink,x-4,y-13,9,18); box(ctx,'#7a4326',x-3,y-12,7,16); box(ctx,'#d59a58',x-3,y-12,2,16); box(ctx,'#f2c888',x-3,y-12,7,2); }
 }
 
-export function hall(state:GameState,nation:string,prison=false,council=false) {
-  const style=pcArchitecture(state.scenarioId,nation);
-  const elven=style==='elven'||style==='woodland', dark=style==='mordor'||style==='isengard';
-  const dwarven=style==='dwarven', timber=style==='woodmen'||style==='rohan'||style==='eothraim';
-  const cloth=state.nations[nation]?.color ?? '#893232';
-  const wall=prison?'#333546':dark?'#4b2940':elven?'#265458':dwarven?'#414459':timber?'#714328':'#775457';
-  const ctx=surface();
-  box(ctx,wall,0,0,560,158);
-  for(let j=0;j<10;j++) for(let i=0;i<15;i++) {
-    const x=i*41-j%2*20, y=j*12;
-    box(ctx,'#100d2738',x,y,40,11);
-    box(ctx,'#ffffff11',x,y,40,1);
-  }
-  for(const x of council ? [21,131,241,351,461] : [38,139,260,381,482]) {
-    box(ctx,ink,x,6,40,87);
-    for(let i=0;i<20;i++) box(ctx,ink,x+i,6-i*.65,40-2*i,2);
-    if(!prison) {
-      box(ctx,cloth,x+6,0,28,66);
-      for(let j=0;j<14;j++) box(ctx,cloth,x+6+j,66+j,28-2*j,1);
-      box(ctx,gold,x+8,0,1,63);
-      box(ctx,gold,x+31,0,1,63);
-      for(let j=-10;j<=10;j++) box(ctx,gold,x+10+Math.abs(j),31+j,21-2*Math.abs(j),1);
-      box(ctx,wall,x+17,25,7,13);
-    } else for(let j=0;j<5;j++) box(ctx,'#697078',x+j*9,0,3,94);
-  }
-  for(let x=0;x<560;x+=110) {
-    box(ctx,ink,x,0,24,107);
-    box(ctx,wall,x+3,0,17,103);
-    box(ctx,'#ffffff40',x+5,0,3,100);
-    for(const y of [5,86,96]) box(ctx,prison?'#595767':gold,x-3,y,30,4);
-    if(elven) for(let j=0;j<24;j++) box(ctx,'#95c977',x+10+9*Math.sin(j),j*4,5,3);
-    if(dark) for(const d of [-1,1]) for(let j=0;j<25;j++) box(ctx,ink,x+12+d*j,j*2,4,8);
-    if(dwarven) for(let j=0;j<6;j++) box(ctx,gold,x+10,17+j*10,5,5);
-  }
-  for(let j=0;j<6;j++) {
-    box(ctx,ink,0,104+j*9,560,10);
-    box(ctx,wall,0,105+j*9,560,8);
-    if(!prison) box(ctx,cloth,100-j*13,104+j*9,360+j*26,9);
-  }
-  if(!prison) {
-    box(ctx,ink,344,37,59,76);
-    box(ctx,gold,348,41,51,69);
-    box(ctx,'#711f35',352,45,43,60);
-    for(let j=0;j<3;j++) box(ctx,'#c39659',334-j*11,106+j*5,80+j*22,5);
-  }
-  return ctx.canvas;
+function candle(ctx:Brush,x:number,y:number,t:number) {
+  const h=7+Math.sin(t*11)*1.5;
+  box(ctx,'#e8641c',x-2,y-h*.7,4,h*.7); box(ctx,'#ffb53a',x-1,y-h,3,h); box(ctx,'#fffbe0',x,y-h*.5,1,h*.5);
 }
 
 export function courtScene(state:GameState,nation:string,guest?:string,accepted?:boolean) {
@@ -430,12 +417,12 @@ export function courtScene(state:GameState,nation:string,guest?:string,accepted?
   const hosts=own?Object.values(state.armies).filter(a=>a.nationId===nation).length:0;
   return panorama(n.name+' court',(ctx,t)=>{
     ctx.drawImage(backdrop,0,0);
-    for(const x of [120,448]) flame(ctx,x,68,t,2);
-    actor(ctx,state,nation,374,105,t,{left:true,size:85});
+    for(const x of SCONCES) flame(ctx,x,68,t,2);
+    actor(ctx,state,nation,374,106,t,{left:true,size:85,talk:!!guest});
     if (guest) {
       const progress=clamp(t/2);
       const x=accepted===undefined ? 181+Math.sin(t)*6 : accepted ? 135+191*progress : 225-176*progress;
-      actor(ctx,state,guest,x,132,t,{banner:true,size:79,walk:accepted!==undefined && progress<1,left:accepted===false});
+      actor(ctx,state,guest,x,132,t,{banner:true,size:84,walk:accepted!==undefined && progress<1,left:accepted===false});
       if(accepted!==false) chest(ctx,264,135,accepted===true && progress>.72);
       if(accepted && progress===1) {
         box(ctx,'#edc39a',340,86,20,5);
@@ -458,19 +445,18 @@ export function characterScene(state:GameState,c:Character,known:KnownPc|null) {
   const owner=pc?.ownerKnown ? pc.nationId : null;
   const color=state.nations[owner ?? '']?.color ?? '#92773b';
   const town=pc && vista(pc.name,state.scenarioId,owner,color,pc.size,pc.fortification,state.hexes[c.hex]?.terrain,pc.docks);
+  // Mages at home are found in their study, with the town beyond the window.
+  const study=role==='mage' && town ? interior(state,owner ?? c.nationId,'study') : null;
   const base=role==='prison'?hall(state,c.nationId,true):setting(state,c.hex);
   const label=pc?.name ?? location;
   return panorama(c.name+' - '+label+(commands?' (commander)':''),(ctx,t)=>{
-    if(town) town.paint(ctx,t);
-    else ctx.drawImage(base,0,0);
-    if(town?.bank) {
-      for(let y=126;y<158;y+=6) {
-        const w=74+(y-126)*2;
-        box(ctx,ink,248-w,y,w*2,6);
-        box(ctx,'#9b5b32',248-w,y,w*2,5);
-        box(ctx,'#d69250',248-w,y,w*2,1);
-      }
-    }
+    if(town) {
+      // Raise the view so rooftops, not the foreground, fill the window.
+      if(study) { ctx.save(); ctx.translate(0,-26); town.paint(ctx,t); ctx.restore(); }
+      else town.paint(ctx,t);
+    } else ctx.drawImage(base,0,0);
+    if(study) ctx.drawImage(study,0,0);
+    else if(town?.bank) jetty(ctx);
     if(location==='deck') {
       // Wave highlights pass behind the ship's rail.
       for(let j=0;j<20;j++) box(ctx,'#b2edeb',(j*91+t*22)%560,80+j*13%46,16,2);
@@ -485,48 +471,32 @@ export function characterScene(state:GameState,c:Character,known:KnownPc|null) {
       box(ctx,'#b57542',344,0,5,126);
       for(let y=0;y<69;y++) box(ctx,'#f1deb6',356,y,94-y*.8+5*Math.sin(t*2+y*.05),1);
     }
-    if(role==='prison') for(const x of [120,448]) flame(ctx,x,68,t,2);
+    if(role==='prison') for(const x of SCONCES) flame(ctx,x,68,t,2);
     if(location==='encampment') for(let i=0;i<7;i++) {
       tent(ctx,50+76*i,96,state.nations[c.nationId]!.color);
       actor(ctx,state,c.nationId,50+76*i,116,t+i,{size:44});
     }
-    if(role==='agent') {
-      box(ctx,'#10173b77',0,0,560,158);
-      for(let y=-13;y<=13;y++) {
-        const w=Math.sqrt(169-y*y);
-        box(ctx,'#fff9c1',378-w,26+y,w*2,1);
-      }
-    }
+    // Spies are about their business after dark.
+    if(role==='agent') box(ctx,'#10173b77',0,0,560,158);
     const sneaking=!ordered && role==='agent', training=!ordered && role==='champion';
-    const x=role==='prison'?265:sneaking?270+116*Math.sin(t*.7):245;
-    actor(ctx,state,c.nationId,x,139,t,{ordered,person:c,size:commands?100:125,banner:commands,walk:sneaking||training,left:sneaking&&Math.cos(t*.7)<0});
-    if(role==='mage' && !pc) sparks(ctx,290,74,t,'#74f6ff',18);
-    if(role==='mage' && pc) {
-      box(ctx,ink,323,17,99,89);
-      for(let shelf=0;shelf<4;shelf++) {
-        const y=36+shelf*21;
-        box(ctx,'#905426',324,y,97,3);
-        for(let i=0;i<14;i++) {
-          const height=11+(i*17+shelf*5)%8;
-          box(ctx,['#ac4e3b','#536e80','#34725c','#83526a'][(shelf+i)%4]!,327+i*6,y-height,5,height);
-          box(ctx,gold,327+i*6,y-5,5,1);
-        }
-      }
-      box(ctx,ink,280,112,92,27);
-      for(let i=0;i<26;i++) for(const d of [-1,1]) box(ctx,'#ffeebb',326+i*d,97-i*.23,2,17);
-      sparks(ctx,326,77,t,'#74f6ff',44);
+    const x=role==='prison'?265:sneaking?250+(town?.bank?62:104)*Math.sin(t*.7):study?222:role==='emissary'&&pc?206:training?232:245;
+    if(training) { box(ctx,'#0d081066',306,143,66,3); place(ctx,dummyProp(),340,146); }
+    if(role==='emissary' && pc) actor(ctx,state,owner ?? c.nationId,306,141,t+3,{left:true,size:112});
+    actor(ctx,state,c.nationId,x,role==='prison'?142:145,t,{ordered:training||ordered&&role!=='prison',person:c,size:commands?104:123,banner:commands&&!training,
+      walk:sneaking,left:sneaking&&Math.cos(t*.7)<0,talk:role==='emissary'||!!study,unarmed:role==='prison'});
+    if(role==='mage' && !study) sparks(ctx,290,74,t,'#74f6ff',18);
+    if(study) {
+      place(ctx,deskProp(),340,152);
+      candle(ctx,391,96,t);
+      sparks(ctx,374,96,t,'#74f6ff',15);
     }
-    if(role==='emissary' && pc) actor(ctx,state,c.nationId,373,105,t,{left:true,size:79});
-    if(role==='prison') actor(ctx,state,'',376+Math.sin(t)*32,139,t,{size:79,walk:true,left:Math.cos(t)<0});
-    if(role==='prison') for(let i=0;i<6;i++) box(ctx,'#121423',208+i*22,17,5,133);
-    if(training) {
-      box(ctx,'#69401d',337,69,11,69);box(ctx,'#a97b40',313,81,57,12);
-      ctx.save();ctx.translate(267,99);ctx.rotate(1.05+Math.sin(t*5)*.8);
-      box(ctx,'#fffde6',0,-73,6,73);box(ctx,gold,-10,-6,26,6);ctx.restore();
-      if(Math.sin(t*5)>.65) sparks(ctx,334,92,t);
+    if(role==='prison') {
+      actor(ctx,state,'',400+Math.sin(t)*24,144,t,{size:92,walk:true,left:Math.cos(t)<0});
+      place(ctx,barsProp(),265,152);
     }
+    if(training && Math.floor(t*9)%16===7) sparks(ctx,322,92,t);
     if(c.artifacts.length && role!=='prison') {
-      chest(ctx,457,142,true); sparks(ctx,457,108,t,gold,16);
+      chest(ctx,436,146,true); sparks(ctx,436,122,t,gold,16);
     }
   }).canvas;
 }

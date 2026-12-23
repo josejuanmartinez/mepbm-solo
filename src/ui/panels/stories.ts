@@ -6,7 +6,10 @@ import { peopleSummary, resultLine, type ResultSource } from '../logic/resultLin
 import { playback, setPlayback, storyOf, type Playback } from '../logic/stories';
 import { shipSprite, drawSprite, pcArchitecture, pcSprite } from '../map/sprites';
 import { actor, chest, clamp, flame, hall, panorama, seasonalAir, setting, sparks, standard } from './scenery';
-import { landscape, box } from './landscape';
+import { landscape, box, wilds } from './landscape';
+import { vista } from '../pixelArt/vistas';
+import { barsProp, place } from '../pixelArt/retro/props';
+import { SCONCES } from '../pixelArt/retro/rooms';
 import { button, h } from './dom';
 
 type Brush = CanvasRenderingContext2D;
@@ -20,6 +23,16 @@ function ruins(ctx:Brush,t:number) {
   box(ctx,'#383342',341,40,94,12);
   for(let i=0;i<6;i++) box(ctx,'#84838b',343+i*15,41,14,9);
   sparks(ctx,388,75,t,'#74faff',17);
+}
+
+/** The wall-walk that spies creep along. */
+function rampart(ctx:Brush) {
+  box(ctx,'#0a0a18',0,124,560,34);
+  for(let row=0;row<5;row++) for(let i=-1;i<20;i++) {
+    const w=30, x=i*w+(row&1)*15, y=134+row*6, lit=(i*7+row*5)%4;
+    box(ctx,['#23243c','#2a2c48','#1e1f36','#303352'][lit]!,x,y,w-1,5); box(ctx,'#454a70',x,y,w-1,1);
+  }
+  for(let i=0;i<19;i++) { box(ctx,'#3a3e60',i*30,125,29,8); box(ctx,'#6a7298',i*30,125,29,1); box(ctx,'#4c5278',i*30,126,29,2); }
 }
 
 function creature(ctx:Brush,stage:string,title:string,t:number) {
@@ -188,6 +201,10 @@ function film(state:GameState,e:ResultSource) {
     }
   }
   const shown=found.slice(0,12);
+  // Spies work in the target's own streets, by night.
+  const site=stealth ? state.pcs[state.hexes[hex ?? '']?.pcId ?? ''] : undefined, terrain=hex ? state.hexes[hex]?.terrain : undefined;
+  const town=site && vista(site.name,state.scenarioId,site.nationId,state.nations[site.nationId ?? '']?.color ?? '#92773b',site.size,site.fortification,terrain,site.docks);
+  const night=stealth ? wilds(terrain ?? 'plains',hex ?? 'court',20) : base;
   return panorama(title,(ctx,t)=>{
     ctx.drawImage(base,0,0);
     if(kind==='trade'){
@@ -282,23 +299,8 @@ function film(state:GameState,e:ResultSource) {
       return;
     }
     if(stealth) {
-      box(ctx,'#151337aa',0,0,560,158);
-      for(let i=0;i<9;i++) {
-        const y=56+(i*29)%40;
-        box(ctx,ink,i*66,y,64,100);
-        for(let k=0;k<4;k++) box(ctx,k%2?gold:'#7f6444',i*66+9+k*13,y+10,5,9);
-      }
-      for(let j=0;j<7;j++) {
-        box(ctx,'#322434',j*81,126,78,29);
-        box(ctx,'#a06a56',j*81,126,78,4);
-        for(let k=0;k<6;k++) box(ctx,'#694137',j*81+k*13,132,11,6);
-      }
-      box(ctx,'#35253b',0,141,560,17);
-      if(kind==='theft') {
-        box(ctx,'#713c22',337,69,101,64);
-        box(ctx,'#221620',346,77,82,56);
-        for(let j=0;j<5;j++) box(ctx,gold,357+j*12,113-j*4,11,20+j*4);
-      }
+      if(town) town.paint(ctx,t,0,560,20); else ctx.drawImage(night,0,0);
+      rampart(ctx);
       const px=40+u*277-v*249;
       actor(ctx,state,id,px,132,t,{hood:true,size:78,walk:moving||v<1,left:v>0});
       if(kind==='theft') {
@@ -320,12 +322,12 @@ function film(state:GameState,e:ResultSource) {
       return;
     }
     if(prison) {
-      flame(ctx,123,67,t,2);
+      for(const x of SCONCES) flame(ctx,x,68,t,2);
       const escape=kind==='escape'&&!failed;
       actor(ctx,state,'',395+Math.sin(t)*14,132,t,{size:66,left:true});
       if(escape) actor(ctx,state,id,278-245*v,132,t,{person:c,left:true,walk:v>0});
       else if(failed||v<.5) actor(ctx,state,'',323,132,t,{left:true});
-      for(let i=0;i<6;i++) box(ctx,'#14111e',248+i*21+v*Number(escape)*97,19,6,128);
+      place(ctx,barsProp(),300+v*Number(escape)*97,150);
       if(!escape) hero();
       if(kind==='execution'&&!failed&&v>.25) box(ctx,'#180f1dcc',0,0,560,158);
       return;

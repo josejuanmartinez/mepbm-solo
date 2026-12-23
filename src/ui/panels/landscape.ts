@@ -1,4 +1,5 @@
 import { isWater, type Terrain } from '../../engine/types';
+import { settlement } from '../pixelArt/retro/settlements';
 
 const ease = (v: number) => v * v * (3 - 2 * v);
 const W = 560, H = 158;
@@ -32,8 +33,24 @@ export function box(ctx: Brush, color: string, x: number, y: number, w: number, 
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 }
 
-// Render the scenery once. The seed belongs to this hex, independent of game RNG.
+const views = new Map<string, HTMLCanvasElement>();
+/** Open country by the painter of the settlement scenes, at a fixed hour (0-72: 20 is night, 55 is day). */
+export function wilds(terrain: Terrain, hex: string, hour = 55): HTMLCanvasElement {
+  const id = [terrain, hex, hour].join('|');
+  let canvas = views.get(id);
+  if (!canvas) {
+    const ctx = surface();
+    settlement({ key: 'wilds' + hex, scenario: '', nation: 4, size: 'camp', fort: 'none', terrain, harbor: false, color: '#956139' }).paint(ctx, 2, 0, W, hour);
+    canvas = ctx.canvas;
+    if (views.size >= 24) views.delete(views.keys().next().value!);
+    views.set(id, canvas);
+  }
+  return canvas;
+}
+
+// The wide strip behind hex cards. Render the scenery once. The seed belongs to this hex, independent of game RNG.
 export function landscape(terrain: Terrain, hex: string, width = W) {
+  if (width === W) return wilds(terrain, hex);
   const ctx = surface(width);
   const density = width/W;
   let seed = [...hex].reduce((a,c) => a * 31 + c.charCodeAt(0), 1);

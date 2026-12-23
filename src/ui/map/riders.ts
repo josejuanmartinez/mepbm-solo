@@ -61,7 +61,7 @@ export function riderFigure(color: string, motion: Motion, banner = false, coat 
   limb(28, 12.5 + y, 2.4, 32, 17.5 + y, 2, 13, 'steel'); ball(34.6, hy, 2.4, 2.2, 2, 17, 'skin');
   ball(17.5, 20 + y, 6.8, 7, 3, 15, 'gold'); ball(17.5, 20 + y, 5.6, 5.8, 2.6, 16.4, 'shield'); ball(17.5, 20 + y, 2, 2, 2.4, 18.6, 'gold');
   }
-  const art = clay.fire({ crease: 3.4, ink: '#160d16', relief: .9 });
+  const art = clay.fire({ crease: 3.4, ink: '#160d16', relief: .8, cel: true });
   canvas = document.createElement('canvas'); canvas.width = 58; canvas.height = 62;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#1b142266';

@@ -1201,11 +1201,40 @@ function modelled(color: string, look: Look, pose: Pose, banner: boolean): HTMLC
   return figure(color, hero ? hero[0] : look, motion, 1, hero ? { color: hero[1], art: heraldry[hero[2]] } : null, banner);
 }
 
+/** A swallow-tailed banner bearing the alliance device, its hoist on the right (or on the left with `flip`), at `s` pixels a stitch. */
+function silkOf(color: string, side: Alliance, s = 1, flip = false): HTMLCanvasElement {
+  const [silk, brush] = newCanvas(26 * s, 20 * s), p = new Px(brush), H = 20 * s, W = 26 * s;
+  for (let y = 0; y < H; y++) {
+    const x = Math.floor(Math.min(y, H - 1 - y) / 2), left = (at: number, w: number) => flip ? W - at - w : at;
+    p.rect(left(x, W - x), y, W - x, 1, INK);
+    if (y > 0 && y < H - 1) p.rect(left(x + 1, W - x - 1), y, W - x - 1, 1, '#ffe29b');
+    if (y > s && y < H - 1 - s) p.rect(left(x + 1 + s, W - x - 1 - s), y, W - x - 1 - s, 1, color);
+  }
+  p.grid(ICONS[ALLIANCE_ICON[side]], (flip ? 5 : 9) * s, 4 * s, s);
+  return silk;
+}
+const silks = new Map<string, HTMLCanvasElement>();
+/** A standard flying to the right of its pole, which stands at `x` from `top` down to `foot`. */
+export function flyStandard(ctx: CanvasRenderingContext2D, color: string, side: Alliance, x: number, top: number, foot: number, t: number, s = 1): void {
+  const id = color + side + s, silk = silks.get(id) ?? silkOf(color, side, s, true);
+  silks.set(id, silk);
+  x = Math.round(x); top = Math.round(top);
+  ctx.fillStyle = INK; ctx.fillRect(x - 2, top, 5, foot - top);
+  ctx.fillStyle = '#7f4d2e'; ctx.fillRect(x - 1, top + 4, 3, foot - top - 5);
+  ctx.fillStyle = '#d59a58'; ctx.fillRect(x - 1, top + 4, 1, foot - top - 5);
+  ctx.fillStyle = '#ffd766'; ctx.fillRect(x - 1, top + 1, 3, 3);
+  for (let i = 0; i < silk.width; i++) {
+    const far = i / silk.width, a = t * 4 - i * .34 / s, dy = Math.round(Math.sin(a) * far * 2.4 * s), light = Math.cos(a) * far;
+    ctx.drawImage(silk, i, 0, 1, silk.height, x + 2 + i, top + 5 + dy, 1, silk.height);
+    if (Math.abs(light) > .3) { ctx.fillStyle = light > 0 ? '#fff6c838' : '#12082248'; ctx.fillRect(x + 2 + i, top + 6 + dy, 1, silk.height - 2 - Math.floor(Math.max(0, i - silk.width + 10 * s) / 2)); }
+  }
+}
+
 /** The army's silk ripples from the pole outwards, once per idle loop. */
 export function standardBearer(color: string, side: Alliance, look: Look, pose: Pose): Sprite {
   const at = look === 'rider' ? riderAnchor : FIGURE, body = modelled(color, look, pose, true);
   // Lift the cloth clear of helmets and crests.
-  const lift = look === 'rider' ? 16 : 24;
+  const lift = 16;
   const [canvas, ctx] = newCanvas(body.width, body.height + lift);
   // One pole from finial to butt, so it can never part from the grip: behind the fist on foot,
   // and in front of the horse for a rider, whose fist is then laid back over it.
@@ -1218,14 +1247,7 @@ export function standardBearer(color: string, side: Alliance, look: Look, pose: 
   if (look !== 'rider') shaft();
   ctx.drawImage(body, 0, lift);
   if (look === 'rider') { shaft(); ctx.drawImage(body, pole - 3, 27, 6, 7, pole - 3, lift + 27, 6, 7); }
-  const [silk, brush] = newCanvas(26, 20), p = new Px(brush);
-  for (let y = 0; y < 20; y++) {
-    const x = Math.floor(Math.min(y, 19 - y) / 2);
-    p.rect(x, y, 26 - x, 1, INK);
-    if (y > 0 && y < 19) p.rect(x + 1, y, 25 - x, 1, '#ffe29b');
-    if (y > 1 && y < 18) p.rect(x + 2, y, 24 - x, 1, color);
-  }
-  p.grid(ICONS[ALLIANCE_ICON[side]], 9, 4, 1);
+  const silk = silkOf(color, side);
   const beat = Number(/\d+$/.exec(pose)?.[0] ?? 0), walking = pose.startsWith('step'), turn = beat / (walking ? 8 : 16) * Math.PI * 2;
   for (let x = 0; x < 26; x++) {
     const far = (26 - x) / 26, wave = Math.sin(turn * (walking ? 1 : 2) + x * .34), dy = Math.round(wave * far * 2.6), left = pole - 26 + x;

@@ -1,0 +1,573 @@
+diff --git a/src/ui/pixelArt/portrait.ts b/src/ui/pixelArt/portrait.ts
+index 53d4abe..df696ef 100644
+--- a/src/ui/pixelArt/portrait.ts
++++ b/src/ui/pixelArt/portrait.ts
+@@ -1,5 +1,4 @@
+ import { hash } from './brush';
+-import { strider } from './retro/faces';
+ import { sitter } from './retro/people';
+ import type { Backdrop } from './retro/portraitLight';
+ import { shade as tint } from '../map/sprites';
+@@ -33,7 +32,6 @@ const complexions: Record<string, string> = {
+ };
+ export function portrait(id: string) {
+   const [name = '', origin = '', gender, role, coat = '#493265', mouth] = id.split('|');
+-  if (name === 'aragornii') return strider(Number(mouth) || 0);
+   const signature = hash(name);
+   const pick = (n: number, salt: number) => (Math.imul(signature + salt * 7919, 2654435761) >>> 9) % n;
+   const index = wraiths.indexOf(name);
+@@ -70,7 +68,7 @@ export function portrait(id: string) {
+           ? '#ffcd72'
+           : name === 'errenis'
+             ? '#251c18'
+-            : /arwen|elrond|thorin/.test(name)
++            : /arwen|elrond|thorin|aragorn/.test(name)
+               ? '#282321'
+               : ['#712f20', '#311b24', '#ae5022', '#382224', '#77452e', '#211c19', '#785238'][pick(7, 1)]!;
+   const skin =
+diff --git a/src/ui/pixelArt/retro/faces.ts b/src/ui/pixelArt/retro/faces.ts
+deleted file mode 100644
+index 1896114..0000000
+--- a/src/ui/pixelArt/retro/faces.ts
++++ /dev/null
+@@ -1,94 +0,0 @@
+-import { backdrop, sets } from './portraitLight';
+-import { createClay } from './sculpt';
+-import { mix, rgb, bayer, type RGB } from './stage';
+-
+-/** Aragorn, painted from scratch: a weathered ranger half turned to the light. */
+-export function strider(mouth = 0): HTMLCanvasElement {
+-  const W = 112;
+-  const clay = createClay(W, W, {
+-    skin: '#3d1d27 #6b3431 #9c5540 #c67d56 #e3a677 #f8cf9f #ffeac6',
+-    beard: '#1d1218 #38211f #563428 #7b4e37 #a06d4b',
+-    hair: '#0b0911 #17111a #261a1f #3b2723 #57392b #7b553a',
+-    cloak: '#0c1a1c #14302a #1f4a38 #316749 #4d8659 #7aa76c',
+-    leather: '#1f1014 #3f211c #683a25 #935a34 #c08549',
+-    steel: '#1d2438 #3d4a68 #6d7f9c #a6b8c8 #e0ecee #ffffff',
+-    gold: '#4a2417 #8d4d1c #cf8a2a #f7cb57 #fff4b0',
+-    linen: '#3a3440 #6d6266 #a39584 #d6c7a6',
+-  });
+-  const { ball, limb, thumb, stain } = clay;
+-  // Shoulders under a travelling cloak, the hood thrown back.
+-  ball(22, 109, 31, 29, 20, -20, 'cloak'); ball(89, 110, 30, 27, 18, -21, 'cloak'); ball(56, 112, 34, 28, 20, -19, 'leather');
+-  for (let i = 0; i < 6; i++) limb(16 + i * 6, 86 + Math.abs(i - 2), 2.6, 2 + i * 7, 116, 4.5, -5 + i * .6, 'cloak');
+-  for (let i = 0; i < 5; i++) limb(77 + i * 6, 87 + i, 2.6, 82 + i * 7, 116, 4.5, -6, 'cloak');
+-  limb(54, 64, 13, 55, 90, 15, -9, 'skin'); limb(44, 87, 5, 57, 100, 4, 0, 'linen'); limb(69, 86, 5, 57, 100, 4, 0, 'linen');
+-  limb(26, 75, 8, 43, 95, 8, 1, 'cloak'); limb(86, 75, 8, 70, 95, 8, 0, 'cloak'); limb(43, 95, 8, 58, 103, 6, 2, 'cloak'); limb(70, 95, 8, 58, 103, 6, 2, 'cloak');
+-  // Skull, jaw and the planes of the face.
+-  ball(55, 40, 22, 27, 22, 0, 'skin'); ball(58, 57, 17.5, 19, 19, 1.5, 'skin'); ball(61, 68, 8, 8, 8, 12, 'skin');
+-  thumb(59, 27, 14, 7, 1.2); thumb(50, 38, 8, 2.6, 2.1); thumb(69, 38, 6, 2.6, 2.1);
+-  thumb(50, 44.5, 5.5, 3.4, -4.2); thumb(69.5, 44.5, 4.4, 3.4, -4.4);
+-  thumb(45, 53, 6.5, 4, 2.3); thumb(72, 53, 3.8, 4, 2.2); thumb(48, 62, 6, 5, -2.2); thumb(71, 61, 3.5, 5, -1.8);
+-  limb(61, 39, 2.4, 64.5, 53, 3.4, 20, 'skin', 23.5); ball(64.8, 54, 4, 3.4, 4, 22.5, 'skin'); ball(60.2, 55, 2.4, 2.2, 2, 21, 'skin'); ball(68.6, 55, 2, 2, 2, 20.5, 'skin');
+-  thumb(62, 67, 7, 1.6, -1.4); thumb(63, 60, 2, 2, -.8);
+-  const gap = [0, 1.2, 2.6, 4][mouth] ?? 0;
+-  // Beard follows the jaw, a moustache above the lip.
+-  stain('beard', (x, y, m) => m === 'skin' && ((x - 60) / 20) ** 2 + ((y - 55) / 23.5) ** 2 < 1 && (
+-    y > 59 + Math.max(0, 1 - Math.abs(x - 62) / 26) * 8 + Math.sin(x * 1.9) * 1.2 || (x < 44 && y > 50 + (x - 36) * .8) || x > 74 && y > 54
+-    || y > 57.2 + Math.abs(x - 64) * .28 && y < 60.4 + Math.abs(x - 64) * .3 && x > 53 && x < 74));
+-  // Long dark hair, parted off centre and tucked back, laid in overlapping locks.
+-  let seed = 11; const rnd = () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; };
+-  ball(54, 29, 24, 20, 14, -2, 'hair');
+-  const lock = (pts: [number, number][], r: number, z: number) => { for (let i = 1; i < pts.length; i++) limb(pts[i - 1]![0], pts[i - 1]![1], r * (1 - (i - 1) / pts.length * .5), pts[i]![0], pts[i]![1], r * (1 - i / pts.length * .5), z, 'hair'); };
+-  for (let i = 0; i < 24; i++) {
+-    const t = i / 23, w = rnd() * 3;
+-    lock([[61, 14 - t * 3], [49 - t * 5, 18 - t * 8], [38 - t * 8, 32 - t * 9 + w], [34 - t * 8 + w, 52], [36 - t * 13 + rnd() * 5, 68], [29 - t * 12 + rnd() * 14, 80 + rnd() * 10]], 2.4 + rnd(), 17 - t * 7 + rnd() * 3);
+-  }
+-  for (let i = 0; i < 17; i++) {
+-    const t = i / 16, w = rnd() * 3;
+-    lock([[61, 14 - t * 3], [70 + t * 2, 19 - t * 7], [77 + t * 4, 32 - t * 7], [79 + t * 4 - w, 52], [77 + t * 9 - w, 67], [75 + t * 13 - rnd() * 8, 77 + rnd() * 10]], 2.2 + rnd(), 13 - t * 5 + rnd() * 3);
+-  }
+-  for (const [dx, z] of [[0, 24], [3.5, 23]] as const) lock([[60, 14], [52 - dx, 20], [46 - dx, 28], [42 - dx, 38], [41 - dx, 50 + dx]], 2.2, z);
+-  lock([[61, 14], [68, 19], [74, 27], [76, 38], [75, 47]], 2.1, 20); lock([[60, 14], [57, 20], [54, 27], [55, 33]], 1.3, 25);
+-  // Reforged sword held upright, and the Elessar on its chain.
+-  limb(98, 6, 1, 98, 14, 3.4, 26, 'steel'); limb(98, 14, 3.6, 98, 84, 4, 26, 'steel'); limb(84, 87, 2.4, 111, 87, 2.4, 29, 'gold'); ball(98, 87, 4, 4, 4, 30, 'gold');
+-  limb(98, 91, 2.6, 98, 110, 2.6, 27, 'leather');
+-  ball(91, 101, 6, 4, 6, 28, 'leather'); for (let i = 0; i < 4; i++) limb(94, 94 + i * 5, 2.8, 102, 94 + i * 5, 2.8, 30, 'leather');
+-  ball(58, 101, 7.5, 7.5, 3, 14, 'gold');
+-  const art = clay.fire({ crease: 3.2, ink: '#120b18', relief: .82, tweak: (x, y, m) =>
+-    (m === 'hair' ? (y < 44 ? Math.sin(Math.atan2(y - 12, x - 61) * 30) : Math.sin(x * 1.8 + y * .22)) * .09 + (Math.abs(Math.hypot(x - 61, (y - 12) * 1.1) - 23) < 4 ? .16 : 0) : m === 'beard' ? (Math.sin(x * 2.3 + y * 1.1) + Math.sin(y * 2.9 - x)) * .05 : 0)
+-    - Math.max(0, x - 66) * (m === 'steel' ? 0 : .006) - (m === 'skin' && y > 70 ? Math.max(0, .5 - Math.abs(y - 76) * .024) : 0) });
+-  const dot = (x: number, y: number, c: string, a = 1) => { const p = y * W + x; art[p] = mix(art[p] ?? [0, 0, 0], rgb(c), a); };
+-  const row = (x: number, y: number, s: string) => { for (let i = 0; i < s.length; i++) { const c = ({ k: '#180d16', b: '#3a1f22', w: '#d9d6cf', W: '#fffaf0', i: '#5f86a4', I: '#a7cde0', p: '#0c0a14', s: '#7a3c35', l: '#c98560', r: '#8d3f3c', R: '#c4695a', t: '#efe3cc', m: '#2a0d16' } as Record<string, string>)[s[i]!]; if (c) dot(x + i, y, c); } };
+-  // Heavy brows, level grey eyes.
+-  row(43, 38, '...bkkkkkkkb'); row(42, 39, '.bkkkkkkkkkkb'); row(42, 40, 'bkkb....bkkkb');
+-  row(65, 38, '.bkkkkkkb'); row(64, 39, 'bkkkkkkkkb'); row(64, 40, 'bkkb..bkkb');
+-  row(45, 43, '..kkkkkkk'); row(44, 44, '.kkpiiIpkk'); row(44, 45, 'kswWippiwwk'); row(44, 46, '.swwIiiiwws'); row(45, 47, '.sswiiwss'); row(46, 48, '.lssssl');
+-  row(65, 43, '.kkkkkkk'); row(65, 44, 'kkIiipkkk'); row(65, 45, 'kwippiwk'); row(65, 46, 'swIiiiws'); row(66, 47, 'sswiiss'); row(67, 48, 'ssss');
+-  row(46, 51, 's..s'); row(47, 52, '.ss'); row(60, 56, 'kk..'); row(66, 56, 'kk');
+-  // An old scar over the cheek.
+-  for (const [x, y] of [[41, 47], [42, 49], [42, 50], [43, 51], [43, 53]] as const) dot(x, y, '#ffe2c0', .55);
+-  row(57, 62, '.srrrrrrrrs');
+-  if (gap) { for (let j = 0; j < gap; j++) row(58, 63 + j, j ? 'rmmmmmmmr' : 'mttttttmm'); row(58, 63 + Math.ceil(gap), '.RRRRRRr'); }
+-  else { row(56, 63, 'kkkmmmmmmkkk'); row(58, 64, 'rRRRRRRr'); row(60, 65, 'RRRR', ); }
+-  // Green stone of the Elessar.
+-  for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if (x * x + y * y < 27) dot(58 + x, 101 + y, x + y < -4 ? '#d6ffd2' : x + y < 0 ? '#5fe08c' : x + y < 4 ? '#1f9a5c' : '#0e5540');
+-  dot(55, 98, '#ffffff'); dot(56, 98, '#ffffff'); dot(55, 99, '#ffffff');
+-  for (let y = 12; y < 84; y++) { dot(98, y, '#4d5c7c', .8); dot(95, y, '#ffffff', .7); }
+-  // Set against the evening wood with a cool rim on the turned side.
+-  const scene = backdrop('forest', 4), rim: RGB = rgb(sets.forest.rim), night: RGB = [10, 18, 26];
+-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = W;
+-  const ctx = canvas.getContext('2d')!, image = ctx.createImageData(W, W);
+-  const solid = (x: number, y: number) => x < 0 || x >= W || y >= W || y >= 0 && !!art[y * W + x];
+-  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+-    const p = y * W + x;
+-    let c = art[p] ?? null;
+-    if (!c) {
+-      c = scene[p]!;
+-      if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y + 1) || solid(x, y - 1)) c = night;
+-      else if (Math.hypot(x - 56, y - 50) > 58 && bayer(x, y) < 8) c = mix(c, night, .4);
+-    } else if (!solid(x + 1, y) || !solid(x + 1, y - 1)) c = mix(c, rim, .75);
+-    else if (!solid(x + 2, y - 1) && bayer(x, y) > 6) c = mix(c, rim, .4);
+-    image.data.set([c[0], c[1], c[2], 255], p * 4);
+-  }
+-  ctx.putImageData(image, 0, 0);
+-  return canvas;
+-}
+diff --git a/src/ui/pixelArt/retro/people.ts b/src/ui/pixelArt/retro/people.ts
+index 53d1c2f..21949a0 100644
+--- a/src/ui/pixelArt/retro/people.ts
++++ b/src/ui/pixelArt/retro/people.ts
+@@ -1,11 +1,12 @@
+ import { hash } from '../brush';
+ import { shade } from '../../map/sprites';
+-import { backdrop, sets, type Backdrop } from './portraitLight';
++import { develop, photograph, S, type Print } from './photograph';
++import type { Backdrop } from './portraitLight';
+ import { createClay } from './sculpt';
+-import { bayer, mix, rgb, type RGB } from './stage';
++import { mix, rgb, type RGB } from './stage';
+ 
+ /**
+- * Every face but Aragorn's: one modelled head, half turned to the light, varied by people, sex,
++ * Every face: one modelled head, half turned to the light, varied by people, sex,
+  * calling and name. Hair, beards, headgear, dress and weapons are pressed on in clay.
+  */
+ export interface Person {
+@@ -18,14 +19,14 @@ const blend = (a: string, b: string, k: number) => hex(mix(rgb(a), rgb(b), k));
+ const STEEL = '#1d2438 #3d4a68 #6d7f9c #a6b8c8 #e0ecee #ffffff', IRON = '#0b0a12 #1e1c28 #3a3844 #5f5c66 #918c8c #cfc6b8';
+ const GOLD = '#4a2417 #8d4d1c #cf8a2a #f7cb57 #fff4b0', BRONZE = '#2c1512 #5e2f1c #985628 #cf8a42 #f6cc84 #fff2c4';
+ 
+-export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
++function sit(p: Person): Print {
+   let seed = hash(p.name + 'clay') % 2147483646 + 1;
+   const rnd = (n = 1) => { seed = seed * 16807 % 2147483647; return seed / 2147483647 * n; };
+   const { nation: n, woman, kind, role } = p;
+   const elf = kind === 'elf', dwarf = kind === 'dwarf', orc = kind === 'orc', wraith = kind === 'wraith';
+   const dark = n >= 11 && n <= 20, harad = n === 22 && !elf, east = n === 25 && !elf, south = harad || east, wild = n === 1 || n === 23 || n === 24, mage = role === 'mage';
+-  const soft = woman || elf, hooded = !p.king && !p.beast && (role === 'agent' || n === 4 && !elf || dark && mage && !woman);
+-  const helm = role === 'command' && !soft && !p.king && !p.beast && !hooded && !south && p.name !== 'sarumanthewhite';
++  const soft = woman || elf, hooded = !p.king && !p.beast && p.name !== 'aragornii' && (role === 'agent' || n === 4 && !elf || dark && mage && !woman);
++  const helm = role === 'command' && !soft && !p.king && !p.beast && !hooded && !south && p.name !== 'sarumanthewhite' && (dwarf || hash(p.name + 'helm') % 5 < 2);
+   // Deep skin keeps its colour in the light: gentler highlights, and shadows that never glow.
+   const tone = rgb(p.skin), deep = (tone[0] + tone[1] + tone[2]) / 3 < 100;
+   const metal = wraith || orc || dark ? IRON : n === 3 || dwarf ? BRONZE : STEEL;
+@@ -37,8 +38,8 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
+     beard: [-.72, -.48, -.2, .08, .36].map(f => shade(p.hair, f)).join(' '),
+     cloth, lined, steel: metal, gold: wraith || dark ? '#1c1018 #4c2c28 #8a5a3c #cf9a5a #ffe0a0' : GOLD,
+     leather: '#1f1014 #3f211c #683a25 #935a34 #c08549', linen: '#4a4250 #81777c #b9aa98 #e6d8ba #fffaea', fur: '#24130f #46291d #74492d #a97644 #dcae72',
+-    crown: p.metal ? [-.78, -.55, -.25, .1, .45, .78].map(f => shade(p.metal!, f)).join(' ') : GOLD, void: '#030206 #07050b #0d0912', blade: STEEL,
+-  });
++    crown: p.metal ? [-.78, -.55, -.25, .1, .45, .78].map(f => shade(p.metal!, f)).join(' ') : GOLD, void: '#030206 #07050b #0d0912',
++  }, S);
+   const { ball, limb, thumb, stain } = clay;
+   const path = (pts: [number, number][], r0: number, r1: number, z: number, m: string, z1 = z) => { for (let i = 1; i < pts.length; i++) { const a = (i - 1) / (pts.length - 1), b = i / (pts.length - 1); limb(pts[i - 1]![0], pts[i - 1]![1], r0 + (r1 - r0) * a, pts[i]![0], pts[i]![1], r0 + (r1 - r0) * b, z + (z1 - z) * a, m, z + (z1 - z) * b); } };
+ 
+@@ -72,10 +73,10 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
+   ball(58, 104, 6.5, 6.5, 4, 14, 'gold');
+ 
+   // ---- Head. ------------------------------------------------------------------------------------
+-  const broad = east ? (woman ? .97 : 1.03) : dwarf ? 1.12 : orc ? 1.1 : woman ? .93 : elf ? .95 : .98 + rnd(.1), long = dwarf || orc ? .93 : elf ? 1.04 : woman ? .97 : .96 + rnd(.08);
++  const broad = east ? (woman ? .97 : 1.03) : dwarf ? 1.12 : orc ? 1.1 : woman ? .93 : elf ? .95 : (p.name === 'aragornii' ? .96 : .93 + rnd(.15)), long = dwarf || orc ? .93 : elf ? 1.04 : woman ? .97 : .95 + rnd(.11);
+   const fx = (x: number) => 59 + (x - 59) * broad, fy = (y: number) => 46 + (y - 46) * long;
+   const jaw = woman ? 14.6 : elf ? 15.6 : orc ? 19.5 : 16.5 + rnd(2.4), force = woman ? .35 : east ? (p.old ? .9 : .6) : elf ? .6 : p.old ? 1.25 : 1;
+-  const nose = east ? (woman ? .68 : .88) : woman ? .72 : elf ? .85 : dwarf ? 1.45 : orc ? 1.3 : .92 + rnd(.35), eyeL = Math.round(fx(50)) - 50, eyeR = Math.round(fx(69)) - 69;
++  const nose = east ? (woman ? .68 : .88) : woman ? .72 : elf ? .85 : dwarf ? 1.45 : orc ? 1.3 : .84 + rnd(.5), eyeL = fx(50) - 50, eyeR = fx(69) - 69;
+   if (!wraith) {
+     ball(55, 40, 22 * broad, 27 * long, 22, 0, 'skin'); ball(fx(58), fy(57), jaw * broad, 19 * long, 19, 1.5, 'skin'); ball(fx(61), fy(68), woman ? 5.5 : orc ? 10 : 7.5, woman ? 6.5 : 8, 8, woman ? 11.5 : 12, 'skin');
+     thumb(59, 27, 14, 7, 1.2); thumb(fx(50), 38, 8, 2.6, 2.1 * force * (orc ? 2 : 1)); thumb(fx(69), 38, 6, 2.6, 2.1 * force * (orc ? 2 : 1));
+@@ -207,7 +208,7 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
+     ball(60, 24, 4.5, 5, 4, 29, 'gold'); path([[60, 20], [64, 8], [58, 1]], 2.4, 1, 27, 'linen');
+     if (role === 'agent') { ball(61, 65, 19, 14, 24, 2, 'cloth', (_x, y) => y > 53); for (const y of [57, 63, 69]) path([[42, y - 4], [62, y + 3], [79, y - 4]], 2, 2, 24, 'cloth'); }
+   } else if (helm) {
+-    ball(55, 31, 26.5 * broad, 27, 26, 0, 'steel', (x, y) => y < rim(x));
++    ball(55, 31, 24.6 * broad, 24.5, 25, 0, 'steel', (x, y) => y < rim(x));
+     const crested = n === 3, winged = n === 6 || n === 7 || n === 5, spiked = dark || orc;
+     band(orc ? 'steel' : 'gold', -1, 2.7, 27, 31, 84);
+     path([[34, 40], [33, 52], [39, 65]], 6, 3.4, 19, 'steel'); path([[80, 40], [81, 51], [77, 62]], 4.4, 2.6, 13, 'steel');
+@@ -230,122 +231,29 @@ export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
+     else band('steel', -2, 3, 27);
+   } else if (rnd() < .5) band('leather', -2.5, 1.8, 26, 34, 80);
+ 
+-  // ---- In hand. -------------------------------------------------------------------------------------
+-  const grip = (y: number, glove: string) => { ball(92, y + 7, 6, 4, 6, 28, glove); for (let i = 0; i < 4; i++) limb(94, y + i * 5, 2.8, 103, y + i * 5, 2.8, 30, glove); };
+-  const orb = mage && !wraith ? { x: 97, y: 71 } : null;
+-  if (orb) {
+-    // An open palm, the light hanging above it.
+-    ball(96, 97, 10, 8, 8, 18, 'skin'); for (let i = 0; i < 4; i++) path([[88 + i * 5, 95], [84 + i * 7, 88 - (i % 3)], [87 + i * 6.4, 81 + Math.abs(i - 1)]], 2.5, 1.5, 24, 'skin'); path([[88, 100], [81, 94], [81, 87]], 2.8, 1.6, 26, 'skin');
+-    limb(97, 104, 8, 100, 116, 9, 16, 'cloth'); limb(88, 105, 1.6, 107, 103, 1.6, 26, 'gold');
+-  } else if (dwarf || n === 1 || n === 23) {
+-    limb(98, 8, 2.4, 98, 112, 2.6, 25, 'leather'); for (let i = 0; i < 13; i++) { limb(98, 27, 3, 85 - Math.abs(i - 6) * -.7, 15 + i * 2, 1, 27, 'blade', 24); if (dwarf) limb(98, 27, 3, 110 - Math.abs(i - 6) * .7, 15 + i * 2, 1, 27, 'blade', 24); }
+-    limb(94, 21, 1.6, 94, 34, 1.6, 31, 'gold'); grip(88, 'leather');
+-  } else if (elf && role !== 'emissary') {
+-    path([[92, 6], [104, 24], [106, 52], [100, 72], [104, 92], [95, 114]], 1.8, 2, 24, 'leather'); path([[92, 6], [90, 60], [95, 114]], .7, .7, 20, 'linen'); ball(92, 6, 2.6, 2.6, 3, 24, 'gold'); limb(100, 66, 2.8, 102, 79, 2.8, 26, 'gold');
+-  } else if (role === 'emissary' && !wraith) {
+-    limb(98, 22, 2, 98, 114, 2.3, 25, 'gold'); ball(98, 17, 6, 6, 6, 25, dark ? 'steel' : 'gold'); path([[90, 25], [98, 28], [106, 25]], 1.8, 1.8, 27, 'gold'); path([[98, 11], [98, 3]], 2.4, .8, 26, 'gold'); grip(86, 'skin');
+-  } else if (south || n === 21 || orc) {
+-    path([[99, 86], [97, 60], [99, 36], [107, 14]], orc ? 5 : 3.6, orc ? 5 : 1, 26, orc ? 'steel' : 'blade'); if (orc) for (const y of [24, 36, 48]) limb(104, y, 3, 110, y - 5, 1, 25, 'steel');
+-    limb(88, 87, 2.4, 110, 87, 2.4, 29, orc ? 'leather' : 'gold'); limb(98, 91, 2.6, 98, 110, 2.6, 27, 'leather'); grip(94, orc ? 'leather' : 'skin');
+-  } else {
+-    const short = role === 'agent' ? 40 : 6;
+-    limb(98, short, 1, 98, short + 8, 3.4, 26, wraith ? 'steel' : 'blade'); limb(98, short + 8, 3.6, 98, 84, 4, 26, wraith ? 'steel' : 'blade'); limb(84, 87, 2.4, 111, 87, 2.4, 29, 'gold'); ball(98, 87, 4, 4, 4, 30, 'gold');
+-    limb(98, 91, 2.6, 98, 110, 2.6, 27, 'leather'); grip(94, plate ? 'steel' : 'leather');
+-  }
+-
+-  // ---- Fire. ------------------------------------------------------------------------------------------
+-  const art = clay.fire({ crease: 3.2, ink: '#120b18', relief: .82, tweak: (x, y, m) =>
+-    (m === 'hair' ? (y < 44 ? Math.sin(Math.atan2(y - 12, x - 61) * 30) : Math.sin(x * 1.8 + y * .22)) * .09 + (Math.abs(Math.hypot(x - 61, (y - 12) * 1.1) - 23) < 4 ? .16 : 0) : m === 'beard' ? (Math.sin(x * 2.3 + y * .5) + Math.sin(y * 2.9 - x)) * .05
+-      : m === 'fur' ? Math.sin(x * 2.1 + y * .9) * .07 : 0)
+-    - Math.max(0, x - 66) * (m === 'steel' || m === 'blade' ? 0 : .006) - (m === 'skin' && y > 70 && x < 80 ? Math.max(0, .5 - Math.abs(y - 76) * .024) : 0) - (hooded && m !== 'cloth' && x < 80 && y < 40 ? (40 - y) * .02 : 0) + (woman && m === 'skin' && y < 70 ? .05 : 0) });
+-  const dot = (x: number, y: number, c: string, a = 1) => { const q = y * W + x; if (x >= 0 && y >= 0 && x < W && y < W) art[q] = mix(art[q] ?? [0, 0, 0], rgb(c), a); };
+-  const s = p.skin, brow = p.old ? '#a8a7a8' : shade(p.hair, -.6), h = signature(p);
+-  const eye = east ? ['#3a2218', '#7a4a2a'] : harad ? ['#40261a', '#8a5a34'] : orc ? ['#e8501c', '#ffd040'] : dark && mage ? ['#8a3cc0', '#e0a0ff'] : [['#5f86a4', '#a7cde0'], ['#5a7a48', '#a8cc80'], ['#6e4526', '#c08a4c'], ['#4a8a94', '#a4e4e0'], ['#6b7488', '#c4cedc']][h % 5]!;
+-  const ink: Record<string, string> = { k: '#180d16', b: blend(brow, '#180d16', .3), B: brow, w: orc ? '#e0c060' : '#d9d6cf', W: orc ? '#ffe890' : '#fffaf0', i: eye[0]!, I: eye[1]!, p: '#0c0a14', s: blend(s, '#4a1626', .5), l: blend(s, '#ffe0b0', .2),
+-    r: woman ? '#a02840' : blend(s, '#7c1f30', .55), R: woman ? '#e0607a' : blend(s, '#c04850', .5), t: '#efe3cc', m: '#2a0d16', h: '#ffb0b8' };
+-  const row = (x: number, y: number, line: string) => { for (let i = 0; i < line.length; i++) { const c = ink[line[i]!]; if (c) dot(x + i, y, c); } };
+-  if (wraith) {
+-    // No face: two coals, and what light they throw.
+-    for (const [x, y] of [[51, 45], [70, 45]] as const) { for (let j = -6; j <= 6; j++) for (let i = -8; i <= 8; i++) { const v = 1 - Math.hypot(i / 8, j / 6); if (v * 14 > bayer(x + i, y + j)) dot(x + i, y + j, '#c02408', .5 * v + .15); } for (let i = -4; i <= 4; i++) { const slant = Math.round((x < 60 ? i : -i) * .4); dot(x + i, y + slant, Math.abs(i) < 3 ? '#fff0a0' : '#ff7a24'); dot(x + i, y + slant + 1, '#ff5a18'); } }
+-  } else {
+-    const l = eyeL, r = eyeR;
+-    if (east) {
+-      // Long, narrow eyes under a smooth lid, the inner corner folded over; straight, light brows.
+-      if (woman) { row(45 + l, 38, '..BBBBBB'); row(43 + l, 39, '.BBB'); row(65 + r, 38, 'BBBBBB'); row(70 + r, 39, 'BBB'); }
+-      else { row(43 + l, 38, '..bBBBBBB'); row(42 + l, 39, 'bBBBBBBBB'); row(65 + r, 38, 'BBBBBb'); row(65 + r, 39, 'BBBBBBBb'); }
+-      row(45 + l, 42, '.llllll'); row(65 + r, 42, 'llllll');
+-      row(44 + l, 43, woman ? '.kkkkkkkk' : '..kkkkkk'); row(43 + l, 44, 'kkkkkkkkkkk'); row(44 + l, 45, 'kkWpiipWkk'); row(45 + l, 46, 'swIiiIws'); row(46 + l, 47, 'ssssss');
+-      row(65 + r, 43, woman ? 'kkkkkkk' : '.kkkkkk'); row(63 + r, 44, 'kkkkkkkkkk'); row(64 + r, 45, 'kWpiipWk'); row(65 + r, 46, 'swIiIws'); row(66 + r, 47, 'sssss');
+-      if (woman) { row(42 + l, 43, 'k'); row(74 + r, 43, 'k'); }
+-      if (p.old) { row(44 + l, 49, 'sss.s'); row(68 + r, 49, 'sss'); }
+-    } else if (soft) {
+-      row(44 + l, 38, woman ? '...BBBBBB' : '..BBBBBBB'); row(43 + l, 39, '.bBB....BB'); row(65 + r, 38, 'BBBBBB'); row(64 + r, 39, 'BB...BBb');
+-      row(45 + l, 42, '..kkkkkk'); row(44 + l, 43, '.kkkkkkkkk'); row(43 + l, 44, 'kkWpiiIpWk'); row(44 + l, 45, 'kWWippiWwk'); row(45 + l, 46, 'wWIiiiWws'); row(46 + l, 47, 'swIIiws'); row(47 + l, 48, 'lssss');
+-      row(65 + r, 42, '.kkkkkk'); row(64 + r, 43, 'kkkkkkkkk'); row(64 + r, 44, 'kWpiIpWkk'); row(65 + r, 45, 'WippiWk'); row(65 + r, 46, 'wIiiiWs'); row(66 + r, 47, 'wIIws'); row(67 + r, 48, 'sss');
+-      if (woman) { row(42 + l, 43, 'k'); row(74 + r, 43, 'k'); }
+-    } else {
+-      const thick = dwarf || p.beast || p.old || h % 3 === 0;
+-      if (thick) { row(43 + l, 37, '..BBBBBBB'); row(66 + r, 37, 'BBBBBB'); }
+-      row(43 + l, 38, '...bBBBBBBb'); row(42 + l, 39, '.bBBBBBBBBBb'); row(42 + l, 40, 'bBBb....bBBb'); row(65 + r, 38, '.bBBBBBb'); row(64 + r, 39, 'bBBBBBBBb'); row(64 + r, 40, 'bBBb..bBBb');
+-      row(45 + l, 43, '..kkkkkkk'); row(44 + l, 44, '.kkpiiIpkk'); row(44 + l, 45, 'kswWippiwwk'); row(44 + l, 46, '.swwIiiiwws'); row(45 + l, 47, '.sswiiwss'); row(46 + l, 48, '.lssssl');
+-      row(65 + r, 43, '.kkkkkkk'); row(65 + r, 44, 'kkIiipkkk'); row(65 + r, 45, 'kwippiwk'); row(65 + r, 46, 'swIiiiws'); row(66 + r, 47, 'sswiiss'); row(67 + r, 48, 'ssss');
+-      if (p.old) { row(44 + l, 50, 's.sss'); row(68 + r, 50, 'sss'); row(41 + l, 46, 's'); row(40 + l, 48, 's'); }
+-    }
+-    row(60, 56, soft ? 's' : 'kk'); row(66, 56, soft ? 's' : 'kk');
+-    if (!soft && h % 5 === 1) for (const [x, y] of (h % 2 ? [[41, 47], [42, 49], [42, 50], [43, 51], [43, 53]] : [[70, 35], [71, 36], [72, 50], [72, 51], [73, 53]]) as [number, number][]) dot(x, y, '#ffe2c0', .55);
+-    if (woman) for (const [x, y] of [[44, 54], [46, 55], [45, 53], [73, 54]] as const) dot(x, y, '#e0606a', .28);
+-    // War paint for the hill folk and the Dog Lord's men.
+-    if ((n === 23 || n === 24 || n === 13) && !woman && !orc && h % 2) for (let i = 0; i < 12; i++) { dot(42 + i, 51 + (i >> 2), '#2c5a8a', .75); dot(42 + i, 53 + (i >> 2), '#2c5a8a', .75); if (i < 7) dot(69 + i, 53 - (i >> 2), '#2c5a8a', .75); }
+-    const gap = [0, 1.2, 2.6, 4][mouth] ?? 0;
+-    {
+-      if (!woman) row(57, 62, '.srrrrrrrrs');
+-      if (gap) { for (let j = 0; j < gap; j++) row(58, 63 + j, j ? 'rmmmmmmmr' : 'mttttttmm'); row(58, 63 + Math.ceil(gap), '.RRRRRRr'); }
+-      else if (woman) { row(58, 62, '.rr.rrr'); row(57, 63, 'rrrrrrrrr'); row(57, 64, 'mmmmmmmmm'); row(58, 65, 'rRhhRRr'); row(59, 66, 'rRRRr'); }
+-      else { row(orc ? 53 : 56, 63, orc ? 'kkkkmmmmmmmmkkkk' : elf ? '.kkmmmmmkk' : 'kkkmmmmmmkkk'); row(58, 64, 'rRRRRRRr'); row(60, 65, 'RRRR'); }
+-      if (orc) for (const x of [55, 67]) { row(x, 59, '.t'); row(x, 60, '.tw'); row(x, 61, 'ttw'); row(x, 62, 'ttw'); row(x, 63, 'tww'); }
+-    }
+-  }
+-  // Stones: brow and breast.
+-  const jewel = (cx: number, cy: number, r: number, c: string) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + 1) dot(cx + x, cy + y, shade(c, x + y < -r * .6 ? .75 : x + y < 1 ? .2 : x + y < r ? -.25 : -.6)); dot(cx - (r >> 1), cy - (r >> 1), '#ffffff'); };
+-  const stone = orb ? '#8a5cf0' : dark || orc || wraith ? '#d02818' : ['#38a8d8', '#30b070', '#d04848', '#e0a030'][h % 4]!;
+-  jewel(58, 104, 4, stone);
+-  if (!hooded && !wraith && (soft || mage || role === 'emissary') && !(south && !woman) && !orc) jewel(60, 29, 2, stone);
+-  if (p.king || helm && !orc && n !== 1 && n !== 23) jewel(60, 29, 2, stone);
+-  if (harad && !woman && !hooded) jewel(60, 24, 2, stone);
+-  if (wraith) jewel(60, 27, 2, '#ff4a18');
+-  if (woman) for (const y of [58, 61]) { dot(36, y, '#ffe890'); dot(36, y + 1, '#c07a20'); }
+-  if (role === 'emissary' && !wraith && !elf) jewel(98, 17, 3, stone);
+-
+-  return develop(art, p.setting, h, orb && { ...orb, color: dark ? '#c060ff' : '#78dcff' });
++  // ---- The sitting. ---------------------------------------------------------------------------------
++  const h = signature(p), stone = dark || orc || wraith ? '#c02818' : ['#38a8d8', '#30b070', '#d04848', '#e0a030'][h % 4]!, warrior = !soft && !wraith && !orc;
++  const jewelled = wraith || p.king || !hooded && (harad && !woman || !orc && !(south && !woman) && (helm ? n !== 1 && n !== 23 : soft || mage || role === 'emissary'));
++  return photograph(clay, p.setting, {
++    kind, woman, old: p.old, narrow: east, left: eyeL, right: eyeR, skin: p.skin, mouth: (h >> 5) % 5 * .3 - .5, seed: h,
++    iris: east ? '#4a2c1c' : harad ? '#4a2c1c' : orc ? '#d8581c' : dark && mage ? '#8a4cc0' : ['#5f86a4', '#5a7a48', '#6e4526', '#4a8a94', '#6b7488'][h % 5]!,
++    brow: p.old ? '#9a989c' : blend(shade(p.hair, -.5), '#180d16', .25), heavy: soft ? 0 : dwarf || p.beast || p.old || orc || h % 3 === 0 ? 1 : 0,
++    stubble: !warrior ? 0 : style === 'stubble' ? .4 : bearded && style !== 'steppe' ? .12 : .16,
++    scar: warrior && h % 5 === 1, paint: (n === 23 || n === 24 || n === 13) && !woman && !orc && h % 2 === 1, jewel: jewelled ? stone : null,
++  }, h, mage && !wraith ? dark ? '#b060ff' : '#6cc8ff' : null);
+ }
+ const signature = (p: Person) => hash(p.name);
+ 
+-/** Set the lit clay before its country, with a coloured rim on the turned side. */
+-export function develop(art: (RGB | null)[], setting: Backdrop, seed: number, orb: { x: number; y: number; color: string } | null = null): HTMLCanvasElement {
+-  const scene = backdrop(setting, seed), rim = rgb(sets[setting].rim), night: RGB = [10, 14, 26], spell = orb && rgb(orb.color);
+-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = W;
+-  const ctx = canvas.getContext('2d')!, image = ctx.createImageData(W, W);
+-  const solid = (x: number, y: number) => x < 0 || x >= W || y >= W || y >= 0 && !!art[y * W + x];
+-  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+-    const p = y * W + x;
+-    let c = art[p] ?? null;
+-    const cut = !c;
+-    if (!c) {
+-      c = scene[p]!;
+-      if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y + 1) || solid(x, y - 1)) c = night;
+-      else if (Math.hypot(x - 56, y - 50) > 58 && bayer(x, y) < 8) c = mix(c, night, .4);
+-    } else if (!solid(x + 1, y) || !solid(x + 1, y - 1)) c = mix(c, rim, .75);
+-    else if (!solid(x + 2, y - 1) && bayer(x, y) > 6) c = mix(c, rim, .4);
+-    if (orb && spell) {
+-      const d = Math.hypot(x - orb.x, y - orb.y), a = Math.atan2(y - orb.y, x - orb.x);
+-      const glow = (1 - d / 46) * (cut ? 13 : 9);
+-      if (d > 8 && glow > bayer(x, y)) c = [Math.min(255, c[0] * .85 + spell[0] * .3), Math.min(255, c[1] * .85 + spell[1] * .3), Math.min(255, c[2] * .85 + spell[2] * .34)];
+-      if (d < 9) c = d < 3.5 ? [255, 255, 255] : d < 5.5 ? mix(spell, [255, 255, 255], .65) : d < 7.5 ? spell : mix(spell, night, .4);
+-      else if (Math.abs(d - 13 - Math.sin(a * 3) * 2) < .7 && Math.sin(a * 5) > -.2) c = mix(spell, [255, 255, 255], .4);
+-      else if (d < 27 && d > 15 && (x * 7 + y * 13) % 47 === 0) c = [255, 255, 255];
+-    }
+-    image.data.set([c[0], c[1], c[2], 255], p * 4);
++const sittings = new Map<string, Print>();
++/** A portrait of this person; `mouth` 0-3 opens the lips. */
++export function sitter(p: Person, mouth = 0): HTMLCanvasElement {
++  const key = JSON.stringify(p);
++  let print = sittings.get(key);
++  if (!print) {
++    print = sit(p);
++    // Only people who speak are drawn again, a few at a time.
++    if (sittings.size >= 6) sittings.delete(sittings.keys().next().value!);
++    sittings.set(key, print);
+   }
+-  ctx.putImageData(image, 0, 0);
+-  return canvas;
++  return develop(print, mouth);
+ }
+diff --git a/src/ui/pixelArt/retro/photograph.ts b/src/ui/pixelArt/retro/photograph.ts
+new file mode 100644
+index 0000000..1af9efb
+--- /dev/null
++++ b/src/ui/pixelArt/retro/photograph.ts
+@@ -0,0 +1,225 @@
++import { backdrop, sets, type Backdrop } from './portraitLight';
++import type { createClay } from './sculpt';
++import { mix, rgb, type RGB } from './stage';
++
++/**
++ * Portraits in the manner of early VGA games, made the way those were: a sitter is photographed
++ * under studio light, shrunk, and reduced to a small palette of its own with error diffusion.
++ */
++export const S = 2;
++const MODEL = 112, N = MODEL * S, COLORS = 48;
++/** The part of the 112x112 model that is in the picture. */
++const CROP = { x: 15, y: 3, w: 84, h: 94 };
++
++/** Features are painted on the print, in model coordinates. */
++export interface Face {
++  kind: 'man' | 'elf' | 'dwarf' | 'orc' | 'wraith'; woman: boolean; old: boolean; narrow: boolean; left: number; right: number;
++  iris: string; brow: string; skin: string; heavy: number; stubble: number; scar: boolean; paint: boolean; mouth: number; seed: number; jewel: string | null;
++}
++export interface Print { pixels: Float32Array; face: Face; palette: RGB[] | null }
++type Clay = ReturnType<typeof createClay>;
++
++const clamp = (v: number, lo = 0, hi = 1) => v < lo ? lo : v > hi ? hi : v;
++const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
++const SOFT: Record<string, number> = { skin: 2, cloth: 4, lined: 4, linen: 3, leather: 2, steel: 1, crown: 1, gold: 1 };
++/** How a surface answers light: gloss strength and tightness, and how much of its ramp daylight reaches. */
++const GLOSS: Record<string, [number, number, number]> = { skin: [.1, 14, .74], hair: [.1, 10, .8], beard: [.05, 8, .8], cloth: [0, 1, .78], lined: [0, 1, .78], linen: [0, 1, .8], fur: [0, 1, .8], leather: [.12, 10, .8], steel: [.7, 26, .7], gold: [.6, 22, .74], crown: [.6, 22, .72], void: [0, 1, .5], blade: [.7, 30, .8] };
++
++export function photograph(clay: Clay, setting: Backdrop, face: Face, seed: number, spell: string | null): Print {
++  const { mat, names, ramps } = clay, size = N * N, z = Float32Array.from(clay.z), next = new Float32Array(size);
++  // Thumbed clay becomes flesh and cloth: soften each surface, but never across an edge.
++  for (let pass = 0; pass < 4; pass++) {
++    const across = pass % 2 === 0;
++    next.set(z);
++    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
++      const p = y * N + x, m = mat[p]!, r = m < 0 ? 0 : SOFT[names[m]!] ?? 0;
++      if (!r) continue;
++      let sum = 0, n = 0;
++      for (let d = -r; d <= r; d++) {
++        const u = across ? x + d : x, v = across ? y : y + d;
++        if (u < 0 || v < 0 || u >= N || v >= N) continue;
++        const q = v * N + u;
++        if (mat[q] === m && Math.abs(z[q]! - z[p]!) < 9) { sum += z[q]!; n++; }
++      }
++      next[p] = sum / n;
++    }
++    z.set(next);
++  }
++  const at = (x: number, y: number) => { x = clamp(x, 0, N - 1); y = clamp(y, 0, N - 1); const p = y * N + x; return mat[p]! < 0 ? -40 : z[p]!; };
++  // Mean height around each point, for the shade that gathers in hollows.
++  const sums = new Float64Array((N + 1) * (N + 1));
++  for (let y = 0; y < N; y++) { let row = 0; for (let x = 0; x < N; x++) { row += at(x, y); sums[(y + 1) * (N + 1) + x + 1] = sums[y * (N + 1) + x + 1]! + row; } }
++  const mean = (x: number, y: number, r: number) => {
++    const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(N, x + r + 1), y1 = Math.min(N, y + r + 1);
++    return (sums[y1 * (N + 1) + x1]! - sums[y0 * (N + 1) + x1]! - sums[y1 * (N + 1) + x0]! + sums[y0 * (N + 1) + x0]!) / ((x1 - x0) * (y1 - y0));
++  };
++  const scene = backdrop(setting, seed), dim: RGB = [16, 18, 28], sky = rgb(sets[setting].key), magic = spell ? rgb(spell) : null;
++  const pixels = new Float32Array(size * 3), grain = (p: number) => { const v = Math.sin(p * 12.9898 + seed) * 43758.5453; return v - Math.floor(v) - .5; };
++  const L = [-.52, -.5, .69] as const, H = [-.283, -.272, .92] as const;
++  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
++    const p = y * N + x, m = mat[p]!;
++    let c: RGB;
++    if (m < 0) {
++      // The country behind is out of the light and slightly out of focus.
++      const bx = x / S | 0, by = y / S | 0;
++      let r = 0, g = 0, b = 0, n = 0;
++      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const s = scene[clamp(by + j, 0, MODEL - 1) * MODEL + clamp(bx + i, 0, MODEL - 1)]!; r += s[0]; g += s[1]; b += s[2]; n++; }
++      c = mix([r / n, g / n, b / n], dim, .42 + smooth(40, 75, Math.hypot(bx - 50, by - 40)) * .28);
++      if (magic) c = mix(c, magic, .75 * Math.max(0, 1 - Math.hypot(bx - 98, by - 84) / 34) ** 1.5);
++    } else {
++      const name = names[m]!, v = z[p]!, [gloss, tight, reach] = GLOSS[name] ?? [0, 1, .8];
++      const step = (a: number) => clamp(a, -5, 5), gx = (step(at(x + 1, y) - v) - step(at(x - 1, y) - v)) / 2, gy = (step(at(x, y + 1) - v) - step(at(x, y - 1) - v)) / 2;
++      const len = Math.sqrt(gx * gx + gy * gy + 1), nx = -gx / len, ny = -gy / len, nz = 1 / len;
++      // Cast shadow, softer the further it falls.
++      let open = 1;
++      for (let t = 3; t < 46; t += t < 14 ? 2 : 4) { const over = at(Math.round(x + L[0] * t * 1.386), Math.round(y + L[1] * t * 1.386)) - v - t * .956; if (over > 0) open = Math.min(open, 1 - clamp(over / (2 + t * .22))); }
++      const hollow = clamp(1 - (mean(x, y, 5) - v) * .07, .45, 1.08) * clamp(1 - (mean(x, y, 14) - v) * .016, .6, 1.05);
++      const key = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]) * (.12 + .88 * open), fill = .2 + Math.max(0, nx * .75 + nz * .4 - ny * .1) * .1;
++      let lum = (key * .84 + fill) * hollow;
++      const mx = x / S, my = y / S;
++      if (name === 'hair') lum *= .84 + .3 * Math.abs(Math.sin(my < 44 ? Math.atan2(my - 12, mx - 60) * 26 : mx * 1.7 + my * .16));
++      else if (name === 'beard') lum *= .82 + .32 * Math.abs(Math.sin(mx * 1.9 + Math.sin(my * .5)));
++      else if (name === 'fur') lum *= .8 + .36 * Math.abs(Math.sin(mx * 1.6 + my * .7));
++      else if (name === 'cloth') lum *= .97 + .05 * Math.sin(x * 1.57) * Math.sin(y * 1.57);
++      // Polished metal mirrors a dark horizon under a bright sky.
++      else if (name === 'steel' || name === 'crown') lum = lum * .72 + .26 * smooth(-.1, -.75, ny) - .16 * smooth(.35, 0, Math.abs(ny - .12)) * smooth(.2, .8, Math.abs(nx) + .3);
++      lum = clamp(lum + grain(p) * .025);
++      const ramp = ramps[m]!, f = clamp(lum * reach) * (ramp.length - 1), i = Math.min(ramp.length - 2, Math.floor(f));
++      c = mix(ramp[i]!, ramp[i + 1]!, f - i);
++      if (gloss) c = mix(c, sky, clamp(Math.max(0, nx * H[0] + ny * H[1] + nz * H[2]) ** tight * gloss * open * (name === 'skin' ? hollow : 1)));
++      // Cool air in the shadows ties the sitter to the place.
++      c = mix(c, [46, 52, 84], (1 - clamp(lum * 1.7)) * .16);
++      if (magic) { const dx = 98 - mx, dy = 84 - my, d = Math.hypot(dx, dy) + 1, hit = Math.max(0, nx * dx / d + ny * dy / d + nz * .35) * Math.max(0, 1 - d / 66); c = [c[0] + magic[0] * hit * .55, c[1] + magic[1] * hit * .55, c[2] + magic[2] * hit * .55]; }
++    }
++    pixels.set(c, p * 3);
++  }
++  const print: Print = { pixels, face, palette: null };
++  if (face.kind === 'wraith') coals(print); else features(print);
++  return print;
++}
++
++/** A soft-edged stain: `where` gives coverage in model coordinates; `lit` keeps the light that already falls there. */
++function wash(print: Print, x0: number, y0: number, x1: number, y1: number, color: string, where: (x: number, y: number) => number, lit = 0) {
++  const c = rgb(color), base = rgb(print.face.skin), ref = Math.max(60, (base[0] + base[1] + base[2]) / 3);
++  for (let y = Math.max(0, Math.floor(y0 * S)); y <= Math.min(N - 1, y1 * S); y++) for (let x = Math.max(0, Math.floor(x0 * S)); x <= Math.min(N - 1, x1 * S); x++) {
++    const a = clamp(where((x + .5) / S, (y + .5) / S));
++    if (!a) continue;
++    const p = (y * N + x) * 3, px = print.pixels, here = lit ? 1 - lit + lit * clamp((px[p]! + px[p + 1]! + px[p + 2]!) / 3 / ref, .25, 1.25) : 1;
++    for (let i = 0; i < 3; i++) px[p + i] = px[p + i]! * (1 - a) + c[i]! * here * a;
++  }
++}
++const spot = (cx: number, cy: number, rx: number, ry: number, a: number, edge = .5) => (x: number, y: number) => a * (1 - smooth(edge, 1, Math.hypot((x - cx) / rx, (y - cy) / ry)));
++/** A tapering stroke along a parabola. */
++const stroke = (x0: number, x1: number, y0: number, bend: number, y1: number, thick: number, a: number) => (x: number, y: number) => {
++  const t = (x - x0) / (x1 - x0); if (t < 0 || t > 1) return 0;
++  const cy = y0 + (y1 - y0) * t - bend * 4 * t * (1 - t), w = thick * (.45 + .55 * Math.sin(Math.PI * clamp(t * .9 + .08)));
++  return a * (1 - smooth(w * .55, w, Math.abs(y - cy)));
++};
++
++function eye(print: Print, cx: number, cy: number, w: number, turn: number) {
++  const f = print.face, h = (f.narrow ? 1.35 : f.woman ? 2.35 : f.kind === 'elf' ? 2 : 1.75), low = h * .62, tilt = f.narrow || f.kind === 'elf' ? -.07 * turn : 0;
++  const top = (x: number) => { const u = (x - cx) / w; return cy + (x - cx) * tilt - h * Math.max(0, 1 - Math.abs(u) ** 2.2) ** .8; }, bottom = (x: number) => { const u = (x - cx) / w; return cy + (x - cx) * tilt + low * Math.max(0, 1 - u * u); };
++  const inside = (x: number, y: number) => Math.abs(x - cx) >= w ? 0 : smooth(-.25, .3, y - top(x)) * smooth(-.25, .3, bottom(x) - y);
++  const box = [cx - w - 1.5, cy - 7, cx + w + 1.5, cy + 6] as const, orc = f.kind === 'orc', dark = '#1c0f16', shadow = f.skin;
++  // Socket, then the ball of the eye in the shade of its lid.
++  wash(print, ...box, '#3a1a20', spot(cx, cy - .4, w * 1.35, h * 2, f.woman ? .2 : .26, .1));
++  wash(print, ...box, orc ? '#d8b040' : '#d8d2cc', inside, .55);
++  wash(print, ...box, '#33232c', (x, y) => inside(x, y) * .55 * (1 - smooth(.1, 1.5, y - top(x))));
++  const ix = cx + .35, iy = cy - .25, ir = f.woman ? 2 : 1.85;
++  wash(print, ...box, '#1a1218', (x, y) => inside(x, y) * (1 - smooth(ir - .3, ir + .2, Math.hypot(x - ix, y - iy))));
++  wash(print, ...box, f.iris, (x, y) => inside(x, y) * (1 - smooth(ir - .7, ir - .25, Math.hypot(x - ix, y - iy))) * smooth(-1.6, .9, y - iy + .5));
++  wash(print, ...box, '#08060a', (x, y) => inside(x, y) * (1 - smooth(.55, .95, Math.hypot((x - ix) * (orc ? 1.8 : 1), y - iy))));
++  wash(print, ...box, '#ffffff', spot(ix - .75, iy - .7, .62, .62, .95, .4));
++  // Lash line, crease above, and the wet edge below.
++  wash(print, ...box, dark, (x, y) => Math.abs(x - cx) > w ? 0 : (1 - smooth(.25, f.woman ? 1.05 : .8, Math.abs(y - top(x) + .15))) * .92);
++  if (f.woman) wash(print, ...box, dark, stroke(cx + turn * w * .6, cx + turn * (w + 1.4), cy - h * .35, 0, cy - h * .9, .8, .8));
++  if (!f.narrow) wash(print, ...box, dark, (x, y) => Math.abs(x - cx) > w ? 0 : (1 - smooth(.15, .75, Math.abs(y - top(x) + 1.7))) * .36);
++  wash(print, ...box, shadow, (x, y) => Math.abs(x - cx) > w * .9 ? 0 : (1 - smooth(.2, .8, Math.abs(y - bottom(x) - .8))) * .5, .3);
++  wash(print, ...box, dark, (x, y) => Math.abs(x - cx) > w ? 0 : (1 - smooth(.1, .55, Math.abs(y - bottom(x) - .1))) * .4);
++  if (f.old) for (const d of [2.6, 3.9]) wash(print, cx - w - 2, cy, cx + w + 2, cy + 8, '#3a1a20', stroke(cx - w * .9, cx + w * .9, cy + d - 1, -.9, cy + d - 1, .7, .32));
++}
++
++function features(print: Print) {
++  const f = print.face, { woman, kind } = f, orc = kind === 'orc', soft = woman || kind === 'elf', noise = (x: number, y: number) => .78 + .3 * Math.sin(x * 5.1 + y * 2.3);
++  const lx = 49.6 + f.left, rx = 69 + f.right, ey = 45.6;
++  // Blood near the surface; the shadow of a shaved jaw.
++  for (const [x, y, r] of [[46, 55, 7], [72, 55, 4.5], [64.6, 53.5, 4]] as const) wash(print, x - r, y - r, x + r, y + r, '#b8323a', spot(x, y, r, r * .8, woman ? .17 : orc ? 0 : .13, 0), .5);
++  if (f.stubble) wash(print, 36, 54, 82, 80, '#2e2c38', (x, y) => f.stubble * (.75 + .5 * Math.sin(x * 9.7 + y * 5.3) * Math.sin(y * 8.1 - x * 3)) * smooth(56, 62, y + Math.abs(x - 62) * .3) * (1 - smooth(16, 20, Math.abs(x - 60))) * (1 - spot(62.5, 64, 7, 3, 1)(x, y)) * (1 - smooth(73, 78, y)));
++  // Lines that a life leaves.
++  if (!woman) { const a = f.old ? .4 : .14 + f.heavy * .06; wash(print, 50, 54, 60, 68, '#3a1a20', (x, y) => { const t = (y - 55) / 10; return t < 0 || t > 1 ? 0 : a * (1 - smooth(.2, 1.2, Math.abs(x - (58.6 - t * 4.6 - Math.sin(t * 3) * .5)))); }); wash(print, 67, 54, 76, 67, '#3a1a20', (x, y) => { const t = (y - 55) / 9; return t < 0 || t > 1 ? 0 : a * (1 - smooth(.2, 1, Math.abs(x - (69 + t * 2.8)))); }); }
++  if (f.old) for (const y of [27, 30.5, 34]) wash(print, 42, y - 3, 76, y + 3, '#3a1a20', stroke(44, 74, y + .8, .9, y + .6, .8, .32));
++  if (f.heavy && !soft) for (const x of [59, 62.4]) wash(print, x - 2, 34, x + 2, 42, '#3a1a20', (u, y) => y < 35.5 || y > 41 ? 0 : .3 * (1 - smooth(.15, .8, Math.abs(u - x - (y - 38) * .08))));
++  eye(print, lx, ey, f.narrow ? 5.1 : 4.8, -1); eye(print, rx, ey, f.narrow ? 4.5 : 4.2, 1);
++  // Brows, hair by hair.
++  const thick = woman ? 1 : soft ? 1.25 : 1.6 + f.heavy * .5, by = woman ? 39 : orc ? 41 : 40.2 - (soft ? .8 : 0), arch = f.narrow ? .7 : woman ? 1.6 : 1.2;
++  const left = stroke(lx - 6.6, lx + 5, by + 1, arch, by + .7 + (orc ? 1.6 : 0), thick, .9), right = stroke(rx - 4.6, rx + 5.4, by + .6 + (orc ? 1.6 : 0), arch, by + 1, thick, .9);
++  wash(print, lx - 8, by - 6, lx + 6, by + 5, f.brow, (x, y) => left(x, y) * noise(x, y)); wash(print, rx - 6, by - 6, rx + 7, by + 5, f.brow, (x, y) => right(x, y) * noise(x, y));
++  // Nostrils and the shade under the nose.
++  for (const [x, w] of [[60.6, 1.5], [67.2, 1.2]] as const) wash(print, x - 3, 53, x + 3, 60, '#24101a', spot(x, 56.6, w, .95, soft ? .6 : .78, .2));
++  wash(print, 56, 55, 72, 62, '#3a1a20', spot(64, 58.2, 5, 2, .22, 0));
++  if (f.scar) wash(print, 38, 44, 48, 58, '#f0c0a4', (x, y) => y < 47 || y > 56 ? 0 : .6 * (1 - smooth(.2, .8, Math.abs(x - 42 - (y - 47) * .22 - Math.sin(y) * .2))));
++  if (f.paint) for (const y of [50.5, 53]) { wash(print, 38, y - 2, 56, y + 4, '#274e78', stroke(40, 54, y, 0, y + 1.8, .95, .75), .5); wash(print, 68, y - 2, 78, y + 4, '#274e78', stroke(69, 77, y + 1.6, 0, y, .9, .75), .5); }
++  if (f.jewel) { wash(print, 57, 25, 63, 33, f.jewel, spot(60, 29, 2.3, 2.6, 1, .75)); wash(print, 57, 25, 63, 33, '#ffffff', spot(59.3, 28, .8, .8, .9, .3)); }
++}
++
++function coals(print: Print) {
++  // No face: two coals, and what light they throw.
++  for (const [x, turn] of [[51, 1], [70, -1]] as const) {
++    wash(print, x - 12, 34, x + 12, 57, '#a01c08', spot(x, 45.5, 10, 8, .5, 0));
++    wash(print, x - 5, 40, x + 5, 51, '#ff5a18', stroke(x - 4, x + 4, 45 - turn * 1.3, 0, 45 + turn * 1.3, 1.9, 1)); wash(print, x - 4, 40, x + 4, 51, '#ffe89a', stroke(x - 2.8, x + 2.8, 45 - turn * .9, 0, 45 + turn * .9, 1, 1));
++  }
++}
++
++/** Lips are painted last, so a speaking face needs no new sitting. */
++function lips(print: Print, gap: number) {
++  const f = print.face, { woman } = f, orc = f.kind === 'orc', cx = 62.6, half = woman ? 5.4 : orc ? 8.2 : 6.2 + f.mouth, y = 63.2, red = woman ? '#a83244' : f.kind === 'orc' ? '#4c3428' : '#934238';
++  const line = (x: number) => y + .5 * Math.cos((x - cx) / half * 3.1) * (woman ? .9 : .5) + ((x - cx) / half) ** 2 * (orc ? 1 : -.1);
++  const lens = (x: number) => Math.max(0, 1 - ((x - cx) / half) ** 2);
++  const up = (woman ? 1.9 : 1.25), down = woman ? 2.6 : 1.9, a = woman ? .8 : .5;
++  const area = [cx - half - 1, y - 4, cx + half + 1, y + 8 + gap] as const;
++  wash(print, ...area, red, (x, q) => { const t = line(x); return a * smooth(-.4, .3, q - (t - up * lens(x) ** .7 + (Math.abs(x - cx - .4) < 1.1 ? .4 : 0))) * smooth(-.2, .3, t - q); }, .55);
++  wash(print, ...area, woman ? '#c4505c' : red, (x, q) => { const t = line(x) + gap * lens(x) ** .6; return a * .9 * smooth(-.2, .3, q - t) * smooth(-.6, .3, t + down * lens(x) ** .7 - q); }, .5);
++  if (gap) { const open = (x: number, q: number) => smooth(-.2, .3, q - line(x)) * smooth(-.2, .3, line(x) + gap * lens(x) ** .6 - q); wash(print, ...area, '#220a10', open); wash(print, ...area, '#e4d8c4', (x, q) => open(x, q) * .9 * (1 - smooth(.7, 1.2, q - line(x))) * (1 - smooth(half * .5, half * .8, Math.abs(x - cx)))); }
++  wash(print, ...area, '#2c0e14', (x, q) => Math.abs(x - cx) > half ? 0 : .85 * (1 - smooth(.2, .7, Math.abs(q - line(x)))) * (.55 + .45 * lens(x)));
++  wash(print, ...area, '#ffd8c8', (x, q) => (woman ? .45 : .2) * (1 - smooth(.1, 1, Math.hypot((x - cx + 1) / 2.4, (q - line(x) - gap - 1.3) / .7))));
++  wash(print, ...area, '#3a1a20', spot(cx, y + 4.2 + gap, half * .6, 1.2, .3, 0));
++  if (orc) for (const x of [55.6, 68.6]) wash(print, x - 2, 56, x + 2, 66, '#e6d8b0', (u, q) => q > 65 || q < 58 ? 0 : 1 - smooth(.5, 1, Math.abs(u - x) / (.35 + (q - 58) * .17)));
++}
++
++/** Median cut: the picture chooses its own few colours. */
++function choose(px: Float32Array): RGB[] {
++  const all: RGB[] = []; for (let i = 0; i < px.length; i += 3) all.push([px[i]!, px[i + 1]!, px[i + 2]!]);
++  const spread = (b: RGB[]) => { let best = 0, axis = 0; for (let i = 0; i < 3; i++) { let lo = 255, hi = 0; for (const c of b) { if (c[i]! < lo) lo = c[i]!; if (c[i]! > hi) hi = c[i]!; } const w = (hi - lo) * [.9, 1.2, .7][i]!; if (w > best) { best = w; axis = i; } } return { best, axis }; };
++  const boxes = [{ b: all, ...spread(all) }];
++  while (boxes.length < COLORS) {
++    boxes.sort((a, b) => b.best * Math.sqrt(b.b.length) - a.best * Math.sqrt(a.b.length));
++    const { b, axis, best } = boxes[0]!; if (best < 2) break;
++    b.sort((p, q) => p[axis]! - q[axis]!);
++    const lo = b.slice(0, b.length >> 1), hi = b.slice(b.length >> 1);
++    boxes.splice(0, 1, { b: lo, ...spread(lo) }, { b: hi, ...spread(hi) });
++  }
++  // The card held 6 bits a channel.
++  return boxes.map(({ b }) => [0, 1, 2].map(i => Math.round(b.reduce((s, c) => s + c[i]!, 0) / b.length / 4.047) * 4.047) as RGB);
++}
++
++export function develop(print: Print, mouth = 0): HTMLCanvasElement {
++  const copy: Print = { ...print, pixels: print.pixels.slice() };
++  if (print.face.kind !== 'wraith') lips(copy, [0, 1.2, 2.6, 4][mouth] ?? 0);
++  const { w, h } = CROP, small = new Float32Array(w * h * 3);
++  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let i = 0; i < 3; i++) {
++    let sum = 0; for (let v = 0; v < S; v++) for (let u = 0; u < S; u++) sum += copy.pixels[(((y + CROP.y) * S + v) * N + (x + CROP.x) * S + u) * 3 + i]!;
++    small[(y * w + x) * 3 + i] = clamp(sum / S / S, 0, 255);
++  }
++  const palette = print.palette ??= choose(small);
++  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
++  const ctx = canvas.getContext('2d')!, image = ctx.createImageData(w, h);
++  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
++    const p = (y * w + x) * 3, r = small[p]!, g = small[p + 1]!, b = small[p + 2]!;
++    let near = palette[0]!, far = Infinity;
++    for (const c of palette) { const d = (c[0] - r) ** 2 * .9 + (c[1] - g) ** 2 * 1.4 + (c[2] - b) ** 2 * .6; if (d < far) { far = d; near = c; } }
++    image.data.set([near[0], near[1], near[2], 255], (y * w + x) * 4);
++    for (const [dx, dy, k] of [[1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1]] as const) if (x + dx >= 0 && x + dx < w && y + dy < h) { const q = ((y + dy) * w + x + dx) * 3; for (let i = 0; i < 3; i++) small[q + i] = small[q + i]! + (small[p + i]! - near[i]!) * k / 16 * .85; }
++  }
++  ctx.putImageData(image, 0, 0);
++  return canvas;
++}

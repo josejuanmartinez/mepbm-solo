@@ -32,7 +32,7 @@ export function settlement(place: Place, buildingsOnly = false) {
   const culture = cultureOf(nation, late);
   const rank = ['camp', 'village', 'town', 'major_town', 'city'].indexOf(place.size);
   const fort = ['none', 'tower', 'fort', 'castle', 'keep', 'citadel'].indexOf(place.fort);
-  const own = landmarks[key];
+  const wild = key.startsWith('wilds'), own = wild ? 'wilds' : landmarks[key], open = terrain === 'sea' || terrain === 'coastalWaters';
   const h = hash(key);
   const elvish = culture === 'galadhrim' || culture === 'silvan' || culture === 'noldor';
   const frosty = culture === 'shadow' && (nation === 11 || nation === 16) || (culture === 'dwarf' && terrain === 'mountains');
@@ -47,7 +47,7 @@ export function settlement(place: Place, buildingsOnly = false) {
     : culture === 'harad' || culture === 'east' || culture === 'umbar' || terrain === 'desert' ? moods.desert
     : terrain === 'wasteland' ? moods.shadow : terrain === 'swamp' ? moods.gloom
     : [moods.fair, moods.noon, moods.dawn, moods.noon][h % 4]!;
-  const inland: Foreground = own === 'baraddur' || own === 'volcano' || (nation === 18 && culture === 'shadow') ? 'lava'
+  const inland: Foreground = wild ? open ? 'sea' : 'land' : own === 'baraddur' || own === 'volcano' || (nation === 18 && culture === 'shadow') ? 'lava'
     : own === 'blackgate' || own === 'amonsul' || own === 'edoras' || own === 'moria' || own === 'camethbrin' || own === 'carndum' || own === 'orthanc' ? 'land'
     : own === 'vale' || own === 'rivendell' || own === 'osgiliath' || own === 'tharbad' || own === 'halls' || own === 'erebor' || own === 'lorien' || own === 'moontower' || own === 'annuminas' ? 'river'
     : own === 'laketown' || own === 'havens' || own === 'dolamroth' || own === 'umbar' || own === 'kasshadoul' ? 'sea'
@@ -151,7 +151,7 @@ export function settlement(place: Place, buildingsOnly = false) {
       else if (terrain === 'hills' || culture === 'horse') for (const [x, w, u] of [[60, 120, 22], [210, 110, 17], [380, 130, 24], [530, 110, 19]] as const) k.mound(x, 99, w, u, soil, 3);
     }
   }
-  const flora = own === 'dolguldur' || culture === 'shadow' ? 'dead' : mood === moods.desert ? 'palm' : culture === 'galadhrim' ? 'gold' : frosty || terrain === 'mountains' ? 'pine' : 'tree';
+  const flora = own === 'dolguldur' || culture === 'shadow' || wild && (terrain === 'wasteland' || terrain === 'swamp') ? 'dead' : mood === moods.desert ? 'palm' : culture === 'galadhrim' ? 'gold' : frosty || terrain === 'mountains' ? 'pine' : 'tree';
   function setting(crest = 7) { backdrop(() => { country(); ground(soil, crest); grove(flora); }); }
 
   // ---- Shared town plan. ---------------------------------------------------------------------
@@ -559,6 +559,17 @@ export function settlement(place: Place, buildingsOnly = false) {
       k.banner(272, 8, 24); k.smoke(214, 90); k.smoke(350, 90); k.walkers(3, 126, 180, 390, 'man', [FLAG + 1, hide.at + 2], true);
       // A hill-troll leans on his club and mutters.
       s.front(t => { const x = 206 + Math.sin(t * 0.15) * 26, y = 151, b = Math.round(Math.sin(t * 1.4)), c = rock.at; for (const d of [-1, 1]) { block(x + d * 6 - 3, y - 14, 7, 14, INK); block(x + d * 6 - 2, y - 14, 5, 13, c + 2); } disc(x, y - 23 + b, 13, 13, INK); disc(x, y - 23 + b, 12, 12, c + 2); disc(x - 3, y - 27 + b, 8, 7, c + 3); block(x - 11, y - 17 + b, 22, 6, hide.at + 1); disc(x + 7, y - 37 + b, 7, 6, INK); disc(x + 7, y - 37 + b, 6, 5, c + 3); plot(x + 9, y - 38 + b, FIRE + 3); plot(x + 5, y - 38 + b, FIRE + 3); block(x + 4, y - 34 + b, 7, 1, INK); s.stroke(x + 12, y - 27 + b, x + 19, y - 16, INK, 7); s.stroke(x + 13, y - 27 + b, x + 19, y - 17, c + 3, 5); s.stroke(x + 20, y - 1, x + 22, y - 27, R.log.at + 1, 5); s.stroke(x + 21, y - 20, x + 22, y - 32, R.log.at + 3, 7); });
+    },
+    /** Open country, for armies, battles and travellers. */
+    wilds() {
+      if (open) { backdrop(() => { if (terrain === 'coastalWaters') ridge(hazy, 62, 16, 1); sea(82, 3, SHORE); }); return; }
+      if (terrain === 'coast') backdrop(() => { ridge(hazy, 62, 14, 1); sea(76); ground(soil, 3); grove(flora); }); else setting(3);
+      backdrop(() => {
+        // Stones and tufts give the empty foreground its scale.
+        const stone = soil === sand ? adobe : rock, blade = soil === sand ? straw : soil === ash ? ash : soil === snow ? cold : soil;
+        for (let i = 0; i < 16; i++) { const x = rnd(W), y = 104 + rnd(50), size = 1 + Math.round((y - 96) / 16); oval(x, y, size + 1, size - 1 || 1, stone.at + 1, 4); oval(x, y - 1, size, size - 1 || 1, stone.at + 3, 4); rect(x - size + 1, y - size, size, 1, stone.at + 4, 4); }
+        for (let i = 0; i < 90; i++) { const x = rnd(W), y = 102 + rnd(54), tall = 2 + Math.round((y - 96) / 14); for (const d of [-1, 0, 1]) line(x + d, y, x + d * 2 + 1, y - tall + Math.abs(d), blade.at + (d < 0 ? blade.n - 1 : 1), 4); }
+      });
     },
     kasshadoul() { town(); k.ship(420, 146, 'corsair', 3); },
     khand() {
