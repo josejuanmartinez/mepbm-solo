@@ -249,10 +249,10 @@ const findArtifact: OrderDefinition = {
     const a = best.a;
     if (a.guard) {
       const text = openArtifactVault(ctx, c, a);
-      return { success: true, text: `${text} (chance ${best.p}%).`, data: { chance: best.p, artifactId: a.id } };
+      return { success: true, text: `${text} (chance ${best.p}%).`, hexes: [c.hex], data: { chance: best.p, artifactId: a.id } };
     }
     const carried = takeArtifact(c, a, ctx.rules.magic.maxArtifactsPerCharacter);
-    return { success: true, text: `found ${a.name}${carried ? '' : ' but cannot carry it; it lies here'} (chance ${best.p}%).`, data: { chance: best.p, artifactId: a.id } };
+    return { success: true, text: `found ${a.name} at ${hexLabel(c.hex)}${carried ? '' : ' but cannot carry it; it lies there'} (chance ${best.p}%).`, hexes: [c.hex], data: { chance: best.p, artifactId: a.id } };
   },
 };
 
@@ -297,7 +297,7 @@ const pickUpArtifact: OrderDefinition = {
   execute(ctx, order): OrderResult {
     const a = ctx.state.artifacts[str(order.params.artifactId)]!;
     takeArtifact(ctx.character, a, ctx.rules.magic.maxArtifactsPerCharacter);
-    return { success: true, text: `picked up ${a.name}.`, data: { artifactId: a.id } };
+    return { success: true, text: `picked up ${a.name} at ${hexLabel(ctx.character.hex)}.`, hexes: [ctx.character.hex], data: { artifactId: a.id } };
   },
 };
 

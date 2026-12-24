@@ -14,6 +14,7 @@ import {
 } from '../map/sprites';
 import { landscape } from '../panels/landscape';
 import { flyingDragon } from './flyingDragon';
+import { figure, FIGURE } from '../map/figures';
 
 export const colors = (
   '#725035 #245434 #295072 #336b44 #344778 #258076 #264a81 #204269 #a44c22 #42744c #346192 ' +
@@ -375,7 +376,7 @@ export function illustration(group: string, id: string) {
         w = 6 + rnd(26);
       for (const d of [-1, 1]) poly(ink, x, y, x + d * w, y - w / 2, x + d * w * 0.6, y + 3, x, y + 7);
     }
-    soldier(122, 140, 96, 'n11', true);
+    soldier(122, 146, 70, 'n11', true);
   } else if (/dweller|marsh/.test(name)) {
     for (let i = 0; i < 7; i++)
       for (let y = 0; y < 53; y++)
@@ -404,13 +405,10 @@ export function illustration(group: string, id: string) {
     }
     for (const d of [-1, 1])
       if (/wights|undead|avari|raid|troll|giant/.test(name)) soldier(122 + d * 51, 108, 76, brute ? 'n12' : 'n09');
-    drawSprite(
-      ctx,
-      characterSprite(name === 'goldberry' ? gold : colors[1 + rnd(24)]!, look),
-      124,
-      145,
-      brute ? 192 : 150,
-    );
+    // Modelled at the size it is drawn, head and weapon inside the frame.
+    const k = brute ? 2.05 : spirit ? 1.62 : 1.7;
+    oval(124, 149, brute ? 40 : 28, 4, '#0d081066');
+    ctx.drawImage(figure(name === 'goldberry' ? gold : colors[1 + rnd(24)]!, look, { kind: 'still', beat: 0 }, k), Math.round(124 - FIGURE.ox * k), Math.round(150 - FIGURE.oy * k));
   }
   return canvas;
 }

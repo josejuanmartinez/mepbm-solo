@@ -111,6 +111,9 @@ export function counsel(state: GameState, rules: RulesConfig, registry: OrderReg
   const localOrders = (pcHex:string) => state.pendingOrders.filter(o => state.characters[o.characterId]?.hex === pcHex);
   const pending = (...codes: string[]) => state.pendingOrders.some(o => codes.includes(o.code));
 
+  /** Armies are named after their troops ("... footmen with hand axes"); a suggestion says whose army it is instead. */
+  const hostOf = (a: { commanderId: string }) => (state.characters[a.commanderId]?.name ?? 'our captain') + "'s army";
+
   // Realm advice follows the bot's economy (src/engine/ai/bot.ts planTax/planSelling), in its
   // order of urgency: cover a shortfall, meet threats, feed armies, keep loyalty, then expand.
   function realm(): Counsel[] {
@@ -248,8 +251,8 @@ export function counsel(state: GameState, rules: RulesConfig, registry: OrderReg
         armyFoodCapacity(hungry,rules)-hungry.food, availableStores(state,me,hungry.hex,'food',rules));
       const fed = amount>0 && homes.some(p => p.hex===hungry.hex) &&
         offer(hungry.hex,r => r.character.id===hungry.commanderId ? order(r,'pick_up_food',{amount}) : undefined,
-          () => ({glyph:'food',title:'Feed '+hungry.name,body:hungry.name+' runs out of food this turn.',button:'Load '+amount+' food'}));
-      if (!fed) out.push({glyph:'food',title:'Feed '+hungry.name,body:hungry.name+' runs out of food this turn and has no store here.',
+          () => ({glyph:'food',title:'Feed '+hostOf(hungry),body:'It runs out of food this turn ('+hungry.name+').',button:'Load '+amount+' food'}));
+      if (!fed) out.push({glyph:'food',title:'Feed '+hostOf(hungry),body:'It runs out of food this turn and has no store here ('+hungry.name+').',
         button:'Show commander',action:'select',target:hungry.commanderId});
     }
 
@@ -278,7 +281,7 @@ export function counsel(state: GameState, rules: RulesConfig, registry: OrderReg
         if (!home || localOrders(home.hex).some(o => o.code==='market_sell')) continue;
         const params = bestRecruit(state,me,home,rules,budget);
         if (params && offer(home.hex,r => r.character.id===army.commanderId ? order(r,'recruit',params) : undefined,
-          () => ({glyph:'swords',title:'Reinforce '+army.name,
+          () => ({glyph:'swords',title:'Reinforce '+hostOf(army),
             body:army.name+' has '+armyTroopCount(army)+' troops; we can spare '+recruitCost(state,rules,params.troopType,params.count).gold+' gold.',
             button:'Recruit '+params.count+' '+UNIT[params.troopType]}))) break;
       }

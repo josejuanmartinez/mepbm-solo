@@ -13,6 +13,7 @@ import { SCENARIOS } from '../../engine/data';
 import { SAVE_VERSION } from '../../engine/worldData';
 import type { GameState } from '../../engine/types';
 import { applySpellReference } from '../../engine/worldData';
+import { recordHomes } from '../../engine/founding';
 import { ensurePcStores } from '../../engine/stores';
 import { assignIndividualConditions } from '../../engine/ivc';
 import { assignAbilities } from '../../engine/abilities';
@@ -194,6 +195,12 @@ export function migrateState(state: GameState): GameState {
     for (const n of Object.values(state.nations)) {
       for (const [o, v] of Object.entries(n.relations)) if (v === 2 || v === -2) n.relations[o] = v > 0 ? 1 : -1;
     }
+  }
+  // Saves from before the founding limit: settlements that are not the scenario's were founded by whoever holds them.
+  if (map && !Object.values(state.nations).some((n) => n.homePcs)) {
+    recordHomes(state, map.pcs);
+    const start = new Set(map.pcs.map((p) => p.id));
+    for (const pc of Object.values(state.pcs)) if (!start.has(pc.id) && pc.nationId) pc.foundedBy ??= pc.nationId;
   }
   // Legacy saves lack a reliable transfer history after the opening turn.
   if (!state.mapOwners && state.turn === state.scenario.startTurn) recordMapOwners(state);

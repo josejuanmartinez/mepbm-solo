@@ -3,12 +3,14 @@ import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
 const server = await createServer({ server: { host: '127.0.0.1' } });
-let browser;
+let browser, page;
 try {
   await server.listen();
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
-  for (const year of [1650,2950]) {
+  // Both campaigns, or only the one named: node scripts/smoke.mjs 2950
+  for (const year of [1650,2950].filter(y => !process.argv[2] || String(y) === process.argv[2])) {
     const p = await browser.newPage({ viewport: {width:1440,height:900} });
+    page = p;
     const errors = [];
     p.on('pageerror', e => errors.push(e.message));
     p.setDefaultTimeout(12000);
@@ -29,32 +31,29 @@ try {
     assert.equal(await balance.isChecked(),true);
     if (year === 1650) await balance.uncheck();
     await p.locator('.begin-btn').click();
-    await p.locator('.hall-dialogue').waitFor();
+    await p.locator('.realm-dialog').waitFor();
     if (process.env.SMOKE_DIR) await p.screenshot({path:process.env.SMOKE_DIR+'/intro'+year+'.png'});
-    assert.match(await p.locator('.speech').innerText(),/both orders/);
-    await click('Realm records');
     await p.locator('.realm-tabs').getByText('Nation',{exact:true}).click();
-    await click('Abilities');
-    const offsets = await p.locator('.realm-copy .ability .px-icon').evaluateAll(icons => icons.map(el => el.getBoundingClientRect().left));
-    assert.ok(offsets.length > 1 && new Set(offsets).size === 1, 'Ability icons align below the drop cap');
+    const abilities = p.locator('.realm-copy .realm-tile.ability');
+    assert.ok(await abilities.count() > 0, 'Nation tab lists the special abilities');
+    assert.ok(await p.locator('.realm-copy').evaluate(page => {
+      const right = page.getBoundingClientRect().right + 1;
+      return [...page.querySelectorAll('.realm-tile')].every(tile => tile.querySelector('.px-icon') && tile.getBoundingClientRect().right <= right);
+    }), 'Every tile has its glyph and fits the page');
     await click('Scenario');
     await click('Victory points');
-    await p.getByText('Earning victory points').waitFor();
-    await click('Back to council');
+    await p.locator('.realm-copy .realm-tile').first().waitFor();
     await click('Start');
     assert.equal(await p.locator('.adviser').isVisible(),false);
-    await click('Deeds');
-    assert.ok(await p.locator('.deed-person').count()>1);
-    await click('Start');
     await p.locator('.seal-btn').click();
     assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Continue planning');
     await click('Continue planning');
     await p.emulateMedia({ reducedMotion: 'no-preference' });
-    await click('Council');
-    await click('Display');
-    await p.locator('.council-body select').first().selectOption('115');
+    await click('Menu');
+    const panelSize = p.locator('.menu-window label', { hasText: 'Panel size' }).locator('select');
+    await panelSize.selectOption('115');
     assert.equal(await p.locator('.game').getAttribute('data-size'),'115');
-    await p.locator('.council-body select').first().selectOption('100');
+    await panelSize.selectOption('100');
     await p.locator('.modal-foot button').last().click();
     await p.locator('.atlas-mode').selectOption('Military');
     await p.locator('.atlas-mode').selectOption('Campaign');
@@ -74,9 +73,10 @@ try {
     await p.keyboard.press('1');
     assert.equal(await p.getByText('Balanced Dark Servants',{exact:true}).isVisible(),year===2950);
     await p.keyboard.press('q');
-    assert.match(await p.locator('.plaque.turn').innerText(), new RegExp('Spring '+year));
+    assert.match(await p.locator('.plaque.turn').innerText(), new RegExp('Turn 1\\s+'+year));
+    assert.equal(await p.locator('.plaque.turn .season').getAttribute('data-season'), 'Spring');
     for (let k=0; k<12 && !await p.locator('.field-army').count(); k++) await p.keyboard.press('Tab');
-    await p.locator('.field-army .army-stacks').waitFor();
+    await p.locator('.field-army').first().waitFor();
     if (process.env.SMOKE_DIR) await p.screenshot({path:process.env.SMOKE_DIR+'/army'+year+'.png'});
     const owners = p.locator('.owners-btn');
     const mapPixels = () => p.locator('.map-canvas').evaluate(canvas => canvas.toDataURL());
@@ -108,17 +108,13 @@ try {
     await p.keyboard.press('e');
     assert.ok(await panel.isHidden());
     await p.keyboard.press('e');
-    await orders.locator('.oe-select').first().click();
-    const menu = orders.locator('.order-menu:popover-open');
-    await menu.waitFor();
-    await menu.locator('.order-unhide input').check();
-    const actions = await menu.locator('button[data-code]').evaluateAll(rows => rows.map(row => row.dataset.code));
-    assert.equal(actions.filter(code => code.startsWith('scout_')).length,1);
-    assert.ok(actions.includes('transfer_command') && actions.includes('join_army'));
-    assert.ok(!actions.some(code => ['scout_pc','leave_army','leave_company','drop_food'].includes(code)));
-    await menu.locator('.order-unhide input').uncheck();
-    await p.keyboard.press('Escape');
-    assert.match(await shortcuts.locator('button').first().innerText(),/Move Army/);
+    const families = await shortcuts.locator('.quick-order[data-family]').evaluateAll(tiles => tiles.map(tile => tile.dataset.family));
+    assert.ok(families.length > 3 && new Set(families).size === families.length, 'One tile for each kind of order');
+    await shortcuts.locator('.quick-order[data-family]').first().click();
+    const filled = orders.locator('.oe-slot:not(.empty)');
+    assert.equal(await filled.count(), 1, 'A tile fills a free slot');
+    await filled.locator('button[aria-label="Clear this order"], button[title="Clear this order"]').click();
+    assert.equal(await filled.count(), 0, 'Clearing frees the slot');
     await shortcuts.locator('.move-first').click();
     await shortcuts.getByText('Draw path').waitFor();
     await shortcuts.getByText('Destination').click();
@@ -137,7 +133,7 @@ try {
     }
     if (process.env.SMOKE_DIR) await p.screenshot({path:process.env.SMOKE_DIR+'/pc'+year+'.png'});
     await panel.locator('.hex-summary .return-character').click();
-    await orders.locator('.oe-select').first().waitFor();
+    await orders.locator('.oe-slot').first().waitFor();
     await p.reload();
     // Seed a legal journey and a pending encounter for reproducible UI coverage.
     await p.evaluate(async y => {
@@ -154,7 +150,9 @@ try {
       window.smokeGame = new GameScreen(document.querySelector('#app'),s,{onLoad(){},onQuit(){}});
       window.smokeGame.selectCharacter(c.id,true);
     }, year);
-    assert.match(await p.locator('.move-first').innerText(),/Move Character/);
+    await p.locator('.realm-dialog').waitFor();
+    await click('Start');
+    assert.match(await p.locator('.move-first').innerText(),/Move/);
     assert.equal(await p.getByText('Draw path',{exact:true}).count(),0);
     await p.evaluate(async () => {
       const {renderHexInfo} = await import('/src/ui/panels/hexInfo.ts');
@@ -205,13 +203,13 @@ try {
         await p.mouse.move(x + step, y, { steps: 6 });
         await p.locator('.moving-unit.valid-drop').waitFor();
       };
-      // Check the actual route ink before release, not just the banner text.
+      // Check the actual route ink before release, not just the banner text: the ribbon's gold edge, or red past the last step in reach.
       const waitForRoute = (offset, beyond) => p.waitForFunction(({offset, beyond}) => {
-        const cv = document.querySelector('.map-canvas');
+        const cv = document.querySelector('.map-canvas'), ink = beyond ? [200, 64, 44] : [255, 201, 60];
         const { data } = cv.getContext('2d').getImageData(
-          Math.round(cv.width / 2 + offset) - 12, Math.round(cv.height / 2) - 12, 24, 24);
+          Math.round(cv.width / 2 + offset) - 24, Math.round(cv.height / 2) - 24, 48, 48);
         for (let i = 0; i < data.length; i += 4) {
-          if (data[i] === 255 && data[i+1] === (beyond ? 105 : 220) && data[i+2] === (beyond ? 78 : 86)) return true;
+          if (data[i] === ink[0] && data[i+1] === ink[1] && data[i+2] === ink[2]) return true;
         }
         return false;
       }, {offset, beyond});
@@ -260,7 +258,7 @@ try {
     }
     await p.keyboard.press('j');
     await p.locator('.encounter-reply[data-reply=footprint]').click();
-    await click('Set response');
+    await click('Give this order');
     await p.locator('.seal-btn').click();
     await click('Seal orders');
     // Movement plays first (no panel), then the dispatches.
@@ -282,6 +280,8 @@ try {
     assert.ok(await p.evaluate(() => window.smokeGame.state.history.at(-1).entries.some(e => e.text.includes('Riddle solved'))));
     await p.locator('.plaque.turn').filter({hasText:'Turn 2'}).waitFor();
     assert.equal(await p.locator('.report-screen').count(),0);
+    // The turn card takes the keyboard until it has played.
+    if (year === 1650) await p.getByText('Press R for the dispatches.').waitFor();
     await p.keyboard.press('r');
     await p.locator('.report-screen').waitFor();
     await p.locator('.turn-digest').waitFor();
@@ -289,6 +289,10 @@ try {
     await p.close();
     console.log(year+' campaign passed');
   }
+} catch (err) {
+  // What the screen showed when it went wrong.
+  if (process.env.SMOKE_DIR) await page?.screenshot({path:process.env.SMOKE_DIR+'/failed.png'}).catch(() => {});
+  throw err;
 } finally {
   await browser?.close();
   await server.close();

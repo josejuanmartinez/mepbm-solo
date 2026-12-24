@@ -41,6 +41,26 @@ export function artifactKnown(state: GameState, a: Artifact, me: NationId = stat
   return !!a.researchedBy?.includes(me) || (a.location.kind === 'character' && state.characters[a.location.characterId]?.nationId === me);
 }
 
+/** Heading an artifact is listed under: its main kind of power, in the order of ARTIFACT_GROUPS. */
+export const ARTIFACT_GROUPS = ['Command', 'Agent', 'Emissary', 'Mage', 'Army combat', 'Army defense', 'Challenge', 'Stealth', 'Protection', 'Spells and lore', 'Scrying', 'Other powers'] as const;
+export type ArtifactGroup = (typeof ARTIFACT_GROUPS)[number];
+export function artifactGroup(a: Pick<Artifact, 'effects'>): ArtifactGroup {
+  const groups = a.effects.filter((e) => !('amount' in e) || e.amount !== 0).map((e): ArtifactGroup => {
+    switch (e.type) {
+      case 'rankBonus': return ({ command: 'Command', agent: 'Agent', emissary: 'Emissary', mage: 'Mage' } as const)[e.rank];
+      case 'combatBonus': return 'Army combat';
+      case 'defenseBonus': return 'Army defense';
+      case 'challengeBonus': return 'Challenge';
+      case 'stealthBonus': return 'Stealth';
+      case 'protection': return 'Protection';
+      case 'grantSpell': case 'spellAccess': case 'lore': return 'Spells and lore';
+      case 'scrying': case 'scry': return 'Scrying';
+      default: return 'Other powers';
+    }
+  });
+  return groups.sort((x, y) => ARTIFACT_GROUPS.indexOf(x) - ARTIFACT_GROUPS.indexOf(y))[0] ?? 'Other powers';
+}
+
 /** What common lore says of an artifact's effect: its kind, never the figure. */
 export function effectHint(state: GameState, e: Effect): string {
   switch (e.type) {

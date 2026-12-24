@@ -12,6 +12,9 @@ import { nationBadge } from '../heraldry';
 import { armyPortrait, portrait, settlement } from './portraits';
 /** Side panel describing the selected hex (only what the viewer can see). */
 import { appendFeatures } from './features';
+import { artifactMarks, MARK_LOOK } from '../logic/startingLore';
+import { encounterTitle } from '../../engine/encounters';
+import { artifactChip } from './magicCard';
 import { hexLabel } from '../../engine/hex';
 import {
   isArmyVisible,
@@ -21,7 +24,7 @@ import {
 } from '../../engine/state';
 import type { GameState, HexId, NationId, CharacterId } from '../../engine/types';
 import { type KnownPc, FORT_LABELS, knownPcAt, PC_SIZE_LABELS, TERRAIN_LABELS } from '../map';
-import { h, swatch } from './dom';
+import { button, h, swatch } from './dom';
 import { healthBar, rankChips, rankSymbol, statChips, troopChips } from './widgets';
 import type { AllyMark } from '../logic/allyPlans';
 
@@ -48,6 +51,8 @@ export interface HexInfoOptions {
   allyMarks?: readonly AllyMark[];
   /** Clicking one of our armies selects its commander. */
   onSelectCharacter?: (id: CharacterId) => void;
+  /** Opens the reply to the encounter in this hex. */
+  onEncounter?: () => void;
 }
 
 export function settlementHeading(state: GameState, known: KnownPc, hex?: HexId, picture = true): HTMLElement {
@@ -142,6 +147,15 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
     container.insertBefore(sec, container.querySelector('.hex-features'));
   }
 
+  const event = state.encounters?.[viewer];
+  if (event?.hex === hex.id && o.onEncounter && !state.gameOver) {
+    const replied = state.pendingOrders.some((x) => x.code === 'respond_encounter');
+    container.append(h('section', 'info-sec', h('h3', '', icon(MARK_LOOK.encounter.glyph, 'sm'), ' Encounter here'), h('div', 'unit-sub', encounterTitle(event)),
+      button(replied ? 'Change the reply' : 'Choose who answers', 'btn small' + (replied ? '' : ' primary'), o.onEncounter)));
+  }
+  const relics = artifactMarks(state, viewer)[hex.id];
+  if (relics) container.append(h('section', 'info-sec', h('h3', '', 'Artifacts located'),
+    ...relics.map((m) => { const a = state.artifacts[m.artifactId]; return h('div', 'unit-sub', a ? artifactChip(state, a) : m.name, m.exact ? ' here' : ' within 1 hex'); })));
   const ships = state.anchoredShips?.[viewer]?.[hex.id];
   if (ships) {
     const berth = h('div','unit-sub',icon('anchor','sm'), 'Anchored: ' + ships.warships + ' warships, ' + ships.transports + ' transports');
@@ -195,7 +209,7 @@ export function renderHexInfo(container: HTMLElement, o: HexInfoOptions): void {
     const sec = h('section', 'info-sec', h('h3', '', 'Last seen here'));
     for (const c of sightings) {
       sec.append(h('div', 'unit', h('div', 'unit-name', c.name),
-        h('div', 'unit-sub', nationTag(state, c.nationId), 'Turn ' + c.turn + ' via ' + c.source)));
+        h('div', 'unit-sub', nationTag(state, c.nationId), (c.near ? `Within ${c.near} hex, turn ` : 'Turn ') + c.turn + ' via ' + c.source)));
     }
     container.append(sec);
   }

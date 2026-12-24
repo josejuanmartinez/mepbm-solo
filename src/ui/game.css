@@ -607,8 +607,21 @@ button:is(.portrait,.settlement,.host-art):hover { filter: brightness(1.15); }
   }
 }
 
-.game .encounter-btn { width: 100%; margin-top: 5px; height: auto; min-height: 34px; white-space: normal; }
-.encounter-image { width: 100%; height: 150px; object-fit: cover; object-position: center 35%; border: 3px double #734820; }
+/* The whole picture beside the story, never cropped. */
+.encounter-top { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.encounter-image { display: block; width: 100%; height: auto; aspect-ratio: 248 / 158; image-rendering: pixelated; border: 3px double #734820; box-sizing: border-box; }
+.encounter-party { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.encounter-party .encounter-reply { padding: 4px 8px; }
+.encounter-party .pp-pill { padding: 0; background: none; border: 0; box-shadow: none; }
+@media (max-width: 760px) { .encounter-top { grid-template-columns: 1fr; } }
+.encounter-alert { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 10px; max-width: min(460px, 60%); padding: 7px 16px 7px 10px; text-align: left; cursor: pointer; color: #fff1cf; font: 16px/1.2 var(--font-body); background: linear-gradient(#96281f, #5c1410); border: 2px solid #ffcf4a; box-shadow: inset 0 0 0 1px #2d160b, 0 4px 14px #000a; animation: encounter-call 1.8s ease-in-out infinite; }
+.encounter-alert[hidden] { display: none; }
+.encounter-alert .px-icon { flex: none; width: 32px; height: 32px; }
+.encounter-alert b, .encounter-alert small { display: block; }
+.encounter-alert small { color: #ffdf9a; font-size: 14px; }
+.encounter-alert.replied { animation: none; background: linear-gradient(#2c4a3a, #16291f); border-color: #9fbf7a; }
+@keyframes encounter-call { 50% { box-shadow: inset 0 0 0 1px #2d160b, 0 0 0 5px #ffcf4a55, 0 4px 14px #000a; } }
+@media (prefers-reduced-motion: reduce) { .encounter-alert { animation: none; } }
 .encounter-card p { margin: 8px 0; font: 18px/1.35 var(--font-body); }
 .encounter-card .field { margin-bottom: 10px; }
 
@@ -1223,6 +1236,17 @@ body:has(.march-guard[open]) .standings { visibility: hidden; }
 .pp-pill.spell { background: #6a3f9a1f; border-color: #6a3f9a55; }
 .pp-pill.spell small { font: 10px Verdana, Tahoma, sans-serif; color: #5e3a99; }
 .pp-list:not(:popover-open) { display: none; }
+/* The pill fills its row, so its tooltip answers anywhere on it. */
+.pp-option > .pp-pill, .pp-trigger > .pp-pill { flex: 1 1 auto; }
+.pp-option { flex: none; }
+.pp-option[hidden], .pp-heading[hidden], .pp-none[hidden] { display: none; }
+.pp-find { position: sticky; top: -4px; z-index: 2; flex: none; min-height: 28px; box-shadow: 0 2px 4px #0004; }
+.pp-find ~ .pp-heading { top: 24px; }
+.pp-none { padding: 6px; font-style: italic; color: #6b4a22; }
+.pp-pill.artifact .pp-hex { margin-left: auto; }
+.oe-reply { display: flex; align-items: center; gap: 8px; margin: 4px 0; padding: 6px 8px; background: #00000022; border-left: 3px solid #c9a24f; }
+.oe-reply > div { flex: 1; display: flex; flex-direction: column; }
+.encounter-chosen { margin: 6px 0 0; }
 .kv.sub { font-size: 0.85em; opacity: .8; }
 .gold-pop { min-width: 280px; max-height: 70vh; overflow-y: auto; }
 .gold-sec { margin-top: 6px; }

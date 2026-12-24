@@ -366,9 +366,9 @@ describe('caravan sales and shared sight', () => {
     const town = addPc(s, '4,4', 'n01', 'town');
     const besieged = addPc(s, '8,8', 'n01', 'town');
     for (const p of [cap, town, besieged]) p.stores = { food: 0, timber: 100, ore: 0, mounts: 0, leather: 0, rare: 0 };
-    s.nations.n01!.relations.n10 = -2;
-    s.nations.n10!.relations.n01 = -2;
-    addArmy(s, 'siege', 'n10', '8,8', { heavyInf: stack(200) });
+    s.nations.n01!.relations.n11 = -2;
+    s.nations.n11!.relations.n01 = -2;
+    addArmy(s, 'siege', 'n11', '8,8', { heavyInf: stack(200) });
     expect(pcUnderSiege(s, besieged, RULES)).toBe(true);
     const c = addCharacter(s, 'seller', 'n01', '0,0');
     const sell = economyModule.orders!.find((o) => o.code === 'nation_sell')!;

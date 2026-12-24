@@ -551,7 +551,8 @@
       "cost": 2000,
       "terrains": ["coast", "plains", "forest", "hills", "mountains", "swamp", "desert", "wasteland"],
       "loyalty": 50,
-      "minPcDistance": 0
+      "minPcDistance": 0,
+      "maxNew": 3
     },
     "improve": {
       "minRank": 20,
@@ -713,7 +714,8 @@
     "tax": { "min": 30, "max": 60, "emergencyMax": 90, "step": 10, "lowLoyalty": 45, "highLoyalty": 65 },
     "minNetIncomePercent": 15,
     "minCharactersKept": 3,
-    "aid": { "minGift": 1000, "maxSharePercent": 50 },
+    "aid": { "minGift": 1000, "maxSharePercent": 50, "coverTurns": 1, "cushion": 500 },
+    "support": { "minTroops": 500, "enemyRange": 3, "maxWealthPercent": 60, "sharePercent": 25, "maxGift": 3000 },
     "buyout": { "everyTurns": 5, "budgetPercent": 40, "minParticipants": 2 },
     "retreatRatio": 0.7,
     "fleeRatio": 0.4,

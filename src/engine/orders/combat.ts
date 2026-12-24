@@ -82,7 +82,7 @@ const defend: OrderDefinition = {
   code: 'defend',
   phase: 'combat',
   name: 'Defend',
-  description: 'Automatic. The army takes a defensive stance this turn. It gets a defence bonus if attacked. It protects a friendly population centre in the hex.',
+  description: 'Automatic. The army takes a defensive stance this turn. It gets a defence bonus if attacked. It protects a friendly population centre in the hex. The tactic chosen is the one it fights with when attacked.',
   params: [tacticParam(true)],
   validate(ctx) {
     return needCommander(ctx).errors;
@@ -92,7 +92,7 @@ const defend: OrderDefinition = {
     const i = intentFor(ctx, army);
     i.defend = true;
     setTacticParam(i, order);
-    return { success: true, text: `${army.name} stands on the defensive at ${hexLabel(army.hex)}.`, armyId: army.id, hexes: [army.hex] };
+    return { success: true, text: `${army.name} stands on the defensive at ${hexLabel(army.hex)}${i.tactic ? ` (${i.tactic.replace(/_/g, ' ')} tactic)` : ''}.`, armyId: army.id, hexes: [army.hex] };
   },
 };
 

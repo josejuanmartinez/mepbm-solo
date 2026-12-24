@@ -3,7 +3,7 @@
  * centres (size, owner, loyalty, fortification) and spells (level, proficiency, effects). Each
  * choice is a pill with an in-game tooltip; the list opens under the trigger.
  */
-import { artifactPower, spellLevel, spellRank } from '../../engine/arcana';
+import { spellLevel, spellRank } from '../../engine/arcana';
 import { locateChance } from '../../engine/effects';
 import { hexLabel } from '../../engine/hex';
 import type { Character, GameState, OrderParamSpec, RulesConfig } from '../../engine/types';
@@ -13,11 +13,11 @@ import { icon, PC_SIZE_ICONS } from '../icons';
 import type { Candidate } from '../logic/orders';
 import { h } from './dom';
 import { artifactKnown } from '../logic/effectText';
-import { artifactTip, spellTip } from './magicCard';
+import { artifactWhereabouts } from '../logic/startingLore';
+import { artifactTip, effectGlyph, spellTip } from './magicCard';
 import { characterTip, pcTip } from './placeCard';
 import { rankSymbol } from './widgets';
 
-const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const SIZE_LABEL: Record<string, string> = { camp: 'Camp', village: 'Village', town: 'Town', major_town: 'Major town', city: 'City' };
 
 function shield(state: GameState, id: string | null | undefined): HTMLElement | null {
@@ -57,14 +57,20 @@ function spellPill(state: GameState, rules: RulesConfig, caster: Character, id: 
   return pill;
 }
 
-function artifactPill(state: GameState, rules: RulesConfig, caster: Character, id: string, label: string): HTMLElement | null {
+function artifactPill(state: GameState, rules: RulesConfig, caster: Character, id: string): HTMLElement | null {
   const a = state.artifacts[id];
   if (!a) return null;
-  const power = artifactKnown(state, a, caster.nationId) ? artifactPower(a) : 0;
-  const pill = h('span', 'pp-pill artifact', icon('chest', 'sm'), h('b', '', a.name), power ? h('small', '', `power ${Math.round(power)}`) : null);
-  const where = label.includes('(') ? label.slice(label.indexOf('(')) : '';
+  // The kind of each power is common lore; its figure shows once we carry or have researched the artifact.
+  const known = artifactKnown(state, a, caster.nationId);
+  const powers = a.effects.filter((e) => !('amount' in e) || e.amount !== 0)
+    .map((e) => h('span', 'pp-rank', icon(effectGlyph(e), 'sm'), known && 'amount' in e ? `+${e.amount}` : ''));
+  const lead = state.nations[caster.nationId]?.artifactLeads?.[id];
+  const place = a.location.kind === 'character' ? state.characters[a.location.characterId] : undefined;
+  const holder = place?.nationId === caster.nationId ? place : undefined;
+  const pill = h('span', 'pp-pill artifact', icon('chest', 'sm'), h('b', '', a.name), ...powers,
+    holder ? h('small', 'pp-hex', holder.id === caster.id ? 'carried' : holder.name) : lead ? h('small', 'pp-hex', (lead.exact ? '' : '~') + hexLabel(lead.hex)) : null);
   const p = caster.ranks.mage > 0 ? locateChance(caster, a, rules) : null;
-  artifactTip(pill, state, a, [where ? { text: sentence(where.replace(/[()]/g, '')) } : null,
+  artifactTip(pill, state, a, [{ text: artifactWhereabouts(state, id, caster.nationId) },
     p !== null ? { text: `Chance for ${caster.name} to locate it: ${Math.round(p * 100) / 100}%` } : null]);
   return pill;
 }
@@ -88,7 +94,7 @@ export function candidatePill(state: GameState, rules: RulesConfig, caster: Char
   if (spec.type === 'nationId') return h('span', 'pp-pill', shield(state, cand.value), h('b', '', cand.label));
   if (spec.type === 'pcId') return pcPill(state, cand.value);
   if (spec.type === 'spellId') return spellPill(state, rules, caster, cand.value);
-  if (spec.type === 'artifactId') return artifactPill(state, rules, caster, cand.value, cand.label);
+  if (spec.type === 'artifactId') return artifactPill(state, rules, caster, cand.value);
   return null;
 }
 
@@ -96,6 +102,8 @@ export const PILL_TYPES = new Set(['characterId', 'armyId', 'nationId', 'pcId', 
 
 /** Tallest the open list gets, and the room kept to the window's edge (CSS px). */
 const LIST_HEIGHT = 280, LIST_GAP = 8;
+/** Lists longer than this get a finder. */
+const FINDER_FROM = 12, LIST_WIDE = 330;
 
 /** A dropdown whose trigger and options are pills. */
 export function pillPicker(opts: {
@@ -134,8 +142,10 @@ export function pillPicker(opts: {
     const r = trigger.getBoundingClientRect();
     const below = (window.innerHeight - r.bottom) / zoom - LIST_GAP, above = r.top / zoom - LIST_GAP;
     const up = below < LIST_HEIGHT && above > below;
-    list.style.left = `${r.left / zoom}px`;
-    list.style.width = `${r.width / zoom}px`;
+    // Long lists open wider than a narrow trigger, so names are not cut; they stay inside the window.
+    const width = Math.max(r.width / zoom, opts.cands.length > FINDER_FROM ? Math.min(LIST_WIDE, window.innerWidth / zoom - 2 * LIST_GAP) : 0);
+    list.style.left = `${Math.max(LIST_GAP, Math.min(r.left / zoom, window.innerWidth / zoom - LIST_GAP - width))}px`;
+    list.style.width = `${width}px`;
     list.style.top = up ? 'auto' : `${r.bottom / zoom + 2}px`;
     list.style.bottom = up ? `${(window.innerHeight - r.top) / zoom + 2}px` : 'auto';
     list.style.maxHeight = `${Math.min(LIST_HEIGHT, up ? above : below)}px`;
@@ -150,11 +160,44 @@ export function pillPicker(opts: {
     none.onclick = () => choose('');
     list.append(none);
   }
-  let heading: string | undefined;
+  const rows: { el: HTMLElement; text: string; head?: HTMLElement; pick?: string }[] = [];
+  if (opts.cands.length > FINDER_FROM) {
+    const find = h('input', 'input pp-find');
+    find.type = 'search';
+    find.placeholder = 'Find by name or kind\u2026';
+    find.setAttribute('aria-label', 'Find in this list');
+    const none = h('div', 'pp-none', 'Nothing matches');
+    none.hidden = true;
+    const hits = (): typeof rows => {
+      const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+      return rows.filter((r) => words.every((w) => r.text.includes(w)));
+    };
+    find.oninput = () => {
+      const shown = new Set(hits());
+      const heads = new Set([...shown].map((r) => r.head));
+      for (const r of rows) {
+        r.el.hidden = !shown.has(r);
+        if (r.head) r.head.hidden = !heads.has(r.head);
+      }
+      none.hidden = shown.size > 0;
+      list.scrollTop = 0;
+    };
+    find.onkeydown = (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const first = find.value.trim() ? hits().find((r) => r.pick !== undefined) : undefined;
+      if (first) choose(first.pick!);
+    };
+    list.prepend(find);
+    list.append(none);
+    list.addEventListener('toggle', (e) => { if ((e as ToggleEvent).newState === 'open') find.focus({ preventScroll: true }); });
+  }
+  let heading: string | undefined, head: HTMLElement | undefined;
   for (const c of opts.cands) {
-    if (c.heading && c.heading !== heading) list.append(h('div', 'pp-heading', c.heading));
+    if (c.heading && c.heading !== heading) list.append(head = h('div', 'pp-heading', c.heading));
     heading = c.heading;
-    const row = h('button', 'pp-option' + (c.value === opts.value ? ' current' : '') + (c.unavailable ? ' locked' : ''), labelFor(c));
+    const pill = labelFor(c);
+    const row = h('button', 'pp-option' + (c.value === opts.value ? ' current' : '') + (c.unavailable ? ' locked' : ''), pill);
     row.type = 'button';
     if (c.depth) row.style.paddingLeft = 6 + c.depth * 14 + 'px';
     if (c.context) {
@@ -166,6 +209,7 @@ export function pillPicker(opts: {
       row.title = 'Locked: ' + c.unavailable;
     }
     row.onclick = () => choose(c.value);
+    rows.push({ el: row, text: `${c.label} ${c.heading ?? ''} ${pill.textContent}`.toLowerCase(), ...(c.heading && head ? { head } : {}), ...(row.disabled ? {} : { pick: c.value }) });
     list.append(row);
   }
   root.append(trigger, list);

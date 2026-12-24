@@ -44,18 +44,3 @@ export const burst = (ctx: CanvasRenderingContext2D, x: number, y: number, t: nu
   ctx.fillStyle = color;
   for (let i = 0; i < 10; i++) { const a = i * .63, r = 4 + t * 20, s = t < .5 ? 3 : 2; ctx.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), s, s); }
 };
-
-/** Where a blow is coming: a hot streak crossing at its height, from the right edge to the fighter at `x`. */
-export function sweep(ctx: CanvasRenderingContext2D, w: number, x: number, y: number, t: number, straight: boolean): void {
-  const head = w - (w - x) * t, len = (w - x) * .45;
-  ctx.save();
-  for (let i = 0; i < 12; i++) {
-    const at = head + (i / 12) * len;
-    if (at > w) break;
-    ctx.globalAlpha = (1 - i / 12) * .85;
-    ctx.fillStyle = i < 2 ? '#fff3b8' : i < 6 ? '#ff9a3c' : '#d8402a';
-    const h = Math.max(1, Math.round((straight ? 2 : 4) * (1 - i / 14))), bow = straight ? 0 : Math.round(Math.sin((at - x) / (w - x) * Math.PI) * -5);
-    ctx.fillRect(Math.round(at), Math.round(y + bow - h / 2), Math.ceil(len / 12) + 1, h);
-  }
-  ctx.restore();
-}

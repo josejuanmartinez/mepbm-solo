@@ -1,23 +1,24 @@
 /**
- * The trail of an ordered move: prints pressed along the route (boots, a marching column, a ship's wake),
- * and a pennant planted at the far end. All in screen pixels; `z` is the hex size there.
+ * The route of an ordered move: one smooth ribbon in the nation's colour from the hex it leaves to an arrowhead at
+ * its goal, as on a campaign map. Armies get a broad solid band, travellers a slim broken one, the chosen
+ * character's a gold edge. Drawn small, cut to hard pixels and enlarged, so it matches the pixel art around it.
+ * All in screen pixels; `z` is the hex size there.
  */
 import type { Point } from '../../engine/hex';
-import { routePoint } from './route';
 import { shade } from './sprites';
 
 export type Mover = 'character' | 'army';
 export interface TrailStyle {
   mover: Mover;
   color: string;
-  /** The chosen character's trail burns gold; the others keep the nation's colour. */
+  /** The chosen character's ribbon has a broad gold edge, the others a parchment one. */
   strong?: boolean;
-  /** Is the ground at this step (hexes along the route) water? */
-  water(step: number): boolean;
   /** Overrides the colour at a step (drag preview: forced march, out of reach). */
   tint?(step: number): string | undefined;
 }
-interface Print { x: number; y: number; dx: number; dy: number; t: number; side: number }
+/** Where the ribbon starts and stops, in hexes from either end: clear of the figure it leaves, just short of the goal. */
+const TAIL = .3, TIP = .14;
+const SHAPE = { army: { half: .07, headLong: .46, headHalf: .24 }, character: { half: .04, headLong: .34, headHalf: .17 } } as const;
 
 /** Nudge routes that leave the same hex apart, so none hides another. */
 export function trailShift(index: number): Point {
@@ -26,81 +27,115 @@ export function trailShift(index: number): Point {
   return { x: Math.cos(a) * r, y: Math.sin(a) * r * .8 };
 }
 
-/** Evenly spaced steps, left and right of the route. */
-export function printsAlong(points: Point[], gap: number): Print[] {
-  const end = points.length - 1, n = Math.floor((end - .3) / gap), out: Print[] = [];
-  for (let i = 1; i <= n; i++) {
-    const t = .15 + i * gap, a = routePoint(points, Math.max(0, t - .06)), b = routePoint(points, Math.min(end, t + .06)), p = routePoint(points, t);
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    out.push({ x: p.x, y: p.y, dx: (b.x - a.x) / len, dy: (b.y - a.y) / len, t, side: i % 2 ? 1 : -1 });
+/** A point `step` hexes along the route, on a curve that sweeps through the bends instead of turning at each centre. */
+export function sweep(points: readonly Point[], step: number): Point {
+  const end = points.length - 1, s = Math.max(0, Math.min(end, step)), i = Math.round(s), b = points[i]!, a = points[i - 1], c = points[i + 1], d = s - i;
+  if (a && c) {
+    const t = d + .5, m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, n = { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 };
+    return { x: m.x * (1 - t) ** 2 + 2 * b.x * t * (1 - t) + n.x * t * t, y: m.y * (1 - t) ** 2 + 2 * b.y * t * (1 - t) + n.y * t * t };
   }
-  return out;
+  const to = (d < 0 ? a : c) ?? b;
+  return { x: b.x + (to.x - b.x) * Math.abs(d), y: b.y + (to.y - b.y) * Math.abs(d) };
 }
-export const PRINT_GAP = 1 / 5;
-
-/** One print: sole and heel on land, a curl of foam on water. */
-export function drawPrint(ctx: CanvasRenderingContext2D, p: Print, z: number, mover: Mover, water: boolean, fill: string, edge: string | null, grow = 1): void {
-  const u = Math.max(1, z * .036) * grow;
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.rotate(Math.atan2(p.dy, p.dx));
-  const bar = (x: number, y: number, w: number, h: number) => {
-    if (edge) { ctx.fillStyle = edge; ctx.fillRect(x - u * .6, y - u * .6, w + u * 1.2, h + u * 1.2); }
-    ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
-  };
-  if (water) for (const s of [-1, 1]) { ctx.save(); ctx.rotate(s * .42); bar(-u * 4, s * u * 3 - u * .5, u * 5, u); ctx.restore(); }
-  else for (const lane of mover === 'army' ? [-1, 1] : [0]) {
-    // A company marches two abreast, out of step.
-    const y = lane * u * 3.6 + p.side * u * (lane ? 1 : 2.3), x = lane * p.side * u * 1.4;
-    bar(x - u * .4, y - u, u * 3, u * 2); bar(x - u * 2.6, y - u * .8, u * 1.4, u * 1.6);
-  }
-  ctx.restore();
+/** Unit direction of travel at a step. */
+export function heading(points: readonly Point[], step: number): Point {
+  const a = sweep(points, step - .04), b = sweep(points, step + .04), n = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return { x: (b.x - a.x) / n, y: (b.y - a.y) / n };
 }
 
-/** The still trail, drawn beneath settlements and standards. */
+const cache = new Map<string, { art: HTMLCanvasElement; shadow: HTMLCanvasElement }>();
+/** The still ribbon, drawn beneath settlements and standards. */
 export function drawTrail(ctx: CanvasRenderingContext2D, points: Point[], z: number, s: TrailStyle): void {
   const end = points.length - 1;
   if (end < 1) return;
-  const light = s.strong ? '#ffdf7a' : shade(s.color, .55);
+  const u = Math.max(1, Math.round(z / 28)), pad = z * .5, first = points[0]!;
+  const x0 = Math.min(...points.map((p) => p.x)) - pad, y0 = Math.min(...points.map((p) => p.y)) - pad;
+  const w = Math.ceil((Math.max(...points.map((p) => p.x)) + pad - x0) / u), h = Math.ceil((Math.max(...points.map((p) => p.y)) + pad - y0) / u);
+  const tints = s.tint ? Array.from({ length: end * 2 }, (_, i) => s.tint!(i / 2 + .25) ?? '').join() : '';
+  const key = [s.mover, s.color, !!s.strong, z.toFixed(1), tints, ...points.map((p) => `${Math.round(p.x - first.x)},${Math.round(p.y - first.y)}`)].join('|');
+  let ribbon = cache.get(key);
+  if (!ribbon) {
+    const [art, shadow] = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: w, height: h })) as [HTMLCanvasElement, HTMLCanvasElement];
+    paint(art.getContext('2d', { willReadFrequently: true })!, points.map((p) => ({ x: (p.x - x0) / u, y: (p.y - y0) / u })), z / u, s);
+    if (cache.size > 80) cache.clear();
+    const dark = shadow.getContext('2d')!;
+    dark.drawImage(art, 0, 0);
+    dark.globalCompositeOperation = 'source-in';
+    dark.fillRect(0, 0, w, h);
+    cache.set(key, ribbon = { art, shadow });
+  }
   ctx.save();
-  ctx.lineCap = ctx.lineJoin = 'round';
-  // Trodden ground (or a paler lane of water) with the nation's colour along it.
-  const lane = (width: number, color: (step: number) => string, alpha: number) => {
-    ctx.lineWidth = width; ctx.globalAlpha = alpha;
-    for (let i = 0; i < end; i++) for (const half of [0, .5]) {
-      ctx.beginPath();
-      for (let k = 0; k <= 6; k++) { const p = routePoint(points, i + half + k / 12); if (k) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }
-      ctx.strokeStyle = color(i + half + .25); ctx.stroke();
-    }
-  };
-  const wide = z * (s.mover === 'army' ? .42 : .3);
-  lane(wide, (t) => s.tint?.(t) ?? (s.water(t) ? '#2f7f9a' : s.strong ? '#a8661f' : '#2a170c'), s.strong ? .6 : .2);
-  if (s.strong) lane(wide * .5, (t) => s.tint?.(t) ?? '#ffcf5c', .3);
+  ctx.imageSmoothingEnabled = false;
+  const at = { x: Math.round(x0), y: Math.round(y0) };
+  // Its shadow on the ground first.
+  ctx.globalAlpha = .3;
+  ctx.drawImage(ribbon.shadow, at.x + u, at.y + 2 * u, w * u, h * u);
   ctx.globalAlpha = 1;
-  for (const p of printsAlong(points, PRINT_GAP)) drawPrint(ctx, p, z, s.mover, s.water(p.t), s.tint?.(p.t) ? '#fff4cf' : s.water(p.t) ? '#dcf8ff' : light, z > 26 ? '#1c100acc' : null);
+  ctx.drawImage(ribbon.art, at.x, at.y, w * u, h * u);
   ctx.restore();
 }
 
-/** The nation's pennant at the journey's end: it ripples, and lands with a bounce when `drop` (0-1) is running. */
-export function drawPennant(ctx: CanvasRenderingContext2D, at: Point, z: number, color: string, mover: Mover, ms: number, drop = 1): void {
-  const u = Math.max(1, Math.round(z * .03)), tall = Math.round(z * .82 / u), fall = drop < 1 ? Math.abs(Math.cos(drop * Math.PI * 1.5)) * (1 - drop) * z * .7 : 0;
-  const x0 = Math.round(at.x), y0 = Math.round(at.y - fall);
-  const box = (x: number, y: number, w: number, h: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(x0 + x * u, y0 + y * u, w * u, h * u); };
+function paint(ctx: CanvasRenderingContext2D, points: Point[], z: number, s: TrailStyle): void {
+  const end = points.length - 1, form = SHAPE[s.mover], hex = Math.sqrt(3) * z;
+  const tip = end - TIP, neck = Math.max(TAIL + .1, tip - form.headLong * z / hex), step = .05;
+  const half = Math.max(1.1, form.half * z), wing = Math.max(3, form.headHalf * z);
+  /** Half the band's width: it swells from a narrow tail. */
+  const girth = (t: number) => half * (.4 + .6 * Math.min(1, (t - TAIL) / .9));
+  const colour = (t: number) => s.tint?.(t) ?? s.color;
+  // A traveller's band is broken into strides; it always ends whole at the arrowhead.
+  const solid = (t: number) => s.mover === 'army' || (neck - t) % .34 < .22;
+  /** A band between two offsets from the centre line, -1 (left edge) to 1 (right edge), widened by `grow` pixels. */
+  const band = (from: number, to: number, grow: number, fill: (t: number) => string) => {
+    for (let t = TAIL; t < neck; t += step) {
+      if (!solid(t)) continue;
+      const t2 = Math.min(neck + .02, t + step * 1.4), a = sweep(points, t), b = sweep(points, t2), da = heading(points, t), db = heading(points, t2), ga = girth(t), gb = girth(t2);
+      const side = (p: Point, d: Point, o: number) => ctx.lineTo(p.x - d.y * o, p.y + d.x * o);
+      ctx.beginPath();
+      side(a, da, from * ga - grow); side(b, db, from * gb - grow); side(b, db, to * gb + grow); side(a, da, to * ga + grow);
+      ctx.closePath();
+      ctx.fillStyle = fill(t); ctx.fill();
+      if (grow) { ctx.strokeStyle = fill(t); ctx.lineWidth = grow; ctx.stroke(); }
+    }
+  };
+  const p = sweep(points, tip), n = sweep(points, neck), d = heading(points, tip - .05);
+  const corner = (o: number, back = 0): [number, number] => [n.x - d.y * o - d.x * back, n.y + d.x * o - d.y * back];
+  const head = (fill: string, grow = 0) => {
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(...corner(-wing, wing * .3)); ctx.lineTo(...corner(0)); ctx.lineTo(...corner(wing, wing * .3)); ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+    if (grow) { ctx.lineJoin = 'round'; ctx.strokeStyle = fill; ctx.lineWidth = grow * 2; ctx.stroke(); }
+  };
+  // Ink, then a parchment edge, then the colour: no nation's ribbon can be taken for a river or a road.
+  const ink = '#1a0f12', edge = s.strong ? '#ffc93c' : '#f6e7bd', wide = s.strong ? 1.6 : 1;
+  band(-1, 1, wide + 1, () => ink); head(ink, wide + 1);
+  band(-1, 1, wide, () => edge); head(edge, wide);
+  band(-1, 1, 0, colour); head(colour(end));
+  // Light falls from the upper left: whichever edge faces it is pale, the other dark.
+  if (half > 1.6) {
+    const lit = (t: number) => { const q = heading(points, t); return q.y - q.x < 0 ? -1 : 1; };
+    band(-1, -.45, 0, (t) => shade(colour(t), lit(t) < 0 ? .42 : -.32));
+    band(.45, 1, 0, (t) => shade(colour(t), lit(t) < 0 ? -.32 : .42));
+  }
+  const up = -d.x + d.y < 0 ? -1 : 1;
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(...corner(wing * up, wing * .3)); ctx.lineTo(...corner(0)); ctx.closePath();
+  ctx.fillStyle = shade(colour(end), .42); ctx.fill();
+  // Hard pixels only.
+  const image = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+  for (let i = 3; i < image.data.length; i += 4) image.data[i] = image.data[i]! > 110 ? 255 : 0;
+  ctx.putImageData(image, 0, 0);
+}
+
+/** Pale chevrons that run along the ribbon towards the goal. */
+export function drawFlow(ctx: CanvasRenderingContext2D, points: Point[], z: number, mover: Mover, ms: number): void {
+  const end = points.length - 1 - TIP - .3, gap = .42, u = Math.max(1, Math.round(z / 28)), arm = mover === 'army' ? 2 : 1;
   ctx.save();
-  ctx.globalAlpha = .45; ctx.fillStyle = '#120a06';
-  ctx.fillRect(Math.round(at.x) - 4 * u, Math.round(at.y) - u, 9 * u, 2 * u);
-  ctx.globalAlpha = 1;
-  box(-1, -tall - 1, 3, tall + 1, '#1a0f0a'); box(0, -tall, 1, tall, '#d9a65a'); box(-1, -tall - 2, 3, 2, '#ffe58a');
-  // Column by column, so the cloth ripples; armies fly a swallowtail, travellers a pennon.
-  const long = mover === 'army' ? 17 : 14, high = mover === 'army' ? 10 : 9;
-  for (let i = 0; i < long; i++) {
-    const wave = Math.round(Math.sin(ms / 190 - i * .55) * (i / long) * 1.7), taper = mover === 'army' ? 0 : Math.floor(i * high / long / 2);
-    const top = -tall + wave + taper, h = high - taper * 2, notch = mover === 'army' && i > long - 5 ? (i - long + 5) * 2 : 0;
-    if (h <= 0) continue;
-    box(2 + i, top - 1, 1, h + 2, '#1a0f0a');
-    box(2 + i, top, 1, h, Math.cos(ms / 190 - i * .55) > .3 ? shade(color, .28) : color);
-    box(2 + i, top, 1, 1, '#ffe29b');
-    if (notch) box(2 + i, top + (high - notch) / 2, 1, notch, '#1a0f0a');
+  ctx.fillStyle = '#fff4cf';
+  for (let t = TAIL + .1 + (ms / 1500 % 1) * gap; t < end; t += gap) {
+    const p = sweep(points, t), d = heading(points, t);
+    ctx.globalAlpha = .95 * Math.min(1, (t - TAIL) / .3, (end - t) / .2);
+    for (let k = -arm; k <= arm; k++) {
+      const back = Math.abs(k) * u;
+      ctx.fillRect(Math.round(p.x - d.y * k * u - d.x * back - u / 2), Math.round(p.y + d.x * k * u - d.y * back - u / 2), u, u);
+    }
   }
   ctx.restore();
 }

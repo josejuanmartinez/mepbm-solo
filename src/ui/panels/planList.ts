@@ -1,5 +1,6 @@
 /**
- * The unfolded "Allied plans": one row per move, saying who goes where and why. Moves that touch
+ * The unfolded "Allied plans": what allies ask of us this turn (kept after closing, to answer later),
+ * then one row per move, saying who goes where and why. Moves that touch
  * the player come first, then answers to the player's letters, then armies, then lone characters.
  */
 import type { GameState } from '../../engine/types';
@@ -8,10 +9,14 @@ import type { AllyRoute } from '../logic/allyPlans';
 import { nationBadge } from '../heraldry';
 import { icon, type IconName } from '../icons';
 import { button, h } from './dom';
+import { callSummary, type CallStatus } from './letters';
+import type { AllyCall } from '../../engine/ai/requests';
 
 export interface PlanListHost {
   state: GameState;
   groups: readonly (readonly AllyRoute[])[];
+  /** Requests from allies this turn, answered and put aside ones included. */
+  requests: readonly { call: AllyCall; status: CallStatus; open(): void }[];
   needsUs(group: readonly AllyRoute[]): boolean;
   isShown(i: number): boolean;
   /** Shows or hides the move on the map; returns whether it is now shown. */
@@ -67,6 +72,20 @@ function planRow(host: PlanListHost, group: readonly AllyRoute[], i: number, sec
   return row;
 }
 
+const CALL_GLYPH: Record<AllyCall['kind'], IconName> = { aid: 'chest', buyout: 'gold', army: 'army', company: 'figure' };
+const STATUS: Record<CallStatus, string> = { open: 'Waiting for you', declined: 'Put aside: click to answer after all', answered: 'Answered: the order is set' };
+
+function requestRow(state: GameState, r: PlanListHost['requests'][number]): HTMLElement {
+  const n = state.nations[r.call.nationId];
+  const glyph = r.call.kind === 'aid' && r.call.orders[0]?.params.resource === 'gold' ? 'gold' : CALL_GLYPH[r.call.kind];
+  const row = button(h('span', 'plan-body', h('span', 'plan-nation', n?.name ?? r.call.nationId), h('span', 'plan-who', icon(glyph, 'sm'), h('b', '', callSummary(state, r.call))),
+    h('span', 'plan-more', STATUS[r.status])), `hint-letter plan-row request ${r.status}`, () => r.open());
+  row.prepend(h('span', 'plan-badges', nationBadge(n?.color ?? '#888', r.call.nationId, state.scenarioId)));
+  row.title = `${n?.name ?? ''}\n${r.call.text}`;
+  row.style.setProperty('--seal', n?.color ?? '#a33');
+  return row;
+}
+
 export function planList(host: PlanListHost): HTMLElement {
   const box = h('div', 'hint-letters');
   const rows: HTMLElement[] = [];
@@ -83,12 +102,17 @@ export function planList(host: PlanListHost): HTMLElement {
       row.classList.toggle('open', on);
       row.setAttribute('aria-pressed', String(on));
     }
-    count.textContent = shown ? `${shown} of ${host.groups.length} on the map` : 'Click a plan to see its route';
+    count.textContent = shown ? `${shown} of ${host.groups.length} on the map` : host.groups.length ? 'Click a plan to see its route' : 'No ally is on the move';
+    all.hidden = !host.groups.length;
     all.textContent = shown === host.groups.length ? 'Hide all' : 'Show all';
   };
   const sectionOf = (g: readonly AllyRoute[]): Section =>
     host.needsUs(g) ? 'need' : g.some((r) => r.reply) ? 'reply' : g.some((r) => r.army) ? 'army' : 'character';
   const list = h('div', 'plan-scroll');
+  if (host.requests.length) {
+    list.append(h('div', 'plan-section need', icon('letter', 'sm'), h('span', '', 'Requests to us'), h('b', '', String(host.requests.length))),
+      ...host.requests.map((r) => requestRow(host.state, r)));
+  }
   for (const [key, glyph, title] of SECTIONS) {
     const mine = host.groups.map((g, i) => [g, i] as const).filter(([g]) => sectionOf(g) === key);
     if (!mine.length) continue;

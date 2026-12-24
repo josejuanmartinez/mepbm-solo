@@ -220,7 +220,7 @@ function transfer(state: GameState, d: OfferDemand, neutralId: NationId): void {
   switch (d.kind) {
     case 'pc': {
       const pc = state.pcs[d.pcId]!;
-      changePcOwner(state, pc, neutralId);
+      changePcOwner(state, pc, neutralId, true);
       pc.capital = false;
       return;
     }

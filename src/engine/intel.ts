@@ -192,12 +192,14 @@ function sameSide(state: GameState, a: NationId, b: NationId): boolean {
 /** A nation learns an army's size (battle, scouting): kept as an approximate count with the turn. */
 /**
  * The commander of an army as `viewer` knows it: own and same-side armies always; others only if
- * our intel of that hex (a scouting report) names the commander there.
+ * our intel of that hex (a scouting report) names the commander there, or it stands at a population centre of ours or of an ally.
  */
 export function knownCommander(state: GameState, viewer: NationId, army: Army): Character | undefined {
   const c = state.characters[army.commanderId];
   if (!c) return undefined;
   if (army.nationId === viewer || sameSide(state, viewer, army.nationId)) return c;
+  const host = pcAt(state, army.hex)?.nationId;
+  if (host && (host === viewer || sameSide(state, viewer, host))) return c;
   const snap = state.intel[viewer]?.[army.hex];
   return snap?.characters?.some((x) => x.id === c.id) ? c : undefined;
 }

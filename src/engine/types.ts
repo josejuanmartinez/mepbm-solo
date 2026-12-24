@@ -115,6 +115,8 @@ export interface PopulationCenter {
   stores?: Partial<Record<ResourceKind, number>>;
   /** Turn the PC was under siege (Siege order 260, or assaulted): no production, eats its food stores. */
   siegedTurn?: number;
+  /** The nation that founded it during the game (absent for starting settlements). */
+  foundedBy?: NationId;
 }
 
 // ---------------------------------------------------------------------------
@@ -151,6 +153,10 @@ export interface Nation {
   /** Tax rate percent applied to PC production (0..100). */
   taxRate: Percent;
   relations: Record<NationId, Relation>;
+  /** Starting settlements (ids), less those given away as gifts: the ones no longer held may be replaced (founding.ts). */
+  homePcs?: PopulationCenterId[];
+  /** Settlements it founded and then gave away: they still count against the founding limit. */
+  campsGiven?: number;
   /** Where this nation last located artifacts (Locate Artifact spells): hex, turn, exact or within 1 hex. */
   artifactLeads?: Record<ArtifactId, { hex: HexId; turn: number; exact: boolean }>;
   victoryPoints: number;
@@ -911,6 +917,8 @@ export interface GameState {
   characterSightings?: Record<NationId, Record<CharacterId, {
     id: CharacterId; name: string; nationId: NationId; hex: HexId; turn: number;
     source: 'scout' | 'settlement' | 'magic';
+    /** Only somewhere within this many hexes of `hex` (Reveal Character). */
+    near?: number;
   }>>;
   /** Per nation, the last learned (approximate) size of foreign armies: from battle, scouting or magic. */
   armySizes?: Record<NationId, Record<ArmyId, { troops: number; turn: number }>>;
@@ -1383,7 +1391,9 @@ export interface EmissaryRules {
   };
   /** Take a foreign/independent PC with loyalty <= maxLoyalty. */
   /** Found a camp on an empty land hex. */
-  camp: ActionOdds & { cost: number; terrains: Terrain[]; loyalty: Percent; minPcDistance: number };
+  camp: ActionOdds & { cost: number; terrains: Terrain[]; loyalty: Percent; minPcDistance: number;
+    /** Settlements a nation may found, besides one for each of its own it has lost (founding.ts). */
+    maxNew: number };
   /** Grow an own PC one size; cost[size] = gold to grow from that size. */
   improve: ActionOdds & { minLoyalty: Percent; cost: Record<PcSize, number> };
   /** Raise fortification one level; cost[level] = gold to build that level; maxBySize caps it. */
@@ -1547,8 +1557,10 @@ export interface AiRules {
   minNetIncomePercent: Percent;
   /** Bankrupt nations retire characters down to this many, never fewer. */
   minCharactersKept: number;
-  /** Gold sent to allies near bankruptcy: smallest gift, and share of spare gold given at most. */
-  aid: { minGift: number; maxSharePercent: Percent };
+  /** Gold sent to allies near bankruptcy: smallest gift, share of spare gold given at most, turns of deficit covered, and gold added on top. The whole side together sends no more than that. */
+  aid: { minGift: number; maxSharePercent: Percent; coverTurns: number; cushion: number };
+  /** Rich nations back poorer allies at war: troops within enemyRange hexes of an enemy count as war effort, the ally holds at most maxWealthPercent of our gold, and gets sharePercent of our spare gold, at most maxGift. One such gift per side and turn. */
+  support: { minTroops: number; enemyRange: number; maxWealthPercent: Percent; sharePercent: Percent; maxGift: number };
   /** Allied buyouts: every N turns a side buys a cheap good's whole caravan stock to sell it dear next turn. */
   buyout: { everyTurns: number; budgetPercent: Percent; minParticipants: number };
   /** Retreat when own strength < enemy * retreatRatio. */

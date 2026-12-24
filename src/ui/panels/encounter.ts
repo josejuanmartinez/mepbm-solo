@@ -1,4 +1,4 @@
-import { ENCOUNTERS, SITES, dragonChance, dragonEligible, encounterTitle, guardianChance, responders, siteStakes, type SiteDef, type SiteOutcome } from '../../engine/encounters';
+import { ENCOUNTERS, SITES, dragonChance, dragonEligible, encounterReplyText, encounterTitle, guardianChance, responders, siteStakes, type SiteDef, type SiteOutcome } from '../../engine/encounters';
 import { hexLabel } from '../../engine/hex';
 import { dragonMood, featKey, featOf, type DragonMood, type FeatKind, type HintKind } from '../../engine/minigames';
 import { ordersAllowed } from '../../engine/rules';
@@ -9,9 +9,9 @@ import { icon, type IconName } from '../icons';
 import { playGame, type Game } from '../minigames/arena';
 import { glintGame, guardianGame, hintsFor, pairsGame, trailGame } from '../minigames/hints';
 import { keepFeat } from '../minigames/launch';
-import { openModal } from '../modal';
+import { openModal, toast } from '../modal';
 import { button, h } from './dom';
-import { encounterScene } from './stories';
+import { characterPill } from './pillPicker';
 
 /** What may happen at a site: shown as a set, never tied to a particular reply. */
 const STAKES: Record<SiteOutcome, [string, string]> = {
@@ -102,9 +102,7 @@ export function showEncounter(ui: GameUi, refresh: () => void): void {
   const event = state.encounters?.[id];
   if (!event) return;
   const options = responders(state, id, event);
-  const who = h('select', 'input');
-  for (const c of options) who.append(new Option(c.name, c.id));
-  if (options.some((c) => c.id === event.characterId)) who.value = event.characterId;
+  const who = { value: options.some((c) => c.id === event.characterId) ? event.characterId : options[0]?.id ?? '' };
   const army = h('select', 'input');
   for (const a of Object.values(state.armies)) if (a.nationId === id && !a.dragon) army.append(new Option(a.name, a.id));
   if (event.armyId) army.value = event.armyId;
@@ -129,9 +127,9 @@ export function showEncounter(ui: GameUi, refresh: () => void): void {
       ? (army.length ? `${name} could fly with your army (+${rules.encounters.dragonStrength.toLocaleString('en-US')} battle strength).` : `${name} would need an army without a dragon to fly with.`)
       : `${name} will not serve your allegiance in this campaign.`;
   const image = h('img', 'encounter-image');
-  image.alt = '';
+  image.alt = name;
   image.src = artUrl('events', picture);
-  const stage = h('div', 'encounter-stage'), hint = h('div', 'encounter-hint'), list = h('div', 'encounter-replies'), note = h('p', 'warn');
+  const party = h('div', 'encounter-party'), hint = h('div', 'encounter-hint'), chosen = h('p', 'encounter-chosen'), list = h('div', 'encounter-replies'), note = h('p', 'warn');
   const armyField = h('label', 'field', 'Army for the dragon', army);
 
   /** The game that helps with this encounter. */
@@ -145,6 +143,8 @@ export function showEncounter(ui: GameUi, refresh: () => void): void {
       default: return null;
     }
   };
+  /** Has this character a slot for the reply (the one already set gives way)? */
+  const free = (c: Character): boolean => ui.state.pendingOrders.filter((o) => o.characterId === c.id && o.code !== 'respond_encounter').length < ordersAllowed(ui.rules, c);
   const drawHint = () => {
     hint.replaceChildren();
     if (event.stage === 'dragon') {
@@ -175,7 +175,12 @@ export function showEncounter(ui: GameUi, refresh: () => void): void {
     }
   };
   const draw = () => {
-    stage.replaceChildren(encounterScene(state, event.hex, state.characters[who.value], event.stage, name));
+    party.replaceChildren(...options.map((c) => {
+      const busy = !free(c), b = button(h('span', '', characterPill(state, c, id), busy ? h('small', 'warn', 'no free order slot') : null), 'encounter-reply' + (c.id === who.value ? ' on' : ''), () => { who.value = c.id; note.textContent = ''; draw(); });
+      b.setAttribute('aria-pressed', String(c.id === who.value));
+      b.dataset.who = c.id;
+      return b;
+    }));
     drawHint();
     list.replaceChildren();
     let group = '';
@@ -188,18 +193,20 @@ export function showEncounter(ui: GameUi, refresh: () => void): void {
       b.dataset.reply = String(r.params.answer ?? r.params.word ?? r.params.option ?? r.params.response);
       list.append(b);
     }
+    const withArmy = picked && (picked.response === 'recruit' || picked.response === 'offer') && army.value ? { ...picked, armyId: army.value } : picked;
+    chosen.replaceChildren(...(withArmy ? ['Your order: ', h('b', '', encounterReplyText(state, event, withArmy, rules))] : ['Pick a reply; it becomes an order for this turn.']));
     armyField.hidden = !(army.length > 1 && (picked?.response === 'recruit' || picked?.response === 'offer'));
   };
-  who.onchange = draw;
+  army.onchange = draw;
   draw();
-  const content = h('div', 'encounter-card', stage, h('details', '', h('summary', '', 'Encounter artwork'), image),
-    h('p', event.stage === 'riddle' ? 'encounter-riddle' : '', story), site ? stakePills(site) : null, hint,
-    h('div', 'encounter-ask', event.stage === 'riddle' ? 'Your answer:' : 'What do you do?'), list, armyField,
-    options.length > 1 ? h('label', 'field', 'Who goes', who) : null,
-    h('small', 'muted', `Uses one of ${options.length > 1 ? 'their' : (options[0]?.name ?? 'their') + '\u2019s'} order slots. No reply means withdraw.`), note);
+  const content = h('div', 'encounter-card', h('div', 'encounter-top', image, h('div', '',
+      h('p', event.stage === 'riddle' ? 'encounter-riddle' : '', story), site ? stakePills(site) : null, hint)),
+    h('div', 'encounter-ask', 'Who answers? ', h('small', 'muted', options.length > 1 ? 'It takes one of their order slots.' : `Only ${options[0]?.name ?? 'nobody'} is in this hex and free to act. It takes one of their order slots.`)), party,
+    h('div', 'encounter-ask', event.stage === 'riddle' ? 'Your answer:' : 'What do you do?'), list, armyField, chosen,
+    h('small', 'muted', 'No reply means withdraw.'), note);
   openModal(name + ' - ' + hexLabel(event.hex), content, [
     { label: 'Close' },
-    { label: 'Set response', primary: true, onClick() {
+    { label: 'Give this order', primary: true, onClick() {
       if (!picked || !who.value) { note.textContent = 'Choose what to do first.'; return false; }
       const params: Order['params'] = { ...picked };
       if (params.response === 'recruit' || params.response === 'offer') {
@@ -208,12 +215,13 @@ export function showEncounter(ui: GameUi, refresh: () => void): void {
       }
       const ch = ui.state.characters[who.value]!;
       const rest = ui.state.pendingOrders.filter((o) => o.code !== 'respond_encounter');
-      if (rest.filter((o) => o.characterId === ch.id).length >= ordersAllowed(ui.rules, ch)) {
+      if (!free(ch)) {
         note.textContent = `${ch.name} has no free order slot: clear one of their orders first.`;
         return false;
       }
       ui.setPendingOrders([...rest, { characterId: ch.id, code: 'respond_encounter', params }]);
+      toast(`${ch.name}: ${encounterReplyText(state, event, params, ui.rules)}. The outcome comes with the turn report.`, 'ok');
       refresh();
     } },
-  ], { glyph: 'encounter' });
+  ], { glyph: 'encounter', wide: true });
 }

@@ -42,6 +42,7 @@ import { bridgeCost, edgeFeatures } from '../orders/bridges';
 import { availableStores } from '../stores';
 import { orderTypeOf } from '../orders/registry';
 import { characterUpkeep, nationIncome, nationUpkeep } from '../economy';
+import { aidPlan } from './support';
 import { distanceIds, hexId, neighborIds, neighbors, parseHexId } from '../hex';
 import { knownArmySize } from '../intel';
 import { buyCost, buyoutPlan } from '../market';
@@ -52,6 +53,7 @@ import type { OrderRegistry } from '../orders/registry';
 import { validateOrder } from '../orders/validate';
 import { createRng, seedFromString, type Rng } from '../rng';
 import { characterLimitForTurn, ordersAllowed } from '../rules';
+import { campNames, foundingRoom } from '../founding';
 import { armyTroopCount, capitalOf, isCharacterFree, pcAt, visibleHexes, type HexSet } from '../state';
 import {
   FORTIFICATIONS,
@@ -566,32 +568,16 @@ export class NationBot {
     }
   }
 
-  /**
-   * Allied aid (rulebook 948, gold treasury to treasury): a nation with gold to spare sends some to
-   * the ally of its side (the player included) closest to bankruptcy. One gift a turn.
-   */
+  /** Allied aid (rulebook 948, gold treasury to treasury): this nation's line of the side's common plan (support.ts), if it can still afford it. */
   private planAid(): void {
-    if (!this.side) return;
-    const aid = this.rules.ai.aid;
     const capital = capitalOf(this.state, this.nationId);
-    if (!capital) return;
-    const ownNet = this.income - this.upkeep - this.addedUpkeep;
-    const spare = this.gold - this.reserve - Math.max(0, -ownNet) * this.rules.ai.reserveTurns;
-    if (spare < aid.minGift) return;
-    let worst: { id: NationId; need: number } | null = null;
-    for (const id of Object.keys(this.state.nations).sort()) {
-      const n = this.state.nations[id]!;
-      if (id === this.nationId || n.eliminated || n.collapsedTurn !== undefined || nationSide(this.state, id) !== this.side || !capitalOf(this.state, id)) continue;
-      const net = nationIncome(this.state, id, this.rules).gold - nationUpkeep(this.state, id, this.rules).gold;
-      const need = -(n.gold + net * this.rules.ai.reserveTurns);
-      if (need > 0 && (!worst || need > worst.need)) worst = { id, need };
-    }
-    if (!worst) return;
-    const amount = Math.floor(Math.min(worst.need, (spare * aid.maxSharePercent) / 100));
-    if (amount < aid.minGift) return;
+    if (!this.side || !capital) return;
+    const gift = aidPlan(this.state, this.side, this.rules, this.nationId).find((g) => g.from === this.nationId);
+    if (!gift) return;
+    const amount = Math.min(gift.amount, Math.floor(this.gold - this.reserve));
+    if (amount < this.rules.ai.aid.minGift) return;
     const sender = this.chars.find((c) => c.hex === capital.hex && isCharacterFree(c) && this.slotsLeft(c) > 0);
-    const dest = capitalOf(this.state, worst.id)!;
-    if (sender && this.add(sender, 'caravan_transport', { fromPcId: capital.id, pcId: dest.id, resource: 'gold', amount }, { gold: amount })) return;
+    if (sender) this.add(sender, 'caravan_transport', { fromPcId: capital.id, pcId: capitalOf(this.state, gift.to)!.id, resource: 'gold', amount }, { gold: amount });
   }
 
   /** Hostages: ask a ransom for those we hold; pay for our own when the treasury allows. */
@@ -1419,9 +1405,8 @@ export class NationBot {
       }
       return false;
     }
-    if (!pc && rank >= e.camp.minRank && this.spendable() >= e.camp.cost * 2 && this.optional()) {
-      const founder = c.name.replace(/[^\p{L}]/gu, '').slice(0, 12) || 'West';
-      const name = founder.charAt(0).toUpperCase() + founder.slice(1) + 'stead';
+    if (!pc && foundingRoom(this.state, this.nationId, this.rules).left && rank >= e.camp.minRank && this.spendable() >= e.camp.cost * 2 && this.optional()) {
+      const name = campNames(this.state, this.nationId, this.orders.filter((o) => o.code === 'create_camp').map((o) => String(o.params.name)))[0]!;
       if (this.add(c, 'create_camp', { name }, { gold: 0 })) return false;
     }
     return false;
@@ -1432,7 +1417,7 @@ export class NationBot {
     if (stay || this.slotsLeft(c) <= 0) return;
     const e = this.rules.emissary;
     let best = this.emissaryTarget(c);
-    if (!best && this.spendable() >= e.camp.cost * 2 && c.ranks.emissary >= e.camp.minRank) {
+    if (!best && foundingRoom(this.state, this.nationId, this.rules).left && this.spendable() >= e.camp.cost * 2 && c.ranks.emissary >= e.camp.minRank) {
       const site = this.campSite(this.charFlood(c));
       if (site) best = { hex: site, score: 1 };
     }

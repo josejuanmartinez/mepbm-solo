@@ -10,7 +10,8 @@
  *                                  nation dislikes/hates us are present. Success: loyalty -otherLoyalty,
  *                                  emissary rank +otherXp; at loyalty <= takeoverLoyalty the PC may change
  *                                  hands (takeoverPercent; never a capital).
- *   create_camp {}                 found a camp on an empty land hex (cost camp.cost, charged on success).
+ *   create_camp {name}             found a camp on an empty land hex (cost camp.cost, charged on success);
+ *                                  at most camp.maxNew per nation, plus one per settlement lost (founding.ts).
  *   improve_pc {pcId}              own PC grows one size (cost improve.cost[size], paid on success).
  *   fortify_pc {pcId}              own PC fortification +1 up to fortify.maxBySize (cost fortify.cost[level]).
  *   dismantle_fortification {pcId} own PC fortification -1.
@@ -25,6 +26,7 @@ import { detachCharacter } from '../combat';
 import { relationToward } from '../movement';
 import { costPercent } from '../abilities';
 import { effectiveRank, protectionOf } from '../effects';
+import { campNames, campNameTaken, foundingRoom } from '../founding';
 import { distanceIds, hexLabel } from '../hex';
 import { actionChance, applyProtection } from '../odds';
 import { characterLimitForTurn, RULES } from '../rules';
@@ -183,16 +185,21 @@ const createCamp: OrderDefinition = {
   code: 'create_camp',
   phase: 'emissary',
   name: 'Create Camp',
-  description: 'Easy. Found a camp on unoccupied land here. An army hostile to your nation blocks it.',
+  description: 'Easy. Found a camp on unoccupied land here. An army hostile to your nation blocks it. ' +
+    `Each nation may found ${E.camp.maxNew} new settlements, plus one for each of its own it has lost.`,
   requiredRank: rank(E.camp.minRank),
   cost: (rules) => rules.emissary.camp.cost,
   params: [{ name: 'name', type: 'string', label: 'Camp name (up to 17 letters)' }],
-  validate({ state, rules, character, nationId }, order) {
+  validate({ state, rules, character, nationId, turn }, order) {
     const c = rules.emissary.camp;
     const hex = state.hexes[character.hex];
     if (!hex) return ['invalid hex'];
     const errors: string[] = [];
     if (!/^\p{Lu}\p{L}{0,16}$/u.test(str(order.params.name))) errors.push('Use up to 17 letters beginning with a capital.');
+    // While the turn resolves, a name taken by another camp this same turn is replaced instead (execute).
+    else if (!turn && campNameTaken(state, str(order.params.name))) errors.push(`A settlement named ${str(order.params.name)} already exists.`);
+    const room = foundingRoom(state, nationId, rules);
+    if (!room.left) errors.push(`Our nation has founded all the new settlements it may (${room.limit}).`);
     if (Object.values(state.armies).some(a => a.hex === hex.id && (state.nations[a.nationId]?.relations[nationId] ?? 0) < 0)) {
       errors.push('A hostile army prevents founding a camp here.');
     }
@@ -209,8 +216,9 @@ const createCamp: OrderDefinition = {
     const label = hexLabel(hex.id);
     let id = `pc${label}`;
     for (let i = 2; ctx.state.pcs[id]; i++) id = `pc${label}-${i}`;
+    const wanted = str(order.params.name);
     const pc: PopulationCenter = {
-      id, name: str(order.params.name), hex: hex.id, nationId: ctx.nationId, size: 'camp', fortification: 'none',
+      id, name: campNameTaken(ctx.state, wanted) ? campNames(ctx.state, ctx.nationId)[0]! : wanted, foundedBy: ctx.nationId, hex: hex.id, nationId: ctx.nationId, size: 'camp', fortification: 'none',
       loyalty: c.loyalty, docks: 'none', hidden: false, capital: false,
     };
     ctx.state.pcs[id] = pc;

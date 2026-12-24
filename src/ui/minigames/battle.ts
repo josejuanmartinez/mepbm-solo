@@ -1,123 +1,149 @@
 /**
- * Spears stop horses, horses ride down archers, archers shoot spearmen. One enemy troop steps out of the line;
- * the player sends the troop that beats it. Everything is shown, nothing has to be read.
+ * Push, lure or hold: what any host can do, whatever troops it has. Both captains call at the same moment,
+ * unseen. Each call can be made twice, so what is left on each side is the game. Our own troops are drawn
+ * as they are; theirs as plain men of their nation, for nobody has told us more.
  */
-import type { GameState } from '../../engine/types';
+import { TROOP_TYPES, type Army, type GameState, type TroopType } from '../../engine/types';
 import type { Choice, Game, Round, Stage } from './arena';
 import { backdrop, burst, troupe, type Actor } from './actors';
-import type { Trait } from '../map/figures';
 import { KIT } from '../panels/armyRoster';
+import { clash, margin, rivalCall, CALL_BEATS, CALLS, type Call } from './rival';
+import { icon, type IconName } from '../icons';
+import { h } from '../panels/dom';
 import { sfx } from '../sound';
 
-const SPEAR: Trait = { key: 'pike', arm: 'spear', shield: true, plate: true };
-/** Troop i beats troop (i + 1) % 3. */
-const TROOPS: { label: string; tell: string; n: number; gap: number; actor: Partial<Actor> }[] = [
-  { label: 'Spears', tell: 'Spearmen step forward.', n: 5, gap: 17, actor: { trait: SPEAR } },
-  { label: 'Horses', tell: 'Horsemen ride forward.', n: 3, gap: 36, actor: { mounted: true } },
-  { label: 'Bows', tell: 'Archers step forward.', n: 5, gap: 17, actor: { trait: KIT.archers } },
-];
-const beats = (mine: number, theirs: number) => (mine + 1) % 3 === theirs;
-const SKY = ['#23263f', '#4a3a58', '#8b5560', '#d38a5c'], GROUND = ['#4c5a34', '#3d4a2c', '#2f3a24'];
+/** How often each call can be made, the clashes before the day ends, and clashes ahead for the full prize. */
+const EACH = 2, ROUNDS = 5, FULL = 3, SECONDS = 14;
+/** How often their captain plays to what we have left instead of trusting to luck. */
+const WIT = .5;
+const LOOK: Record<Call, { label: string; glyph: IconName }> = { push: { label: 'Push', glyph: 'swords' }, lure: { label: 'Lure', glyph: 'stealth' }, hold: { label: 'Hold', glyph: 'shield' } };
+const WON: Record<Call, string> = { push: 'push catches %s line falling back', lure: 'lure draws %s line out of its ranks', hold: 'line holds and breaks %s push' };
+/** Men in a line, and the clear ground between two lines. */
+const MEN = 5, FIELD = 132;
+const mounted = (t: TroopType | null): boolean => t === 'heavyCav' || t === 'lightCav';
+const ease = (v: number): number => { const c = Math.max(0, Math.min(1, v)); return c * c * (3 - 2 * c); };
 
-/** An arrow at `t` of its flight from x0 to x1. */
-function arrow(ctx: CanvasRenderingContext2D, x0: number, x1: number, y: number, t: number, high: number): void {
-  if (t <= 0 || t >= 1) return;
-  const x = x0 + (x1 - x0) * t, dir = Math.sign(x1 - x0);
-  ctx.save();
-  ctx.translate(Math.round(x), Math.round(y - 4 * high * t * (1 - t)));
-  ctx.rotate(Math.atan2(-4 * high * (1 - 2 * t), Math.abs(x1 - x0)) * dir);
-  ctx.fillStyle = '#2a1810'; ctx.fillRect(-6, -1, 12, 3); ctx.fillStyle = '#ffeec7'; ctx.fillRect(-6, 0, 11, 1); ctx.fillStyle = '#fff'; ctx.fillRect(dir > 0 ? 4 : -7, -1, 3, 3);
-  ctx.restore();
+/** Who stands in our line: the troops the army has, in their true shares. */
+export function lineOf(army: Pick<Army, 'troops'>): TroopType[] {
+  const have = TROOP_TYPES.map((t) => [t, army.troops[t]?.count ?? 0] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  const all = have.reduce((n, [, c]) => n + c, 0);
+  if (!all) return ['heavyInf'];
+  // The middle of each man's share of the host tells which troop he is.
+  return Array.from({ length: MEN }, (_, i) => {
+    let at = ((i + .5) / MEN) * all;
+    return (have.find(([, c]) => (at -= c) < 0) ?? have[0]!)[0];
+  });
 }
 
-export function battleGame(state: GameState, foe: string | null, scouted: boolean, percent: number): Game {
+/** How far a line has come forward at `t` (contact at .4), as a share of the field between them. */
+function advance(call: Call, other: Call | null, t: number): number {
+  if (call === 'push') return ease(t / .4) * (other === 'push' ? .42 : other ? .84 : .7);
+  if (call === 'hold') return other === 'lure' ? ease((t - .16) / .24) * .46 : .04;
+  // Come on, turn back, then strike whoever followed.
+  return Math.sin(Math.min(1, t / .3) * Math.PI) * .28 + (other === 'hold' ? ease((t - .3) / .1) * .38 : 0);
+}
+const SKY = ['#23263f', '#4a3a58', '#8b5560', '#d38a5c'], GROUND = ['#4c5a34', '#3d4a2c', '#2f3a24'];
+
+export function battleGame(state: GameState, army: Pick<Army, 'troops'>, foe: string | null, scouted: boolean, percent: number): Game {
   const ours = troupe(state, state.playerNationId), theirs = troupe(state, foe, foe ? undefined : '#6d5140');
-  /** A troop of kind `i`, its front man at `x`, facing `dir`. */
-  const troop = (ctx: CanvasRenderingContext2D, us: boolean, i: number, x: number, y: number, k: number, more: (n: number) => Partial<Actor>, most = 9) => {
-    const T = TROOPS[i]!, dir = us ? 1 : -1, n = Math.min(most, T.n);
-    for (const row of [1, 0]) for (let j = n - 1; j >= 0; j--) if (j % 2 === row)
-      (us ? ours : theirs)(ctx, { x: Math.round(x - dir * j * T.gap * k), y: y - (j % 2) * Math.round(9 * k), k, flip: !us, ...T.actor, ...more(j) });
+  const ranks = lineOf(army), gap = ranks.some(mounted) ? 27 : 17;
+  /** One man of a side, by his place in the line. */
+  const man = (us: boolean, j: number): Partial<Actor> => {
+    const t = us ? ranks[j % ranks.length]! : null;
+    return t && mounted(t) ? { mounted: true } : { trait: t ? KIT[t as keyof typeof KIT] : null };
+  };
+  /** A line making its call, its front man at `x`. */
+  const draw = (ctx: CanvasRenderingContext2D, us: boolean, call: Call, x: number, y: number, k: number, ms: number, t: number, more: (n: number) => Partial<Actor>, men = MEN) => {
+    const dir = us ? 1 : -1, moving = t < .4 && call !== 'hold';
+    for (const row of [1, 0]) for (let j = men - 1; j >= 0; j--) if (j % 2 === row) {
+      const who = man(us, j);
+      (us ? ours : theirs)(ctx, { x: Math.round(x - dir * j * (us ? gap : 17) * k), y: y - (j % 2) * Math.round(9 * k), k, flip: !us, beat: ms / 78 + j * 3, motion: moving ? 'walk' : 'drill', ...who,
+        ...(call === 'hold' && !who.mounted && t < .4 ? { stance: 'guard' as const, beat: 0 } : {}), ...more(j) });
+    }
   };
   const topple = (f: number, dir: number, j: number): Partial<Actor> => ({ dx: dir * f * (26 + (j * 13) % 24), dy: -Math.sin(f * Math.PI) * (20 + (j * 7) % 18), spin: -f * 2.6, fade: f > .75 ? Math.max(0, 1 - (f - .75) * 4) : 1 });
-  /** Our troop beating the one it is good against, over and over. */
-  const lesson = (st: Stage, i: number) => {
-    const W = 104, H = 62, G = 56, { el, ctx } = st.canvas(W, H), prey = (i + 1) % 3;
+  /** Our call beating the one it is good against, over and over. */
+  const lesson = (st: Stage, call: Call) => {
+    const W = 104, H = 62, G = 56, { el, ctx } = st.canvas(W, H), prey = CALL_BEATS[call][0], i = CALLS.indexOf(call);
     el.className = '';
     st.loop((ms) => {
       backdrop(ctx, W, H, SKY, GROUND, 40);
-      const t = (ms / 2300 + i * .15) % 1, run = Math.min(1, t / .4), f = Math.max(0, Math.min(1, (t - .42) / .4)), bow = i === 2;
-      troop(ctx, false, prey, (bow ? 92 - run * 14 : 88 - run * (prey === 2 ? 0 : 14)), G, .66, (j) => ({ beat: ms / 80 + j * 3, motion: f ? 'still' : prey === 2 ? 'drill' : 'walk', ...(f ? topple(f, 1, j) : {}) }), 1);
-      troop(ctx, true, i, bow ? 26 : 26 + run * (i === 1 ? 30 : 12), G, .66, (j) => ({ beat: ms / 80 + j * 3, motion: bow || run === 1 ? 'drill' : 'walk' }), 1);
-      if (bow) for (let j = 0; j < 3; j++) arrow(ctx, 32, 76, G - 18, (t - j * .06) / .4, 10);
-      if (f && f < .6) burst(ctx, 64, G - 18, f / .6);
+      const t = (ms / 2600 + i * .15) % 1, f = Math.max(0, Math.min(1, (t - .42) / .4)), mine = 22 + advance(call, prey, t) * 50, his = 84 - advance(prey, call, t) * 50;
+      draw(ctx, false, prey, his, G, .66, ms, t, (j) => (f ? { ...topple(f, 1, j), stance: undefined } : {}), 1);
+      draw(ctx, true, call, mine, G, .66, ms, t, () => ({}), 1);
+      if (f && f < .6) burst(ctx, (mine + his) / 2, G - 18, f / .6);
     });
     return el;
   };
   return {
     title: 'Battle Lines', glyph: 'swords',
-    how: ['See who comes. Send the troop that beats them!'],
-    demo(st) { const el = document.createElement('div'); el.className = 'mg-demo'; el.append(...TROOPS.map((_, i) => lesson(st, i))); return el; },
+    how: ['Push catches a lure. Lure draws out a hold. Hold stops a push.',
+      `You both call at the same moment. Neither sees the other's choice.`,
+      `Each call can be made only ${EACH === 2 ? 'twice' : `${EACH} times`}. After ${ROUNDS} clashes, the side that won more takes the day.`,
+      ...(scouted ? ['Your scouts have counted this army: now and then they tell you what is not coming.'] : [])],
+    demo(st) { const el = document.createElement('div'); el.className = 'mg-demo'; el.append(...CALLS.map((c) => lesson(st, c))); return el; },
     prize: `Up to +${percent}% army strength this turn`,
     reward: (s) => (Math.round(percent * s) ? `+${Math.round(percent * s)}% army strength this turn` : 'No bonus. The army fights as usual.'),
     async play(st) {
       const W = 360, H = 150, G = 138, { el, ctx } = st.canvas(W, H);
       st.el.append(el);
-      let shown = -1, since = 0, clock = 0, act: { t0: number; mine: number; theirs: number; out: 1 | 0 | -1 } | null = null;
-      const ease = (v: number) => { const c = Math.max(0, Math.min(1, v)); return c * c * (3 - 2 * c); };
+      let clock = 0, act: { t0: number; mine: Call | null; theirs: Call; out: 1 | 0 | -1 } | null = null;
       st.loop((ms) => {
         clock = ms;
         backdrop(ctx, W, H, SKY, GROUND, 92);
         // Both hosts wait at the back, waving.
-        for (const us of [true, false]) for (let i = 0; i < 9; i++) (us ? ours : theirs)(ctx, { x: us ? 8 + i * 15 : W - 8 - i * 15, y: 100 + (i % 2) * 5, k: .42, flip: !us, beat: ms / 110 + i * 5, trait: SPEAR,
+        for (const us of [true, false]) for (let i = 0; i < 9; i++) (us ? ours : theirs)(ctx, { x: us ? 8 + i * 15 : W - 8 - i * 15, y: 100 + (i % 2) * 5, k: .42, flip: !us, beat: ms / 110 + i * 5, ...man(us, i),
           dy: act && ((act.out > 0) === us) && act.out && ms - act.t0 > 1100 ? -Math.abs(Math.sin(ms / 110 + i)) * 6 : 0 });
         const t = act ? (ms - act.t0) / 2300 : 0;
-        if (!act) {
-          if (shown >= 0) troop(ctx, false, shown, W + 40 - 150 * ease((ms - since) / 650), G, .95, (j) => ({ beat: ms / 85 + j * 3, motion: ms - since < 650 ? 'walk' : 'drill' }));
-          return;
-        }
-        const f = Math.max(0, Math.min(1, (t - .42) / .42)), run = ease(t / .4);
+        if (!act) return;
+        const now = act, f = Math.max(0, Math.min(1, (t - .42) / .42)), met = now.out !== 0 || now.mine === 'push';
         const side = (us: boolean) => {
-          const kind = us ? act!.mine : act!.theirs, other = us ? act!.theirs : act!.mine;
-          if (kind < 0) return;
-          const loses = act!.out === (us ? -1 : 1), archer = kind === 2;
-          // Archers hold their ground; everyone else runs to the middle, or as far as the archers.
-          const reach = archer ? 0 : other === 2 ? (loses ? 34 : 112) : other < 0 ? 96 : 52;
-          const home = us ? 118 - 150 * (1 - ease(t / .18)) : W - 110, x = home + (us ? 1 : -1) * run * reach;
-          troop(ctx, us, kind, x, G, .95, (j) => ({ beat: ms / 75 + j * 3, motion: archer ? 'drill' : t < .4 ? 'walk' : 'drill', ...(loses && f ? topple(f, us ? -1 : 1, j) : {}),
-            ...(act!.out === 0 && f ? { dx: (us ? -1 : 1) * Math.sin(f * Math.PI) * 14 } : {}) }));
-          if (archer) for (let j = 0; j < 9; j++) arrow(ctx, us ? x : x, us ? x + 130 : x - 130, G - 26 - (j % 3) * 5, (t - .1 - j * .035) / .3, 26);
+          const call = us ? now.mine : now.theirs, other = us ? now.theirs : now.mine, dir = us ? 1 : -1;
+          if (!call) return;
+          const loses = now.out === -dir, march = 150 * (1 - ease(t / .16));
+          const x = (us ? 114 - march : 114 + FIELD + march) + dir * advance(call, other, t) * FIELD;
+          draw(ctx, us, call, x, G, .95, ms, t, (j) => (f && loses ? { ...topple(f, -dir, j), stance: undefined } : f && met && !now.out ? { dx: -dir * Math.sin(f * Math.PI) * 14 } : {}));
         };
         side(false); side(true);
-        if (t > .4 && t < .72) for (let j = 0; j < 3; j++) burst(ctx, W / 2 + (j - 1) * 24, G - 26 - (j % 2) * 12, (t - .4 - j * .04) / .24, act.out ? '#ffd76a' : '#dff4ff');
+        if (met && t > .4 && t < .72) for (let j = 0; j < 3; j++) burst(ctx, W / 2 + (j - 1) * 24, G - 26 - (j % 2) * 12, (t - .4 - j * .04) / .24, now.out ? '#ffd76a' : '#dff4ff');
       });
-      const moves: Choice[] = TROOPS.map((T, i) => ({ label: T.label, art: lesson(st, i), big: true }));
-      const rounds: Round[] = [null, null, null];
-      let score = 0, last = -1;
-      for (let r = 0; r < 3; r++) {
+      const arts = CALLS.map((c) => lesson(st, c));
+      const left = (): Call[] => CALLS.flatMap((c) => Array.from({ length: EACH }, () => c));
+      const mineLeft = left(), theirsLeft = left();
+      const n = (list: readonly Call[], c: Call): number => list.filter((x) => x === c).length;
+      const spend = (list: Call[], k: Call): void => { list.splice(list.indexOf(k), 1); };
+      const stock = h('div', 'mg-stock');
+      st.el.append(stock);
+      const drawStock = () => stock.replaceChildren(h('span', '', 'They can still call'), ...CALLS.map((c) => h('b', n(theirsLeft, c) ? '' : 'out', icon(LOOK[c].glyph), `${LOOK[c].label} ${n(theirsLeft, c)}`)));
+      const rounds: Round[] = Array.from({ length: ROUNDS }, () => null);
+      let won = 0, lost = 0;
+      for (let r = 0; r < ROUNDS; r++) {
         st.tally(rounds);
-        const show = (i: number) => { shown = i; since = clock; st.tell(TROOPS[i]!.tell); sfx('select'); };
-        let kind = st.pick([0, 1, 2].filter((i) => i !== last));
-        // Their captain may think again, in plain sight; a scouted army has no such surprises.
-        const other = st.pick([0, 1, 2].filter((i) => i !== kind)), trick = r > 0 && !scouted && st.rand() < .4, when = 1100 + st.rand() * 900;
-        await st.wait(400);
-        show(kind);
-        let open = true;
-        if (trick) void st.wait(when).then(() => { if (open) { kind = other; show(kind); } });
-        const pick = await st.ask(moves, [9, 7, 6][r]! + (trick ? 2 : 0));
-        open = false;
-        last = kind;
-        const out = pick < 0 ? -1 : beats(pick, kind) ? 1 : pick === kind ? 0 : -1;
-        act = { t0: clock, mine: pick, theirs: kind, out };
+        drawStock();
+        // Theirs is settled before we choose, and stays hidden until we have.
+        const theirCall = rivalCall(theirsLeft, mineLeft, WIT, st.rand);
+        const absent = CALLS.filter((c) => c !== theirCall && n(theirsLeft, c));
+        st.say(scouted && r % 2 === 0 && absent.length ? `Your scouts are sure: they will not ${st.pick(absent)} this time.` : 'What do you call? They choose at the same moment.');
+        const moves: Choice[] = CALLS.map((c, i) => ({ label: LOOK[c].label, note: `${n(mineLeft, c)} left. Beats ${CALL_BEATS[c][0]}`, art: arts[i]!, big: true, off: !n(mineLeft, c) }));
+        const call = CALLS[await st.ask(moves, SECONDS)] ?? null;
+        // Dither, and the field is theirs; one of our calls is spent all the same.
+        spend(mineLeft, call ?? mineLeft[0]!);
+        spend(theirsLeft, theirCall);
+        const out = call ? clash(CALL_BEATS, call, theirCall) : -1;
+        act = { t0: clock, mine: call, theirs: theirCall, out };
         await st.wait(950);
         rounds[r] = out > 0 ? true : out ? false : 'even';
-        score += out > 0 ? 1 : out ? 0 : .5;
+        if (out > 0) won++; else if (out < 0) lost++;
         st.tally(rounds);
-        st.tell(out > 0 ? 'Your troop wins.' : out ? 'Your troop is beaten.' : 'Neither side gives way.');
+        st.say(!call ? 'No order came, and they take the field.' : out > 0 ? `Your ${WON[call].replace('%s', 'their')}.` : out ? `Their ${WON[theirCall].replace('%s', 'your')}.`
+          : call === 'push' ? 'Both push: neither side gives way.' : call === 'hold' ? 'Both hold: nobody moves.' : 'Both fall back: nobody follows.', out > 0 ? 'good' : out ? 'bad' : '');
         sfx(out > 0 ? 'done' : out ? 'error' : 'seal');
-        await st.wait(1450);
-        act = null; shown = -1;
+        await st.wait(1650);
+        act = null;
       }
-      return { score: score / 3, line: '' };
+      stock.remove();
+      const line = won > lost ? `The day is yours, ${won} clashes to ${lost}.` : won < lost ? `They take the day, ${lost} clashes to ${won}.` : `Neither side takes the day: ${won} clashes each.`;
+      return { score: margin(won, lost, FULL), line };
     },
   };
 }

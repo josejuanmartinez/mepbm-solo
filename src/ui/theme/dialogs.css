@@ -359,6 +359,9 @@
 .plan-section.need { color:#fff3c4; background:#8a2a1e; }
 .hint-letter.plan-row { display:flex; align-items:flex-start; gap:9px; width:100%; margin:0 0 5px; padding:7px 9px; text-align:left; font-size:14px; line-height:1.3; color:#311c0c; background:#fff9e6; border:1px solid #a47c48; border-left:4px solid var(--seal); border-radius:3px; box-shadow:none; animation:none; outline:0; }
 .hint-letter.plan-row.reply { background:#eef5d8; }
+.hint-letter.plan-row.request.open { background:#ffe3d2; box-shadow:none; }
+.hint-letter.plan-row.request.declined { opacity:.75; }
+.hint-letter.plan-row.request.answered { background:#eef5d8; }
 .hint-letter.plan-row:hover { transform:none; background:#ffefc2; }
 .hint-letter.plan-row.open { transform:none; background:#ffe7a0; box-shadow:0 0 0 2px #c9900e; }
 .hint-letter.plan-row:focus-visible { outline:2px solid #7a1f18; outline-offset:1px; }
@@ -369,7 +372,7 @@
 .plan-move { display:flex; flex-direction:column; gap:1px; }
 .plan-who { display:flex; }
 .game .hint-tray-label::after { margin-left:7px; }
-.plan-move .px-icon { flex:none; width:14px; height:14px; margin:2px 6px 0 0; }
+.plan-who .px-icon { flex:none; width:14px; height:14px; margin:2px 6px 0 0; }
 .plan-where { color:#7a1f18; }
 .plan-more { font-size:13px; color:#785125; }
 .plan-eye { flex:none; opacity:.3; }

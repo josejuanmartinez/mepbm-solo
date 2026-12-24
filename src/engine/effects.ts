@@ -32,6 +32,7 @@ import { addStores } from './stores';
 import { creditKill } from './ivc';
 import { artifactPower, learnSpell } from './arcana';
 import { SCRATCH_ORDERS } from './orders/registry';
+import { rememberCharacter } from './detection';
 import { approxTroops, describeSnapshot, recordArea, recordIntel, snapshotHex } from './intel';
 import type { TurnContext } from './orders/registry';
 import { armyTroopCount, capitalOf, nationName, pcAt } from './state';
@@ -616,7 +617,8 @@ function castLore(ctx: TurnContext, caster: Character, kind: LoreKind, t: Effect
     }
     case 'divineArmy': {
       const army = commandedArmyOf(state, t.characterId)!;
-      const hex = blur(army.hex);
+      const hex = blur(army.hex), leader = state.characters[army.commanderId];
+      if (leader && leader.nationId !== me) rememberCharacter(state, me, { ...leader, hex }, 'magic', radius);
       if (radius === 0) recordIntel(state, me, snapshotHex(state, hex, me, rules, { includeHidden: false, details: false, source: 'magic' }));
       return { text: radius > 0 ? `${army.name} is within ${radius} hex of ${hexLabel(hex)}` : `${army.name} is at ${hexLabel(hex)}`, hexes: [hex] };
     }
@@ -631,7 +633,11 @@ function castLore(ctx: TurnContext, caster: Character, kind: LoreKind, t: Effect
     }
     case 'divineNationForces': {
       const list = Object.values(state.armies).filter((a) => a.nationId === t.nationId && distanceIds(a.hex, caster.hex) <= range);
-      for (const a of list) recordIntel(state, me, snapshotHex(state, a.hex, me, rules, { includeHidden: false, details: false, source: 'magic' }));
+      for (const a of list) {
+        const leader = state.characters[a.commanderId];
+        if (leader && a.nationId !== me) rememberCharacter(state, me, leader, 'magic');
+        recordIntel(state, me, snapshotHex(state, a.hex, me, rules, { includeHidden: false, details: false, source: 'magic' }));
+      }
       return {
         text: list.length ? `forces of ${nationName(state, t.nationId!)} within ${range} hexes: ${list.map((a) => `${state.characters[a.commanderId]?.name ?? 'an army'} at ${hexLabel(a.hex)}`).join(', ')}` : `no forces of ${nationName(state, t.nationId!)} within ${range} hexes`,
         hexes: list.map((a) => a.hex),
@@ -645,6 +651,7 @@ function castLore(ctx: TurnContext, caster: Character, kind: LoreKind, t: Effect
     case 'revealCharacter': {
       const c = state.characters[t.characterId!]!;
       const hex = blur(c.hex);
+      if (c.nationId !== me) rememberCharacter(state, me, { ...c, hex }, 'magic', radius);
       return { text: radius > 0 ? `${c.name} is within ${radius} hex of ${hexLabel(hex)}` : `${c.name} is at ${hexLabel(hex)}`, hexes: [hex] };
     }
     case 'revealPc': {

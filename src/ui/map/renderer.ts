@@ -27,7 +27,8 @@ import { dockEdge } from './dockEdge';
 import { dockSprite } from '../pixelArt/docks';
 import { ownerStripe, ownerStroke } from './ownerStripe';
 import { ruins } from '../pixelArt/ruins';
-import { EDGE_CORNERS, hexLabel, hexToPixel, inBounds, neighborOffset, type Point } from '../../engine/hex';
+import { hexMarks, MARK_LOOK } from '../logic/startingLore';
+import { EDGE_CORNERS, hexLabel, hexToPixel, inBounds, neighborIds, neighborOffset, type Point } from '../../engine/hex';
 import { hasWarships, armySide, showMapCharacter } from '../logic/nation';
 import { calendar } from '../../engine/calendar';
 import { armyTroopCount, mapOwner, isAllyHiddenPc, isArmyVisible, isPcVisible, type HexSet } from '../../engine/state';
@@ -45,7 +46,7 @@ import type {
 } from '../../engine/types';
 import { leatherTexture } from '../theme/textures';
 import type { OrderTrail } from './OrderEffects';
-import { drawPennant, drawTrail } from './trail';
+import { drawTrail } from './trail';
 import { HEX_SIZE, visibleHexRange, type Camera, type Viewport } from './camera';
 import { type Sprite, shipSprite, livePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
 import { fogSheet } from './fogSheet';
@@ -610,7 +611,6 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
 
   // Lay the route beneath settlements and standards to keep their art legible.
   const path = scene.highlightPath;
-  const wet = (ids: HexId[]) => (step: number) => isWater(state.hexes[ids[Math.min(ids.length - 1, Math.round(step))]!]!.terrain);
   // Every move ordered this turn keeps its trail; the focused character's is drawn last, in gold.
   const trails = (scene.trails ?? []).map((t) => ({ ...t, strong: !!path && path.length > 1 && t.characterId === scene.focusedCharacter }))
     .sort((a, b) => Number(a.strong) - Number(b.strong));
@@ -618,9 +618,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     screenT();
     for (const t of trails) {
       const points = t.path.map((id) => { const p = hexToPixel(state.hexes[id]!, HEX_SIZE); return toScreen({ x: p.x + t.shift.x, y: p.y + t.shift.y }); });
-      drawTrail(ctx, points, z, { mover: t.mover, color: t.color, strong: t.strong, water: wet(t.path) });
-      const end = points.at(-1)!;
-      if (motion.matches) drawPennant(ctx, { x: end.x + z * .34, y: end.y + z * .2 }, z, t.color, t.mover, 0); // else OrderEffects flies it
+      drawTrail(ctx, points, z, { mover: t.mover, color: t.color, strong: t.strong });
     }
     worldT();
   }
@@ -640,6 +638,18 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
   for (const id of scene.marks ?? []) {
     outline(id, 'rgba(26,15,6,0.8)', 7, HEX_SIZE * 0.9);
     outline(id, '#f2c14e', 4, HEX_SIZE * 0.9);
+  }
+  // What magic or searches placed last turn (dashed over the neighbours when only near), and the encounter that waits for a reply.
+  const marked = hexMarks(state, scene.viewer);
+  for (const [id, list] of Object.entries(marked)) {
+    const color = MARK_LOOK[list[0]!.kind].color, vague = list.find((m) => !m.exact);
+    if (vague) {
+      ctx.setLineDash([5 * px, 4 * px]);
+      for (const n of neighborIds(id)) outline(state.hexes[n] ? n : null, MARK_LOOK[vague.kind].color, 2, HEX_SIZE * 0.86);
+      ctx.setLineDash([]);
+    }
+    outline(id, 'rgba(12,16,22,0.85)', 7, HEX_SIZE * 0.9);
+    outline(id, color, 4, HEX_SIZE * 0.9);
   }
   // The selected hex has one mark: the turning ring in MapEffects. It stands still here for reduced motion.
   if (motion.matches) {
@@ -1158,6 +1168,25 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       if (best && (selected || z>=32 || min<w*7)) countBounds.push(badge(ctx,best,text));
     }
   }
+  // Seals that say what was found in the marked hexes, at the upper left; an encounter's is larger.
+  if (z >= 9) for (const v of vis) {
+    const kinds = [...new Set((marked[v.hex.id] ?? []).map((m) => m.kind))];
+    let x = 0;
+    for (const kind of kinds) {
+      const look = MARK_LOOK[kind], r = Math.max(9, Math.min(15, z * 0.26)) * (kind === 'encounter' ? 1.3 : 1), g = Math.round(r * 1.4), at = toScreen({ x: v.c.x - 0.5, y: v.c.y - 0.62 }), p = { x: at.x + x, y: at.y };
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = look.ground;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = look.color;
+      ctx.stroke();
+      drawPixelIcon(ctx, look.glyph, p.x - g / 2, p.y - g / 2, g);
+      ctx.restore();
+      x += r * 2 + 2;
+    }
+  }
   // Allied intentions: small lettered seals at the upper right of each hex.
   if (!ownership && layers.allyPlans && scene.allyMarks && z >= 9) {
     const r = Math.max(7, Math.min(12, z * 0.2));
@@ -1301,10 +1330,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     screenT();
     const points = path.map(id => toScreen(hexToPixel(state.hexes[id]!, HEX_SIZE)));
     const reached = scene.marchCosts?.length ?? 0, color = state.nations[scene.viewer]?.color ?? '#893523';
-    drawTrail(ctx, points, z, { mover: scene.liveArmy ? 'army' : 'character', color, strong: true, water: wet(path),
+    drawTrail(ctx, points, z, { mover: scene.liveArmy ? 'army' : 'character', color, strong: true,
       tint: (step) => (step > reached ? '#c8402c' : scene.forcedFrom !== undefined && step > scene.forcedFrom ? '#e87a1c' : undefined) });
-    const end = points.at(-1)!;
-    drawPennant(ctx, end, z, points.length - 1 > reached ? '#8c8078' : color, scene.liveArmy ? 'army' : 'character', 0);
     ctx.restore();
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);

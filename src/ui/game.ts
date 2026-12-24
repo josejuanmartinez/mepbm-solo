@@ -35,7 +35,7 @@ import { glyphLine, setNationGlyphs } from './panels/resultLine';
 import { generateBotOrders, generateNationOrders } from '../engine/ai';
 import { allyNations, allyPlans, type AllyPlans } from './logic/allyPlans';
 import { applyLetters } from '../engine/ai/requests';
-import { callKey, openAllyCall, openLetterAt, openLetterComposer, pendingCalls, type LetterHost } from './panels/letters';
+import { callStatus, openAllyCall, openLetterAt, openLetterComposer, trackCalls, type CallEntry, type CallLog, type LetterHost } from './panels/letters';
 import { renderStandings } from './panels/standings';
 import { turnResultCards } from './logic/turnResults';
 import { expectedGold, orderName, projectedEconomy } from './logic/orderPicker';
@@ -138,7 +138,7 @@ export class GameScreen implements GameUi, LetterHost {
   /** Ally orders with the player's accepted letters applied (what the allies will really do). */
   private effectiveAllyOrders: OrdersByNation = {};
   /** Ally calls for help the player answered or turned down this turn. */
-  private dismissedCalls = { turn: 0, keys: new Set<string>() };
+  private callLog: { turn: number; items: CallLog } = { turn: 0, items: new Map() };
   /** Turn whose calls for help were already announced with a toast. */
   private announcedCalls = -1;
   private readonly standings = h('div', 'standings');
@@ -218,7 +218,7 @@ export class GameScreen implements GameUi, LetterHost {
     setCharacterView((c) => characterSheet(this.state, c, this.state.playerNationId, this.rules));
     setPcView((hex) => {
       const info = h('div', 'pc-popup-info');
-      renderHexInfo(info, { inspection: true, state: this.state, viewer: this.state.playerNationId, visible: this.visible(), hex, allyMarks: this.plans.marks[hex] ?? [], onSelectCharacter: (id) => this.selectCharacter(id, true) });
+      renderHexInfo(info, { inspection: true, state: this.state, viewer: this.state.playerNationId, visible: this.visible(), hex, allyMarks: this.plans.marks[hex] ?? [], onSelectCharacter: (id) => this.selectCharacter(id, true), onEncounter: () => this.run('encounter') });
       const pc = knownPcAt({ state: this.state, viewer: this.state.playerNationId, visible: this.visible() }, this.state.hexes[hex]!);
       return h('div', 'living-inspection', pc ? settlementScene(this.state, pc, hex) : null, info);
     });
@@ -229,7 +229,7 @@ export class GameScreen implements GameUi, LetterHost {
     }, 'Toggle top nations and caravan prices');
     this.standings.hidden = true;
     overview.setAttribute('aria-expanded', 'false');
-    mapHost.append(this.hintTray, overview, this.standings);
+    mapHost.append(this.hintTray, this.encounterAlert, overview, this.standings);
     this.map.onHintsChange = () => this.renderHintTray();
     renderLayersPanel(layers, this.map);
     renderLegend(legend,this.state);
@@ -480,11 +480,13 @@ export class GameScreen implements GameUi, LetterHost {
     }, 'Change the height of the bottom panel');
     expand.setAttribute('aria-expanded', String(this.bottom.classList.contains('expanded')));
     this.cycleBar.replaceChildren(status, expand);
-    const encounter = this.state.encounters?.[this.state.playerNationId];
-    if (encounter && !this.state.gameOver) {
-      const replied = this.state.pendingOrders.some((o) => o.code === 'respond_encounter');
-      const label = (replied ? 'Reply set' : 'Encounter') + ' - ' + encounterTitle(encounter);
-      this.cycleBar.append(button(label, 'btn encounter-btn ' + (replied ? '' : 'primary'), () => this.run('encounter'), 'Respond to encounter (J)'));
+    // An encounter hangs over the map, where it cannot be missed, until it is answered.
+    const encounter = this.state.encounters?.[this.state.playerNationId], reply = this.state.pendingOrders.find((o) => o.code === 'respond_encounter');
+    this.encounterAlert.hidden = !encounter || !!this.state.gameOver;
+    if (encounter) {
+      this.encounterAlert.classList.toggle('replied', !!reply);
+      this.encounterAlert.replaceChildren(icon('encounter'), h('span', '', h('b', '', `${encounterTitle(encounter)} at ${hexLabel(encounter.hex)}`),
+        h('small', '', reply ? `${this.state.characters[reply.characterId]?.name ?? 'Someone'} answers. Change it?` : 'Choose who answers, and how')));
     }
     const hexHeading = this.hexInfo.querySelector('.hex-summary > h3');
     hexHeading?.querySelector('.return-character')?.remove();
@@ -508,6 +510,7 @@ export class GameScreen implements GameUi, LetterHost {
   private completeSeen = '';
 
   private readonly hintTray = h('div', 'hint-tray');
+  private readonly encounterAlert = button('', 'encounter-alert', () => { const e = this.state.encounters?.[this.state.playerNationId]; if (e) this.showHex(e.hex, true); this.run('encounter'); }, 'Respond to the encounter (J)');
 
   // ----------------------------------------------------------------- letters (LetterHost)
 
@@ -573,8 +576,14 @@ export class GameScreen implements GameUi, LetterHost {
     this.hintTray.replaceChildren();
     const canWrite = !this.state.gameOver && this.allies().length > 0;
     this.hintTray.hidden = groups.length === 0 && !canWrite;
-    if (this.dismissedCalls.turn !== this.state.turn) this.dismissedCalls = { turn: this.state.turn, keys: new Set() };
-    const calls = canWrite ? pendingCalls(this, this.dismissedCalls.keys) : [];
+    if (this.callLog.turn !== this.state.turn) this.callLog = { turn: this.state.turn, items: new Map() };
+    if (canWrite) trackCalls(this, this.callLog.items);
+    const requests = canWrite ? [...this.callLog.items.values()] : [];
+    const calls = requests.filter((r) => callStatus(this.state, r) === 'open').map((r) => r.call);
+    const answer = (entry: CallEntry): void => openAllyCall(this, entry.call, (answered) => {
+      entry.declined = !answered;
+      this.renderHintTray();
+    });
     if (calls.length && this.announcedCalls !== this.state.turn) {
       this.announcedCalls = this.state.turn;
       const names = [...new Set(calls.map((x) => this.state.nations[x.nationId]?.name ?? x.nationId))];
@@ -586,16 +595,13 @@ export class GameScreen implements GameUi, LetterHost {
       this.hintTray.append(write);
       for (const call of calls) {
         const nation = this.state.nations[call.nationId];
-        const b = button(h('span', 'hint-letter-icon', icon('letter')), 'hint-letter call needs-you', () => openAllyCall(this, call, () => {
-          this.dismissedCalls.keys.add(callKey(call));
-          this.renderHintTray();
-        }), (nation?.name ?? '') + ' asks for your help: ' + call.text);
+        const b = button(h('span', 'hint-letter-icon', icon('letter')), 'hint-letter call needs-you', () => answer(requests.find((r) => r.call === call)!), (nation?.name ?? '') + ' asks for your help: ' + call.text);
         b.style.setProperty('--seal', nation?.color ?? '#a33');
         b.append(h('span', 'hint-alert', '!'), h('span', 'call-ribbon', 'HELP'));
         this.hintTray.append(b);
       }
     }
-    if (!groups.length) return;
+    if (!groups.length && !requests.length) return;
     // An ally needs us when its move ends (or acts) where we stand or act: flicker + (!).
     const needsUs = (group: readonly { nationId: string; path: HexId[] }[]): boolean => group.some((r) =>
       r.path.some((hex) => this.plans.marks[hex]?.some((m) => m.affectsPlayer && m.nationId === r.nationId)));
@@ -603,6 +609,7 @@ export class GameScreen implements GameUi, LetterHost {
     const letters = planList({
       state: this.state,
       groups,
+      requests: requests.map((r) => ({ call: r.call, status: callStatus(this.state, r), open: () => answer(r) })),
       needsUs,
       isShown: (i) => this.map.isHintShown(i),
       toggle: (i) => {
@@ -613,11 +620,11 @@ export class GameScreen implements GameUi, LetterHost {
         return shown;
       },
     });
-    const toggle = button(h('span', '', icon('letter', 'sm'), ' Allied plans ', h('b', 'plan-total', String(groups.length)), urgent ? h('b', 'plan-urgent', `${urgent} near you`) : null), urgent ? 'hint-tray-label needs-you' : 'hint-tray-label', () => {
+    const toggle = button(h('span', '', icon('letter', 'sm'), ' Allied plans ', h('b', 'plan-total', String(groups.length + requests.length)), calls.length ? h('b', 'plan-urgent', calls.length === 1 ? '1 request' : `${calls.length} requests`) : null, urgent ? h('b', 'plan-urgent', `${urgent} near you`) : null), urgent ? 'hint-tray-label needs-you' : 'hint-tray-label', () => {
       this.plansOpen = !this.plansOpen;
       letters.hidden = !this.plansOpen;
       toggle.setAttribute('aria-expanded', String(this.plansOpen));
-    }, 'What your allies will do this turn: who moves, where and why');
+    }, 'What your allies ask of you, and what they will do this turn: who moves, where and why');
     letters.hidden = !this.plansOpen;
     toggle.setAttribute('aria-expanded', String(this.plansOpen));
     this.hintTray.append(toggle, letters);
@@ -669,6 +676,7 @@ export class GameScreen implements GameUi, LetterHost {
     this.state.pendingOrders = orders;
     this.map.syncOrders(this.rules);
     this.updateAllyPlans();
+    if (this.callLog.items.size) this.renderHintTray();
     this.renderTop();
     this.editor.render();
     this.renderProgress();
@@ -819,7 +827,7 @@ export class GameScreen implements GameUi, LetterHost {
   }
 
   private renderHex(): void {
-    renderHexInfo(this.hexInfo, { state: this.state, viewer: this.state.playerNationId, visible: this.visible(), hex: this.hex, allyMarks: this.hex ? this.plans.marks[this.hex] ?? [] : [], onSelectCharacter: (id) => this.selectCharacter(id, true) });
+    renderHexInfo(this.hexInfo, { state: this.state, viewer: this.state.playerNationId, visible: this.visible(), hex: this.hex, allyMarks: this.hex ? this.plans.marks[this.hex] ?? [] : [], onSelectCharacter: (id) => this.selectCharacter(id, true), onEncounter: () => this.run('encounter') });
     const summary = h('div', 'hex-summary', h('h3', '', 'Hex'));
     for (const item of Array.from(this.hexInfo.children)) {
       if (!item.classList.contains('info-sec')) summary.append(item);

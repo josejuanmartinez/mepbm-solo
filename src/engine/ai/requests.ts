@@ -24,7 +24,8 @@ import { characterRoute, planArmyMove, areHostile } from '../movement';
 import { companyAllowed, companyMembers } from '../orders/movement';
 import { createRng, seedFromString } from '../rng';
 import { armyTroopCount, capitalOf, isCharacterFree, nationName, pcAt } from '../state';
-import { nationIncome, nationUpkeep, unavoidableShortfall } from '../economy';
+import { goldRouteBlock, nationIncome, nationUpkeep, pcUnderSiege, unavoidableShortfall } from '../economy';
+import { warEffort } from './support';
 import { nationSide } from '../odds';
 import { buyoutPlan } from '../market';
 import { ordersAllowed, RULES } from '../rules';
@@ -160,6 +161,8 @@ export function answerLetter(state: GameState, orders: readonly Order[], req: Le
     const from = capitalOf(state, req.to);
     const dest = capitalOf(state, mine);
     if (!from || !dest) return no('Our caravans have no capital to leave from, or you none to receive them.');
+    const blocked = goldRouteBlock(state, req.to, mine, rules);
+    if (blocked) return no(blocked);
     const net = nationIncome(state, req.to, rules).gold - nationUpkeep(state, req.to, rules).gold;
     const reserve = Math.max(0, -net) * rules.ai.reserveTurns + rules.ai.minReserveGold;
     const spare = Math.floor(((ally.gold - reserve) * rules.ai.aid.maxSharePercent) / 100);
@@ -344,6 +347,18 @@ export function applyLetters(state: GameState, orders: OrdersByNation, rules: Ru
     if (!list) continue;
     out[l.to] = [...(out[l.to] ?? []).filter((o) => o.characterId !== c.id), ...list];
   }
+  // Gold we asked for by letter takes the place of what allies meant to send unasked.
+  const asked = (state.letters ?? []).filter((l) => l.accepted && l.kind === 'send_gold' && l.turn === state.turn);
+  let covered = asked.reduce((n, l) => n + (l.amount ?? 0), 0);
+  const home = capitalOf(state, state.playerNationId)?.id;
+  for (const id of covered > 0 ? Object.keys(out).sort() : []) {
+    out[id] = out[id]!.filter((o) => {
+      if (o.code !== 'caravan_transport' || o.params.resource !== 'gold' || o.params.pcId !== home || asked.some((l) => l.orders?.includes(o))) return true;
+      const drop = covered > 0;
+      covered -= Number(o.params.amount ?? 0);
+      return !drop;
+    });
+  }
   return out;
 }
 
@@ -449,10 +464,12 @@ function aidCall(state: GameState, allies: readonly NationId[], rules: RulesConf
   const share = (n: number, step: number): number => Math.floor((n * a.maxSharePercent) / 100 / step) * step;
   // A nation about to go under always writes, and before anyone short of mere goods.
   const needs = new Map(allies.map((id) => [id, unavoidableShortfall(state, id, rules)]));
-  for (const id of [...allies].sort((x, y) => needs.get(y)! - needs.get(x)!)) {
+  const efforts = new Map(allies.map((id) => [id, warEffort(state, id, rules)]));
+  for (const id of [...allies].sort((x, y) => needs.get(y)! - needs.get(x)! || efforts.get(y)! - efforts.get(x)!)) {
     const need = needs.get(id)!;
     const ally = state.nations[id], dest = capitalOf(state, id);
-    if (!ally || ally.eliminated || !dest || dest.hidden || nationSide(state, id) !== side) continue;
+    if (!ally || ally.eliminated || !dest || nationSide(state, id) !== side) continue;
+    const goldOpen = !goldRouteBlock(state, me, id, rules);
     const writer = Object.values(state.characters).filter((c) => c.nationId === id && isCharacterFree(c))
       .sort((x, y) => y.ranks.emissary - x.ranks.emissary || (x.id < y.id ? -1 : 1))[0];
     if (!writer) continue;
@@ -463,11 +480,19 @@ function aidCall(state: GameState, allies: readonly NationId[], rules: RulesConf
     });
     // A deficit is routine: they ask only when neither selling everything nor the highest taxes gets them through the turn.
     const gift = Math.min(Math.ceil(need / a.minGold) * a.minGold, share(us.gold + Math.min(0, net(me)) * rules.ai.reserveTurns, a.minGold));
-    if (need > 0 && gift >= a.minGold) return call('gold', gift, home.id, 'even selling all our goods and raising taxes as high as they go, we cannot pay our upkeep this turn.');
+    const sendable = (n: number): boolean => goldOpen && n >= Math.max(a.minGold, dest.hidden ? rules.economy.transport.hiddenGoldMin : 0);
+    if (need > 0 && sendable(gift)) return call('gold', gift, home.id, 'even selling all our goods and raising taxes as high as they go, we cannot pay our upkeep this turn.');
     if (!seeded(state, `aid|${id}`).chance(a.chance)) continue;
+    // Those who do the fighting ask the rich to pay for some of it.
+    const { support } = rules.ai;
+    const backing = share(us.gold - rules.ai.minReserveGold + Math.min(0, net(me)) * rules.ai.reserveTurns, a.minGold);
+    if (efforts.get(id)! >= support.minTroops && ally.gold * 100 <= us.gold * support.maxWealthPercent && sendable(backing)) {
+      return call('gold', backing, home.id, `${efforts.get(id)!} of our troops stand before the enemy, and war empties our treasury (${ally.gold} gold left) while yours is full.`);
+    }
+    if (dest.hidden || pcUnderSiege(state, dest, rules)) continue;
     for (const k of RESOURCE_KINDS) {
       if (k === 'rare' || (ally.resources[k] ?? 0) >= a.minGoods) continue;
-      const store = Object.values(state.pcs).filter((p) => p.nationId === me).sort((x, y) => (y.stores?.[k] ?? 0) - (x.stores?.[k] ?? 0) || (x.id < y.id ? -1 : 1))[0];
+      const store = Object.values(state.pcs).filter((p) => p.nationId === me && !pcUnderSiege(state, p, rules)).sort((x, y) => (y.stores?.[k] ?? 0) - (x.stores?.[k] ?? 0) || (x.id < y.id ? -1 : 1))[0];
       const goods = share(store?.stores?.[k] ?? 0, a.minGoods / 2);
       if (store && goods >= a.minGoods) return call(k, goods, store.id, `our stores of ${k} are all but bare.`);
     }

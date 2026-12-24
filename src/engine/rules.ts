@@ -184,7 +184,7 @@ export function validateRules(raw: unknown): RulesConfig {
       const v = em.influence?.[k];
       need(`emissary.influence.${k}`, Array.isArray(v) && v.length === 2 && v.every(isNum) && v[0] <= v[1]);
     }
-    nums('emissary.camp', em.camp, [...odds, 'cost', 'loyalty', 'minPcDistance']);
+    nums('emissary.camp', em.camp, [...odds, 'cost', 'loyalty', 'minPcDistance', 'maxNew']);
     need('emissary.camp.terrains', Array.isArray(em.camp?.terrains) && em.camp.terrains.every((t: unknown) => (TERRAINS as readonly unknown[]).includes(t)));
     nums('emissary.improve', em.improve, [...odds, 'minLoyalty']);
     table('emissary.improve.cost', em.improve?.cost, PC_SIZES);
@@ -243,7 +243,8 @@ export function validateRules(raw: unknown): RulesConfig {
     table('ai.influenceRankBySize', ai.influenceRankBySize, PC_SIZES);
     nums('letters.aid', r.letters.aid, ['chance', 'minGold', 'minGoods', 'maxSharePercent']);
     nums('ai.duels', ai.duels, ['challengeRatio', 'refuseRatio']);
-    nums('ai.aid', ai.aid, ['minGift', 'maxSharePercent']);
+    nums('ai.aid', ai.aid, ['minGift', 'maxSharePercent', 'coverTurns', 'cushion']);
+    nums('ai.support', ai.support, ['minTroops', 'enemyRange', 'maxWealthPercent', 'sharePercent', 'maxGift']);
     nums('ai.buyout', ai.buyout, ['everyTurns', 'budgetPercent', 'minParticipants']);
     nums('ai.tax', ai.tax, ['min', 'max', 'emergencyMax', 'step', 'lowLoyalty', 'highLoyalty']);
     table('ai.roleMix', ai.roleMix, RANK_KINDS);

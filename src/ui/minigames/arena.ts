@@ -6,7 +6,7 @@ import { button, h } from '../panels/dom';
 import { sfx } from '../sound';
 import './minigames.css';
 
-export interface Choice { label: string; glyph?: IconName; art?: HTMLElement; note?: string; /** The picture is the button. */ big?: boolean }
+export interface Choice { label: string; glyph?: IconName; art?: HTMLElement; note?: string; /** The picture is the button. */ big?: boolean; /** Shown, but cannot be chosen. */ off?: boolean }
 
 /** true won, false lost, 'even' drawn, null to come. */
 export type Round = boolean | 'even' | null;
@@ -107,9 +107,10 @@ export function playGame(game: Game, seed: string, turn?: TurnStep): Promise<num
         };
         choices.replaceChildren(...items.map((c, i) => {
           const b = button(h('span', c.big ? 'mg-choice mg-big' : 'mg-choice', h('kbd', '', String(i + 1)), c.art ?? (c.glyph ? icon(c.glyph) : null), h('span', '', h('b', '', c.label), c.note ? h('small', '', c.note) : null)), c.big ? 'mg-btn mg-pic' : 'mg-btn', () => answer(i));
+          b.disabled = !!c.off;
           return b;
         }));
-        choices.querySelector('button')?.focus({ preventScroll: true });
+        choices.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
         // Reduced motion also means no rush.
         if (seconds && !motion.matches) {
           fuse.hidden = false;

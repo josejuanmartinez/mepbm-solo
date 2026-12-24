@@ -16,6 +16,10 @@
 .mg-big { position:relative; flex-direction:column; gap:3px; } .mg-big canvas { width:100%; image-rendering:pixelated; border:1px solid #0d0808; background:#241a2a; } .mg-big b { text-align:center; font-size:18px; }
 .mg-big kbd { position:absolute; left:5px; top:5px; }
 .mg-demo { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; } .mg-demo canvas { width:176px; image-rendering:pixelated; border:2px solid #0d0808; box-shadow:0 0 0 1px #c9a24f; }
+.mg-moves figure { display:flex; flex-direction:column; align-items:center; width:104px; margin:0; } .mg-moves canvas { width:100px; margin-bottom:4px; } .mg-moves small { font-size:12px; line-height:1.2; color:#dcc391; }
+.mg-choices:has(> :nth-child(5)) .mg-pic { flex-basis:132px; }
+.mg-big small { text-align:center; }
+.mg-stage { flex-wrap:wrap; gap:8px; } .mg-stock { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 14px; width:100%; font-size:15px; color:#dcc391; } .mg-stock b { display:inline-flex; align-items:center; gap:5px; color:#fff0cc; } .mg-stock b.out { opacity:.4; } .mg-stock .px-icon { width:22px; height:22px; margin:0; }
 .mg-one { margin:0; font-size:19px; }
 .mg-fuse { width:min(420px,90%); height:7px; border:1px solid #0d0808; background:#2b1d14; }
 .mg-fuse i { display:block; height:100%; transform-origin:0 50%; background:linear-gradient(90deg,#c9502e,#ffd76a); }

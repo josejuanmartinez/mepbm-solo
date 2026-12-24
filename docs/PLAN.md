@@ -831,8 +831,8 @@ Keep handoff notes ≤ 15 lines.
 - `rivalCandidates`: targets of lore spells (enemies/neutrals, starting characters known). `artifactKnown`/`effectHint`: figures only when researched or carried.
 
 ### 2026-12-23 - Trails, picture minigames, Council wording
-- `map/trail.ts` draws a move: `drawTrail` (prints, wake), `drawPennant` at the goal. `OrderEffects.trails` lists every move ordered this turn;
-  the renderer draws them all beneath settlements (the focused character's in gold), `OrderEffects` animates travellers, glowing prints and pennants.
+- `map/trail.ts` draws a move (ribbon since 2026-12-24, see below). `OrderEffects.trails` lists every move ordered this turn;
+  the renderer draws them all beneath settlements (the focused character's in gold), `OrderEffects` animates one traveller.
   Trails do not depend on the selection. Routes leaving one hex are nudged apart (`trailShift`). The drag preview uses the same painter.
 - `map/mounted.ts` `mountedSprite(color, look, step)`: any character on a galloping horse (`riderFigure(..., coat)` gives the horse alone).
   Lone characters ride on order trails and in the turn replay; armies march as a column.
@@ -861,3 +861,32 @@ Keep handoff notes ≤ 15 lines.
 - Open country: `landscape.ts` `wilds(terrain, hex, hour)` uses the settlement painter (`scenes.wilds` in settlements.ts). Only wide strips (hexInfo, scenes.ts) still use the old one.
 - Spies' stories show the target town at night (`vista().paint(ctx, t, 0, 560, 20)`).
 - `portrait-study/vga-portraits.patch` (+ .png): untried idea of the same treatment for character portraits; not in the game.
+
+### 2026-12-24 Bug batch: captures, gold routes, war aid, requests, artifact places, hidden-choice games
+- `assaultPc` picks the taker from troop counts before `settle`: an army that wins and then disbands (<100) still takes the PC.
+- `economy.ts`: `isTradeEnemy`, `goldRouteBlock` (own capital to their capital, neither besieged). Used by caravan_transport, letters, court gifts, bots. User rule: no trade with enemies at all (stricter than rulebook 948).
+- `ai/support.ts` `warEffort` + `rules.ai.support`: rich bots fund the poorer ally that fights most; `aidCall` lets fighting allies ask a rich player.
+- Requests: `trackCalls`/`callStatus`/`callSummary` (letters.ts); `game.ts` keeps `callLog` for the turn; listed first in Allied plans, reopenable.
+- Artifacts: find/pick-up/vault texts name the hex; `artifactMarks` (startingLore.ts) marks located/found hexes on the map for one turn; `artifactWhereabouts` uses `artifactLeads`.
+- Artifact lists: headings by `artifactGroup`, then name; `pillPicker` has a finder above 12 choices. Hidden artifacts in the hex are no longer labelled "lying here".
+- Encounters: `encounterReplyText` is the one wording for card, summary, toast and report; a dragon offer needs the gold and the report says it was paid.
+- Battle orders (Defend too, rulebook 240) start with a tactic chosen.
+- Minigames: `minigames/rival.ts` (pure). Duel: 5 moves, first to 3 hits, tell may bluff. Battle: push/lure/hold, 2 of each, 5 clashes (no troop types: armies differ; `lineOf` draws our real troops, the enemy's are never shown). Losing earns nothing.
+
+### 2026-12-24 Ribbon trails, map marks, encounter dialog, allied aid plan
+- `ai/support.ts` `aidPlan` (rules `ai.aid.coverTurns/cushion`, `ai.support.maxGift`): one side-wide gold plan every bot computes alike and carries out its own line of. Accepted player requests (`applyLetters`) replace unasked gifts.
+- `pcUnderSiege` ignores same-side armies; UI must use it, not "foreign army here".
+- Food param `foodTo: 'army'|'pc'` on `market_buy` (default army, rulebook 310/315), `caravan_transport`, `nation_transport` (default pc); what does not fit goes to stores.
+- `settlementSightings` (detection.ts): a PC reports any army commander there to its nation and all allies. `characterSightings[..].near` = radius of a vague spell.
+- `trail.ts`: `drawTrail` (cached pixel ribbon + arrowhead; army solid, lone traveller broken; gold edge if focused), `drawFlow` (moving chevrons). Prints and pennants are gone.
+- `startingLore.ts` `hexMarks`/`MARK_LOOK`: encounter gold, artifact teal, character orange; drawn by renderer, tooltip in MapView.
+- Encounters: `.encounter-alert` banner over the map, button in hexInfo (`onEncounter`), dialog shows one uncropped picture and "Who answers?" pills.
+- `figures.ts`: `LEVEL` drill frame is wide enough for a levelled weapon; speaking gesture is an open palm. Event figures in scenes.ts are modelled to fit (`k`), never cropped.
+- Newly named mages now get casting ranks for their starting spells (save round trip failed without).
+
+### 2026-12-24 New settlements: limit and names; smoke script repaired
+- `engine/founding.ts`: `foundingRoom` (rules `emissary.camp.maxNew` 3, plus one per home settlement lost), `campNames` (never empty, never a name in use), `recordHomes`.
+- State: `Nation.homePcs`, `Nation.campsGiven`, `PopulationCenter.foundedBy`; `save.ts` fills them in for old saves. `changePcOwner(..., given = true)` for gifts: no loss, no freed place.
+- `data/camp-names.json`: `shared` lists per nation, overridden by `1650` / `2950` where the nation differs. 12 each, one word (rulebook 555: letters only, max 17), all unique (tests/founding.test.ts).
+- Create Camp refuses a taken name when ordered; two equal names in one turn: the later camp takes the next free one. Bots use the same names and limit.
+- `node scripts/smoke.mjs [1650|2950]` runs one campaign; `SMOKE_DIR` collects screenshots, `failed.png` on an error. It checks the ribbon's colours (gold edge, red out of range).

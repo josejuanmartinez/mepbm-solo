@@ -190,9 +190,15 @@ export function recordMapOwners(state: GameState): void {
   state.mapOwners = owners;
 }
 
-export function changePcOwner(state: GameState, pc: PopulationCenter, owner: NationId | null): void {
+/** `given`: handed over freely (a gift), so it is no loss that a new settlement may replace. */
+export function changePcOwner(state: GameState, pc: PopulationCenter, owner: NationId | null, given = false): void {
   if (pc.nationId === owner) return;
   const prev = pc.nationId;
+  const giver = given && prev ? state.nations[prev] : undefined;
+  if (giver) {
+    if (pc.foundedBy === prev) giver.campsGiven = (giver.campsGiven ?? 0) + 1;
+    else if (giver.homePcs) giver.homePcs = giver.homePcs.filter((id) => id !== pc.id);
+  }
   pc.nationId = owner;
   if (!state.mapOwners) return;
   // The player learns the new owner when the PC was theirs or an ally's, or an ally/the player

@@ -34,6 +34,7 @@ import { DEFAULT_LAYERS, knownPcAt, renderMap, type LayerFlags, type Scene } fro
 import { FORT_ICONS, PC_SIZE_ICONS, TERRAIN_ICONS, icon, type IconName } from '../icons';
 import { MAP_FONTS, TERRAIN_LABELS, terrainStyle } from './theme';
 import { dragonSightings, landmarksFor } from './landmarks';
+import { hexMarks } from '../logic/startingLore';
 import { nationBadge } from '../heraldry';
 import { rankSymbol } from '../panels/widgets';
 import { allyHintGroups, groupHintText, type AllyMark, type AllyPlans, type AllyRoute } from '../logic/allyPlans';
@@ -995,6 +996,11 @@ export class MapView {
     for (const name of places) {
       const line = el('div', 'tt-landmark');
       line.textContent = name;
+      this.tooltip.append(line);
+    }
+    for (const m of hexMarks(st, this.scene!.viewer)[h.id] ?? []) {
+      const line = el('div', 'tt-landmark');
+      line.textContent = m.text;
       this.tooltip.append(line);
     }
     if (pc) {

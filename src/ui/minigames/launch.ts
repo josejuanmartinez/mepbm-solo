@@ -26,7 +26,7 @@ function offerFor(ui: GameUi, c: Character, order: Order): Offer | null {
       const foe = order.code === 'attack_army' ? attackArmyTargets(ui, army, param('nationId'))[0] : undefined;
       const seen = foe && state.armySizes?.[state.playerNationId]?.[foe.id];
       return { kind: 'battle', target: '',
-        game: () => battleGame(state, foe?.nationId ?? pcAt(state, army.hex)?.nationId ?? null, !!seen && seen.turn >= state.turn - 1, max.battle) };
+        game: () => battleGame(state, army, foe?.nationId ?? pcAt(state, army.hex)?.nationId ?? null, !!seen && seen.turn >= state.turn - 1, max.battle) };
     }
     case 'challenge': {
       const foe = state.characters[param('characterId')];

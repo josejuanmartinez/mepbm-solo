@@ -14,6 +14,7 @@ import { assignIndividualConditions } from './ivc';
 import { assignAbilities, scenarioAbilities } from './abilities';
 import { assignLeaders } from './leaders';
 import { recordMapOwners } from './state';
+import { recordHomes } from './founding';
 import { assignKnownSites } from './intel';
 import { armyFoodCapacity, armyFoodNeed, refreshArmyNames } from './army';
 import { characterLimitForTurn } from './rules';
@@ -977,6 +978,7 @@ export function buildGameState(
   assignLeaders(state);
   assignKnownSites(state, rules);
   recordMapOwners(state);
+  recordHomes(state);
   assignIndividualConditions(state, createRng(seedFrom(seed ^ 0x2c1b3c6d)), rules);
   refreshVictoryPoints(state, rules);
   return state;

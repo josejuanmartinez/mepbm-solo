@@ -4,6 +4,7 @@
  * handed over at once whatever the neutral decides; their gold value adds commitment pressure toward the
  * sender's side (rules.letters.court), feeding the commitment check in orders/ranks.ts.
  */
+import { goldRouteBlock, isTradeEnemy } from './economy';
 import { sellPrice } from './market';
 import { nationSide } from './odds';
 import { capitalOf, changePcOwner } from './state';
@@ -74,6 +75,8 @@ export function previewCourt(state: GameState, from: NationId, to: NationId, off
       : !n || n.alliance !== 'neutral' || n.committedAlliance ? 'They have already chosen a side.'
         : courtLettersLeft(state, to, rules) <= 0 ? 'One letter per neutral each turn.'
           : !me || offer.gold > me.gold ? 'Our treasury cannot cover that gift.'
+            : isTradeEnemy(state, from, to, rules) ? 'They are our enemy: we do not trade with them.'
+            : offer.gold > 0 && goldRouteBlock(state, from, to, rules) ? goldRouteBlock(state, from, to, rules)
             : RESOURCE_KINDS.some((r) => (offer.resources[r] ?? 0) > (me.resources[r] ?? 0)) ? 'Our stores do not hold that much.'
               : offer.pcId && (!pc || !giftablePcs(state, from).includes(pc.id)) ? 'That population center cannot be given.'
                 : value < k.minOffer ? `A gift under ${k.minOffer} gold in value would insult them.` : '';
@@ -113,7 +116,7 @@ export function sendCourt(state: GameState, to: NationId, offer: CourtOffer, rul
     if (theirs) addStores(state, theirs, given);
   }
   const pc = clean.pcId ? state.pcs[clean.pcId] : undefined;
-  if (pc) changePcOwner(state, pc, to);
+  if (pc) changePcOwner(state, pc, to, true);
   const c = (n.commitment ??= {});
   c[p.side] = (c[p.side] ?? 0) + p.gain;
   const mood = p.after >= 100 ? 'Our council is all but won over.' : p.after >= 60 ? 'Our council warms to your cause.' : p.after >= 30 ? 'Our council listens, though it is not yet persuaded.' : 'Our council accepts the gift, and little more.';

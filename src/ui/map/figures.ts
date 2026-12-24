@@ -9,18 +9,17 @@ import { shade } from './sprites';
  */
 export type Motion = { kind: 'idle' | 'walk' | 'drill' | 'still' | 'speak'; beat: number; stance?: Stance };
 /** Fencing (minigames). Beats 0-3 hold the wind-up with a tremble, 4-7 carry it through. */
-export type Stance = 'high' | 'low' | 'thrust' | 'duck' | 'jump' | 'parry';
-/** Weapon angle (radians from upright, forward positive), grip from the centre line and the ground, squat (1 = upright), lean, legs tucked, shield forward. */
-interface Fence { tilt: number; gx: number; gy: number; squat: number; lean: number; tuck?: boolean; guard?: boolean }
+export type Stance = 'high' | 'low' | 'thrust' | 'guard' | 'parry';
+/** Weapon angle (radians from upright, forward positive), grip from the centre line and the ground, squat (1 = upright), lean, shield forward. */
+interface Fence { tilt: number; gx: number; gy: number; squat: number; lean: number; guard?: boolean }
 function fence(stance: Stance, beat: number): Fence {
   const t = beat < 4 ? 0 : (beat - 3) / 4, shake = beat < 4 ? Math.sin(beat * Math.PI / 2) : 0, mix = (a: number, b: number) => a + (b - a) * t;
   switch (stance) {
     case 'high': return { tilt: mix(-.55, 1.5) + shake * .05, gx: mix(3, 21), gy: mix(47, 27) + shake * .8, squat: 1, lean: mix(-3, 6) };
     case 'low': return { tilt: mix(-1.95, -4.6) + shake * .05, gx: mix(-9, 20), gy: mix(16, 9) + shake * .6, squat: .8, lean: mix(4, 7) };
     case 'thrust': return { tilt: 1.5, gx: mix(-3, 26) + shake, gy: 29, squat: mix(.94, 1), lean: mix(-4, 7) };
-    case 'duck': return { tilt: 1.1, gx: 13, gy: 13, squat: .56, lean: 4 };
-    case 'jump': return { tilt: .5, gx: 15, gy: 32, squat: .96, lean: 1, tuck: true };
-    case 'parry': return { tilt: -.5, gx: -6, gy: 22, squat: .96, lean: 2, guard: true };
+    case 'parry': return { tilt: mix(.35, -.5) + shake * .04, gx: mix(7, 17), gy: mix(30, 33), squat: .98, lean: mix(-1, 3) };
+    case 'guard': return { tilt: -.5, gx: -6, gy: 22, squat: .96, lean: 2, guard: true };
   }
 }
 type Head = 'helm' | 'winged' | 'crest' | 'turban' | 'veil' | 'hood' | 'bear' | 'wild' | 'circlet' | 'orc' | 'shade' | 'dwarf' | 'hat' | 'bare';
@@ -50,6 +49,8 @@ export const HAIR = [DARKHAIR, BROWN, RED, BLOND, WHITE];
 export interface Trait extends Partial<Look> { key: string }
 const cache = new Map<string, HTMLCanvasElement>();
 export const FIGURE = { w: 50, h: 74, ox: 21, oy: 69, hand: 36 };
+/** Drawing width while a weapon is levelled: its point reaches far beyond the standing figure's edge. */
+const LEVEL = 84;
 /** Stances swing weapons wide, so their drawing is larger. */
 export const FENCER = { w: 112, h: 104, ox: 52, oy: 92, hand: 67 };
 export const armOf = (look: string): Arm => (LOOKS[look] ?? LOOKS['ranger']!).arm;
@@ -59,7 +60,7 @@ export function figure(color: string, look: string, motion: Motion, k = 1, crest
   const id = [color, look, motion.kind, motion.beat, motion.stance, k, crest?.color, banner, trait?.key].join('|');
   let canvas = cache.get(id);
   if (canvas) return canvas;
-  const L: Look = { ...(LOOKS[look] ?? LOOKS['ranger']!), ...trait }, pose = motion.stance ? fence(motion.stance, motion.beat) : null, frame = pose ? FENCER : FIGURE, W = Math.ceil(frame.w * k), H = Math.ceil(frame.h * k);
+  const L: Look = { ...(LOOKS[look] ?? LOOKS['ranger']!), ...trait }, pose = motion.stance ? fence(motion.stance, motion.beat) : null, frame = pose ? FENCER : motion.kind === 'drill' ? { ...FIGURE, w: LEVEL } : FIGURE, W = Math.ceil(frame.w * k), H = Math.ceil(frame.h * k);
   const hairDark = (L.hair ?? DARKHAIR).split(' ')[0]!;
   const steel = look === 'orc' ? '#14121a #33303a #5a5558 #8b8478 #c6bca0' : look === 'east' ? '#260c16 #541a24 #8a2c2c #c25038 #f09a5c' : look === 'rider' ? '#2a3038 #56606a #8c98a0 #c4ccc8 #f6f4e4' : '#232c44 #4b5c7a #8095ac #bccbd4 #f2f8f6';
   // On a stage people have natural proportions and studio light; on the map, big heads and flat tones that read when tiny.
@@ -93,7 +94,7 @@ export function figure(color: string, look: string, motion: Motion, k = 1, crest
   if (look !== 'dwarf' || crest) panel(sx - 1, shoulders + 1, 6 * wide, -3.5 - gust(1, 1.2), L.robe ? 3 : 8, 8.5 * wide, -8, look === 'woodsman' ? 'fur' : 'cloth', 3, 2.5);
   // Legs.
   for (const side of [-1, 1]) {
-    const s = walk ? Math.sin(turn + (side > 0 ? 0 : Math.PI)) : 0, lift = walk ? Math.max(0, Math.cos(turn + (side > 0 ? 0 : Math.PI))) : pose?.tuck ? 2.2 : 0;
+    const s = walk ? Math.sin(turn + (side > 0 ? 0 : Math.PI)) : 0, lift = walk ? Math.max(0, Math.cos(turn + (side > 0 ? 0 : Math.PI))) : 0;
     const hx = side * 3 * wide + hip + lunge * .3, fx = side * (4 + (drill ? 2 : pose ? 3.5 : 0)) * wide + s * 6 + (side > 0 ? lunge * .7 : 0), fy = 2 + lift * 4;
     const kx = (hx + fx) / 2 + 1 + s * 1.4, ky = 11 + lift * 2.5;
     limb(hx, 20, 3 * wide, kx, ky, 2.4, side > 0 ? 1 : -3, 'under'); limb(kx, ky - 1, 2.4, fx, fy + 2, 2.1, side > 0 ? 1.5 : -2.5, 'leather');
@@ -184,8 +185,9 @@ export function figure(color: string, look: string, motion: Motion, k = 1, crest
   // Off hand: shield, open palm when speaking, or thumb in the belt.
   const ax = sx - sw;
   if (speak) {
-    const g = Math.sin(turn * 2), ex = ax - 5, px = ax - 9 - g * 1.5, py = 34 + g * 3;
-    limb(ax, shoulders - 1, 3, ex, 27, 2.7, 9, 'cloth'); limb(ex, 27, 2.6, px, py, 1.9, 11, 'cloth', 13); ball(px, py + 1.6, 2, 2.1, 14, 'skin'); limb(px, py + 2, 1, px - 2, py + 5, .8, 14, 'skin'); limb(px, py + 2, .9, px + 1.6, py + 5.4, .8, 14, 'skin');
+    // An open hand, palm up and fingers together, that marks the words with a slow lift.
+    const g = Math.sin(turn), ex = ax - 4, px = ax - 7.6 - g * .5, py = 29.5 + g * 1.4;
+    limb(ax, shoulders - 1, 3, ex, 27, 2.7, 9, 'cloth'); limb(ex, 27, 2.6, px, py, 1.9, 11, 'cloth', 13); limb(px - .6, py + .6, 1.9, px - 3, py + 1.8, 1.7, 14, 'skin'); limb(px - 3, py + 1.8, 1.6, px - 5.4, py + 3, .8, 14, 'skin'); limb(px - .6, py + 1.6, 1, px - 1.6, py + 3.9, .7, 15, 'skin');
   } else if ((L.shield || crest) && L.arm !== 'bow') {
     const qx = pose?.guard ? sx + sw + 6 : ax - 1.5, qy = pose?.guard ? 28 : 23 + breath * .6;
     if (pose?.guard) limb(sx, shoulders - 2, 2.8, qx, qy, 2.4, 11, 'cloth');

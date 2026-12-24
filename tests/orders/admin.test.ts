@@ -92,7 +92,10 @@ describe('admin orders', () => {
     expect(validateOrder(s, 'n01', order({ resource: 'gold' }, away.id), opts).join()).toMatch(/capital/);
     to.hidden = true;
     expect(validateOrder(s, 'n01', order({}), opts).join()).toMatch(/only gold/);
-    expect(validateOrder(s, 'n01', order({ resource: 'gold', amount: 10 }), opts).join()).toMatch(/at least/);
+    expect(validateOrder(s, 'n01', order({ resource: 'gold', amount: 5000 }), opts).join()).toMatch(/capital to capital/);
+    const seat = Object.values(s.pcs).find((p) => p.nationId === 'n02' && p.capital)!;
+    seat.hidden = true;
+    expect(validateOrder(s, 'n01', order({ pcId: seat.id, resource: 'gold', amount: 10 }), opts).join()).toMatch(/at least/);
   });
 
   it('947 gathers a percentage from every other own PC into the destination, minus the fee', () => {

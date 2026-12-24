@@ -10,11 +10,13 @@
  *   3. handler "economy.market" (after, priority 100): market stock reversion + new prices
  */
 import { marketFactor } from './abilities';
-import { armyTroopCount, pcAt } from './state';
+import { armyTroopCount, capitalOf, pcAt } from './state';
 import { areHostile } from './movement';
+import { nationSide } from './odds';
 import { addStores, ensurePcStores, missingStores, receivingPc, syncNationResources, takeStores, leftAfterSales } from './stores';
 import { buyCost, sellProceeds, updateMarket } from './market';
-import type { EngineModule, OrderDefinition, TurnContext } from './orders/registry';
+import { armyFoodCapacity } from './army';
+import type { EngineModule, OrderDefinition, OrderExecContext, TurnContext } from './orders/registry';
 import {
   PHASES,
   RESOURCE_KINDS,
@@ -25,6 +27,7 @@ import {
   type GameState,
   type Nation,
   type NationId,
+  type Order,
   type PopulationCenter,
   type ResourceKind,
   type Resources,
@@ -306,15 +309,37 @@ const amountParam = { name: 'amount', type: 'number', integer: true, min: 1, lab
 const res = (v: unknown): ResourceKind => v as ResourceKind;
 const amt = (v: unknown): number => (typeof v === 'number' ? v : 0);
 
+/** Where food goes for a character with an army: its baggage (rulebook 310/315, the default for food bought) or the stores. */
+export const FOOD_TO = ['army', 'pc'] as const;
+const foodToParam = { name: 'foodTo', type: 'enum', values: FOOD_TO, optional: true, label: 'Food goes to' } as const;
+
+/** The army that would take food delivered at `hex` through this character: its own, standing there. */
+export function foodArmy(state: GameState, c: Character, hex = c.hex): Army | undefined {
+  const army = c.armyId ? state.armies[c.armyId] : undefined;
+  return army && army.hex === hex ? army : undefined;
+}
+
+/** Put delivered food in the baggage as far as it fits; returns how much was loaded. */
+function loadFood(ctx: OrderExecContext, army: Army | undefined, qty: number): number {
+  if (!army) return 0;
+  const n = Math.max(0, Math.min(qty, armyFoodCapacity(army, ctx.rules) - army.food));
+  army.food += n;
+  return n;
+}
+const loadBoughtFood = (ctx: OrderExecContext, order: Order, qty: number): number =>
+  order.params.resource === 'food' && order.params.foodTo !== 'pc' ? loadFood(ctx, foodArmy(ctx.state, ctx.character), qty) : 0;
+const foodSplit = (ctx: OrderExecContext, loaded: number, qty: number, store?: PopulationCenter): string =>
+  loaded ? `, ${loaded < qty ? `${loaded} ` : ''}loaded by the army of ${ctx.state.characters[foodArmy(ctx.state, ctx.character)!.commanderId]?.name ?? 'ours'}${loaded < qty && store ? ` and the rest stored at ${store.name}` : ''}` : '';
+
 const marketBuy: OrderDefinition = {
   code: 'market_buy',
   // Rulebook 31x/32x run before recruiting (400s) and Hire Army (770): goods bought here can be used this turn.
   phase: 'admin',
   priority: 50,
   name: 'Buy at Market',
-  description: 'Automatic. Buy a resource from the caravans at the posted price. Market stock limits the amount.',
+  description: 'Automatic. Buy a resource from the caravans at the posted price. Market stock limits the amount. Food bought by a character with an army goes to that army, as much as it can carry, or to the stores here if you say so.',
   allowDuplicate: true,
-  params: [resourceParam, amountParam],
+  params: [resourceParam, amountParam, foodToParam],
   validate({ state, nationId, character, rules, turn }, order) {
     if (pcAt(state, character.hex)?.nationId !== nationId) return ['Caravan trade requires a population centre of your nation here.'];
     const k = res(order.params.resource);
@@ -331,18 +356,21 @@ const marketBuy: OrderDefinition = {
     const nation = ctx.state.nations[ctx.nationId]!;
     nation.gold -= cost;
     const store = receivingPc(ctx.state, ctx.nationId, ctx.character.hex);
-    if (store) addStores(ctx.state, store, { [k]: qty });
+    const loaded = loadBoughtFood(ctx, order, qty);
+    if (store && qty > loaded) addStores(ctx.state, store, { [k]: qty - loaded });
     m.stock[k] -= qty;
     const partial = qty < amt(order.params.amount) ? ` (only ${qty} available)` : '';
-    return { success: true, text: `Bought ${qty} ${resourceName(k)} for ${cost} gold${partial}.`, data: { resource: k, amount: qty, gold: cost } };
+    return { success: true, text: `Bought ${qty} ${resourceName(k)} for ${cost} gold${partial}${foodSplit(ctx, loaded, qty, store)}.`, data: { resource: k, amount: qty, gold: cost } };
   },
 };
 
-/** A PC is under siege while an army of a hostile nation with troops stands in its hex, or when it was besieged/assaulted this turn. */
+/** A PC is under siege while an army of a hostile nation with troops stands in its hex, or when it was besieged/assaulted this turn. An army of its own side never besieges it, however cold their relations. */
 export function pcUnderSiege(state: GameState, pc: PopulationCenter, rules: RulesConfig): boolean {
   if (!pc.nationId) return false;
   if (pc.siegedTurn === state.turn) return true;
-  return Object.values(state.armies).some((a) => a.hex === pc.hex && a.nationId !== pc.nationId && armyTroopCount(a) > 0 && areHostile(state, a.nationId, pc.nationId!, rules));
+  const side = nationSide(state, pc.nationId);
+  return Object.values(state.armies).some((a) => a.hex === pc.hex && a.nationId !== pc.nationId && armyTroopCount(a) > 0 &&
+    (!side || nationSide(state, a.nationId) !== side) && areHostile(state, a.nationId, pc.nationId!, rules));
 }
 
 const soldOut = (k: ResourceKind, left: number, where: string, sellers: string[]): string =>
@@ -460,7 +488,7 @@ const nationTransport: OrderDefinition = {
   name: 'Nation Transport',
   description: 'Automatic. From the capital, every other population centre of ours not under siege sends this percentage of its stores of one product to the destination. A fee is added if we can pay it, otherwise it comes out of the amount. Not gold.',
   allowDuplicate: true,
-  params: [{ name: 'pcId', type: 'pcId', owner: 'own', label: 'Destination' }, resourceParam, percentParam],
+  params: [{ name: 'pcId', type: 'pcId', owner: 'own', label: 'Destination' }, resourceParam, percentParam, foodToParam],
   validate({ state, rules, nationId, character }, order) {
     if (!atOwnCapital(state, nationId, character.hex)) return ['Must be given at your own capital.'];
     const dest = state.pcs[String(order.params.pcId)];
@@ -487,23 +515,44 @@ const nationTransport: OrderDefinition = {
       pcs++;
     }
     if (delivered <= 0) return { success: false, text: `No ${resourceName(k)} could be sent to ${dest.name}.` };
-    addStores(ctx.state, dest, { [k]: delivered });
+    const loaded = k === 'food' && order.params.foodTo === 'army' ? loadFood(ctx, foodArmy(ctx.state, ctx.character, dest.hex), delivered) : 0;
+    addStores(ctx.state, dest, { [k]: delivered - loaded });
     syncNationResources(ctx.state);
-    return { success: true, text: `${delivered} ${resourceName(k)} from ${pcs} population centres arrived at ${dest.name} (fee ${fees}).`, hexes: [dest.hex], data: { resource: k, amount: delivered, fee: fees } };
+    return { success: true, text: `${delivered} ${resourceName(k)} from ${pcs} population centres arrived at ${dest.name} (fee ${fees})${foodSplit(ctx, loaded, delivered, dest)}.`, hexes: [dest.hex], data: { resource: k, amount: delivered, fee: fees } };
   },
 };
+
+/** Nations we never trade with: sworn to the other side, or hostile either way. */
+export function isTradeEnemy(state: GameState, a: NationId, b: NationId, rules: RulesConfig): boolean {
+  if (a === b) return false;
+  const ours = nationSide(state, a), theirs = nationSide(state, b);
+  return (!!ours && !!theirs && ours !== theirs) || areHostile(state, a, b, rules);
+}
+
+/** Why no gold can pass between two nations now ('' = it can): it travels capital to capital, and neither may be under siege. */
+export function goldRouteBlock(state: GameState, from: NationId, to: NationId, rules: RulesConfig): string {
+  if (isTradeEnemy(state, from, to, rules)) return `${state.nations[to]?.name ?? 'That nation'} is our enemy: we do not trade with them.`;
+  for (const id of [from, to]) {
+    const cap = capitalOf(state, id);
+    const name = state.nations[id]?.name ?? 'That nation';
+    if (!cap) return `${name} has no capital: gold travels from capital to capital.`;
+    if (pcUnderSiege(state, cap, rules)) return `${cap.name}, capital of ${name}, is under siege: no gold can leave or reach it.`;
+  }
+  return '';
+}
 
 const caravanTransport: OrderDefinition = {
   code: 'caravan_transport',
   phase: 'economy',
   name: 'Transport by Caravans',
-  description: 'Automatic. Caravans carry an amount of one product from one of our population centres to any other, ours or another nation\'s. Give it at the capital or at the origin. Gold goes treasury to treasury and must be ordered at the capital. Neither PC may be under siege. A fee is added if we can pay it, otherwise it comes out of the amount.',
+  description: 'Automatic. Caravans carry an amount of one product from one of our population centres to any other, ours or another nation\'s, but never to an enemy. Give it at the capital or at the origin. Gold goes only from our capital to another nation\'s capital and must be ordered at our capital. Neither place may be under siege. Food sent to the place where an army of the character stands can go straight to that army. A fee is added if we can pay it, otherwise it comes out of the amount.',
   allowDuplicate: true,
   params: [
     { name: 'fromPcId', type: 'pcId', owner: 'own', label: 'Origin' },
     { name: 'pcId', type: 'pcId', label: 'Destination' },
     { name: 'resource', type: 'enum', values: ['gold', ...RESOURCE_KINDS], label: 'Product' },
     amountParam,
+    foodToParam,
   ],
   validate({ state, rules, nationId, character }, order) {
     const from = state.pcs[String(order.params.fromPcId)];
@@ -513,9 +562,15 @@ const caravanTransport: OrderDefinition = {
     const k = String(order.params.resource);
     const capital = atOwnCapital(state, nationId, character.hex);
     if (!capital && character.hex !== from.hex) return ['Must be given at your capital or at the origin population centre.'];
-    if (k === 'gold' && !capital) return ['Gold can only be sent from the capital.'];
-    for (const pc of [from, dest]) if (pcUnderSiege(state, pc, rules)) return [`${pc.name} is under siege.`];
     if (!dest.nationId) return ['The destination belongs to no nation.'];
+    if (isTradeEnemy(state, nationId, dest.nationId, rules)) return [`${state.nations[dest.nationId]?.name ?? 'That nation'} is our enemy: we do not trade with them.`];
+    if (k === 'gold') {
+      if (!capital) return ['Gold can only be sent from the capital.'];
+      if (!from.capital || !dest.capital) return ['Gold travels only from capital to capital.'];
+      const blocked = goldRouteBlock(state, nationId, dest.nationId, rules);
+      if (blocked) return [blocked];
+    }
+    for (const pc of [from, dest]) if (pcUnderSiege(state, pc, rules)) return [`${pc.name} is under siege.`];
     const n = amt(order.params.amount);
     if (dest.hidden && dest.nationId !== nationId) {
       if (k !== 'gold') return [`${dest.name} is hidden: only gold can be sent there.`];
@@ -534,6 +589,7 @@ const caravanTransport: OrderDefinition = {
     const to = dest.nationId!;
     const sender = ctx.state.nations[ctx.nationId]!;
     let m: { taken: number; delivered: number; fee: number };
+    let loaded = 0;
     if (k === 'gold') {
       if (qty > sender.gold) return { success: false, text: `The treasury holds only ${sender.gold} gold.` };
       m = withFee(qty, sender.gold, feePct);
@@ -545,14 +601,16 @@ const caravanTransport: OrderDefinition = {
       if (qty > stock) return { success: false, text: `${from.name} holds only ${stock} ${r}.` };
       m = withFee(qty, stock, feePct);
       from.stores![r] = stock - m.taken;
-      addStores(ctx.state, dest, { [r]: m.delivered });
+      // The stores are the rule (948); the army takes it only when told to.
+      if (r === 'food' && order.params.foodTo === 'army') loaded = loadFood(ctx, foodArmy(ctx.state, ctx.character, dest.hex), m.delivered);
+      addStores(ctx.state, dest, { [r]: m.delivered - loaded });
       syncNationResources(ctx.state);
     }
     const where = k === 'gold' ? `the treasury of ${ctx.state.nations[to]!.name}` : `${dest.name}`;
     if (to !== ctx.nationId) {
       ctx.report(to, { category: 'economy', text: `Caravans from ${sender.name} delivered ${m.delivered} ${resourceName(k)} to ${k === 'gold' ? 'our treasury' : dest.name}.`, hexes: [dest.hex], data: { received: true, from: ctx.nationId, resource: k, amount: m.delivered } });
     }
-    return { success: true, text: `Caravans delivered ${m.delivered} ${resourceName(k)} from ${from.name} to ${where} (fee ${m.fee}).`, hexes: [from.hex, dest.hex], data: { resource: k, amount: m.delivered, fee: m.fee, nationId: to } };
+    return { success: true, text: `Caravans delivered ${m.delivered} ${resourceName(k)} from ${from.name} to ${where} (fee ${m.fee})${foodSplit(ctx, loaded, m.delivered, dest)}.`, hexes: [from.hex, dest.hex], data: { resource: k, amount: m.delivered, fee: m.fee, nationId: to } };
   },
 };
 

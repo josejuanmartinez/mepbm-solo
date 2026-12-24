@@ -1084,6 +1084,10 @@ export function assaultPc(ctx: TurnContext, pc: PopulationCenter, intents: Recor
   const survivors = att.filter((f) => armyTroopCount(f.army) > 0);
   const success = survivors.length > 0 && attack >= defense * cb.pcCaptureRatio;
   const winner: 0 | 1 = success ? 0 : 1;
+  // Rulebook G-3/255: who takes the place is settled before remnants under the minimum disband.
+  const leader = survivors
+    .map((f) => ({ id: f.army.id, nationId: f.army.nationId, troops: armyTroopCount(f.army), strength: f.strength }))
+    .sort((a, b) => b.troops - a.troops || b.strength - a.strength || (a.id < b.id ? -1 : 1))[0];
   const fates = settle(ctx, fighters, winner, { failedAssault: !success });
   // Destroy Population Centre: an army that survives gains further morale, whether or not it succeeds.
   for (const f of att) if (f.outcome === 'held' && intents[f.army.id]?.pc?.mode === 'raze') {
@@ -1100,10 +1104,10 @@ export function assaultPc(ctx: TurnContext, pc: PopulationCenter, intents: Recor
   const garrisonLeft = Object.values(state.armies).some((a) => a.hex === hex && owner !== null && mutualAllies(state, owner, a.nationId, rules) && !attackerNations.includes(a.nationId));
   // The garrison is beaten (or there was none): the PC suffers a siege this turn either way.
   if (!garrisonLeft && survivors.length > 0) pc.siegedTurn = ctx.turn;
-  if (success && !garrisonLeft) {
-    // Rulebook 255: the PC passes to the nation whose army has the most troops at the end of the assault.
-    const leader = att.filter((f) => state.armies[f.army.id]).sort((a, b) => armyTroopCount(b.army) - armyTroopCount(a.army) || b.strength - a.strength || (a.army.id < b.army.id ? -1 : 1))[0];
-    if (leader) falls = { pcId: pc.id, nationId: leader.army.nationId, armyId: leader.army.id, mode: intents[leader.army.id]?.pc?.mode ?? 'capture' };
+  if (success && !garrisonLeft && leader) {
+    // Rulebook 255: the PC passes to the nation whose army has the most troops at the end of the assault,
+    // even when that army is then too small to stay together.
+    falls = { pcId: pc.id, nationId: leader.nationId, armyId: leader.id, mode: intents[leader.id]?.pc?.mode ?? 'capture' };
   }
   if (falls) {
     const list = (ctx.scratch[SCRATCH_PC_FALLS] as PcFall[] | undefined) ?? [];

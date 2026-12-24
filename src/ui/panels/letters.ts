@@ -11,6 +11,7 @@ import { allyCalls, answerAnyone, answerLetter, lettersLeft, type AllyCall } fro
 import { hexLabel } from '../../engine/hex';
 import { capitalOf, isPcSecret, nationName } from '../../engine/state';
 import { nationSide } from '../../engine/odds';
+import { ordersAllowed } from '../../engine/rules';
 import { courtableNeutrals, courtLettersLeft, giftablePcs, previewCourt, sendCourt } from '../../engine/diplomacy';
 import { RESOURCE_KINDS, type CourtOffer, type ResourceKind } from '../../engine/types';
 import { ALLIANCE_ICON, PC_SIZE_ICONS, RESOURCE_ICONS } from '../icons';
@@ -368,12 +369,37 @@ export function openLetterBook(host: LetterHost): void {
   ], { glyph: 'letter' });
 }
 
-/** Calls for help from allies this turn (not yet answered or dismissed). */
-export function pendingCalls(host: LetterHost, dismissed: ReadonlySet<string>): AllyCall[] {
-  return allyCalls(host.state, host.allyOrders(), host.allies(), host.rules).filter((c) => !dismissed.has(callKey(c)));
+/** An ally's request of this turn: kept until the turn ends, so one put aside can still be answered. */
+export interface CallEntry { call: AllyCall; declined: boolean }
+export type CallLog = Map<string, CallEntry>;
+export type CallStatus = 'open' | 'declined' | 'answered';
+
+/** Adds this turn's requests to the log and brings those not yet answered up to date. */
+export function trackCalls(host: LetterHost, log: CallLog): void {
+  for (const call of allyCalls(host.state, host.allyOrders(), host.allies(), host.rules)) {
+    const key = `${call.nationId}|${call.kind}|${call.allyCharacterId}`, seen = log.get(key);
+    if (!seen) log.set(key, { call, declined: false });
+    else if (callStatus(host.state, seen) !== 'answered') seen.call = call;
+  }
 }
 
-export const callKey = (c: AllyCall): string => `${c.nationId}|${c.kind}|${c.hex}|${c.helperId}`;
+/** Answered while the orders it asked for stand in our order sheet. */
+export function callStatus(state: GameState, { call, declined }: CallEntry): CallStatus {
+  const done = call.orders.every((o) => state.pendingOrders.some((p) => p.characterId === o.characterId && p.code === o.code
+    && ['pcId', 'resource', 'destination'].every((k) => o.params[k] === undefined || p.params[k] === o.params[k])));
+  return done ? 'answered' : declined ? 'declined' : 'open';
+}
+
+/** What an ally asks for, in a few words. */
+export function callSummary(state: GameState, call: AllyCall): string {
+  const p = call.orders.at(-1)?.params ?? {}, thing = p.resource === 'rare' ? 'mithril' : String(p.resource ?? '');
+  switch (call.kind) {
+    case 'aid': return `Asks for ${String(p.amount)} ${thing}`;
+    case 'buyout': return `Buyout: buy ${String(p.amount)} ${thing} together`;
+    case 'army': return `Asks ${state.characters[call.helperId]?.name ?? 'our army'} to march to ${hexLabel(call.hex)}`;
+    case 'company': return `Asks ${state.characters[call.helperId]?.name ?? 'one of ours'} to join a company at ${hexLabel(call.hex)}`;
+  }
+}
 
 /** An ally's call for help: answering replaces the helper's orders this turn. */
 export function openAllyCall(host: LetterHost, call: AllyCall, onDone: (answered: boolean) => void): void {
@@ -389,9 +415,15 @@ export function openAllyCall(host: LetterHost, call: AllyCall, onDone: (answered
       : `Answering sets ${helper?.name ?? 'your character'}'s orders this turn: ${call.orders.map((o) => o.code.replace(/_/g, ' ')).join(', ')}.`));
   host.map.centerOn(call.hex);
   openModal(call.kind === 'buyout' ? 'A trade pact' : call.kind === 'aid' ? 'A plea for aid' : 'A call to arms', body, [
+    { label: 'Later' },
     { label: 'Not this time', onClick: () => { onDone(false); return true; } },
     {
       label: call.kind === 'buyout' ? 'We buy' : call.kind === 'aid' ? 'We send it' : 'We come', primary: true, onClick: () => {
+        const taken = state.pendingOrders.filter((o) => o.characterId === call.helperId).length;
+        if (adds && helper && taken + call.orders.length > ordersAllowed(host.rules, helper)) {
+          toast(`${helper.name} has no free order slot. Clear one of their orders, then answer from Allied plans.`, 'error');
+          return false;
+        }
         host.setPendingOrders(adds ? [...state.pendingOrders, ...call.orders] : [...state.pendingOrders.filter((o) => o.characterId !== call.helperId), ...call.orders]);
         toast(`${helper?.name ?? 'Your character'} answers the call of ${nationName(state, call.nationId)}.`, 'ok');
         onDone(true);

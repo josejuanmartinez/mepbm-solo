@@ -1,4 +1,6 @@
 import { allianceText, TROOP_LABELS } from './nation';
+import { ARTIFACT_GROUPS, artifactGroup, type ArtifactGroup } from './effectText';
+import { artifactLeadText } from './startingLore';
 /**
  * Pure order-editor helpers (no DOM): which orders a character may pick, the
  * candidate values for entity parameters, route previews for movement orders,
@@ -18,6 +20,8 @@ import { ordersAllowed, RULES } from '../../engine/rules';
 import { inControl } from '../../engine/hostages';
 import { armyTroopCount, mapOwnerName, isArmyVisible, isCharacterVisible, isPcVisible, nationName, type HexSet } from '../../engine/state';
 import { nationSide } from '../../engine/odds';
+import { encounterReplyText } from '../../engine/encounters';
+import { goldRouteBlock, isTradeEnemy } from '../../engine/economy';
 import { SCENARIOS } from '../../engine/data';
 import type {
   Character,
@@ -329,6 +333,8 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
         if (!okOwner(pc.nationId)) continue;
         if (local && pc.hex !== me.hex) continue;
         const own = pc.nationId === nationId;
+        // Caravans never go to an enemy.
+        if (ctx.orderCode === 'caravan_transport' && !own && (!pc.nationId || isTradeEnemy(state, nationId, pc.nationId, RULES))) continue;
         const snap = state.intel[nationId]?.[pc.hex]?.pc;
         if (!own && !isPcVisible(pc, nationId, visible) && snap?.id !== pc.id) continue;
         const who = own ? '' : ` — ${mapOwnerName(state, pc)}`;
@@ -380,7 +386,7 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
       return out.sort((a, b) => a.value.localeCompare(b.value));
     }
     case 'artifactId': {
-      const out: { c: Candidate; rank: number }[] = [];
+      const out: { c: Candidate; group: ArtifactGroup }[] = [];
       for (const a of Object.values(state.artifacts)) {
         const loc = a.location;
         let rank = 3;
@@ -391,16 +397,18 @@ export function paramCandidates(ctx: CandidateContext, spec: OrderParamSpec): Ca
         } else if (loc.kind === 'character' && state.characters[loc.characterId]?.nationId === nationId) {
           rank = 1;
           where = `held by ${state.characters[loc.characterId]!.name}`;
-        } else if (loc.kind === 'hex' && loc.hex === me.hex) {
+        } else if (loc.kind === 'hex' && loc.hex === me.hex && !a.hidden) {
           rank = 1;
           where = 'lying here';
-        }
+        } else where = artifactLeadText(state, a.id, nationId);
         if (ctx.orderCode === 'use_hiding_artifact' && (rank !== 0 || a.id !== 'ja041')) continue;
         if (ctx.orderCode === 'pick_up_artifact' && (loc.kind !== 'hex' || loc.hex !== me.hex)) continue;
         if ((ctx.orderCode === 'drop_artifact' || ctx.orderCode === 'transfer_artifact') && rank !== 0) continue;
-        out.push({ c: { value: a.id, label: where ? `${a.name} (${where})` : a.name }, rank });
+        const group = artifactGroup(a);
+        out.push({ c: { value: a.id, label: where ? `${a.name} (${where})` : a.name, name: a.name, heading: group }, group });
       }
-      return out.sort((x, y) => x.rank - y.rank || x.c.label.localeCompare(y.c.label)).map((x) => x.c);
+      // By kind of power, then by name.
+      return out.sort((x, y) => ARTIFACT_GROUPS.indexOf(x.group) - ARTIFACT_GROUPS.indexOf(y.group) || x.c.name!.localeCompare(y.c.name!)).map((x) => x.c);
     }
     case 'spellId': {
       const known = new Set(knownSpells(state, me));
@@ -654,6 +662,15 @@ export interface SummaryRow {
   warnings: string[];
 }
 
+/** Transport by Caravans: gold moves only between capitals, so other places drop out and blocked ones say why. */
+export function goldTargets(state: GameState, nationId: NationId, param: string, cands: Candidate[]): Candidate[] {
+  return cands.filter((x) => state.pcs[x.value]?.capital && (param === 'fromPcId') === (state.pcs[x.value]!.nationId === nationId))
+    .map((x) => {
+      const why = param === 'fromPcId' ? '' : goldRouteBlock(state, nationId, state.pcs[x.value]!.nationId!, RULES);
+      return why ? { ...x, unavailable: why } : x;
+    });
+}
+
 /** Render one param value as player-facing text (names, hex labels). */
 export function formatParamValue(state: GameState, spec: OrderParamSpec | undefined, v: OrderParamValue): string {
   if (Array.isArray(v)) return (v as unknown[]).map((x) => (typeof x === 'string' && state.hexes[x] ? hexLabel(x) : String(x))).join(' > ');
@@ -674,6 +691,7 @@ export function formatParamValue(state: GameState, spec: OrderParamSpec | undefi
 }
 
 export function describeParams(state: GameState, info: OrderInfo | undefined, params: Record<string, OrderParamValue>): string {
+  if (info?.code === 'respond_encounter') return encounterReplyText(state, state.encounters?.[state.playerNationId], params, RULES);
   return Object.entries(params)
     .map(([k, v]) => {
       const spec = info?.params.find((p) => p.name === k);

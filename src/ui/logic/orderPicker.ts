@@ -1,5 +1,6 @@
 import { commandedArmy } from '../../engine/army';
 import { validateEffectTarget } from '../../engine/effects';
+import { campNames } from '../../engine/founding';
 import { neighborIds } from '../../engine/hex';
 import { pcAt } from '../../engine/state';
 import { buyCost, sellProceeds } from '../../engine/market';
@@ -42,6 +43,7 @@ export function priceFor(ctx: CandidateContext, rules: RulesConfig, info: OrderI
     case 'caravan_transport':
       if (p.resource === 'gold') return { gold: amount + Math.ceil((amount * rules.economy.transport.feePercent) / 100) };
       break;
+    case 'respond_encounter': return p.response === 'offer' ? { gold: rules.encounters.dragonOfferGold } : {};
     case 'name_character': return { gold: nameCost(state, c, p, rules) };
     case 'cast_spell': return state.spells[String(p.spellId)]?.cost ?? {};
     case 'improve_pc':
@@ -55,6 +57,10 @@ export function priceFor(ctx: CandidateContext, rules: RulesConfig, info: OrderI
   }
   return { gold: info.costGold };
 }
+
+/** Names other characters' Create Camp orders of this turn already use. */
+export const orderedCampNames = (state: GameState, characterId: string): string[] =>
+  state.pendingOrders.filter((o) => o.code === 'create_camp' && o.characterId !== characterId).map((o) => String(o.params.name));
 
 // Probe only values offered by the editor. A bad default (e.g. no cavalry)
 // must not prevent picking an order that works for a different troop type.
@@ -90,7 +96,7 @@ export function probeOrder(ctx: CandidateContext, rules: RulesConfig, registry: 
   }
   const params = { ...defaults };
   if (code === 'name_character') params.rank = [...RANK_KINDS].sort((a, b) => character.ranks[b] - character.ranks[a])[0]!;
-  if (code === 'create_camp') params.name = 'Camp';
+  if (code === 'create_camp') params.name = campNames(state, nationId, orderedCampNames(state, character.id))[0]!;
   let reason: string | undefined;
   function valid(i: number): boolean {
     const choice = choices[i];
@@ -118,6 +124,7 @@ export function probeOrder(ctx: CandidateContext, rules: RulesConfig, registry: 
     return { params: defaults, reason: reason ?? 'No valid target' };
   }
   const suggested = { ...defaults };
+  if (code === 'create_camp') suggested.name = params.name!;
   for (const [name] of choices) {
     if (params[name] !== undefined && (name in defaults || name === 'troopType' || name === 'spellId' || name === 'pcId')) suggested[name] = params[name]!;
   }

@@ -2,6 +2,7 @@ import { effectiveRank, effectiveStealth } from './effects';
 import { hexLabel } from './hex';
 import { clampChance } from './odds';
 import type { TurnContext } from './orders/registry';
+import { scopeNations } from './state';
 import { PC_SIZES, type Character, type GameState, type NationId, type PopulationCenter } from './types';
 
 // Solo balance values. Rulebook pp. 37, 56, 326 give factors, not percentages.
@@ -24,9 +25,11 @@ export function detectionChance(ctx: Pick<TurnContext, 'state' | 'rules' | 'scra
   return clampChance(base + activity - concealment, agent.minChance, agent.maxChance);
 }
 
-export function rememberCharacter(state: GameState, viewer: NationId, c: Pick<Character, 'id' | 'name' | 'nationId' | 'hex'>, source: 'scout' | 'settlement' | 'magic') {
+export function rememberCharacter(state: GameState, viewer: NationId, c: Pick<Character, 'id' | 'name' | 'nationId' | 'hex'>, source: 'scout' | 'settlement' | 'magic', near = 0) {
   const known = ((state.characterSightings ??= {})[viewer] ??= {});
-  known[c.id] = { id: c.id, name: c.name, nationId: c.nationId, hex: c.hex, turn: state.turn, source };
+  // A vague vision never replaces an exact report of the same turn.
+  if (near && known[c.id]?.turn === state.turn && !known[c.id]!.near) return;
+  known[c.id] = { id: c.id, name: c.name, nationId: c.nationId, hex: c.hex, turn: state.turn, source, ...(near ? { near } : {}) };
 }
 
 export function settlementSightings(ctx: TurnContext) {
@@ -37,7 +40,18 @@ export function settlementSightings(ctx: TurnContext) {
     if (c.status !== 'active' && c.status !== 'hidden') continue;
     const pc = sites.get(c.hex);
     if (!pc?.nationId || pc.nationId === c.nationId || state.nations[pc.nationId]?.eliminated) continue;
-    if (c.armyId && state.armies[c.armyId]?.commanderId === id) continue;
+    if (c.armyId && state.armies[c.armyId]?.commanderId === id) {
+      // An army at the gates is no secret: the settlement names its commander, to its nation and to every ally.
+      const allies = scopeNations(state, pc.nationId, 'allegiance');
+      if (allies.includes(c.nationId)) continue;
+      for (const viewer of allies) {
+        rememberCharacter(state, viewer, c, 'settlement');
+        ctx.report(viewer, { category: 'intel', pcId: pc.id, hexes: [pc.hex],
+          text: `${pc.name} (${hexLabel(pc.hex)}) reports an army of ${state.nations[c.nationId]!.name} there, led by ${c.name}.`,
+          data: { intel: true, sighting: true } });
+      }
+      continue;
+    }
     if (!ctx.rng.chance(detectionChance(ctx, c, pc))) continue;
     rememberCharacter(state, pc.nationId, c, 'settlement');
     ctx.report(pc.nationId, { category: 'intel', pcId: pc.id, hexes: [pc.hex],

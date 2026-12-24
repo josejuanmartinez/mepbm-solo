@@ -4,7 +4,7 @@ import { recordArea } from './intel';
 import { featBonus, moodBonus } from './minigames';
 import { killCharacter } from './combat';
 import { capitalOf, isCharacterFree } from './state';
-import { isWater, type Artifact, type Character, type Encounter, type GameState, type NationId, type RulesConfig } from './types';
+import { isWater, type Artifact, type Character, type Encounter, type GameState, type NationId, type Order, type RulesConfig } from './types';
 import type { EngineModule, OrderDefinition, TurnContext } from './orders/registry';
 
 export const ENCOUNTERS = catalog;
@@ -31,6 +31,27 @@ export function encounterTitle(e: Encounter): string {
   }
 }
 
+/** A reply to an encounter in plain words: what was chosen, what it costs and which army it concerns. */
+export function encounterReplyText(state: GameState, e: Encounter | undefined, p: Order['params'], rules: RulesConfig): string {
+  const host = typeof p.armyId === 'string' ? state.armies[p.armyId] : undefined;
+  const leader = host && state.characters[host.commanderId]?.name;
+  const who = e ? encounterTitle(e) : 'the encounter';
+  const flies = host ? `, to fly with ${leader ? `the army of ${leader}` : host.name}` : '';
+  switch (p.response) {
+    case 'investigate': return 'Follow the trail';
+    case 'choose': {
+      const label = e?.stage === 'site' ? SITES[e.index]?.options[Number(p.option)]?.label : undefined;
+      return label ? label[0]!.toUpperCase() + label.slice(1) : 'No choice made yet';
+    }
+    case 'say': return `Say "${String(p.word ?? '')}"`;
+    case 'answer': return `Answer "${String(p.answer ?? '')}"`;
+    case 'fight': return e?.stage === 'dragon' ? `Fight ${who} for its treasure` : 'Face the spirit';
+    case 'recruit': return `Bow and flatter ${who}${flies}`;
+    case 'offer': return `Offer ${rules.encounters.dragonOfferGold} gold to ${who}${flies}`;
+    default: return `Withdraw from ${who}`;
+  }
+}
+
 /** Chance to drive off an artifact's guardian spirit. */
 export function guardianChance(c: Character, rules: RulesConfig, state?: GameState): number {
   const r = rules.encounters;
@@ -51,13 +72,16 @@ export function dragonChance(state: GameState, c: Character, e: Encounter, respo
  */
 export function openArtifactVault(ctx: TurnContext, c: Character, a: Artifact): string {
   const pending = (ctx.state.encounters ??= {});
-  if (pending[c.nationId]) return `found the hiding place of an artifact, but must first finish another encounter; it remains guarded here`;
+  const nation = ctx.state.nations[c.nationId];
+  if (nation) (nation.artifactLeads ??= {})[a.id] = { hex: c.hex, turn: ctx.turn, exact: true };
+  const where = hexLabel(c.hex);
+  if (pending[c.nationId]) return `found the hiding place of ${a.name} at ${where}, but must first finish another encounter; it remains guarded there`;
   const stage = a.guard === 'spirit' ? 'guardian' : 'riddle';
   const index = stage === 'riddle' ? ctx.rng.int(0, catalog.riddles.length - 1) : 0;
   pending[c.nationId] = { hex: c.hex, characterId: c.id, stage, index, artifactId: a.id };
   return stage === 'riddle'
-    ? `found a sealed vault holding an artifact: answer its riddle next turn to claim it`
-    : `found an artifact guarded by a restless spirit: face it next turn to claim it`;
+    ? `found a sealed vault at ${where} holding ${a.name}: answer its riddle next turn to claim it`
+    : `found ${a.name} at ${where}, guarded by a restless spirit: face it next turn to claim it`;
 }
 
 function scout(ctx: TurnContext, c: Character) {
@@ -207,7 +231,7 @@ function resolveResponses(ctx: TurnContext) {
       const army = ai ? armies.sort((x, y) => (x.id < y.id ? -1 : 1))[0] : armies.find(a => a.id === e.armyId);
       if (!army) return report(name + ' found no army of ours to fly with and left.', undefined, true);
       army.dragon = { name, throughTurn: ctx.turn + r.dragonTurns - 1 };
-      report(name + ' joined ' + army.name + ' through turn ' + army.dragon.throughTurn + ' (+' + r.dragonStrength + ' battle strength).');
+      report((response === 'offer' ? name + ' took our ' + r.dragonOfferGold + ' gold and' : name) + ' joined ' + army.name + ' through turn ' + army.dragon.throughTurn + ' (+' + r.dragonStrength + ' battle strength).');
     };
     // bots: meek before an eligible dragon (offer gold when rich), otherwise fight only if strong
     let response = e.response;
@@ -252,11 +276,15 @@ function resolveResponses(ctx: TurnContext) {
       else harm('The guardian spirit');
     } else if (e.stage === 'dragon' && (response === 'recruit' || response === 'offer')) {
       const name = encounterTitle(e);
-      const offer = response === 'offer' && nation.gold >= r.dragonOfferGold;
+      const offer = response === 'offer';
+      if (offer && nation.gold < r.dragonOfferGold) {
+        report('We offered ' + name + ' ' + r.dragonOfferGold + ' gold, but the treasury holds only ' + nation.gold + '. Nothing was paid and the dragon stayed where it was.', undefined, true);
+        continue;
+      }
       if (offer) nation.gold -= r.dragonOfferGold;
-      if (dragonRefuses()) report(name + (offer ? ' took ' + r.dragonOfferGold + ' gold and' : '') + ' refused to serve your allegiance.', undefined, true);
+      if (dragonRefuses()) report(name + (offer ? ' took our ' + r.dragonOfferGold + ' gold and' : '') + ' refused to serve your allegiance.', undefined, true);
       else if (rng.chance(dragonChance(state, c, e, response, ctx.rules))) joinDragon();
-      else harm(name + (offer ? ' scorned the gold and' : ' despised your meekness and'));
+      else harm(name + (offer ? ' took our ' + r.dragonOfferGold + ' gold, would not join us and' : ' despised your meekness, would not join us and'));
     } else if (e.stage === 'dragon' && response === 'fight') {
       const name = encounterTitle(e);
       if (rng.chance(dragonChance(state, c, e, response, ctx.rules))) {
@@ -371,6 +399,7 @@ const respondEncounter: OrderDefinition = {
     if (order.params.response === 'answer' && !String(order.params.answer ?? '').trim()) return ['give an answer to the riddle'];
     if (order.params.response === 'choose' && (e.stage !== 'site' || !SITES[e.index]?.options[Number(order.params.option)])) return ['pick one of the choices'];
     if (order.params.response === 'say' && (e.stage !== 'site' || !SITES[e.index]?.word || !String(order.params.word ?? '').trim())) return ['pick the word to say'];
+    if (e.stage === 'dragon' && order.params.response === 'offer' && ctx.state.nations[ctx.nationId]!.gold < ctx.rules.encounters.dragonOfferGold) return [`the offer needs ${ctx.rules.encounters.dragonOfferGold} gold, the treasury has ${ctx.state.nations[ctx.nationId]!.gold}`];
     return [];
   },
   execute(ctx, order) {
@@ -383,7 +412,7 @@ const respondEncounter: OrderDefinition = {
     const word = String(order.params.word ?? '').trim();
     if (word) e.word = word; else delete e.word;
     if (typeof order.params.armyId === 'string' && order.params.armyId) e.armyId = order.params.armyId; else delete e.armyId;
-    return { success: true, text: `${ctx.character.name} goes to ${String(e.response)} at ${hexLabel(e.hex)} (see the encounter report).`, charge: false, hexes: [e.hex] };
+    return { success: true, text: `${ctx.character.name} at ${hexLabel(e.hex)}: ${encounterReplyText(ctx.state, e, order.params, ctx.rules)} (see the encounter report).`, charge: false, hexes: [e.hex] };
   },
 };
 

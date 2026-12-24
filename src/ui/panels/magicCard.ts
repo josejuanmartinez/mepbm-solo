@@ -12,7 +12,7 @@ import { appendValues } from './resultLine';
 export interface Note { text: string; tone?: 'good' | 'bad' }
 type Notes = (Note | null | undefined | false)[];
 
-function effectGlyph(e: Effect): IconName {
+export function effectGlyph(e: Effect): IconName {
   switch (e.type) {
     case 'rankBonus': return RANK_ICONS[e.rank];
     case 'combatBonus': case 'battleTactic': return 'swords';

@@ -8,7 +8,7 @@ import { hasAbility, nameRankMax } from '../abilities';
 import { pcAt, capitalOf } from '../state';
 import { goldShort } from '../economy';
 import { actionChance, nationSide } from '../odds';
-import { abilityLostSpells } from '../arcana';
+import { abilityLostSpells, learnSpell } from '../arcana';
 import { characterLimitForTurn, RULES } from '../rules';
 import { PC_SIZES, RANK_KINDS, type Character, type CharacterId, type GameState, type NationId, type Order, type RankKind, type Relation, type RulesConfig } from '../types';
 import type { EngineModule, OrderDefinition, OrderValidationContext } from './registry';
@@ -194,6 +194,7 @@ const nameCharacter: OrderDefinition = {
       champion: false,
       createdTurn: ctx.turn + 1,
     };
+    for (const s of spells) learnSpell(c, s, ctx.rng, ctx.rules); // each with its casting rank
     ctx.state.characters[id] = c;
     const key = SCRATCH_NAMED(ctx.nationId);
     ctx.scratch[key] = ((ctx.scratch[key] as number | undefined) ?? 0) + 1;
