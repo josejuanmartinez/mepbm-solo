@@ -1,13 +1,22 @@
 import { createClay } from '../pixelArt/retro/sculpt';
 import { rgb } from '../pixelArt/retro/stage';
-import type { Motion } from './figures';
+import { figure, type Motion } from './figures';
 import { shade } from './sprites';
 
 const cache = new Map<string, HTMLCanvasElement>();
 /** Foot of the horse in the 58x62 drawing, and the hand that holds the spear or standard. */
 export const riderAnchor = { ox: 25, oy: 58, hand: 35 };
 
-/** A mounted spearman of the Mark. Gallops over 8 beats, idles over 16. With `coat`, only the saddled horse, in that colour (mounted.ts adds the rider). */
+// The seated sprite's hip is 33 pixels below its top, aligned to the saddle.
+export function seatedRider(color: string, look: string, crest: Parameters<typeof figure>[4], banner = false) {
+  return figure(color, look, {kind:'still',beat:0}, .78, crest, banner, { key:'mounted', mounted:true });
+}
+
+export function saddleBob(step: number) {
+  return Math.sin(step / 8 * Math.PI * 2) * 1.4;
+}
+
+/** A mounted spearman of the Mark. Gallops over 8 beats, idles over 16. With `coat`, a saddled horse and cloak (mounted.ts adds the seated figure). */
 export function riderFigure(color: string, motion: Motion, banner = false, coat = ''): HTMLCanvasElement {
   const id = `${color}|${motion.kind}|${motion.beat}|${banner}|${coat}`;
   let canvas = cache.get(id);
@@ -20,7 +29,7 @@ export function riderFigure(color: string, motion: Motion, banner = false, coat 
   // Everything is modelled 12 rows up, to leave headroom for the spear.
   const ball: typeof clay.ball = (x, y, ...rest) => clay.ball(x, y + 12, ...rest);
   const limb: typeof clay.limb = (x0, y0, r0, x1, y1, ...rest) => clay.limb(x0, y0 + 12, r0, x1, y1 + 12, ...rest);
-  const run = motion.kind === 'walk', idle = motion.kind === 'idle', a = motion.beat / (run ? 8 : 16) * Math.PI * 2, by = run ? Math.sin(a) * 1.4 : 0, breath = idle ? .5 + Math.sin(a) * .7 : 0;
+  const run = motion.kind === 'walk', idle = motion.kind === 'idle', a = motion.beat / (run ? 8 : 16) * Math.PI * 2, by = run ? saddleBob(motion.beat) : 0, breath = idle ? .5 + Math.sin(a) * .7 : 0;
   // At rest the horse tosses its head and paws the turf.
   const toss = idle ? [0, 0, 0, 0, -1, -2.5, -3, -1.5, .5, 1, .5, 0, 0, 0, 0, 0][motion.beat & 15]! : 0, paw = idle ? [0, 0, 0, 0, 0, 0, 0, 0, 1, 2.5, 3, 2, 3, 2, 1, 0][motion.beat & 15]! : 0;
   const aim = motion.kind === 'drill' ? [0, .1, .3, .55, .8, .95, 1, 1, 1, 1, .9, .7, .45, .25, .1, 0][motion.beat & 15]! : 0;
@@ -45,22 +54,6 @@ export function riderFigure(color: string, motion: Motion, banner = false, coat 
   ball(23, 27 + by, 8, 6, 4, 5, 'cloth'); limb(16, 32 + by, .9, 30, 32 + by, .9, 9, 'gold');
   const y = by - breath, wind = run ? 5 + Math.sin(a + 1) * 1.5 : idle ? 1 + Math.sin(a) * 1.2 : 0;
   limb(21, 13 + y, 4, 14 - wind, 24 + y - wind * .7, 5, 2, 'cloth'); limb(17, 18 + y, 4, 10 - wind * 1.4, 29 + y - wind * 1.3, 3, 1, 'cloth');
-  limb(25, 22 + by, 3.4, 30, 28 + by, 2.7, 10, 'leather'); limb(30, 28 + by, 2.3, 28, 35 + by, 1.9, 10, 'leather'); limb(28, 36 + by, 1.8, 32, 36 + by, 1.6, 10, 'leather');
-  if (!coat) {
-  limb(24, 22 + y, 4.8, 24.5, 14 + y, 5, 9, 'steel'); limb(20, 22 + y, 1.2, 29, 22 + y, 1.2, 14, 'gold');
-  limb(22, 11 + y, 3.6, 28, 11.5 + y, 3, 11, 'cloth');
-  ball(26, 6 + y, 4.4, 4.6, 5, 11, 'skin'); limb(21.5, 6 + y, 2, 20, 12 + y, 1.6, 12, 'mane'); limb(27, 10 + y, 2, 27, 11.5 + y, 1.4, 15, 'mane');
-  ball(25.4, 3.8 + y, 5.2, 4.2, 5, 13, 'steel'); limb(21, 5.5 + y, 1.1, 30.5, 5.5 + y, 1.1, 18, 'gold'); limb(29.5, 5 + y, .9, 29.5, 8.5 + y, .8, 17, 'gold');
-  limb(26, 0.8 + y, 1.6, 19, 1 + y, 1.9, 17, 'mane'); limb(19, 1 + y, 1.9, 14.5 - wind * .5, 6 + y, 1.1, 17, 'mane');
-  // Spear arm and the round green shield.
-  const hy = 18 + y, ang = -Math.PI / 2 + aim * 1.5, cx = Math.cos(ang), sy = Math.sin(ang);
-  if (!banner) {
-    limb(35 - cx * 13, hy - sy * 13, .9, 35 + cx * 17, hy + sy * 17, .9, 15, 'wood');
-    limb(35 + cx * 16, hy + sy * 16, 2, 35 + cx * 22, hy + sy * 22, .8, 16, 'steel');
-  } // standardBearer() draws the pole of a standard.
-  limb(28, 12.5 + y, 2.4, 32, 17.5 + y, 2, 13, 'steel'); ball(34.6, hy, 2.4, 2.2, 2, 17, 'skin');
-  ball(17.5, 20 + y, 6.8, 7, 3, 15, 'gold'); ball(17.5, 20 + y, 5.6, 5.8, 2.6, 16.4, 'shield'); ball(17.5, 20 + y, 2, 2, 2.4, 18.6, 'gold');
-  }
   const art = clay.fire({ crease: 3.4, ink: '#160d16', relief: .8, cel: true });
   canvas = document.createElement('canvas'); canvas.width = 58; canvas.height = 62;
   const ctx = canvas.getContext('2d')!;
@@ -74,7 +67,23 @@ export function riderFigure(color: string, motion: Motion, banner = false, coat 
   ctx.putImageData(image, 0, 0);
   const px = (x: number, q: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(q) + 12, 1, 1); };
   px(46 + hx, 13 + nod, '#1a0f18'); px(52 + hx, 18 + nod, '#1a0f18');
-  if (!coat) { px(28, 7 + y, '#1a0f18'); px(28, 6 + y, '#1a0f18'); }
+  if (!coat) {
+    const top = Math.round(by);
+    ctx.drawImage(seatedRider(color, 'rider', null, true), 8, top);
+    if (!banner) {
+      ctx.save();
+      ctx.translate(riderAnchor.hand, top + 27);
+      ctx.rotate(aim * 1.5);
+      ctx.fillStyle = '#211320'; ctx.fillRect(-1,-18,3,33);
+      ctx.fillStyle = '#cb8842'; ctx.fillRect(0,-18,1,33);
+      for (let j=0;j<8;j++){
+        const w=Math.min(2,Math.floor(j/2));
+        ctx.fillStyle='#283047'; ctx.fillRect(-w,-25+j,2*w+1,1);
+        ctx.fillStyle='#dceaff'; ctx.fillRect(-w,-25+j,w||1,1);
+      }
+      ctx.restore();
+    }
+  }
   cache.set(id, canvas);
   return canvas;
 }

@@ -164,9 +164,6 @@ export const PC_RADIUS: Record<PcSize, number> = {
 export const COLORS = {
   grid: 'rgba(40,25,11,0.48)',
   ink: '#2a1a0c',
-  river: '#4d8fae',
-  riverCasing: 'rgba(36,26,14,0.85)',
-  riverShine: 'rgba(200,230,235,0.55)',
   road: '#5c3d20',
   roadCasing: 'rgba(238,220,176,0.55)',
   shoreSand: 'rgba(228,208,152,0.95)',
@@ -174,7 +171,7 @@ export const COLORS = {
   ripple: 'rgba(222,236,226,0.55)',
   fog: 'rgba(65,49,29,0.4)',
   hover: 'rgba(255,246,214,0.95)',
-  selected: '#cf5cff',
+  selected: '#fff6d6',
   highlight: 'rgba(244,197,66,0.95)',
   highlightFill: 'rgba(255,214,110,0.22)',
   label: 'rgba(40,26,12,0.8)',

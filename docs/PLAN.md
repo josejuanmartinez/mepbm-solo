@@ -845,7 +845,7 @@ Keep handoff notes ≤ 15 lines.
 ### 2026-12-23 - Artifact powers, selection colour, one-line goods
 - New artifact effects from the import texts (`arcana.powerEffect`): `openSeas` (a fleet with the holder aboard ignores storms, not pirates),
   `hidePc` (the Mantle), `victory` (the Ring). `migrateState` restores them in old saves. Every artifact now shows a power.
-- The selected hex is violet (`SELECT_COLOR` in `MapEffects.ts`, `COLORS.selected`): keep that colour off terrain and labels.
+- The selected hex was violet here; replaced 2026-12-26 by cream outlines on the hex's contents.
 - Settlements stand `PC_LIFT` above the hex centre (`renderer.ts`) so the nameplate does not cover them.
 - Topbar goods always stay on one line; the type shrinks below 1760px and 1660px, and gold stacks its forecast below 1320px.
 - Hidden settlements of allies are drawn, faded (`state.isAllyHiddenPc`, shared sight only); enemies' and neutrals' never (`isPcSecret`).
@@ -890,3 +890,25 @@ Keep handoff notes ≤ 15 lines.
 - `data/camp-names.json`: `shared` lists per nation, overridden by `1650` / `2950` where the nation differs. 12 each, one word (rulebook 555: letters only, max 17), all unique (tests/founding.test.ts).
 - Create Camp refuses a taken name when ordered; two equal names in one turn: the later camp takes the next free one. Bots use the same names and limit.
 - `node scripts/smoke.mjs [1650|2950]` runs one campaign; `SMOKE_DIR` collects screenshots, `failed.png` on an error. It checks the ribbon's colours (gold edge, red out of range).
+
+### 2026-12-26 Real names for new settlements
+- `data/camp-names.json` rewritten: attested names only (Tolkien first; published MERP / PBM names for Harad, Khand, Rhûn, Dunland, Gothic Northmen). Never invent any. Replaces the 12-each lists: lengths vary, at least 4 free per nation and scenario, unique across nations, and never a name already used in the game in either campaign (settlement, landmark, region, person, artifact; tested).
+- `campNames`: own list, then its alliance's, then anyone's, numerals only as a last resort. Names already on settlements in old saves stay.
+
+### 2026-12-26 Quieter hex selection
+- Selecting a hex outlines what stands in it in cream: settlement and unit sprites (`drawRim` in `sprites.ts`), nameplate (`focus` rim). Only an empty hex shows six still corners (`renderer.ts`, `COLORS.selected`); hover keeps its full thin outline. The violet turning ring and the burst on selecting are gone from `MapEffects.ts`.
+- Nameplates: the double-size frame starts at zoom 84 (was 56), names shrink up to 3px before wrapping, and the nation line shows only under a one-line name.
+
+### 2026-12-26 Rivers as running water
+- `ui/map/rivers.ts` `riversOf(state)`: one network from the river hex sides. Flow direction = distance to the sea (lakes passed through), width grows downstream and by `major_river`, bends lean on the corners, `drift` winds the course (none at bridges/fords). Cached per `state.hexes`.
+- `landPaint.ts` paints it per chunk in the worker (`riverbed` distance field): `Chunk.river` has 4 looping frames (banks, current threads, rapids in hills/mountains, frozen edges in the north). Trees and slopes keep clear of the river.
+- `livingLand.ts` `drawRiverWater` lays it above the grid (Rivers layer toggle); `strokeRivers` stands in from afar and until `landReady()`. `ambience.ts` drifts glints downstream at the same `CURRENT`.
+- `landmarks.json` `side`: the landmark stands on that hex side, in the river, and replaces the drawn bridge there (Ruins of Tharbad, 2950, a broken bridge; the rules still have a bridge on that side).
+- Smoke and other browser checks: run one campaign at a time (drag steps used to fail at random: the "Need help?" spotlight, now hidden there), and run them on a copy if anything else edits the workspace, a Vite reload breaks them.
+
+### 2026-12-26 Landmarks remodelled
+- `ui/map/model.ts` `Model`: tiny solid modeller (ball, tube/limb, post, box, roof, land, `ground`) ray-traced from the south and above, one sun, cast shadows, dithered tones. x right, y up, z towards the viewer; 10 units = the sprite's R. Materials: `masonry`, `boards`, `straw`, `leaves`, `bark`, `turf`, `crag`, `plain`.
+- `ui/map/landmarkModels.ts` `PLACES`: one entry per place: `model`, plus `behind` / `front` for flat things (trees, webs, smoke, mist). `moves: true` paints 4 frames. Swans, elven ships, Tharbad and dragons are still drawn by hand in `landmarks.ts`.
+- Mount Doom (`mountDoom`, 3424) is a landmark too: the painted land has no volcano. Its crater is placed under the fire in `ambience.ts`; change them together.
+- The view is tilted: a deep roof overhang hides the wall below it, so keep walls tall and roofs shallow. `clear` levels a mountain in front of its gate.
+- `landmarkSoon` (renderer) paints about 24 ms per redraw and shows an older frame or size meanwhile; `landmarksOwed` asks for another redraw. `LANDMARK_SIZE` default is 1.3.

@@ -61,7 +61,7 @@ const PAN_SPEED = 700; // CSS px per second for keyboard panning
 const DRAG_THRESHOLD = 4;
 
 /** Special terrain styles that are themselves famous places. */
-const PEAK_NAMES: Partial<Record<string, string>> = { caradhras: 'Caradhras', lonePeak: 'The Lonely Mountain', volcano: 'Mount Doom' };
+const PEAK_NAMES: Partial<Record<string, string>> = { caradhras: 'Caradhras', lonePeak: 'The Lonely Mountain' };
 
 export class MapView {
   readonly root: HTMLElement;
@@ -388,8 +388,6 @@ export class MapView {
 
   select(hex: HexId | null, character: string | null = null): void {
     if (!this.scene) return;
-    const target = hex && this.scene.state.hexes[hex];
-    if (target && hex !== this.scene.selected) this.effects.burst(hexToPixel(target, HEX_SIZE), 'select');
     this.scene.selected = hex;
     this.scene.focusedCharacter = character;
     this.requestRedraw();
@@ -921,7 +919,7 @@ export class MapView {
     if (animated) this.terrainTimer = window.setTimeout(() => this.requestRedraw(), Math.max(16, Math.min(tick * 250, figureBeat(performance.now()) * 110) - performance.now()));
     this.banners = banners;
     this.labelBoxes = [...plates,...countBounds];
-    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers, countBounds, marquees, scene.layers.fog ? scene.visible : null, plates, shines, scene.selected && scene.state.hexes[scene.selected] ? hexToPixel(scene.state.hexes[scene.selected]!, HEX_SIZE) : null);
+    this.effects.update(this.cam, this.vp, terrain, scene.state, scene.layers, countBounds, marquees, scene.layers.fog ? scene.visible : null, plates, shines);
     // Animate only a transparent copy of the focused sprite, never the whole map.
     this.pulse.hidden = !token;
     if (token) {

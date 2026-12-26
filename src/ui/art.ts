@@ -1,6 +1,7 @@
 import type { Character, GameState, PopulationCenter, Terrain } from '../engine/types';
 import { GLYPHS } from './pixelArt/retro/glyphs';
 import { iconUrl, type IconName } from './icons';
+import { hash } from './pixelArt/brush';
 import { portrait } from './pixelArt/portrait';
 import { device, illustration, colors } from './pixelArt/scenes';
 
@@ -26,7 +27,10 @@ export function characterArt(c: Character, scenario: string) {
   const elf = n === 9 || n === 10 || (n === 5 && scenario === '2950') || ['elladan', 'elrohir'].includes(name);
   const role = (['command', 'mage', 'agent', 'emissary'] as const).reduce((a, b) => (c.ranks[a] >= c.ranks[b] ? a : b));
   // n22 is Haradwaith in 1650 but the Rhûn Easterlings in 2950: those share the Easterlings' faces.
-  const people = elf ? 'elf' : n === 22 && scenario.endsWith('2950') ? '25' : origin;
+  const late = scenario.endsWith('2950');
+  // Give some later Corsairs Haradrim features while keeping their own faction colours.
+  const corsairHarad = late && n === 21 && hash(name) % 3 === 2;
+  const people = elf ? 'elf' : late && n === 22 ? '25' : corsairHarad ? '22' : origin;
   return [name, people, femalePortrait(c) ? 'f' : 'm', role, colors[n]].join('|');
 }
 

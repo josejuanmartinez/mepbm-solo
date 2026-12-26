@@ -9,7 +9,7 @@ import type { GameState, NationId, RulesConfig } from './types';
 import { RULES } from './rules';
 import campNamesJson from '../../data/camp-names.json';
 
-const CAMP_NAMES = campNamesJson as Record<string, Record<string, string[]>>;
+const CAMP_NAMES = campNamesJson as unknown as Record<string, Record<string, string[]>>;
 
 export interface FoundingRoom {
   /** Settlements founded that still count against the limit. */
@@ -42,14 +42,26 @@ export function campNameTaken(state: GameState, name: string): boolean {
   return Object.values(state.pcs).some((p) => same(p.name, name));
 }
 
-/** The nation's own names for new settlements that no settlement bears yet, `avoid` (names already ordered) left out. Never empty. */
+const namesOf = (state: GameState, nationId: NationId): string[] =>
+  CAMP_NAMES[state.scenarioId]?.[nationId] ?? CAMP_NAMES.shared?.[nationId] ?? [];
+
+/**
+ * Names for new settlements that no settlement bears yet, `avoid` (names already ordered) left out. Never empty:
+ * the nation's own, then those of nations of its alliance, then any, and only then numbered ones.
+ */
 export function campNames(state: GameState, nationId: NationId, avoid: readonly string[] = []): string[] {
-  const all = CAMP_NAMES[state.scenarioId]?.[nationId] ?? CAMP_NAMES.shared?.[nationId] ?? ['Newstead'];
   const free = (name: string): boolean => !campNameTaken(state, name) && !avoid.some((a) => same(a, name));
-  for (let numeral = ''; ; numeral += 'I') {
-    // After the first round: "BeornwickII", "BeornwickIII" (the rulebook allows letters only).
-    if (numeral === 'I') continue;
-    const names = all.map((name) => name + numeral).filter(free);
+  const nations = Object.values(state.nations);
+  const side = state.nations[nationId]?.alliance;
+  const own = namesOf(state, nationId);
+  const every = nations.flatMap((n) => namesOf(state, n.id));
+  for (const pool of [own, nations.filter((n) => n.alliance === side).flatMap((n) => namesOf(state, n.id)), every]) {
+    const names = pool.filter(free);
+    if (names.length) return names;
+  }
+  // "DaleII", "DaleIII" (the rulebook allows letters only).
+  for (let numeral = 'II'; ; numeral += 'I') {
+    const names = (own.length ? own : every).map((name) => name + numeral).filter(free);
     if (names.length) return names;
   }
 }

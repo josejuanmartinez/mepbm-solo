@@ -1293,6 +1293,28 @@ export function luminance(c: string): number {
 }
 
 /** Draw a sprite in world units (current transform = world, hex radius = 1) anchored at (x, y), scaled by `scale`. */
+const rims = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
+
+/** A thin outline hugging a sprite, about `width` thick in world units (one art pixel at least). Draw it with the sprite. */
+export function drawRim(ctx: CanvasRenderingContext2D, s: Sprite, x: number, y: number, scale: number, color: string, width: number): void {
+  const k = scale / s.r, t = Math.max(1, Math.round(width / k)), key = color + t;
+  let cache = rims.get(s.canvas);
+  if (!cache) rims.set(s.canvas, cache = new Map());
+  let rim = cache.get(key);
+  if (!rim) {
+    const [canvas, pen] = newCanvas(s.canvas.width + 2 * t, s.canvas.height + 2 * t);
+    for (let dy = -t; dy <= t; dy++) for (let dx = -t; dx <= t; dx++) if (dx * dx + dy * dy <= t * t + 1) pen.drawImage(s.canvas, t + dx, t + dy);
+    pen.globalCompositeOperation = 'source-in';
+    pen.fillStyle = color;
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    // Hollow, so nothing shows through a faded sprite.
+    pen.globalCompositeOperation = 'destination-out';
+    pen.drawImage(s.canvas, t, t);
+    cache.set(key, rim = canvas);
+  }
+  ctx.drawImage(rim, x - (s.ox + t) * k, y - (s.oy + t) * k, rim.width * k, rim.height * k);
+}
+
 export function drawSprite(ctx: CanvasRenderingContext2D, s: Sprite, x: number, y: number, scale = 1): void {
   const k = scale / s.r;
   ctx.drawImage(s.canvas, x - s.ox * k, y - s.oy * k, s.canvas.width * k, s.canvas.height * k);

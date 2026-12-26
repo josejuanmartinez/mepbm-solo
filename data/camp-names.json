@@ -1,38 +1,38 @@
 {
+  "_comment": "Attested Middle-earth names only: Tolkien's own first, published MERP / Middle-earth PBM ones where he names too few places. Nothing invented. None may name a place, person or thing already in the game (tests/founding.test.ts).",
   "shared": {
-    "n01": ["Beornwick", "Hunigstede", "Lindenhall", "Bernstow", "Hollinstede", "Wulfhurst", "Ellernhurst", "Rothwald", "Barrowdene", "Harthurst", "Aeworth", "Mossgard"],
-    "n02": ["Strandvik", "Hrafnsby", "Ketilsund", "Langskog", "Isenbrygg", "Fiskholm", "Thorgard", "Skjaldal", "Varnholt", "Eldersund", "Vestmark", "Laxdale"],
-    "n06": ["Anorost", "Minardir", "Tironnen", "Argonost", "Ithilgard", "Calenost", "Amontir", "Ramasgard", "Estirion", "Mindolad", "Faelost", "Belegtir"],
-    "n07": ["Belfanuin", "Falasost", "Edhelost", "Lossirith", "Aerobel", "Gaerost", "Mirlond", "Cirlond", "Ringlost", "Gwaelond", "Lindobel", "Lebenost"],
-    "n08": ["Barazgund", "Gabilnâr", "Zirikbar", "Narvadûm", "Thargund", "Dushgathol", "Kharazgund", "Nargathol", "Azagbar", "Zigilgund", "Barukzahar", "Felakdûm"],
-    "n09": ["Nimlorost", "Mallornost", "Laerobel", "Galadhrost", "Niphrobel", "Lindolad", "Celebrynd", "Nimbrethost", "Caraslind", "Glawarost", "Eglanost", "Ithrynlad"],
-    "n10": ["Tirilossë", "Elenosto", "Silmaosto", "Lossehelin", "Calamarda", "Eäromar", "Almarossë", "Mirimar", "Ondomarda", "Vanyosto", "Laurimar", "Isilomar"],
-    "n11": ["Carngûl", "Gulhelk", "Ringurth", "Hithgûl", "Morhelk", "Lossgûl", "Dushnag", "Rhugûl", "Carnhelk", "Fuingûl", "Nagurth", "Helkrist"],
-    "n12": ["Amlugost", "Lugrauth", "Urulkost", "Fanghash", "Rukhlug", "Loknaur", "Narugash", "Ghashlug", "Amlugnaur", "Skagrath", "Urgolob", "Brandhash"],
-    "n13": ["Draugrim", "Hurthang", "Garmoth", "Ulvburz", "Gaurost", "Wargaz", "Raukhund", "Draugost", "Skollgash", "Ulfgrod", "Gaurlug", "Fenrash"],
-    "n14": ["Fanughash", "Gwathlug", "Morfanya", "Dushkûl", "Vulkarash", "Nimbarash", "Fumrakh", "Hisegûl", "Skaimgoth", "Krulfan", "Gondrauk", "Thrakumûl"],
-    "n15": ["Nurghash", "Urzakan", "Ulgarakh", "Virkanash", "Zarnukh", "Ordugath", "Lugnurz", "Kargolath", "Ioravesh", "Sharkuval", "Ulthavar", "Burzhenn"],
-    "n16": ["Khelekgûl", "Isgrath", "Hrimgash", "Jokulrak", "Lossnarg", "Snaglok", "Nifgrim", "Khelgrod", "Hrothlug", "Bolgrim", "Kaldurz", "Vetrgash"],
-    "n17": ["Jerashan", "Lurmazar", "Vamakir", "Qarshemet", "Dinbarak", "Harukhet", "Saihût", "Rijmadar", "Kulwadin", "Tirazal", "Wathrimar", "Sharaveth"],
-    "n18": ["Ghashnar", "Narglob", "Bradgash", "Urnarak", "Kindgoth", "Lavashnag", "Askgrath", "Flaknar", "Smeldurz", "Zajgash", "Naurlug", "Cindrakh"],
-    "n19": ["Burunakh", "Ovathûr", "Neburath", "Sarvakai", "Khurravan", "Olbarash", "Vashtimar", "Lagarnesh", "Tolvarak", "Duranvash", "Mirgurun", "Rauthkemen"],
-    "n20": ["Morgwath", "Duradlug", "Gorthost", "Lithburz", "Gurthlad", "Thaurband", "Nurkhalad", "Bauglost", "Gorgurth", "Uruklad", "Daedelost", "Mornagol"],
-    "n21": ["Azrubâr", "Gimilkar", "Zimranaph", "Balakazîr", "Narukhôr", "Azgarad", "Pharakhad", "Zadanthôr", "Nimruzan", "Arnabêl", "Belzagar", "Abrazaim"],
-    "n23": ["Cairnmoel", "Dunbrogan", "Larachmor", "Glasfael", "Treveglan", "Brannoch", "Ardwenna", "Cilduin", "Moelgarth", "Dunfearan", "Craigvael", "Llanfraith"],
-    "n25": ["Khandarat", "Variagul", "Sturlamesh", "Laorketh", "Ammukhan", "Ovathrani", "Karagmesh", "Uvirakhan", "Tsurlagai", "Chaimar", "Khurgasan", "Orgavan"]
+    "n01": ["Framsburg", "Rhimdath", "Langwell", "Greylin", "Gladden", "Strayhold", "Grasgarda", "Hafborg"],
+    "n02": ["Ravenhill", "Celduin", "Carnen", "Celebannon", "Kaupobaurg", "Myrrborg", "Thorsigsborg", "Penstow", "Kotstow"],
+    "n04": ["Archet", "Combe", "Staddle", "Evendim", "Nenuial", "Chetwood", "Bywater", "Tuckborough", "Frogmorton", "Waymeet", "Woodhall", "Oatbarton"],
+    "n06": ["Eilenach", "Erelas", "Nardol", "Calenhad", "Minrimmon", "Arnen", "Anórien", "Lossarnach", "Drúadan", "Pelennor"],
+    "n07": ["Anfalas", "Langstrand", "Morthond", "Ringló", "Gilrain", "Celos", "Serni", "Erui", "Sirith"],
+    "n08": ["Zirakzigil", "Barazinbar", "Bundushathûr", "Mazarbul", "Nulukkhizdîn", "Sharbhund", "Dolmed", "Silvertine", "Redhorn"],
+    "n09": ["Menegroth", "Eglador", "Brithombar", "Eglarest", "Balar", "Lórinand", "Laurelindórenan", "Egladil", "Celebrant", "Naith"],
+    "n10": ["Gondolin", "Nargothrond", "Vinyamar", "Himring", "Nevrast", "Mithrim", "Hithlum", "Tirion", "Formenos", "Himlad", "Lindon", "Dorthonion"],
+    "n11": ["Angband", "Thangorodrim", "Morgulduin", "Ettendales", "Coldfells", "Litash", "Garkash"],
+    "n12": ["Anfauglith", "Tumhalad", "Narog", "Teiglin", "Wilderland"],
+    "n13": ["Dagorlad", "Narchost", "Carchost", "Gaurhoth", "Isenmouthe", "Nindalf"],
+    "n14": ["Daedeloth", "Avathar", "Araman", "Hallras", "Eruman"],
+    "n15": ["Núrnen", "Utumno", "Helcar", "Lugshar", "Angúrath"],
+    "n16": ["Helcaraxë", "Forodwaith", "Losgar", "Drengist", "Lammoth"],
+    "n17": ["Poros", "Sunlands", "Sutherland", "Djebel", "Ayn", "Prêd"],
+    "n18": ["Gorgoroth", "Ladros", "Serech", "Rivil", "Adzamon"],
+    "n19": ["Lothlann", "Estolad", "Lostladen", "Dimbar", "Thargelion", "Radhrim"],
+    "n20": ["Udûn", "Morgai", "Deldúwath", "Dungortheb", "Drûn"],
+    "n21": ["Andúnië", "Armenelos", "Rómenna", "Akallabêth", "Ondosto", "Nindamos", "Andustar", "Forostar", "Dibís"],
+    "n23": ["Enedwaith", "Frecasburg", "Isen", "Adorn", "Daithen", "Gwanobel", "Amlothdor", "Dunfearn"],
+    "n25": ["Alagoth", "Palisor", "Kalormë", "Rûm", "Endon"]
   },
   "1650": {
-    "n03": ["Hrosgard", "Ehwaland", "Stodham", "Gairawic", "Thiudaburg", "Marhaldorf", "Windafeld", "Audaburg", "Fraluga", "Gardawist", "Hauhstede", "Walhaldor"],
-    "n04": ["Amrethir", "Celebrost", "Tirforod", "Galadost", "Ithilost", "Arthobel", "Mirobel", "Estelost", "Elenardir", "Menelost", "Harnost", "Evendir"],
-    "n05": ["Balanost", "Ethirgard", "Caranobel", "Baranost", "Sarnobel", "Mithobel", "Harlost", "Glanost", "Nenobel", "Pinnost", "Dorbaran", "Lithobel"],
-    "n22": ["Qasimdar", "Tarhezzan", "Zahrimet", "Sukhadar", "Yaybara", "Hasradûn", "Shafrakar", "Ifranesh", "Adribaal", "Kassarim", "Baharûth", "Zalimah"],
-    "n24": ["Penbrannoc", "Camethwen", "Rhagoval", "Nothmorva", "Tirbrennin", "Elnadir", "Corvandun", "Brynhallow", "Torfennas", "Drunmorna", "Penhalvren", "Gwernmorva"]
+    "n03": ["Marhungibaurg", "Ermanareiksbaurg", "Alanbaurg", "Darnibaurg", "Sauthbaurg", "Skattabaurg", "Hleibaurg"],
+    "n05": ["Andrath", "Vinyalondë", "Minhiriath", "Baranduin", "Gwathló", "Glanduin", "Haysend", "Axbridge"],
+    "n22": ["Tresti", "Tartaust", "Rásk", "Akhûl", "Kôrlan", "Cárneshra", "Bablon", "Ninwi", "Sorîya"],
+    "n24": ["Bruinen", "Mitheithel", "Cauldburgh", "Brochenridge", "Garbin", "Daenost", "Galadharn"]
   },
   "2950": {
-    "n03": ["Hengestmere", "Steedwold", "Greywether", "Folcstede", "Maneford", "Thornwold", "Hestbury", "Whitemere", "Spearholt", "Foaldene", "Marewick", "Goldenlea"],
-    "n04": ["Tirgarth", "Estelgarth", "Dolethir", "Harthobel", "Faenost", "Nathrond", "Taurdir", "Lostirim", "Gwaithrond", "Athelgarth", "Greenway", "Starwatch"],
-    "n05": ["Taurlind", "Lasbelin", "Neldorost", "Eryndir", "Galenlas", "Feredhil", "Tathrenost", "Duilinost", "Brethilad", "Celeglas", "Merilost", "Linnaduin"],
-    "n22": ["Mistavar", "Riavelin", "Ilkarun", "Sagathir", "Larvenna", "Dorwanesh", "Ashkemar", "Rhunavod", "Uldrakai", "Balchavan", "Brodakhar", "Vidrumesh"],
-    "n24": ["Curunost", "Angrenhal", "Nimgrond", "Orthanhal", "Palanost", "Isenwark", "Isenforge", "Curulad", "Ironscaur", "Nimcurun", "Angobel", "Wheelstede"]
+    "n03": ["Dunharrow", "Underharrow", "Upbourn", "Grimslade", "Harrowdale", "Entwade", "Eastfold", "Fenmarch", "Everholt", "Snowbourn", "Firienfeld"],
+    "n05": ["Lasgalen", "Neldoreth", "Ossiriand", "Nivrim", "Arthórien", "Núath", "Adurant", "Brilthor", "Duilwen", "Legolin", "Thalos"],
+    "n22": ["Hildórien", "Orocarni", "Uvanwaith", "Karfas", "Caradsurga"],
+    "n24": ["Methedras", "Derndingle", "Wellinghall", "Onodló", "Wold"]
   }
 }

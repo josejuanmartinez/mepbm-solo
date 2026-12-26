@@ -1,6 +1,6 @@
 import { hash } from './brush';
-import { strider } from './retro/faces';
-import { sitter } from './retro/people';
+import { sitter, type Person } from './retro/people';
+import { cameo } from './retro/cameo';
 import type { Backdrop } from './retro/portraitLight';
 import { shade as tint } from '../map/sprites';
 
@@ -33,7 +33,7 @@ const complexions: Record<string, string> = {
 };
 export function portrait(id: string) {
   const [name = '', origin = '', gender, role, coat = '#493265', mouth] = id.split('|');
-  if (name === 'aragornii') return strider(Number(mouth) || 0);
+
   const signature = hash(name);
   const pick = (n: number, salt: number) => (Math.imul(signature + salt * 7919, 2654435761) >>> 9) % n;
   const index = wraiths.indexOf(name);
@@ -57,7 +57,10 @@ export function portrait(id: string) {
   const old = /saruman|theoden|cirdan|dainii|gandalf|denethor/.test(name);
   const hood = index < 0 && (role === 'agent' || (n === 4 && !elf));
   // Haradrim run from brown to black; the Easterlings of the steppe are golden-skinned.
-  const harad = n === 22 && !elf, east = n === 25 && !elf;
+  // The original nation travels with the character when they change allegiance.
+  const darkHuman = n >= 11 && n <= 20 && index < 0 && !orc && !elf;
+  const east = (n === 25 && !elf) || (darkHuman && pick(2, 8) === 1);
+  const harad = (n === 22 && !elf) || (darkHuman && !east);
   const hair = harad || east
     ? (['#1b1518', '#241a1b', '#17151c'] as const)[pick(3, 1)]!
     : woodlord
@@ -74,7 +77,7 @@ export function portrait(id: string) {
               ? '#282321'
               : ['#712f20', '#311b24', '#ae5022', '#382224', '#77452e', '#211c19', '#785238'][pick(7, 1)]!;
   const skin =
-    complexions[name] ??
+    (darkHuman ? undefined : complexions[name]) ??
     (orc
       ? ['#8a9a4e', '#6f8a4c', '#a09a58', '#7c7a52'][pick(4, 3)]!
       : harad ? ['#7a4a33', '#5c3728', '#452a22', '#8a5539', '#38231e', '#694030'][pick(6, 3)]!
@@ -88,8 +91,10 @@ export function portrait(id: string) {
     : elf || n === 1 || hood ? 'forest' : dwarf ? (signature % 2 ? 'halls' : 'peaks')
     : n === 7 || n === 21 || n === 2 ? 'sea' : n === 22 ? 'desert' : n === 25 || n === 3 ? 'steppe'
     : n === 11 || n === 16 ? 'frost' : n >= 11 && n <= 20 ? 'ember' : (['steppe', 'peaks', 'sea', 'halls'] as const)[signature % 4]!;
-  return sitter({
+  const person: Person = {
     name, kind: index >= 0 ? 'wraith' : orc ? 'orc' : dwarf ? 'dwarf' : elf ? 'elf' : 'man', woman: woman && index < 0, role: mage ? 'mage' : role ?? '', nation: n || 0,
     cloth, skin, hair, old, king, beast: woodlord, setting, ...(index >= 0 ? { metal: metals[index]!, rank: index } : {}),
-  }, Number(mouth) || 0);
+  };
+  const pose = Number(mouth) || 0;
+  return person.kind === 'wraith' ? sitter(person, pose) : cameo(signature, person, pose, east ? 'east' : harad ? 'harad' : 'default');
 }

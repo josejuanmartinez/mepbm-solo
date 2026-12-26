@@ -1,10 +1,11 @@
+import { drawUnit } from './vgaUnit';
 import { createClay } from '../pixelArt/retro/sculpt';
 import { rgb } from '../pixelArt/retro/stage';
 import { expose } from '../pixelArt/retro/studio';
 import { shade } from './sprites';
 
 /**
- * Standing figures, modelled in clay so one description serves both the map (k = 1)
+ * Standing figures share one description across the map (k = 1)
  * and the council chamber (k > 1). Sixteen idle beats loop without a seam.
  */
 export type Motion = { kind: 'idle' | 'walk' | 'drill' | 'still' | 'speak'; beat: number; stance?: Stance };
@@ -24,7 +25,7 @@ function fence(stance: Stance, beat: number): Fence {
 }
 type Head = 'helm' | 'winged' | 'crest' | 'turban' | 'veil' | 'hood' | 'bear' | 'wild' | 'circlet' | 'orc' | 'shade' | 'dwarf' | 'hat' | 'bare';
 type Arm = 'spear' | 'axe' | 'bow' | 'sword' | 'staff' | 'scimitar' | 'glaive' | 'none';
-interface Look { head: Head; arm: Arm; skin?: string; hair?: string; beard?: number; robe?: boolean; plate?: boolean; shield?: boolean; tall?: number; wide?: number; hunch?: number; long?: boolean; cloth?: string; heave?: number }
+export interface Look { mounted?: boolean; head: Head; arm: Arm; skin?: string; hair?: string; beard?: number; robe?: boolean; plate?: boolean; shield?: boolean; tall?: number; wide?: number; hunch?: number; long?: boolean; cloth?: string; heave?: number }
 
 const FAIR = '#6b3030 #b86c4c #eaa878 #ffd7a6 #fff0cc', TAN = '#3b1a1c #74402c #a86440 #d3915c #f2bf86', DEEP = '#190b0d #35201a #5c3728 #8a583a #bd8456', GOLDEN = '#4a2420 #90583a #c98f5c #ecbd86 #ffe4b4', GREEN = '#1d2a1a #3e5428 #6b8038 #9aaa50 #ccd280';
 const DARKHAIR = '#170e14 #33211f #573a2e #86604a', RED = '#3f1512 #7e2f18 #bd5522 #ee8c3c', BLOND = '#6e4822 #b98638 #ecc262 #fff0a4', WHITE = '#6d7488 #a9b0bf #dfe3e4 #ffffff', BROWN = '#23130f #4c2a1c #7c4a2c #ad7444';
@@ -55,12 +56,19 @@ const LEVEL = 84;
 export const FENCER = { w: 112, h: 104, ox: 52, oy: 92, hand: 67 };
 export const armOf = (look: string): Arm => (LOOKS[look] ?? LOOKS['ranger']!).arm;
 
-/** Stage people come in any size, so sprites are modelled at the size they are drawn, never stretched. */
+/** Cache each outfit and motion frame at its requested display scale. */
 export function figure(color: string, look: string, motion: Motion, k = 1, crest: { color: string; art: readonly string[] } | null = null, banner = false, trait: Trait | null = null): HTMLCanvasElement {
-  const id = [color, look, motion.kind, motion.beat, motion.stance, k, crest?.color, banner, trait?.key].join('|');
+  const id = [color, look, motion.kind, motion.beat, motion.stance, k, crest?.color, crest?.art.join("/"), banner, trait?.key].join('|');
   let canvas = cache.get(id);
   if (canvas) return canvas;
   const L: Look = { ...(LOOKS[look] ?? LOOKS['ranger']!), ...trait }, pose = motion.stance ? fence(motion.stance, motion.beat) : null, frame = pose ? FENCER : motion.kind === 'drill' ? { ...FIGURE, w: LEVEL } : FIGURE, W = Math.ceil(frame.w * k), H = Math.ceil(frame.h * k);
+  // The fencing minigame has its own articulated attack and parry poses.
+  if (!pose) {
+    canvas = drawUnit(color, look, L, motion, k, crest, banner, W, H);
+    if (cache.size > 2600) cache.clear();
+    cache.set(id, canvas);
+    return canvas;
+  }
   const hairDark = (L.hair ?? DARKHAIR).split(' ')[0]!;
   const steel = look === 'orc' ? '#14121a #33303a #5a5558 #8b8478 #c6bca0' : look === 'east' ? '#260c16 #541a24 #8a2c2c #c25038 #f09a5c' : look === 'rider' ? '#2a3038 #56606a #8c98a0 #c4ccc8 #f6f4e4' : '#232c44 #4b5c7a #8095ac #bccbd4 #f2f8f6';
   // On a stage people have natural proportions and studio light; on the map, big heads and flat tones that read when tiny.

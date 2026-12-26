@@ -5,6 +5,11 @@ import { changePcOwner } from '../src/engine/state';
 import { createRegistry, validateOrder } from '../src/engine/orders';
 import { RULES } from '../src/engine/rules';
 import { migrateState } from '../src/ui/logic/save';
+import campLists from '../data/camp-names.json';
+import landmarks from '../data/landmarks.json';
+import profiles from '../data/nation-profiles.json';
+import names1650 from '../data/scenarios/1650/names.json';
+import names2950 from '../data/scenarios/2950/names.json';
 import type { GameState, PopulationCenter } from '../src/engine/types';
 
 const world = () => newGame('2950', 'n01', 7);
@@ -65,7 +70,7 @@ describe('founding new settlements', () => {
       const s = newGame(id, 'n01', 1);
       const all = Object.keys(s.nations).flatMap((n) => {
         const list = campNames(s, n);
-        expect(list, `${id} ${n}`).toHaveLength(12);
+        expect(list.length, `${id} ${n}`).toBeGreaterThan(RULES.emissary.camp.maxNew);
         return list;
       });
       expect(new Set(all).size).toBe(all.length);
@@ -76,11 +81,20 @@ describe('founding new settlements', () => {
     }
   });
 
+  it('never offers a name already in the game, in either campaign', () => {
+    const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const used = new Set(fold(JSON.stringify([landmarks, profiles, names1650, names2950])).split(/[^a-z]+/));
+    const all = [campLists.shared, campLists['1650'], campLists['2950']].flatMap((l) => Object.values(l).flat());
+    expect(all.filter((n) => used.has(fold(n)))).toEqual([]);
+  });
+
   it('never runs out of names nor repeats one', () => {
     const s = world();
     const seen = new Set<string>();
     for (let i = 0; i < 30; i++) seen.add(found(s).name);
     expect(seen.size).toBe(30);
+    // Borrowed from friends once our own are used up, not numbered.
+    expect([...seen].some((n) => n.endsWith('II'))).toBe(false);
     expect([...seen].every((n) => /^\p{Lu}\p{L}{0,16}$/u.test(n))).toBe(true);
   });
 

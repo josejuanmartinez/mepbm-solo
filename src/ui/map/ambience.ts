@@ -5,6 +5,7 @@ import { ROAMING_LANDMARKS, dragonSightings, landmarkSprite, landmarksFor, type 
 import { artBucket, drawSprite } from './sprites';
 import { flyingDragon } from '../pixelArt/flyingDragon';
 import { edgePts, type LayerFlags } from './renderer';
+import { CURRENT, riversOf } from './rivers';
 import { inDunland, terrainStyle } from './theme';
 
 // Built only for tiles already admitted by the map's visibility and layer filters.
@@ -16,7 +17,7 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
   const mounted = new Set(Object.values(state.armies).filter(a=>a.nationId===viewer&&(a.troops.heavyCav?.count||a.troops.lightCav?.count)).map(a=>a.hex));
   const places: (Point & { seed:number; pc:GameState['pcs'][string] | undefined;
     birds:boolean; crebain:boolean; volcano:boolean; dragon:boolean; horse:boolean; rubble:boolean })[] = [];
-  const streams: { a:Point; b:Point; seed:number; shore:boolean; fall:boolean | undefined }[] = [];
+  const streams: { a:Point; b:Point; seed:number }[] = [];
   for (const {hex,c} of tiles) {
     const seed = ((hex.col*71+hex.row*103)%119)/119;
     const site = hex.pcId && layers.pcs ? state.pcs[hex.pcId] : undefined;
@@ -33,18 +34,19 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
     }
     for (let i=0;i<6;i++) {
       const edge=i as HexEdge;
-      const river=layers.rivers && hex.edges[edge]?.includes('river');
-      let shore=false;
-      if (!river && !isWater(hex.terrain)) {
-        const n=neighborOffset(hex,edge);
-        shore=isWater(state.hexes[n.col+','+n.row]?.terrain);
-      }
-      if(!river && !shore) continue;
-      if(river && i>2 && hex.terrain!=='mountains') continue;
+      if (isWater(hex.terrain)) break;
+      const n=neighborOffset(hex,edge);
+      if (!isWater(state.hexes[n.col+','+n.row]?.terrain)) continue;
       const [a,b]=edgePts(c,edge);
-      streams.push({a:worldToScreen(cam,vp,a),b:worldToScreen(cam,vp,b),seed,shore,fall:river&&hex.terrain==='mountains'});
+      streams.push({a:worldToScreen(cam,vp,a),b:worldToScreen(cam,vp,b),seed});
     }
   }
+  // Light drifting down the rivers. Seen water only, and never across a bridge or ford.
+  const seen = new Set(tiles.map(({hex})=>hex.id));
+  const currents = layers.rivers ? riversOf(state).lines.flatMap((line,n)=>{
+    const m=line[line.length>>1]!, o=pixelToHex(m,HEX_SIZE);
+    return seen.has(hexId(o.col,o.row)) ? [{ n, at:line.map(p=>({ ...worldToScreen(cam,vp,p), half:p.half*z, free:p.free })), length:line.at(-1)!.run-line[0]!.run }] : [];
+  }) : [];
   // The Withered Heath dragons (scenery, not encounters) circle wide over the heath and the hills
   // around it, one loop per landmark hex. A dragon met there by our characters takes that hex's place.
   const sighted = dragonSightings(state);
@@ -109,17 +111,25 @@ export function ambience(state: GameState, cam: Camera, vp: Viewport, tiles: {he
       ctx.fillStyle=color;
       ctx.fillRect(Math.round(x),Math.round(y),w,h);
     };
-    for(const {a,b,seed,shore,fall} of streams) {
+    for(const {a,b,seed} of streams) {
       const phase=(t*.33+seed)%1;
       ctx.globalAlpha=Math.sin(phase*Math.PI)*.95;
       const at=.16+.64*phase;
-      for(let j=0;j<(shore?8:5);j++) {
+      for(let j=0;j<8;j++) {
         const f=at+j*.027;
         const x=a.x+(b.x-a.x)*f, y=a.y+(b.y-a.y)*f;
         dot('#caffff',x,y,3,2);
-        if(shore) dot('#fffde3',x,y+3*Math.sin(phase*Math.PI),2,1);
-        if(fall) dot('#b5fbff',x+j,y+(t*22+j)%8,1,4);
+        dot('#fffde3',x,y+3*Math.sin(phase*Math.PI),2,1);
       }
+    }
+    for(const {n,at,length} of currents) for(let j=0;j<2;j++) {
+      const clock=t*CURRENT/length+n*.618+j*.5, turn=Math.floor(clock), u=(clock-turn)*(at.length-1), i=Math.floor(u);
+      const p=at[i]!, q=at[Math.min(i+1,at.length-1)]!, f=u-i, dx=q.x-p.x, dy=q.y-p.y, d=Math.hypot(dx,dy)||1;
+      // A new lane across the river each time round.
+      const lane=(((n*7+j*3+turn*5)%9)/8-.5)*1.1*p.half;
+      const x=p.x+dx*f-dy/d*lane, y=p.y+dy*f+dx/d*lane;
+      ctx.globalAlpha=Math.sin(Math.PI*(clock-turn))*p.free*.9;
+      for(let k=0;k<3;k++) dot(k?'#caffff':'#ffffff',x-dx/d*k*2,y-dy/d*k*2,2,z>=60?2:1);
     }
     for(const {x,y,seed,pc,birds,crebain,volcano,dragon,horse,rubble} of places) {
       const time=t+seed*49;

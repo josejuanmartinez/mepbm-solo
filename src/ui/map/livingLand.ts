@@ -1,12 +1,13 @@
 import { FRAMES, SIZE, type Chunk, type LandHex } from './landPaint';
 import type { LandRequest } from './landWorker';
+import type { Sample } from './rivers';
 
 /**
  * Keeps the painted land (landPaint.ts) on screen without ever waiting for it. Chunks are
  * painted by workers, nearest first, with a ring beyond the view ready for the next drag.
  * Until one arrives, the hex tiles or an older painting of the same ground stand in.
  */
-export interface Land { id: string; season: string; hexes(): LandHex[] }
+export interface Land { id: string; season: string; hexes(): LandHex[]; rivers: Sample[][] }
 interface Entry { chunk: Chunk; land: string; R: number; x: number; y: number }
 interface Job { id: string; x: number; y: number; R: number; far: number }
 
@@ -27,7 +28,7 @@ function drop(id: string) {
   if (!old) return;
   cache.delete(id);
   old.chunk.land.close();
-  for (const w of old.chunk.water) w.close();
+  for (const w of [...old.chunk.water, ...old.chunk.river]) w.close();
 }
 
 function hire() {
@@ -71,12 +72,27 @@ function dispatch() {
   }
 }
 
+/** The river pieces of the chunks `drawLand` last laid down. A layer of their own: the grid runs beneath them. */
+let laid: Entry[] = [], complete = false;
+export function drawRiverWater(ctx: CanvasRenderingContext2D, tick: number): boolean {
+  let moves = false;
+  for (const e of laid) {
+    if (!e.chunk.river.length) continue;
+    const s = SIZE / e.R;
+    moves = true;
+    ctx.drawImage(e.chunk.river[Math.floor(tick) % FRAMES]!, e.x * s, e.y * s, s * 1.0015, s * 1.0015);
+  }
+  return moves;
+}
+/** False while part of the view still waits for its paint. */
+export const landReady = (): boolean => complete;
+
 /** Draw the land under a world rectangle. `under` paints a stand-in for what is not ready. Returns true if any of it moves. */
 export function drawLand(ctx: CanvasRenderingContext2D, land: Land, box: { left: number; top: number; right: number; bottom: number }, R: number, tick: number, under: () => void): boolean {
   const hands = hire();
   if (current !== land.id) {
     current = land.id;
-    const table: LandRequest = { land: { id: land.id, season: land.season, hexes: land.hexes() } };
+    const table: LandRequest = { land: { id: land.id, season: land.season, hexes: land.hexes(), rivers: land.rivers } };
     for (const hand of hands) hand.worker.postMessage(table);
   }
   const size = SIZE / R, x0 = Math.floor(box.left / size), x1 = Math.ceil(box.right / size), y0 = Math.floor(box.top / size), y1 = Math.ceil(box.bottom / size);
@@ -112,6 +128,7 @@ export function drawLand(ctx: CanvasRenderingContext2D, land: Land, box: { left:
     }
   }
   for (const e of ready) place(e);
+  laid = ready; complete = !gaps;
   for (const id of cache.keys()) { if (cache.size <= wanted + 30) break; drop(id); }
   return moves;
 }

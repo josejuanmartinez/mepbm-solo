@@ -157,7 +157,7 @@ function carve({ w: wide, h: high, style, color, tier, capital, focus, slim, sca
   }
 
   // The player's towns wear a gold line around the whole carving.
-  if (own) { inkRim('#ffd84f'); inkRim(); }
+  if (own || focus) { inkRim(focus ? '#fff6d6' : '#ffd84f'); inkRim(); }
 
   const canvas = document.createElement('canvas');
   canvas.width = W * scale; canvas.height = H * scale;

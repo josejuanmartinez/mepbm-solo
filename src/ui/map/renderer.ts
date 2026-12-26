@@ -1,4 +1,5 @@
-import { drawLand } from './livingLand';
+import { drawLand, drawRiverWater, landReady } from './livingLand';
+import { riversOf, strokeRivers } from './rivers';
 import { shade } from './sprites';
 import { siteArt } from '../art';
 import { mapBuildings } from '../pixelArt/scenes';
@@ -6,7 +7,7 @@ import { mapBuildings } from '../pixelArt/scenes';
  * Canvas 2D map renderer. Stateless: draws a Scene with a Camera into a context.
  * Retro campaign-map look: pre-rendered pixel-art terrain tiles (sprites.ts, cached
  * per terrain/variant/zoom bucket), inked coastlines with sand and ripples, wavy
- * painted rivers, dotted trails, parchment-cloud fog, settlement icons with
+ * flowing rivers, dotted trails, parchment-cloud fog, settlement icons with
  * banners, army standards and character figures.
  *
  * Layers (bottom -> top): terrain tiles, shoreline, grid, rivers, roads, fog,
@@ -48,11 +49,11 @@ import { leatherTexture } from '../theme/textures';
 import type { OrderTrail } from './OrderEffects';
 import { drawTrail } from './trail';
 import { HEX_SIZE, visibleHexRange, type Camera, type Viewport } from './camera';
-import { type Sprite, shipSprite, livePose, unitLook, armySprite, artBucket, characterSprite, drawSprite, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
+import { type Sprite, shipSprite, livePose, unitLook, armySprite, artBucket, characterSprite, drawRim, drawSprite, pcArchitecture, pcSprite, terrainTile, tileVariant } from './sprites';
 import { fogSheet } from './fogSheet';
 import { FINIAL_ROOM, PLATE_MARGIN, nameplate, plateFrame, plateStyle, type Shine } from './nameplates';
 import { COLORS, canvasFont, terrainArtFor, terrainStyle } from './theme';
-import { LANDMARK_SIZE, ROAMING_LANDMARKS, dragonSightings, landmarkSprite, landmarksFor, type LandmarkKind } from './landmarks';
+import { LANDMARK_SIZE, ROAMING_LANDMARKS, dragonSightings, landmarkSoon, landmarksOwed, landmarksFor, type LandmarkKind } from './landmarks';
 
 export interface LayerFlags {
   owners: boolean;
@@ -209,17 +210,6 @@ function collectVisible(state: GameState, cam: Camera, vp: Viewport): VisHex[] {
   return out;
 }
 
-/** A wavy segment a -> b (control point pushed sideways by `bend`, in world units). */
-function curve(ctx: CanvasRenderingContext2D, a: Point, b: Point, bend: number): void {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const mx = (a.x + b.x) / 2 - (dy / len) * bend;
-  const my = (a.y + b.y) / 2 + (dx / len) * bend;
-  ctx.moveTo(a.x, a.y);
-  ctx.quadraticCurveTo(mx, my, b.x, b.y);
-}
-
 const patterns = new WeakMap<CanvasRenderingContext2D, CanvasPattern | null>();
 function tablePattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   if (!patterns.has(ctx)) {
@@ -292,16 +282,17 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       drawSprite(ctx, terrainTile(art, variant, R, terrainStyle(state.scenarioId, v.hex), wind, season), v.c.x, v.c.y);
     }
   };
+  const rivers = riversOf(state);
+  const view = { left: cam.cx - vp.width / 2 / z, right: cam.cx + vp.width / 2 / z, top: cam.cy - vp.height / 2 / z, bottom: cam.cy + vp.height / 2 / z };
   if (painted) {
     // Only towns the viewer knows about may shape the ground.
     const towns = new Set<string>();
     if (layers.pcs) for (const id of Object.keys(state.hexes)) if (knownPcAt(scene, state.hexes[id]!)) towns.add(id);
-    const hw = vp.width / 2 / z, hh = vp.height / 2 / z;
     if (drawLand(ctx, {
-      id: `${state.scenarioId}|${season}|${[...towns].join(' ')}`, season,
+      id: `${state.scenarioId}|${season}|${[...towns].join(' ')}|${rivers.id}`, season, rivers: rivers.lines,
       hexes: () => Object.values(state.hexes).map(hex => ({ col: hex.col, row: hex.row, terrain: terrainArtFor(state.scenarioId, hex), style: terrainStyle(state.scenarioId, hex),
         town: towns.has(hex.id), roads: ([0, 1, 2, 3, 4, 5] as HexEdge[]).filter(e => hex.edges[e]?.some(f => f === 'road')) })),
-    }, { left: cam.cx - hw, right: cam.cx + hw, top: cam.cy - hh, bottom: cam.cy + hh }, R, tick, stamps)) animated = true;
+    }, view, R, tick, stamps)) animated = true;
   } else stamps();
 
   // Feather unlike land edges with a seeded mix of grass, leaf litter and scree.
@@ -409,39 +400,13 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     ctx.restore();
   }
 
-  // 4. Rivers: wavy painted lines along hex edges (each shared edge once: edges 0-2 belong to the hex).
+  // 4. Rivers: painted water (landPaint.ts); plain strokes from afar and until the paint is ready.
   const ownsEdge = (h: Hex, e: HexEdge): boolean => e <= 2 || !inBounds(neighborOffset({ col: h.col, row: h.row }, e), width, height);
   if (layers.rivers) {
-    const segs: { a: Point; b: Point; bend: number }[] = [];
-    for (const v of vis) {
-      for (const [k, feats] of Object.entries(v.hex.edges)) {
-        const e = Number(k) as HexEdge;
-        if (!feats?.includes('river') || !ownsEdge(v.hex, e)) continue;
-        const [a, b] = edgePts(v.c, e);
-        segs.push({ a, b, bend: (hash01(v.hex.col, v.hex.row, 20 + e) - 0.5) * 0.36 });
-      }
-    }
-    if (segs.length) {
-      const w = Math.max(0.08, 2.4 * px);
-      const path = (): void => {
-        ctx.beginPath();
-        for (const s of segs) curve(ctx, s.a, s.b, s.bend);
-      };
-      ctx.lineCap = 'round';
-      path();
-      ctx.strokeStyle = COLORS.riverCasing;
-      ctx.lineWidth = w + Math.max(0.05, 2 * px);
-      ctx.stroke();
-      ctx.strokeStyle = COLORS.river;
-      ctx.lineWidth = w;
-      ctx.stroke();
-      if (z >= 22) {
-        ctx.strokeStyle = COLORS.riverShine;
-        ctx.lineWidth = w * 0.3;
-        ctx.setLineDash([0.18, 0.22]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
+    if (!painted) strokeRivers(ctx, rivers, view, px);
+    else {
+      if (!landReady()) strokeRivers(ctx, rivers, view, px);
+      if (drawRiverWater(ctx, tick) && tick) animated = true;
     }
   }
 
@@ -461,6 +426,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         if (feats.includes('road')) exits.push(mid);
         if (!ownsEdge(hex,e)) continue;
         const dir = { x:(nc.x-c.x)/SQRT3, y:(nc.y-c.y)/SQRT3 };
+        // A landmark on this side, such as the broken bridge of Tharbad, is its own crossing.
+        if (!ownership && z >= 9 && landmarksFor(state.scenarioId).get(hex.id)?.side === e) continue;
         if (feats.includes('bridge')) crossings.push({mid,dir,kind:'bridge'});
         else if (feats.includes('ford')) crossings.push({mid,dir,kind:'ford'});
       }
@@ -523,22 +490,28 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       const crowded = layers.pcs && knownPcAt(scene, v.hex) !== null;
       const draw = (kind: LandmarkKind, dx: number, dy: number, size: number): void => {
         if (tick) animated = true;
-        const k = size * (LANDMARK_SIZE[kind] ?? 1);
-        drawSprite(ctx, landmarkSprite(kind, artBucket(z * dpr * lmScale * k), kind === 'heathDragon' ? frame + v.hex.col : frame), v.c.x + dx, v.c.y + dy, lmScale * k);
+        const k = size * (LANDMARK_SIZE[kind] ?? 1.3);
+        const sprite = landmarkSoon(kind, artBucket(z * dpr * lmScale * k), kind === 'heathDragon' ? frame + v.hex.col : frame);
+        if (sprite) drawSprite(ctx, sprite, v.c.x + dx, v.c.y + dy, lmScale * k);
       };
       // Roaming scenery (heath dragons, mûmakil, caravans, chariots) moves in the ambience layer when it
       // runs (zoom 22+, motion allowed); else a sprite in its hex.
       const flying = !!mark && ROAMING_LANDMARKS.has(mark.kind) && z >= 22 && !motion.matches;
-      // Decorative shallows only. Follow the bend drawn by the opposite hex.
+      // Decorative shallows only. They lie where the river winds.
       if (mark?.kind==='crickhollow' && layers.rivers && v.hex.edges[5]?.includes('river')) {
         const neighbor=neighborOffset(v.hex,5);
         const [a,b]=edgePts(hexToPixel(neighbor,HEX_SIZE),2);
-        const bend=(hash01(neighbor.col,neighbor.row,22)-.5)*.18;
         const dir={x:(a.y-b.y)/HEX_SIZE,y:(b.x-a.x)/HEX_SIZE};
-        const mid={x:(a.x+b.x)/2+dir.x*bend,y:(a.y+b.y)/2+dir.y*bend};
+        const mid=rivers.drift({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
         drawCrossing(ctx,mid,dir,'ford',px);
       }
-      if (mark?.kind==='snowCaves') draw(mark.kind,-.24,-.58,.39);
+      if (mark?.side !== undefined) {
+        const [a,b]=edgePts({x:0,y:0},mark.side), mid=rivers.drift({x:v.c.x+(a.x+b.x)/2,y:v.c.y+(a.y+b.y)/2});
+        draw(mark.kind,mid.x-v.c.x,mid.y-v.c.y,.82);
+      }
+      // A mountain fills its hex, whatever is built at its feet; the fire on it is ambience.ts's.
+      else if (mark?.kind==='mountDoom') draw(mark.kind,0,.12,.5);
+      else if (mark?.kind==='snowCaves') draw(mark.kind,-.24,-.58,.39);
       else if (mark?.kind==='webTunnel') draw(mark.kind,0,-.68,.32);
       else if (mark && !flying && !(crowded && mark.kind === 'amonSul') && !(dragon && mark.kind === 'heathDragon')) draw(mark.kind, crowded ? -.52 : 0, crowded ? .42 : .12, crowded ? .34 : .5);
       if (dragon) {
@@ -547,6 +520,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       }
     }
   }
+
+  if (landmarksOwed()) animated = true;
 
   // 6. Fog of war: cloudy parchment over unobserved hexes.
   if (layers.fog) {
@@ -651,10 +626,25 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
     outline(id, 'rgba(12,16,22,0.85)', 7, HEX_SIZE * 0.9);
     outline(id, color, 4, HEX_SIZE * 0.9);
   }
-  // The selected hex has one mark: the turning ring in MapEffects. It stands still here for reduced motion.
-  if (motion.matches) {
-    outline(scene.selected, 'rgba(8,24,30,0.94)', 6, HEX_SIZE * 0.95);
-    outline(scene.selected, COLORS.selected, 3, HEX_SIZE * 0.95);
+  // Selecting a hex outlines what stands in it (settlement, units, nameplate; see `rim`). Only an empty hex gets its six corners marked.
+  const chosen = scene.selected ? state.hexes[scene.selected] : undefined;
+  const ships = chosen && state.anchoredShips?.[scene.viewer]?.[chosen.id];
+  const holdsArt = !!chosen && !ownership && ((layers.pcs && !!knownPcAt(scene, chosen)) || (layers.units && (!!ships && ships.warships + ships.transports > 0 ||
+    !!scene.armiesByHex[chosen.id]?.some(a => isArmyVisible(a, scene.viewer, scene.visible)) || !!scene.charsByHex[chosen.id]?.some(c => showMapCharacter(c, scene.viewer)))));
+  const rim = (id: HexId, sprite: Sprite, x: number, y: number, size: number): void => {
+    if (id === scene.selected) drawRim(ctx, sprite, x, y, size, COLORS.selected, 2 * px);
+  };
+  if (chosen && !holdsArt) {
+    const c = hexToPixel(chosen, HEX_SIZE), r = HEX_SIZE * 0.94, arm = 0.26;
+    ctx.beginPath();
+    UNIT_CORNERS.forEach((p, i) => {
+      const a = UNIT_CORNERS[(i + 5) % 6]!, b = UNIT_CORNERS[(i + 1) % 6]!;
+      ctx.moveTo(c.x + (p.x + (a.x - p.x) * arm) * r, c.y + (p.y + (a.y - p.y) * arm) * r);
+      ctx.lineTo(c.x + p.x * r, c.y + p.y * r);
+      ctx.lineTo(c.x + (p.x + (b.x - p.x) * arm) * r, c.y + (p.y + (b.y - p.y) * arm) * r);
+    });
+    ctx.strokeStyle = 'rgba(26,15,6,0.7)'; ctx.lineWidth = 5 * px; ctx.stroke();
+    ctx.strokeStyle = COLORS.selected; ctx.lineWidth = 2.5 * px; ctx.stroke();
   }
   if (scene.hover !== scene.selected) {
     outline(scene.hover, 'rgba(26,15,6,0.55)', 4, HEX_SIZE * 0.96);
@@ -712,6 +702,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         // Stand clear of the nameplate below.
         const base = v.c.y - PC_LIFT;
         drawSprite(ctx,sprite,v.c.x,base,buildingScale);
+        rim(v.hex.id,sprite,v.c.x,base,buildingScale);
         const site = toScreen({ x: v.c.x, y: base });
         // At tactical zoom the crown belongs to the nameplate. At atlas zoom
         // centre it over the keep, clear of the two flank positions for units.
@@ -783,7 +774,9 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
         const color = state.nations[scene.viewer]?.color ?? '#866642';
         const occupied = armies.length || chars.length || (layers.pcs && knownPcAt(scene,v.hex));
         if (!occupied) {
-          drawSprite(ctx,shipSprite(color,anchored.warships>0,false,0,true),v.c.x,v.c.y+.3,scale*.9);
+          const hull = shipSprite(color,anchored.warships>0,false,0,true);
+          drawSprite(ctx,hull,v.c.x,v.c.y+.3,scale*.9);
+          rim(v.hex.id,hull,v.c.x,v.c.y+.3,scale*.9);
         } else {
           // A second hull would obscure the roofs or appear to float above them.
           ctx.save();
@@ -853,6 +846,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
           }
         }
         drawSprite(ctx, sprite, x, y, tokenSize);
+        rim(v.hex.id, sprite, x, y, tokenSize);
         const foot = toScreen({ x, y });
         const k = z * tokenSize / sprite.r;
         occupiedRects.push(new DOMRect(foot.x-sprite.ox*k,foot.y-sprite.oy*k,sprite.canvas.width*k,sprite.canvas.height*k));
@@ -1025,9 +1019,11 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
       ctx.globalAlpha = pc.live || focus ? 1 : .9;
       if (showText) {
         // The capital's crown rides on the rim, so the name keeps the full width.
-        const crown = pc.capital && !ownership ? (z>=56 ? 30 : 17) : 0;
+        // The frame doubles only once the hex is wide enough for a whole name inside it; sooner, plates balloon at middle zooms.
+        const large = z >= 84;
+        const crown = pc.capital && !ownership ? (large ? 30 : 17) : 0;
         const tier = ownership ? 1 : ['camp', 'village', 'town', 'major_town', 'city'].indexOf(pc.size) + 1;
-        const scale = z >= 56 ? 2 : 1, frame = plateFrame(tier, !!crown) * scale;
+        const scale = large ? 2 : 1, frame = plateFrame(tier, !!crown) * scale;
         const widestPlate = 2.45 * z;
         const limit = Math.floor(detail && scene.hover === hex.id ? Math.max(widestPlate, 230) : Math.min(spacing - Math.max(9, z * .16), widestPlate));
         const roomFor = limit - frame * 2 - 8;
@@ -1036,7 +1032,9 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
           const done = (lines: string[], scroll = '') => ({ lines, font: ctx.font, size: fs, width: Math.min(roomFor, widest(lines)), scroll });
           let fs = start;
           ctx.font = canvasFont(fs);
-          if (widest([text]) <= roomFor) return done([text]);
+          // One line, a little smaller if need be, before two.
+          for (; fs >= Math.max(11, start - 3); ctx.font = canvasFont(--fs)) if (widest([text]) <= roomFor) return done([text]);
+          ctx.font = canvasFont(fs = start);
           // Two lines read better than one squeezed or cut: break where the halves are most even.
           const breaks = wrap ? [...text.matchAll(/[ -]/g)].map(m => [text.slice(0, m.index + (m[0] === '-' ? 1 : 0)), text.slice(m.index + 1)]) : [];
           const pair = breaks.sort((a, b) => widest(a) - widest(b))[0];
@@ -1050,8 +1048,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, scene: Scene, cam: Came
           return done([prefix + '\u2026']);
         };
         const title = fit(ownership ? name : pc.name, fs, true);
-        // The nation's name shows only when it fits whole; the hex panel always has it.
-        const nationLine = detail && (!crowdedBelow || z>=84) ? fit(name, Math.max(11,fs-2), false) : null;
+        // The nation's name shows only when it fits whole under a one-line title; the hex panel always has it.
+        const nationLine = detail && title.lines.length === 1 && (!crowdedBelow || z>=84) ? fit(name, Math.max(11,fs-2), false) : null;
         const subtitle = nationLine?.lines[0] === name && !nationLine.scroll ? nationLine : null;
         const textWidth = Math.ceil(Math.max(title.width, subtitle?.width ?? 0)) + frame * 2 + 8;
         // Never shrink or truncate a name to fit a crest in a crowded row.

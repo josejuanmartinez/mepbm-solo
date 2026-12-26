@@ -3,6 +3,7 @@ import { hexToPixel, neighborOffset, pixelToHex } from '../../engine/hex';
 import { BASE, GROUNDS, hash2, Px } from './sprites';
 import { broadleaf, conifer, relief, type Foliage, type Site } from './terrainArt';
 import type { TerrainStyle } from './theme';
+import { CURRENT, type Sample } from './rivers';
 
 /**
  * The land painted as one continuous picture instead of a stamp per hex.
@@ -11,7 +12,7 @@ import type { TerrainStyle } from './theme';
  * Runs in a worker (landWorker.ts), one square chunk at a time. No DOM in here.
  */
 export interface LandHex { col: number; row: number; terrain: Terrain; style: TerrainStyle; town: boolean; roads: HexEdge[] }
-export interface LandTable { id: string; season: string; hexes: LandHex[] }
+export interface LandTable { id: string; season: string; hexes: LandHex[]; rivers: Sample[][] }
 
 type RGB = readonly [number, number, number];
 interface Peak { x: number; y: number; h: number; r: number; seed: number; round: boolean }
@@ -148,7 +149,28 @@ function wild(c: Cell, wx: number, wy: number): number {
   return open;
 }
 
-export interface Chunk { land: ImageBitmap; water: ImageBitmap[] }
+export interface Chunk { land: ImageBitmap; water: ImageBitmap[]; river: ImageBitmap[] }
+
+/** How far a river's banks and its valley reach from the water, in hexes. */
+const BANK = .055, VALLEY = .3;
+/** For each pixel near a river: distance to the water's edge (below 0: in it), place along the current and across it. */
+function riverbed(lines: Sample[][], x0: number, y0: number, w: number, h: number, R: number) {
+  let edge: Float32Array | undefined, run!: Float32Array, across!: Float32Array;
+  for (const l of lines) for (let n = 1; n < l.length; n++) {
+    const a = l[n - 1]!, b = l[n]!, reach = Math.max(a.half, b.half) + VALLEY;
+    const i0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - reach) * R - x0)), i1 = Math.min(w - 1, Math.ceil((Math.max(a.x, b.x) + reach) * R - x0));
+    const j0 = Math.max(0, Math.floor((Math.min(a.y, b.y) - reach) * R - y0)), j1 = Math.min(h - 1, Math.ceil((Math.max(a.y, b.y) + reach) * R - y0));
+    if (i0 > i1 || j0 > j1) continue;
+    if (!edge) { edge = new Float32Array(w * h).fill(9); run = new Float32Array(w * h); across = new Float32Array(w * h); }
+    const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy || 1e-9, len = Math.sqrt(len2);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const px = (x0 + i) / R - a.x, py = (y0 + j) / R - a.y, t = clamp((px * dx + py * dy) / len2);
+      const d = Math.hypot(px - dx * t, py - dy * t) - (a.half + (b.half - a.half) * t), p = j * w + i;
+      if (d < edge[p]!) { edge[p] = d; run[p] = a.run + (b.run - a.run) * t; across[p] = (px * dy - py * dx) / len; }
+    }
+  }
+  return edge && { edge, run, across };
+}
 
 export function paint(land: LandTable, find: Survey, X: number, Y: number, R: number): Chunk {
   const pad = Math.ceil(R * .5), below = Math.ceil(R * 1.75), w = SIZE + pad * 2, h = SIZE + pad + below;
@@ -157,6 +179,7 @@ export function paint(land: LandTable, find: Survey, X: number, Y: number, R: nu
   const owner: (Cell | null)[] = new Array(w * h).fill(null);
   const weight = new Float32Array(10), best: (Cell | null)[] = new Array(10).fill(null), top = new Float32Array(10);
   const x0 = X * SIZE - pad, y0 = Y * SIZE - pad;
+  const bed = riverbed(land.rivers, x0, y0, w, h, R);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const gx = x0 + i, gy = y0 + j, bx = gx / R, by = gy / R, p = j * w + i;
     if (!find(bx, by)) continue;
@@ -180,7 +203,8 @@ export function paint(land: LandTable, find: Survey, X: number, Y: number, R: nu
     }
     if (k < 0) k = c.k;
     kind[p] = k; owner[p] = best[k] ?? c; wet[p] = water;
-    const free = wild(c, bx, by);
+    // No trees in the river, and it lies in a valley.
+    const free = wild(c, bx, by) * (bed ? smooth(.02, VALLEY, bed.edge[p]!) : 1);
     open[p] = free;
     if (water >= .5) continue;
     const rise = (weight[MOUNTAINS]! + weight[HILLS]!) / sum;
@@ -317,5 +341,40 @@ export function paint(land: LandTable, find: Survey, X: number, Y: number, R: nu
     }
     water.push(sheet(sea));
   }
-  return { land: sheet(out), water };
+  const river: ImageBitmap[] = [];
+  let runs = !!bed;
+  if (bed) for (let f = 0; f < FRAMES && runs; f++) {
+    runs = false;
+    const sheetData = new Uint8ClampedArray(w * h * 4), t = f / FRAMES;
+    for (let j = pad; j < pad + SIZE; j++) for (let i = pad; i < pad + SIZE; i++) {
+      const p = j * w + i;
+      // It ends where the lake or the sea begins.
+      if (bed.edge[p]! > BANK * 2 || kind[p]! < 2 || kind[p] === 255) continue;
+      const gx = x0 + i, gy = y0 + j, bx = gx / R, by = gy / R, o = p * 4, cell = owner[p]!, frost = cell.info.style === 'tundra';
+      const d = bed.edge[p]! + (vnoise(bx * 9, by * 9, 95) - .5) * .035;
+      let c: RGB, a = 1;
+      if (d > 0) {
+        // The bank: wet earth at the brink, then sand and grit that thin out into the grass.
+        const lip = 1.3 / R, width = BANK * (.35 + vnoise(bx * 4, by * 4, 96) * 1.1);
+        if (d < lip) c = mix([out[o]!, out[o + 1]!, out[o + 2]!], [42, 34, 30], .62);
+        else if (d < width + bay(gx, gy) * .03) c = frost ? SNOW[3]! : tone(SAND, .2 + d / width * .5, gx, gy);
+        else continue;
+        if (d >= lip) a = .72;
+      } else {
+        const run = bed.run[p]!, side = bed.across[p]!, deep = -d;
+        c = tone(WATER, .74 - Math.min(.42, deep * 5.5) + (vnoise(bx * 3, by * 3, 97) - .5) * .16, gx, gy);
+        // Threads of current: two copies of one pattern slide downstream and hand over to each other, so the loop has no seam.
+        const beat = 1 / (CURRENT * FRAMES / 4), thread = (u: number) => vnoise(u * beat, side * 30 + Math.sin(run * 5) * .5, 98) * .75 + vnoise(u * beat * 2, side * 55, 99) * .25;
+        const v = thread(run - t / beat) * (1 - t) + thread(run - (t - 1) / beat) * t;
+        const rough = Math.min(.12, height[p]! * .3) + (kind[p] === MOUNTAINS ? .1 : kind[p] === HILLS ? .04 : 0);
+        if (v > .73 - rough) c = FOAM; else if (v > .62 - rough) c = FOAM2; else if (v < .33) c = mix(c, WATER[1]!, .5);
+        // Ripples lap at the brink; in the north the edges stay frozen.
+        if (deep < 1.2 / R) c = frost ? SNOW[3]! : v > .5 ? FOAM2 : WATER[5]!;
+      }
+      runs = true;
+      sheetData[o] = c[0]; sheetData[o + 1] = c[1]; sheetData[o + 2] = c[2]; sheetData[o + 3] = a * 255;
+    }
+    if (runs) river.push(sheet(sheetData));
+  }
+  return { land: sheet(out), water, river };
 }

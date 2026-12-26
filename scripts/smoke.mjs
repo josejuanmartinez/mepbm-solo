@@ -195,6 +195,8 @@ try {
           flagX: rect.x + flag.left + flag.width / 2, flagY: rect.y + flag.top + flag.height / 2,
           step: Math.sqrt(3) * map.getCamera().zoom };
       });
+      // The first-turn "Need help?" spotlight comes on a timer and would swallow a press in the middle of a drag.
+      await p.addStyleTag({ content: '.dock-spotlight { display: none !important; }' });
       const right = { button: 'right' };
       const pending = () => p.evaluate(() => window.smokeGame.state.pendingOrders);
       const drag = async (sx, sy) => {

@@ -9,33 +9,8 @@ import { worldToScreen, type Camera, type Viewport } from './camera';
 import { inAngmar, snowfall } from './theme';
 import type { Point } from '../../engine/hex';
 
-/** Violet: no terrain, road or label on the map uses it. */
-const SELECT_COLOR = '#cf5cff';
-const colors = { good: '#96ffb7', bad: '#ff7041', info: '#a4ebff', gold: '#ffcf55', select: '#d070ff' };
+const colors = { good: '#96ffb7', bad: '#ff7041', info: '#a4ebff', gold: '#ffcf55' };
 type Burst = { at: Point; start: number; color: string };
-
-/** The chosen hex: its only mark, one hexagon that swells, turns a sixth and shrinks back into the outline. */
-function selectionRing(ctx: CanvasRenderingContext2D, at: Point, z: number, ms: number) {
-  const cycle = (ms / 2600) % 1, swell = Math.sin(Math.PI * cycle), turn = (cycle - Math.sin(2 * Math.PI * cycle) / (2 * Math.PI)) * Math.PI / 3;
-  const hexagon = (r: number, a: number, color: string, width: number) => {
-    const pts = Array.from({ length: 6 }, (_, i) => ({ x: at.x + r * Math.cos(Math.PI / 3 * i - Math.PI / 6 + a), y: at.y + r * Math.sin(Math.PI / 3 * i - Math.PI / 6 + a) }));
-    ctx.beginPath();
-    pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
-    ctx.closePath();
-    ctx.strokeStyle = '#08181ecc'; ctx.lineWidth = width + 2; ctx.stroke();
-    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
-    const s = Math.max(3, Math.round(z * .07));
-    for (const p of pts) {
-      ctx.fillStyle = '#08181e'; ctx.fillRect(Math.round(p.x - s / 2) - 1, Math.round(p.y - s / 2) - 1, s + 2, s + 2);
-      ctx.fillStyle = '#fff6d6'; ctx.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
-    }
-  };
-  ctx.save();
-  ctx.lineJoin = 'miter';
-  ctx.globalAlpha = 1;
-  hexagon(z * (.95 + .22 * swell), turn, SELECT_COLOR, 3);
-  ctx.restore();
-}
 
 /** Transparent CSS-pixel layer. Only the terrain renderer needs a full DPI buffer. */
 export class MapEffects {
@@ -47,7 +22,6 @@ export class MapEffects {
   private frame = 0;
   private last = 0;
   private shining = false;
-  private ringed = false;
   private paintTerrain?: (time: number) => void;
 
   constructor() {
@@ -68,9 +42,8 @@ export class MapEffects {
     this.schedule();
   }
 
-  update(cam: Camera, vp: Viewport, tiles: { hex: Hex; c: Point }[], state: GameState, layers: LayerFlags, countBounds: DOMRect[], marquees: Marquee[] = [], visible: Record<string, unknown> | null = null, plates: DOMRect[] = [], shines: Shine[] = [], selected: Point | null = null) {
+  update(cam: Camera, vp: Viewport, tiles: { hex: Hex; c: Point }[], state: GameState, layers: LayerFlags, countBounds: DOMRect[], marquees: Marquee[] = [], visible: Record<string, unknown> | null = null, plates: DOMRect[] = [], shines: Shine[] = []) {
     const { canvas, ctx } = this;
-    this.ringed = !!selected && !this.motion.matches;
     if (canvas.width !== vp.width) canvas.width = vp.width;
     if (canvas.height !== vp.height) canvas.height = vp.height;
     const z = cam.zoom;
@@ -165,7 +138,6 @@ export class MapEffects {
         }
       }
       life?.(ctx,ms);
-      if (selected) selectionRing(ctx, worldToScreen(cam, vp, selected), z, ms);
       this.bursts = this.bursts.filter(b => ms - b.start < 820);
       for (const b of this.bursts) {
         const t = (ms - b.start) / 820;
@@ -186,7 +158,7 @@ export class MapEffects {
         }
       }
       ctx.globalAlpha = 1;
-      // Weather and the selection ripple sit behind the settlement lettering.
+      // Weather sits behind the settlement lettering.
       for (const plate of plates) ctx.clearRect(plate.x,plate.y,plate.width,plate.height);
       // Light runs over the player's own nameplates.
       this.shining = false;
@@ -209,7 +181,7 @@ export class MapEffects {
         if (offset > w + gap - m.width) ctx.fillText(m.text, m.left - offset + w + gap, m.y);
         ctx.restore();
       }
-      if (this.orders.draw(ctx, cam, vp, ms) || sites.length || this.bursts.length || marquees.length || shines.length || (selected && !this.motion.matches)) this.schedule();
+      if (this.orders.draw(ctx, cam, vp, ms) || sites.length || this.bursts.length || marquees.length || shines.length) this.schedule();
       // Keep the underlying stack badges legible through every animation frame.
       for (const b of countBounds) ctx.clearRect(b.x - 1, b.y - 1, b.width + 2, b.height + 2);
     };
@@ -226,7 +198,7 @@ export class MapEffects {
     if (this.frame) return;
     this.frame = requestAnimationFrame(now => {
       this.frame = 0;
-      if (now - this.last >= (this.bursts.length || this.orders.active || this.shining || this.ringed ? 30 : 60)) this.refresh();
+      if (now - this.last >= (this.bursts.length || this.orders.active || this.shining ? 30 : 60)) this.refresh();
       else this.schedule();
     });
   }

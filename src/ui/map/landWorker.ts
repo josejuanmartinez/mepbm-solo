@@ -8,5 +8,5 @@ self.onmessage = (e: MessageEvent<LandRequest>) => {
   const m = e.data;
   if ('land' in m) { land = m.land; find = survey(land); return; }
   const chunk = paint(land!, find!, m.x, m.y, m.R);
-  self.postMessage({ id: m.id, chunk }, { transfer: [chunk.land, ...chunk.water] });
+  self.postMessage({ id: m.id, chunk }, { transfer: [chunk.land, ...chunk.water, ...chunk.river] });
 };

@@ -55,8 +55,16 @@
       ]
     },
     {
+      "kind": "mountDoom",
+      "name": "Mount Doom",
+      "hexes": [
+        "3424"
+      ]
+    },
+    {
       "kind": "ruinsTharbad",
       "name": "Ruins of Tharbad",
+      "side": 2,
       "hexes": [
         "1614"
       ],
